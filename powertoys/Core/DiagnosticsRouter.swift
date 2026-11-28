@@ -190,7 +190,7 @@ final class DiagnosticsMenuPanels: NSObject {
             .fixedSize(horizontal: false, vertical: true).frame(width: OnePlusMenuMetrics.width)
             .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: resize)
             .onePlusFocusPolicy().onOnePlusMenuHeightChange(resize))
-        window.contentViewController = hosting
+        window.contentView = OnePlusHostingContainer(controller: hosting)
         let size = hosting.sizeThatFits(in: NSSize(width: OnePlusMenuMetrics.width,
                                                    height: visible.height * OnePlusMenuMetrics.heightFraction))
         hosting.view.setFrameSize(size)
