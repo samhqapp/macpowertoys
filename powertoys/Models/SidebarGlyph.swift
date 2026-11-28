@@ -24,6 +24,8 @@ enum SidebarGlyph {
         case "input-devices": "SidebarGlyphInputDevices"
         case "portman": "SidebarGlyphPortman"
         case "mac-tweaks": "SidebarGlyphMacTweaks"
+        // The Pro checkout ships this asset in NotesArt.xcassets; a free build has no Notes tool.
+        case "notes": "SidebarGlyphNotes"
         default: nil
         }
     }
