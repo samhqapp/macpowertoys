@@ -23,6 +23,13 @@ enum DailyCounts {
         CrashAsk.start(crashes, core: core, commit: Bundle.main.object(forInfoDictionaryKey: "MPTSourceCommit") as? String)
     }
 
+    /// Opens the Problem Report window for the newest crash a helper app saved in its own IndieCrumb folder, after
+    /// the app already told the person in its own alert. Nothing is sent unless they press Send. False when none waits.
+    @MainActor static func reportHelperCrash(directory: URL, appName: String) -> Bool {
+        let helper = IndieCrumb(endpoint: core.endpoint, key: core.key, enabled: core.isEnabled, directory: directory)
+        return CrashAsk.report(CrashReporter(helper), core: helper, appName: appName)
+    }
+
     static func setEnabled(_ on: Bool) { core.isEnabled = on }
 
     /// Sent only after the person pressed Send Report.

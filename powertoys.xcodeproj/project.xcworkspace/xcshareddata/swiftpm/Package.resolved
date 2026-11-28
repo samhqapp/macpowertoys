@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/samhqapp/indiecrumb-swift",
       "state" : {
-        "revision" : "08b5c01cc8340a26435303e2a1ff753bf314fddc",
-        "version" : "0.3.3"
+        "revision" : "7c17daa42c0038328009304c3e70dbde493af5f3",
+        "version" : "0.3.4"
       }
     },
     {
