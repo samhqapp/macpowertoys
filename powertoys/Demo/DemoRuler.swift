@@ -90,7 +90,7 @@ enum DemoRuler {
                     window.titleVisibility = .hidden
                     window.isReleasedWhenClosed = false
                     window.appearance = NSAppearance(named: .darkAqua)
-                    window.contentView = NSHostingView(rootView: DemoWireframe(size: size))
+                    window.contentView = OnePlusHostingContainer(NSHostingView(rootView: DemoWireframe(size: size)))
                     let visible = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
                     window.setFrameTopLeftPoint(NSPoint(x: visible.minX + 40, y: visible.maxY - 40))
                     window.orderFront(nil)
