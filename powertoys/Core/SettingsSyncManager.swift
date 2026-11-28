@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import Security
 
 protocol KeyValueCloudStore: AnyObject {
     func object(forKey defaultName: String) -> Any?
@@ -14,6 +15,23 @@ protocol KeyValueCloudStore: AnyObject {
 }
 
 extension NSUbiquitousKeyValueStore: KeyValueCloudStore {}
+
+/// Local builds leave out the iCloud entitlement; touching NSUbiquitousKeyValueStore there logs a fault on every launch.
+final class LocalOnlyCloudStore: KeyValueCloudStore {
+    private var storage: [String: Any] = [:]
+    func object(forKey defaultName: String) -> Any? { storage[defaultName] }
+    func set(_ value: Any?, forKey defaultName: String) { storage[defaultName] = value }
+    func removeObject(forKey defaultName: String) { storage[defaultName] = nil }
+    var dictionaryRepresentation: [String: Any] { storage }
+    func synchronize() -> Bool { true }
+
+    static var platformStore: KeyValueCloudStore {
+        guard let task = SecTaskCreateFromSelf(nil),
+              SecTaskCopyValueForEntitlement(task, "com.apple.developer.ubiquity-kvstore-identifier" as CFString, nil) != nil
+        else { return LocalOnlyCloudStore() }
+        return NSUbiquitousKeyValueStore.default
+    }
+}
 
 extension Notification.Name {
     static let marketplaceSourcesChanged = Notification.Name("marketplaceSourcesChanged")
@@ -62,7 +80,7 @@ final class SettingsSyncManager {
     var observerOwnerCount: Int { observers.count }
 
     init(
-        cloud: KeyValueCloudStore = NSUbiquitousKeyValueStore.default,
+        cloud: KeyValueCloudStore = LocalOnlyCloudStore.platformStore,
         defaults: UserDefaults = .standard,
         currentSourceURLs: @escaping @MainActor () -> [String] = {
             MarketplaceManager.shared.sources.map(\.url.absoluteString)
