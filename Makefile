@@ -40,6 +40,8 @@ NOTARY_ZIP := $(DERIVED_DATA)/MacPowerToys-notarize.zip
 # powertoys/Pro folder and MPT_PRO turns on the hook in Core/ProPackage.swift. A public clone builds the free app.
 # A release stays free until Pro has its license gate (spec/notes-request-list.md); PRO=1 forces it in.
 PRO_SOURCES := $(abspath ../macpowertoys-pro/Sources/MacPowerToysPro)
+# The Notes strips run in the Pro helper app, which the private checkout builds and embeds in Contents/Helpers.
+PRO_AGENT := $(abspath ../macpowertoys-pro/Agent)
 PRO ?= $(if $(wildcard $(PRO_SOURCES)),1,0)
 release: PRO = 0
 
@@ -49,6 +51,8 @@ pro-sources:
 
 build: pro-sources
 	$(XCODEBUILD) -scheme $(SCHEME) -configuration Release $(SIGNING) $(if $(filter 1,$(PRO)),MPT_PRO_CONDITION=MPT_PRO) build
+	@if [ "$(PRO)" = 1 ]; then zsh "$(PRO_AGENT)/embed.zsh" "$(DERIVED_DATA)/Build/Products/Release/MacPowerToys.app" \
+		"$(CURDIR)/$(PROJECT)/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" "$(DERIVED_DATA)/ProAgent"; fi
 
 build-for-testing:
 	$(XCODEBUILD) -scheme $(TEST_SCHEME) -configuration Debug CODE_SIGNING_ALLOWED=NO build-for-testing
