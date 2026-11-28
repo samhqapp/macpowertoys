@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import IndieCrumbCrash
 import SwiftUI
 import OnePlusUI
 import QuartzCore
@@ -149,6 +150,7 @@ final class ToolActionRouter {
     }
 
     func open(toolID: String, activateApp: Bool = true) {
+        CrashContext.crumb("open:" + toolID)
         open(Self.openTarget(for: toolID, isEnabled: SettingsManager.shared.isToolEnabled), activateApp: activateApp)
     }
 

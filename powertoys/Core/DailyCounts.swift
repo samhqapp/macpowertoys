@@ -19,7 +19,9 @@ enum DailyCounts {
     static func start() { usage.start() }
 
     /// After a crash, the next launch asks; a report is sent only when the person presses Send.
-    @MainActor static func askAboutCrashes() { CrashAsk.start(crashes, core: core) }
+    @MainActor static func askAboutCrashes() {
+        CrashAsk.start(crashes, core: core, commit: Bundle.main.object(forInfoDictionaryKey: "MPTSourceCommit") as? String)
+    }
 
     static func setEnabled(_ on: Bool) { core.isEnabled = on }
 
