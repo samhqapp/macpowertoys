@@ -47,6 +47,12 @@ enum OpenWithBrowsers {
         set { if isExternal(newValue) { UserDefaults.standard.set(newValue, forKey: fallbackKey) } }
     }
 
+    /// The browser that had web links before MacPowerToys took them; Restore gives links back to it.
+    static var previousID: String? {
+        let previous = UserDefaults.standard.dictionary(forKey: previousKey) as? [String: String]
+        return [previous?["https"], previous?["http"]].compactMap { $0 }.first(where: { applicationURL(for: $0) != nil })
+    }
+
     static func openFallback(_ url: URL) async {
         var tried = Set<String>()
         func open(_ id: String) async -> Bool {
