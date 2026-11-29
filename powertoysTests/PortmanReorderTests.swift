@@ -1,5 +1,5 @@
 import AppKit
-import OnePlusUI
+import SamUI
 import SwiftUI
 import XCTest
 @testable import powertoys
@@ -116,8 +116,8 @@ final class PortmanReorderTests: XCTestCase {
 
     /// Card tops for three closed cards with 2, 2, and 1 forwards.
     private var layout: (cardTops: [CGFloat], rowHeight: CGFloat, childHeight: CGFloat) {
-        let pad = Harness.inset, list: CGFloat = 4, row = OnePlusLinearMetrics.panelTwoLineRow, child = OnePlusLinearMetrics.treeChildRow
-        let gap = OnePlusLinearPanelStyle.fillSteps.blockGap
+        let pad = Harness.inset, list: CGFloat = 4, row = SamLinearMetrics.panelTwoLineRow, child = SamLinearMetrics.treeChildRow
+        let gap = SamLinearPanelStyle.fillSteps.blockGap
         let heights = [2, 2, 1].map { list * 2 + row + CGFloat($0) * child }
         var tops: [CGFloat] = [], y = pad
         for height in heights { tops.append(y); y += height + gap }
@@ -157,7 +157,7 @@ final class PortmanReorderTests: XCTestCase {
         click(CGPoint(x: 120, y: top[0] + 4 + row / 2))
         XCTAssertTrue(calls.contains("toggle build-box"), "host row click toggles the charts: \(calls)")
         let width = window.contentView?.bounds.width ?? 0
-        let icon = CGPoint(x: width - Harness.inset - OnePlusLinearMetrics.panelRowInset - OnePlusLinearMetrics.panelAccessory / 2,
+        let icon = CGPoint(x: width - Harness.inset - SamLinearMetrics.panelRowInset - SamLinearMetrics.panelAccessory / 2,
                            y: top[0] + 4 + row + child / 2)
         click(icon)
         XCTAssertTrue(calls.contains("retry 5432"), "the stopped forward's re-forward key: \(calls)")
@@ -211,7 +211,7 @@ final class PortmanReorderTests: XCTestCase {
         let (top, row, child) = layout
         let heights = [2, 2, 1].map { 8 + row + CGFloat($0) * child }
         let frames = Dictionary(uniqueKeysWithValues: (0..<3).map {
-            ($0, CGRect(x: 0, y: top[$0] - Harness.inset, width: OnePlusLinearMetrics.panelWidth - Harness.inset * 2, height: heights[$0]))
+            ($0, CGRect(x: 0, y: top[$0] - Harness.inset, width: SamLinearMetrics.panelWidth - Harness.inset * 2, height: heights[$0]))
         })
         // An offscreen window gets no display frames, so a live drag never repaints; seed one frame of it instead.
         let midDrag = PortmanDrag(frames: frames, source: 0, translation: top[1] - top[0] + 12)
@@ -241,7 +241,7 @@ final class PortmanReorderTests: XCTestCase {
 
 /// The panel's host stack and cards with closed charts and no live tunnels (every forward Stopped).
 private struct Harness: View {
-    static let inset = OnePlusLinearMetrics.panelBodyInset
+    static let inset = SamLinearMetrics.panelBodyInset
     static let now = Date(timeIntervalSince1970: 1_000_000)
     static let online: PortmanServerState = {
         let samples = (0..<20).map { index in
@@ -257,7 +257,7 @@ private struct Harness: View {
 
     var body: some View {
         let groups = PortmanForwardTree.groups(hosts: list.hosts, tunnels: [])
-        PortmanReorderStack(items: groups, movable: groups.filter(\.saved).count, spacing: OnePlusLinearPanelStyle.fillSteps.blockGap,
+        PortmanReorderStack(items: groups, movable: groups.filter(\.saved).count, spacing: SamLinearPanelStyle.fillSteps.blockGap,
                             name: \.host.destination, move: { list.moveHost($0.host.destination, to: $1) }, drag: drag) { group, _ in
             let destination = group.host.destination
             PortmanHostCard(group: group, model: PortmanHostCardModel(monitors: true, forwards: group.children.count,
@@ -268,10 +268,10 @@ private struct Harness: View {
                                 move: { list.moveForward(host: destination, localPort: $0.spec.localPort, to: $1) }))
         }
         .padding(Self.inset)
-        .frame(width: OnePlusLinearMetrics.panelWidth)
-        .background(OnePlusLinearColor.fillShell)
+        .frame(width: SamLinearMetrics.panelWidth)
+        .background(SamLinearColor.fillShell)
         .portmanForwardLook()
-        .environment(\.onePlusLinearPanelStyle, .fillSteps)
-        .onePlusDensity(.compact)
+        .environment(\.samLinearPanelStyle, .fillSteps)
+        .samDensity(.compact)
     }
 }

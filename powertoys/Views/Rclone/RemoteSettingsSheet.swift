@@ -1,4 +1,4 @@
-import OnePlusUI
+import SamUI
 import SwiftUI
 
 struct RemoteSettingsSheet: View {
@@ -19,19 +19,19 @@ struct RemoteSettingsSheet: View {
     }
 
     var body: some View {
-        OnePlusLinearSheet("\(remote.displayName) Settings", width: .medium, close: { dismiss() }) {
-            OnePlusLinearAppletGroup {
-                OnePlusLinearAppletRow("Parallel transfers", detail: helpText(transfers, global: globalTransfers)) {
-                    OnePlusStepperField("Parallel transfers", value: $transfers, in: 0...64)
+        SamLinearSheet("\(remote.displayName) Settings", width: .medium, close: { dismiss() }) {
+            SamLinearAppletGroup {
+                SamLinearAppletRow("Parallel transfers", detail: helpText(transfers, global: globalTransfers)) {
+                    SamStepperField("Parallel transfers", value: $transfers, in: 0...64)
                 }
-                OnePlusLinearAppletRow("Checkers", detail: helpText(checkers, global: globalCheckers)) {
-                    OnePlusStepperField("Checkers", value: $checkers, in: 0...128)
+                SamLinearAppletRow("Checkers", detail: helpText(checkers, global: globalCheckers)) {
+                    SamStepperField("Checkers", value: $checkers, in: 0...128)
                 }
             }
         } footer: {
             Button("Done") { dismiss() }
                 .keyboardShortcut(.defaultAction)
-                .buttonStyle(OnePlusLinearButtonStyle(.push))
+                .buttonStyle(SamLinearButtonStyle(.push))
         }
         .onAppear {
             transfers = UserDefaults.standard.integer(forKey: RcloneDefaults.remoteTransfersKey(remote.name))

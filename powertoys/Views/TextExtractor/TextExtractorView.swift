@@ -1,17 +1,17 @@
 import SwiftUI
-import OnePlusUI
+import SamUI
 
 enum TextExtractorLayout {
-    static let windowWidth = OnePlusWindowCanvas.textExtractor.size.width
-    static let historyBaseHeight = OnePlusWindowCanvas.textExtractor.size.height - OnePlusMetrics.appletTitlebar
-    static let maximumWindowHeight = OnePlusWindowCanvas.textExtractor.heightRange!.upperBound
-    static let historyRowHeight = OnePlusLinearMetrics.appletRow
+    static let windowWidth = SamWindowCanvas.textExtractor.size.width
+    static let historyBaseHeight = SamWindowCanvas.textExtractor.size.height - SamMetrics.appletTitlebar
+    static let maximumWindowHeight = SamWindowCanvas.textExtractor.heightRange!.upperBound
+    static let historyRowHeight = SamLinearMetrics.appletRow
     /// Title area and the History caption above the rows; the bottom gutter below them.
-    static let historyChrome = OnePlusLinearMetrics.appletTitlebar + OnePlusLinearMetrics.appletCaptionHeight
-        + OnePlusLinearMetrics.appletCaptionBelow + OnePlusLinearMetrics.appletBottom
+    static let historyChrome = SamLinearMetrics.appletTitlebar + SamLinearMetrics.appletCaptionHeight
+        + SamLinearMetrics.appletCaptionBelow + SamLinearMetrics.appletBottom
 
     static func clamped(_ height: CGFloat) -> CGFloat {
-        let range = OnePlusWindowCanvas.textExtractor.heightRange!
+        let range = SamWindowCanvas.textExtractor.heightRange!
         return min(range.upperBound, max(range.lowerBound, height))
     }
 
@@ -47,21 +47,21 @@ struct TextExtractorView: View {
     @State private var historyRows: [TextExtractionPresentation] = []
 
     var body: some View {
-        OnePlusLinearApplet("Text Extractor", canvas: .textExtractor) {
-            OnePlusLinearAppletSettingsButton(isActive: false) {
+        SamLinearApplet("Text Extractor", canvas: .textExtractor) {
+            SamLinearAppletSettingsButton(isActive: false) {
                 ToolActionRouter.shared.openMainPage(toolID: "text-extractor")
             }
             .accessibilityIdentifier("text-extractor.settings")
             Button { service.begin() } label: { Label("Extract Text", systemImage: "text.viewfinder") }
-                .buttonStyle(OnePlusLinearButtonStyle(.soft))
+                .buttonStyle(SamLinearButtonStyle(.soft))
                 .disabled(isExtracting)
                 .help("Select text anywhere on screen (\(shortcuts.shortcut(for: .textExtractor).display))")
                 .accessibilityIdentifier("text-extractor.extract")
         } content: {
             history
         }
-        .onePlusLinearMotion(.quiet)
-        .onePlusNeutralControls()
+        .samLinearMotion(.quiet)
+        .samNeutralControls()
         .frame(height: TextExtractorLayout.historyHeight(count: service.history.count))
         .sheet(item: $selectedExtraction) { TextExtractionDetailView(extraction: $0) }
         .onOpenToolPage("text-extractor") { _ in }
@@ -88,12 +88,12 @@ struct TextExtractorView: View {
         VStack(alignment: .leading, spacing: 0) {
             statusBanner
             if service.history.isEmpty {
-                OnePlusLinearEmptyState("Select text anywhere", systemImage: "viewfinder")
+                SamLinearEmptyState("Select text anywhere", systemImage: "viewfinder")
                     .help("Drag a region. Recognized text is copied automatically.")
                     .frame(maxHeight: .infinity)
             } else {
-                OnePlusLinearAppletForm {
-                    OnePlusLinearAppletSection("History") {
+                SamLinearAppletForm {
+                    SamLinearAppletSection("History") {
                         ForEach(historyRows) { row in
                             TextExtractionRow(
                                 row: row,
@@ -111,16 +111,16 @@ struct TextExtractorView: View {
     @ViewBuilder private var statusBanner: some View {
         switch service.state {
         case .selecting:
-            OnePlusLinearBanner(.info, title: "Drag to select text. Press Escape to cancel.").modifier(AppletBannerInset())
+            SamLinearBanner(.info, title: "Drag to select text. Press Escape to cancel.").modifier(AppletBannerInset())
         case .recognizing:
-            OnePlusLinearBanner(.info, title: "Recognizing text on this Mac…") {
+            SamLinearBanner(.info, title: "Recognizing text on this Mac…") {
                 ProgressView().controlSize(.small).accessibilityLabel("Recognizing text")
             }.modifier(AppletBannerInset())
         case .permissionDenied(let message):
-            OnePlusLinearBanner(.warning, title: "Screen capture is blocked", message: message) {
-                Button("Fix") { PermissionCenter.shared.fixScreenRecording() }.buttonStyle(OnePlusLinearButtonStyle(.pushProminent))
+            SamLinearBanner(.warning, title: "Screen capture is blocked", message: message) {
+                Button("Fix") { PermissionCenter.shared.fixScreenRecording() }.buttonStyle(SamLinearButtonStyle(.pushProminent))
             }.modifier(AppletBannerInset())
-        case .failed(let message): OnePlusBanner(message, tone: .error).modifier(AppletBannerInset())
+        case .failed(let message): SamBanner(message, tone: .error).modifier(AppletBannerInset())
         default: EmptyView()
         }
     }
@@ -142,17 +142,17 @@ struct TextExtractorSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: OnePlusLinearMetrics.appletSectionGap) {
+            VStack(alignment: .leading, spacing: SamLinearMetrics.appletSectionGap) {
                 shortcutSettings
                 recognitionSettings
             }
             Button("Clear History", role: .destructive) { confirmingClear = true }
-                .buttonStyle(OnePlusLinearButtonStyle(.resetBlock))
+                .buttonStyle(SamLinearButtonStyle(.resetBlock))
                 .disabled(service.history.isEmpty).help("Removes saved extracted text.")
                 .accessibilityIdentifier("text-extractor.clear-history")
-                .padding(.top, OnePlusLinearMetrics.appletFooterGap)
+                .padding(.top, SamLinearMetrics.appletFooterGap)
         }
-        .transformEnvironment(\.onePlusLinearControlLook) { if $0 == nil { $0 = .quietRaised } }
+        .transformEnvironment(\.samLinearControlLook) { if $0 == nil { $0 = .quietRaised } }
         .confirmationDialog("Clear text extraction history?", isPresented: $confirmingClear) {
             Button("Clear History", role: .destructive) { service.clearHistory(undoManager: undoManager) }
             Button("Cancel", role: .cancel) {}
@@ -168,39 +168,39 @@ struct TextExtractorSettingsView: View {
     }
 
     @ViewBuilder private var shortcutSettings: some View {
-        OnePlusLinearAppletSection("Global shortcut") {
-            OnePlusLinearAppletRow("Enable shortcut", systemImage: "power") {
+        SamLinearAppletSection("Global shortcut") {
+            SamLinearAppletRow("Enable shortcut", systemImage: "power") {
                 Toggle("Enable Extract Text shortcut", isOn: Binding(
                     get: { shortcuts.isEnabled(.textExtractor) }, set: { shortcuts.setEnabled($0, for: .textExtractor) }
-                )).toggleStyle(OnePlusLinearSwitchStyle())
+                )).toggleStyle(SamLinearSwitchStyle())
             }
-            OnePlusLinearAppletRow("Keyboard shortcut", detail: "Works in every app.", systemImage: "keyboard") {
+            SamLinearAppletRow("Keyboard shortcut", detail: "Works in every app.", systemImage: "keyboard") {
                 ShortcutRecorderField(action: .textExtractor)
                     .disabled(!shortcuts.isEnabled(.textExtractor))
             }
         }
         ShortcutPermissionNotice(action: .textExtractor)
-            .padding(.horizontal, OnePlusLinearMetrics.appletRowPadding)
+            .padding(.horizontal, SamLinearMetrics.appletRowPadding)
     }
 
     private var recognitionSettings: some View {
-        OnePlusLinearAppletSection("Recognition") {
-            OnePlusLinearAppletRow("Recognition quality", systemImage: "gauge.with.dots.needle.50percent") {
-                OnePlusLinearSegmented(choices: TextRecognitionSpeed.allCases.map { ($0, $0.title) },
+        SamLinearAppletSection("Recognition") {
+            SamLinearAppletRow("Recognition quality", systemImage: "gauge.with.dots.needle.50percent") {
+                SamLinearSegmented(choices: TextRecognitionSpeed.allCases.map { ($0, $0.title) },
                                        selection: $service.settings.speed, accessibilityLabel: "Recognition quality",
                                        sizing: .fitted)
             }
-            OnePlusLinearAppletRow("Language correction", systemImage: "textformat.abc") {
+            SamLinearAppletRow("Language correction", systemImage: "textformat.abc") {
                 Toggle("Use language correction", isOn: $service.settings.languageCorrection)
-                    .toggleStyle(OnePlusLinearSwitchStyle())
+                    .toggleStyle(SamLinearSwitchStyle())
             }
-            OnePlusLinearAppletRow("QR codes and barcodes", systemImage: "qrcode") {
+            SamLinearAppletRow("QR codes and barcodes", systemImage: "qrcode") {
                 Toggle("Detect QR codes and barcodes", isOn: $service.settings.detectCodes)
-                    .toggleStyle(OnePlusLinearSwitchStyle())
+                    .toggleStyle(SamLinearSwitchStyle())
             }
-            OnePlusLinearAppletRow("Preferred languages", detail: "Empty means automatic.", systemImage: "globe") {
-                OnePlusLinearTextField("en-US, fr-FR", text: $languages, onSubmit: applyLanguages)
-                    .frame(width: OnePlusMetrics.controlColumn)
+            SamLinearAppletRow("Preferred languages", detail: "Empty means automatic.", systemImage: "globe") {
+                SamLinearTextField("en-US, fr-FR", text: $languages, onSubmit: applyLanguages)
+                    .frame(width: SamMetrics.controlColumn)
                     .accessibilityLabel("Preferred languages")
                     .onChange(of: languages) { applyLanguages() }
             }
@@ -217,7 +217,7 @@ struct TextExtractorSettingsView: View {
 /// A banner above an applet body sits on the 16 pt gutter, one section gap above the first group.
 struct AppletBannerInset: ViewModifier {
     func body(content: Content) -> some View {
-        content.padding(.horizontal, OnePlusLinearMetrics.appletGutter).padding(.bottom, OnePlusLinearMetrics.appletSectionGap)
+        content.padding(.horizontal, SamLinearMetrics.appletGutter).padding(.bottom, SamLinearMetrics.appletSectionGap)
     }
 }
 
@@ -230,18 +230,18 @@ private struct TextExtractionRow: View {
 
     var body: some View {
         let extraction = row.extraction
-        var actions = [OnePlusLinearAction("Copy text", systemImage: "doc.on.doc", id: "copy", action: onCopy)]
+        var actions = [SamLinearAction("Copy text", systemImage: "doc.on.doc", id: "copy", action: onCopy)]
         if let url = row.openableURL {
-            actions.append(OnePlusLinearAction("Open link", systemImage: "arrow.up.right.square", id: "link") {
+            actions.append(SamLinearAction("Open link", systemImage: "arrow.up.right.square", id: "link") {
                 NSWorkspace.shared.open(url)
             })
         }
-        actions.append(OnePlusLinearAction("Delete extraction", systemImage: "trash", id: "delete") { confirmingDelete = true })
-        return OnePlusLinearAppletListRow(extraction.text, metadata: row.timestamp, actions: actions) {
+        actions.append(SamLinearAction("Delete extraction", systemImage: "trash", id: "delete") { confirmingDelete = true })
+        return SamLinearAppletListRow(extraction.text, metadata: row.timestamp, actions: actions) {
             Image(systemName: "text.alignleft")
-                .font(.system(size: OnePlusLinearMetrics.body))
-                .foregroundStyle(OnePlusLinearColor.appletSecondary)
-                .frame(width: OnePlusLinearMetrics.appletSwatch)
+                .font(.system(size: SamLinearMetrics.body))
+                .foregroundStyle(SamLinearColor.appletSecondary)
+                .frame(width: SamLinearMetrics.appletSwatch)
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: onOpen)
@@ -264,13 +264,13 @@ private struct TextExtractionDetailView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        OnePlusSheet("Extracted Text", close: { dismiss() }) {
+        SamSheet("Extracted Text", close: { dismiss() }) {
             ScrollView {
-                Text(extraction.text).onePlusText(.row).textSelection(.enabled)
+                Text(extraction.text).samText(.row).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
-            }.onePlusScrollIndicators().frame(height: OnePlusWindowCanvas.textExtractor.size.height)
+            }.samScrollIndicators().frame(height: SamWindowCanvas.textExtractor.size.height)
         } footer: {
-            Button("Copy") { service.copy(extraction) }.buttonStyle(OnePlusLinearButtonStyle(.pushProminent))
+            Button("Copy") { service.copy(extraction) }.buttonStyle(SamLinearButtonStyle(.pushProminent))
         }
         .onExitCommand { dismiss() }
     }

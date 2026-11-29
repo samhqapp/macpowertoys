@@ -1,4 +1,4 @@
-import OnePlusUI
+import SamUI
 import SwiftUI
 
 /// The RSync UI tab in Home's language: a Transfers and Speed tile pair, the remotes group, the active and recent
@@ -6,7 +6,7 @@ import SwiftUI
 struct CloudSyncTrayView: View {
     @State private var manager = RcloneJobManager.shared
     @State private var remoteTransfers: [String: TransferJob] = [:]
-    @Environment(\.onePlusIsVisible) private var isVisible
+    @Environment(\.samIsVisible) private var isVisible
     @Binding var jobs: [TransferJob]
     var showsOpenKey = true
 
@@ -16,14 +16,14 @@ struct CloudSyncTrayView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: TrayPopoverLayout.style.blockGap) {
             if !manager.daemonIsHealthy {
-                OnePlusLinearBanner(.warning, title: "The engine is not responding.") {
-                    Button("Retry") { Task { await manager.start() } }.buttonStyle(OnePlusLinearKeyButtonStyle.compact)
+                SamLinearBanner(.warning, title: "The engine is not responding.") {
+                    Button("Retry") { Task { await manager.start() } }.buttonStyle(SamLinearKeyButtonStyle.compact)
                 }
             }
             CloudSyncTiles(active: activeJobs)
             VStack(spacing: 0) {
-                OnePlusLinearPanelHeader("Remotes", note: manager.remotes.isEmpty ? nil : String(manager.remotes.count))
-                OnePlusLinearList(style: .panel) {
+                SamLinearPanelHeader("Remotes", note: manager.remotes.isEmpty ? nil : String(manager.remotes.count))
+                SamLinearList(style: .panel) {
                     if manager.remotes.isEmpty {
                         CloudSyncEmptyRow(text: manager.daemonIsHealthy ? "No remotes loaded" : "Open RSync UI to load remotes")
                     } else {
@@ -35,7 +35,7 @@ struct CloudSyncTrayView: View {
             }
             jobSection("Active", jobs: activeJobs)
             jobSection("Recent", jobs: recentJobs)
-            OnePlusLinearActionBar(actions)
+            SamLinearActionBar(actions)
         }
         .modifier(MainPanelReveal(.cloudSync))
         .onChange(of: manager.jobs.map { TrayTransferOrderKey(id: $0.id, state: $0.state) }, initial: true) {
@@ -52,12 +52,12 @@ struct CloudSyncTrayView: View {
         }
     }
 
-    private var actions: [OnePlusLinearAction] {
-        var actions = [OnePlusLinearAction("New Transfer", systemImage: "plus", id: "tray.action.new-transfer") {
+    private var actions: [SamLinearAction] {
+        var actions = [SamLinearAction("New Transfer", systemImage: "plus", id: "tray.action.new-transfer") {
             ToolActionRouter.shared.openFromPanel(toolID: "rclone", page: "new-transfer")
         }]
         if showsOpenKey {
-            actions.append(OnePlusLinearAction("Open RSync UI", systemImage: TrayTab.cloudSync.symbol, id: "tray.action.rclone") {
+            actions.append(SamLinearAction("Open RSync UI", systemImage: TrayTab.cloudSync.symbol, id: "tray.action.rclone") {
                 ToolActionRouter.shared.openFromPanel(toolID: "rclone")
             })
         }
@@ -68,8 +68,8 @@ struct CloudSyncTrayView: View {
     private func jobSection(_ title: String, jobs: [TransferJob]) -> some View {
         if !jobs.isEmpty {
             VStack(spacing: 0) {
-                OnePlusLinearPanelHeader(title, note: String(jobs.count))
-                OnePlusLinearList(style: .panel) {
+                SamLinearPanelHeader(title, note: String(jobs.count))
+                SamLinearList(style: .panel) {
                     ForEach(jobs) { job in TrayTransferRow(job: job) }
                 }
             }
@@ -88,22 +88,22 @@ struct CloudSyncTiles: View {
         let files = active.reduce(0) { $0 + $1.effectiveTotalFiles }
         let doneFiles = active.reduce(0) { $0 + $1.displayFiles }
         let speed = Self.split(RcloneFormat.speed(active.reduce(0) { $0 + $1.stats.speed }))
-        OnePlusLinearBento(style: .instrument) {
-            OnePlusLinearTile(height: OnePlusLinearMetrics.shortTile, usage: OnePlusLinearUsage(
-                total > 0 ? Double(done) / Double(total) : 0, color: OnePlusLinearColor.cpu,
+        SamLinearBento(style: .instrument) {
+            SamLinearTile(height: SamLinearMetrics.shortTile, usage: SamLinearUsage(
+                total > 0 ? Double(done) / Double(total) : 0, color: SamLinearColor.cpu,
                 caption: total > 0 ? "\(RcloneFormat.bytes(done)) of \(RcloneFormat.bytes(total))" : "Idle", pace: .network),
-                tint: OnePlusLinearColor.cpu) {
-                OnePlusLinearTileLabel("Transfers", systemImage: "arrow.left.arrow.right", color: OnePlusLinearColor.cpu) {
-                    OnePlusLinearInlineValue(String(active.count), unit: "active", color: OnePlusLinearColor.cpu, pace: .process)
+                tint: SamLinearColor.cpu) {
+                SamLinearTileLabel("Transfers", systemImage: "arrow.left.arrow.right", color: SamLinearColor.cpu) {
+                    SamLinearInlineValue(String(active.count), unit: "active", color: SamLinearColor.cpu, pace: .process)
                 }
             }
         } trailing: {
-            OnePlusLinearTile(height: OnePlusLinearMetrics.shortTile, usage: OnePlusLinearUsage(
-                files > 0 ? Double(doneFiles) / Double(files) : 0, color: OnePlusLinearColor.networkDown,
+            SamLinearTile(height: SamLinearMetrics.shortTile, usage: SamLinearUsage(
+                files > 0 ? Double(doneFiles) / Double(files) : 0, color: SamLinearColor.networkDown,
                 caption: files > 0 ? "\(doneFiles) of \(files) files" : "No files moving", pace: .network),
-                tint: OnePlusLinearColor.networkDown) {
-                OnePlusLinearTileLabel("Speed", systemImage: "speedometer", color: OnePlusLinearColor.networkDown) {
-                    OnePlusLinearInlineValue(speed.value, unit: speed.unit, color: OnePlusLinearColor.networkDown, pace: .network)
+                tint: SamLinearColor.networkDown) {
+                SamLinearTileLabel("Speed", systemImage: "speedometer", color: SamLinearColor.networkDown) {
+                    SamLinearInlineValue(speed.value, unit: speed.unit, color: SamLinearColor.networkDown, pace: .network)
                 }
             }
         }
@@ -119,10 +119,10 @@ struct CloudSyncTiles: View {
 private struct CloudSyncEmptyRow: View {
     let text: String
     var body: some View {
-        Text(text).linearText(OnePlusLinearMetrics.caption, color: OnePlusLinearColor.panelMuted)
+        Text(text).linearText(SamLinearMetrics.caption, color: SamLinearColor.panelMuted)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, OnePlusLinearMetrics.panelRowInset)
-            .frame(height: OnePlusLinearMetrics.controlRow)
+            .padding(.horizontal, SamLinearMetrics.panelRowInset)
+            .frame(height: SamLinearMetrics.controlRow)
     }
 }
 
@@ -131,16 +131,16 @@ private struct CloudSyncRemoteRow: View {
     let remote: RcloneRemote
     let lastTransfer: TransferJob?
     @State private var hover = false
-    @Environment(\.onePlusControlState) private var sample
-    @Environment(\.onePlusLinearPanelStyle) private var panelStyle
+    @Environment(\.samControlState) private var sample
+    @Environment(\.samLinearPanelStyle) private var panelStyle
 
     var body: some View {
-        HStack(spacing: OnePlusLinearMetrics.rowGap) {
-            Image(systemName: remote.icon).font(.system(size: 12)).foregroundStyle(OnePlusLinearColor.panelMuted)
+        HStack(spacing: SamLinearMetrics.rowGap) {
+            Image(systemName: remote.icon).font(.system(size: 12)).foregroundStyle(SamLinearColor.panelMuted)
                 .frame(width: 14, height: 14).accessibilityHidden(true)
             Text(remote.displayName).linearText().lineLimit(1).help(remote.displayName)
-            Text(remote.typeLabel).linearText(OnePlusLinearMetrics.caption, color: OnePlusLinearColor.panelMuted).lineLimit(1)
-            Spacer(minLength: OnePlusLinearMetrics.rowGap)
+            Text(remote.typeLabel).linearText(SamLinearMetrics.caption, color: SamLinearColor.panelMuted).lineLimit(1)
+            Spacer(minLength: SamLinearMetrics.rowGap)
             Group {
                 Text(lastTransfer?.state.displayName ?? "No transfers")
                 if let lastTransfer {
@@ -149,10 +149,10 @@ private struct CloudSyncRemoteRow: View {
                         .help(date.formatted(date: .abbreviated, time: .shortened))
                 }
             }
-            .linearText(OnePlusLinearMetrics.caption, color: OnePlusLinearColor.secondary).lineLimit(1)
+            .linearText(SamLinearMetrics.caption, color: SamLinearColor.secondary).lineLimit(1)
         }
-        .padding(.horizontal, OnePlusLinearMetrics.panelRowInset)
-        .frame(height: OnePlusLinearMetrics.controlRow)
+        .padding(.horizontal, SamLinearMetrics.panelRowInset)
+        .frame(height: SamLinearMetrics.controlRow)
         .linearRowHover($hover, sample: sample, enabled: true, panelStyle: panelStyle)
     }
 }
@@ -169,35 +169,35 @@ private struct TrayTransferRow: View {
     @State private var manager = RcloneJobManager.shared
     @State private var showsError = false
     @State private var hover = false
-    @Environment(\.onePlusControlState) private var sample
-    @Environment(\.onePlusLinearPanelStyle) private var panelStyle
+    @Environment(\.samControlState) private var sample
+    @Environment(\.samLinearPanelStyle) private var panelStyle
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: OnePlusLinearMetrics.rowGap) {
+            HStack(spacing: SamLinearMetrics.rowGap) {
                 Button { manager.setExpanded(!job.isExpanded, for: job) } label: {
                     Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(OnePlusLinearColor.panelMuted)
+                        .foregroundStyle(SamLinearColor.panelMuted)
                         .rotationEffect(.degrees(job.isExpanded ? 90 : 0))
                         .frame(width: 14, height: 14).contentShape(Rectangle())
                 }
-                .buttonStyle(OnePlusLinearPlainRowStyle())
+                .buttonStyle(SamLinearPlainRowStyle())
                 .accessibilityLabel(job.isExpanded ? "Hide transfer files" : "Show transfer files")
                 .help(job.isExpanded ? "Hide transfer files" : "Show transfer files")
-                Image(systemName: job.operation.icon).font(.system(size: 12)).foregroundStyle(OnePlusLinearColor.panelMuted)
+                Image(systemName: job.operation.icon).font(.system(size: 12)).foregroundStyle(SamLinearColor.panelMuted)
                 Text("\(job.sourceDisplay) → \(job.destinationDisplay)")
                     .linearText().lineLimit(1).truncationMode(.middle)
                     .help("\(job.sourceDisplay) → \(job.destinationDisplay)")
                 Spacer(minLength: 4)
                 if job.state == .failed, job.errorMessage?.isEmpty == false {
                     Button { showsError.toggle() } label: { stateText }
-                        .buttonStyle(OnePlusLinearPlainRowStyle())
+                        .buttonStyle(SamLinearPlainRowStyle())
                         .accessibilityLabel(showsError ? "Hide transfer error" : "Show transfer error")
                 } else {
                     stateText
                 }
                 // One fixed key slot, so the state text lines up in rows with and without a key.
-                Color.clear.frame(width: OnePlusLinearMetrics.panelAccessory, height: OnePlusLinearMetrics.panelAccessory)
+                Color.clear.frame(width: SamLinearMetrics.panelAccessory, height: SamLinearMetrics.panelAccessory)
                     .overlay {
                         if job.canPause {
                             transferButton("Pause transfer", symbol: "pause.fill") { manager.pause(job) }
@@ -208,24 +208,24 @@ private struct TrayTransferRow: View {
                         }
                     }
             }
-            .frame(height: OnePlusLinearMetrics.panelAccessory)
+            .frame(height: SamLinearMetrics.panelAccessory)
             if job.effectiveTotalBytes > 0 || job.state.isActive { progress }
             if showsError, let error = job.errorMessage, !error.isEmpty {
-                Text(error).linearText(OnePlusLinearMetrics.caption, color: OnePlusLinearColor.destructiveText)
+                Text(error).linearText(SamLinearMetrics.caption, color: SamLinearColor.destructiveText)
                     .lineLimit(2).help(error)
             }
             if job.isExpanded { files }
         }
-        .padding(.horizontal, OnePlusLinearMetrics.panelRowInset).padding(.vertical, 6)
+        .padding(.horizontal, SamLinearMetrics.panelRowInset).padding(.vertical, 6)
         .linearRowHover($hover, sample: sample, enabled: true, panelStyle: panelStyle)
     }
 
     private var progress: some View {
         VStack(alignment: .leading, spacing: 4) {
-            OnePlusLinearUsageBar(job.progressFraction, color: stateColor)
-            HStack(spacing: OnePlusLinearMetrics.rowGap) {
+            SamLinearUsageBar(job.progressFraction, color: stateColor)
+            HStack(spacing: SamLinearMetrics.rowGap) {
                 Text("\(RcloneFormat.bytes(job.progressBytes)) of \(RcloneFormat.bytes(job.effectiveTotalBytes))")
-                Spacer(minLength: OnePlusLinearMetrics.rowGap)
+                Spacer(minLength: SamLinearMetrics.rowGap)
                 if job.stats.speed > 0 || RcloneFormat.knownETA(job.displayEta) != nil {
                     if job.stats.speed > 0 { Text(RcloneFormat.speed(job.stats.speed)) }
                     if let eta = RcloneFormat.knownETA(job.displayEta) { Text("ETA \(eta)") }
@@ -233,7 +233,7 @@ private struct TrayTransferRow: View {
                     Text("\(job.progressFiles) of \(job.effectiveTotalFiles) files")
                 }
             }
-            .linearText(OnePlusLinearMetrics.caption, color: OnePlusLinearColor.panelMuted)
+            .linearText(SamLinearMetrics.caption, color: SamLinearColor.panelMuted)
             .lineLimit(1).monospacedDigit()
         }
     }
@@ -242,36 +242,36 @@ private struct TrayTransferRow: View {
         VStack(alignment: .leading, spacing: 6) {
             if job.stats.transferring.isEmpty {
                 Text(job.state.isTerminal ? "No in-flight files" : "Waiting for file activity")
-                    .linearText(OnePlusLinearMetrics.caption, color: OnePlusLinearColor.panelMuted)
+                    .linearText(SamLinearMetrics.caption, color: SamLinearColor.panelMuted)
             } else {
                 ForEach(Array(job.stats.transferring.prefix(4))) { file in TrayTransferFileRow(file: file) }
                 if job.stats.transferring.count > 4 {
                     Text("\(job.stats.transferring.count - 4) more in-flight files")
-                        .linearText(OnePlusLinearMetrics.caption, color: OnePlusLinearColor.panelMuted)
+                        .linearText(SamLinearMetrics.caption, color: SamLinearColor.panelMuted)
                 }
             }
         }
-        .padding(.leading, 14 + OnePlusLinearMetrics.rowGap)
+        .padding(.leading, 14 + SamLinearMetrics.rowGap)
     }
 
     private var stateText: some View {
         Text(job.state.displayName)
-            .linearText(OnePlusLinearMetrics.caption, weight: .medium, color: stateColor)
+            .linearText(SamLinearMetrics.caption, weight: .medium, color: stateColor)
             .lineLimit(1)
     }
 
     private var stateColor: Color {
         switch job.state {
-        case .running: OnePlusLinearColor.cpu
-        case .retrying, .paused: OnePlusLinearColor.warning
-        case .completed: OnePlusLinearColor.battery
-        case .failed: OnePlusLinearColor.destructiveText
-        case .queued, .cancelled: OnePlusLinearColor.panelMuted
+        case .running: SamLinearColor.cpu
+        case .retrying, .paused: SamLinearColor.warning
+        case .completed: SamLinearColor.battery
+        case .failed: SamLinearColor.destructiveText
+        case .queued, .cancelled: SamLinearColor.panelMuted
         }
     }
 
     private func transferButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
-        OnePlusLinearIconButton(systemImage: symbol, help: title, size: OnePlusLinearMetrics.panelAccessory, action: action)
+        SamLinearIconButton(systemImage: symbol, help: title, size: SamLinearMetrics.panelAccessory, action: action)
     }
 }
 
@@ -281,21 +281,21 @@ private struct TrayTransferFileRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                Image(systemName: "doc").font(.system(size: 11)).foregroundStyle(OnePlusLinearColor.panelMuted)
-                Text(file.name).linearText(OnePlusLinearMetrics.caption)
+                Image(systemName: "doc").font(.system(size: 11)).foregroundStyle(SamLinearColor.panelMuted)
+                Text(file.name).linearText(SamLinearMetrics.caption)
                     .lineLimit(1).truncationMode(.middle).help(file.name)
                 Spacer(minLength: 4)
-                Text("\(file.percentage)%").linearText(OnePlusLinearMetrics.caption, color: OnePlusLinearColor.secondary)
+                Text("\(file.percentage)%").linearText(SamLinearMetrics.caption, color: SamLinearColor.secondary)
                     .monospacedDigit()
             }
-            OnePlusLinearUsageBar(file.fraction, color: OnePlusLinearColor.cpu)
+            SamLinearUsageBar(file.fraction, color: SamLinearColor.cpu)
             HStack {
                 Text("\(RcloneFormat.bytes(file.bytes)) of \(RcloneFormat.bytes(file.size))")
                 Spacer()
                 if file.speed > 0 { Text(RcloneFormat.speed(file.speed)) }
                 if let eta = RcloneFormat.knownETA(file.eta) { Text("ETA \(eta)") }
             }
-            .linearText(OnePlusLinearMetrics.caption, color: OnePlusLinearColor.panelMuted)
+            .linearText(SamLinearMetrics.caption, color: SamLinearColor.panelMuted)
             .monospacedDigit()
         }
     }

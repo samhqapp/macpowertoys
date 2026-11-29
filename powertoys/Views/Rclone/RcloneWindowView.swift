@@ -5,7 +5,7 @@
 
 import SwiftUI
 import SwiftData
-import OnePlusUI
+import SamUI
 
 enum RSyncContent: Hashable {
     case transfers
@@ -38,7 +38,7 @@ struct RcloneWindowView: View {
         }
         .disabled(manager.isShuttingDown || manager.isPresentingNewTransfer || showAddRemote)
         .environment(manager)
-        .buttonStyle(OnePlusLinearButtonStyle(.soft))
+        .buttonStyle(SamLinearButtonStyle(.soft))
         .background(WindowAccessor(identifier: "rclone"))
         .focusedSceneValue(\.appNewTransfer, manager.isPresentingNewTransfer || showAddRemote || manager.isShuttingDown ? nil : { manager.isPresentingNewTransfer = true })
         .focusedSceneValue(\.appOpenSettings, manager.isPresentingNewTransfer || showAddRemote || manager.isShuttingDown ? nil : { content = .settings })
@@ -127,7 +127,7 @@ struct RcloneWindowView: View {
             LinearCaption(remote.typeLabel, monospaced: true)
         case .devSync where DevSyncManager.shared.selectedPair != nil && DevSyncManager.shared.isShowingPairSettings:
             Button("Done") { DevSyncManager.shared.isShowingPairSettings = false }
-                .buttonStyle(OnePlusLinearButtonStyle(.soft))
+                .buttonStyle(SamLinearButtonStyle(.soft))
         default:
             EmptyView()
         }
@@ -136,7 +136,7 @@ struct RcloneWindowView: View {
         } label: {
             Label("New Transfer", systemImage: "plus")
         }
-        .buttonStyle(OnePlusLinearButtonStyle(.soft))
+        .buttonStyle(SamLinearButtonStyle(.soft))
         .keyboardShortcut("n")
         .accessibilityIdentifier("rclone.new-transfer")
     }

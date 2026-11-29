@@ -1,5 +1,5 @@
 import SwiftUI
-import OnePlusUI
+import SamUI
 
 /// `guide` is a one-shot request to scroll a tool page to How to use.
 enum MainToolTab: String {
@@ -24,17 +24,17 @@ struct ToolAboutView: View {
     var body: some View {
         if let tool = ToolRegistry.tool(for: toolId) {
             ScrollViewReader { proxy in
-                OnePlusLinearEditorialBody {
+                SamLinearEditorialBody {
                     header(tool)
                     if let menuTool = IndividualMenuBarTool(rawValue: tool.id) {
-                        OnePlusLinearAppletGroup { MainMenuBarPlacement(tool: menuTool) }
+                        SamLinearAppletGroup { MainMenuBarPlacement(tool: menuTool) }
                     }
                     ToolSettingsContent(toolID: tool.id)
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                 } footer: {
-                    VStack(alignment: .leading, spacing: OnePlusLinearMetrics.sectionCaptionBelow) {
-                        OnePlusLinearSectionCaption("How to use")
-                        VStack(alignment: .leading, spacing: OnePlusLinearEditorialMetrics.blockGap) {
+                    VStack(alignment: .leading, spacing: SamLinearMetrics.sectionCaptionBelow) {
+                        SamLinearSectionCaption("How to use")
+                        VStack(alignment: .leading, spacing: SamLinearEditorialMetrics.blockGap) {
                             ForEach(tool.manual) { section in manualSection(section, titled: tool.manual.count > 1) }
                         }
                     }
@@ -50,13 +50,13 @@ struct ToolAboutView: View {
             }
             .accessibilityIdentifier("tool.\(tool.id).page")
         } else {
-            OnePlusEmptyState("Unknown tool", systemImage: "questionmark.circle",
+            SamEmptyState("Unknown tool", systemImage: "questionmark.circle",
                               caption: "This tool is no longer installed.")
         }
     }
 
     private func header(_ tool: any Tool) -> some View {
-        OnePlusLinearToolHeader(tool.name, detail: tool.description) { size in
+        SamLinearToolHeader(tool.name, detail: tool.description) { size in
             ToolIconView(tool: tool, size: size)
         } actions: {
             MainLaunchTile(tool: tool)
@@ -64,9 +64,9 @@ struct ToolAboutView: View {
     }
 
     private func manualSection(_ section: ToolManualSection, titled: Bool) -> some View {
-        VStack(alignment: .leading, spacing: OnePlusLinearMetrics.sectionCaptionBelow) {
-            if titled { Text(section.title).linearText(color: OnePlusLinearColor.secondary) }
-            OnePlusLinearChecklist(steps: section.steps, keys: section.keys, notes: section.notes)
+        VStack(alignment: .leading, spacing: SamLinearMetrics.sectionCaptionBelow) {
+            if titled { Text(section.title).linearText(color: SamLinearColor.secondary) }
+            SamLinearChecklist(steps: section.steps, keys: section.keys, notes: section.notes)
         }
     }
 }
@@ -81,8 +81,8 @@ private struct MainMenuBarPlacement: View {
     }
 
     var body: some View {
-        OnePlusLinearAppletRow("Menu bar icon", systemImage: "menubar.rectangle") {
-            OnePlusLinearSegmented(choices: MenuBarDisplayMode.allCases.map { ($0, $0.title) },
+        SamLinearAppletRow("Menu bar icon", systemImage: "menubar.rectangle") {
+            SamLinearSegmented(choices: MenuBarDisplayMode.allCases.map { ($0, $0.title) },
                                    selection: $mode, accessibilityLabel: "Menu bar placement", sizing: .fitted)
                 .accessibilityIdentifier("tool.\(tool.id).menu-bar-icon")
         }

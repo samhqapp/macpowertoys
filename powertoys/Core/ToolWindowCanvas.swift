@@ -1,8 +1,8 @@
 import Foundation
-import OnePlusUI
+import SamUI
 
-extension OnePlusWindowCanvas {
-    // ponytail: input-devices keeps the Mac Tweaks size here until OnePlusUI after 1.0.2 sets its own to 820 x 660; then call tool(_:) again
+extension SamWindowCanvas {
+    // ponytail: input-devices keeps the Mac Tweaks size here until SamUI after 1.0.2 sets its own to 820 x 660; then call tool(_:) again
     static var inputDevicesWindow: Self {
         let size = DemoMode.inputDevicesSize ?? macTweaks.size
         return Self(width: size.width, height: size.height).linear

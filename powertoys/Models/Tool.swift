@@ -6,7 +6,7 @@
 //
 
 import Foundation
-import OnePlusUI
+import SamUI
 
 // MARK: - Tool Protocol
 
@@ -36,15 +36,15 @@ extension Tool {
 /// One How to use checklist: steps, then shortcuts, then notes. The title shows only when a tool has more than one.
 struct ToolManualSection: Identifiable {
     let title: String
-    var steps: [OnePlusLinearChecklistStep] = []
-    var keys: [OnePlusLinearChecklistKey] = []
+    var steps: [SamLinearChecklistStep] = []
+    var keys: [SamLinearChecklistKey] = []
     var notes: [String] = []
 
     var id: String { title }
 }
 
-private typealias Step = OnePlusLinearChecklistStep
-private typealias Key = OnePlusLinearChecklistKey
+private typealias Step = SamLinearChecklistStep
+private typealias Key = SamLinearChecklistKey
 
 // MARK: - Tool Category
 
@@ -350,7 +350,7 @@ struct MarketplaceTool: Tool {
     var logoAsset: String { "" }
     var category: ToolCategory { receipt.category.toolCategory }
     var manual: [ToolManualSection] {
-        receipt.manual.map { ToolManualSection(title: $0.title, steps: $0.points.map { OnePlusLinearChecklistStep("checkmark.circle", $0) }) }
+        receipt.manual.map { ToolManualSection(title: $0.title, steps: $0.points.map { SamLinearChecklistStep("checkmark.circle", $0) }) }
     }
 }
 

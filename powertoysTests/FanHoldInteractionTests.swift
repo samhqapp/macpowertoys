@@ -1,5 +1,5 @@
 import AppKit
-import OnePlusUI
+import SamUI
 import SwiftUI
 import XCTest
 @testable import powertoys
@@ -61,7 +61,7 @@ final class FanHoldInteractionTests: XCTestCase {
     func testTypingFortyEightAndReturnSetsHold() throws {
         var value = 62
         let binding = Binding(get: { value }, set: { value = $0 })
-        let host = show(OnePlusStepperField("Hold at", value: binding, in: Int(FanHold.range.lowerBound)...Int(FanHold.range.upperBound),
+        let host = show(SamStepperField("Hold at", value: binding, in: Int(FanHold.range.lowerBound)...Int(FanHold.range.upperBound),
                                             unit: "°C").fixedSize(),
                         size: CGSize(width: 200, height: 40))
         let field = try XCTUnwrap(Self.textField(in: host))
@@ -90,7 +90,7 @@ final class FanHoldInteractionTests: XCTestCase {
                     FanCurveEditor(curve: FanHold.displayCurve(target: hold ?? 62), nowCelsius: 51, nowChip: "CPU avg 51 °C · 2,840 RPM",
                                    hold: hold, setHold: { _ in }) { _ in }
                 }
-                .padding(20).background(OnePlusLinearColor.window)
+                .padding(20).background(SamLinearColor.window)
                 let host = show(view, size: size, appearance: appearance)
                 settle(0.3)
                 let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))

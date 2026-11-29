@@ -1,7 +1,7 @@
 import AppKit
 import Darwin
 import ObjectiveC
-import OnePlusUI
+import SamUI
 import Observation
 import ServiceManagement
 import Synchronization
@@ -238,7 +238,7 @@ final class FanControlTests: XCTestCase {
         let service = FanControlService.shared
         let owner = "fan-view-visibility-test"
         let host = NSHostingView(rootView: FanControlView(owner: owner)
-            .environment(\.onePlusIsVisible, false))
+            .environment(\.samIsVisible, false))
         let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 338, height: 30),
                               styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -247,7 +247,7 @@ final class FanControlTests: XCTestCase {
         defer { window.close(); window.contentView = nil; service.stop(owner: owner) }
         for visible in [false, true, false, true, false] {
             host.rootView = FanControlView(owner: owner)
-                .environment(\.onePlusIsVisible, visible)
+                .environment(\.samIsVisible, visible)
             host.layoutSubtreeIfNeeded()
             try await Task.sleep(for: .milliseconds(50))
             XCTAssertEqual(service.pollOwnerCount, visible ? 1 : 0)

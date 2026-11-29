@@ -1,4 +1,4 @@
-import OnePlusUI
+import SamUI
 import SwiftUI
 
 /// A fixed RSync UI page on the editorial insets, for pages whose table or list scrolls inside the page.
@@ -6,7 +6,7 @@ struct RSyncFixedPane<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        OnePlusLinearEditorialFixedBody { content }
+        SamLinearEditorialFixedBody { content }
     }
 }
 
@@ -18,9 +18,9 @@ struct RSyncGroup<Content: View>: View {
 
     var body: some View {
         if let title {
-            OnePlusLinearAppletSection(title) { content }
+            SamLinearAppletSection(title) { content }
         } else {
-            OnePlusLinearAppletGroup { content }
+            SamLinearAppletGroup { content }
         }
     }
 }
@@ -36,8 +36,8 @@ struct RSyncSwitchRow: View {
     }
 
     var body: some View {
-        OnePlusLinearAppletRow(title, detail: detail) {
-            Toggle(title, isOn: $isOn).labelsHidden().toggleStyle(OnePlusLinearSwitchStyle())
+        SamLinearAppletRow(title, detail: detail) {
+            Toggle(title, isOn: $isOn).labelsHidden().toggleStyle(SamLinearSwitchStyle())
         }
     }
 }
@@ -52,11 +52,11 @@ struct RSyncPageToolbar<Leading: View, Trailing: View>: View {
     @ViewBuilder let trailing: Trailing
 
     var body: some View {
-        HStack(spacing: OnePlusLinearMetrics.appletActionGap) {
+        HStack(spacing: SamLinearMetrics.appletActionGap) {
             leading
-            Spacer(minLength: OnePlusLinearMetrics.appletActionGap)
+            Spacer(minLength: SamLinearMetrics.appletActionGap)
             trailing
         }
-        .frame(height: OnePlusLinearMetrics.button)
+        .frame(height: SamLinearMetrics.button)
     }
 }

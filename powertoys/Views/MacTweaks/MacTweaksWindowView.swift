@@ -1,6 +1,6 @@
 import AppKit
 import AVFoundation
-import OnePlusUI
+import SamUI
 import ServiceManagement
 import SwiftUI
 
@@ -11,14 +11,14 @@ enum MacTweaksLayout {
         height: windowSize.height - UtilityLayout.hiddenTitlebarBottomSurplus
     )
     static let sidebarWidth: CGFloat = 200
-    static let titlebarHeight = OnePlusMetrics.titleRow
-    static let contentInset = OnePlusMetrics.gutter
-    static let panelGap = OnePlusMetrics.cardGap
-    static let trafficLightVerticalOffset = OnePlusMetrics.trafficLightVerticalOffset
+    static let titlebarHeight = SamMetrics.titleRow
+    static let contentInset = SamMetrics.gutter
+    static let panelGap = SamMetrics.cardGap
+    static let trafficLightVerticalOffset = SamMetrics.trafficLightVerticalOffset
 }
 
 private enum MacTweaksModifiedTableLayout {
-    static let valueColumn = OnePlusMetrics.controlColumn + OnePlusMetrics.spacing[4]
+    static let valueColumn = SamMetrics.controlColumn + SamMetrics.spacing[4]
 }
 
 private struct MacTweaksCategory: Identifiable {
@@ -85,15 +85,15 @@ struct MacTweaksSettingsContent: View {
     @State private var notice: MacTweaksNotice?
 
     var body: some View {
-        VStack(spacing: OnePlusLinearMetrics.appletSectionGap) {
-            VStack(spacing: OnePlusLinearMetrics.appletSectionGap) {
-                OnePlusLinearAppletSection("Window") {
+        VStack(spacing: SamLinearMetrics.appletSectionGap) {
+            VStack(spacing: SamLinearMetrics.appletSectionGap) {
+                SamLinearAppletSection("Window") {
                     ForEach(Self.preferences, id: \.item.id) { preference in
                         if isLoaded {
                             MacTweaksPreferenceRows(
                                 itemID: preference.item.id,
                                 fields: preference.fields,
-                                controlWidth: OnePlusMetrics.wideControlColumn,
+                                controlWidth: SamMetrics.wideControlColumn,
                                 separator: preference.item.id != Self.preferences.last?.item.id,
                                 summary: preference.item.summary,
                                 revision: revision,
@@ -108,24 +108,24 @@ struct MacTweaksSettingsContent: View {
                             )
                         } else {
                             ForEach(preference.fields, id: \.identity) { field in
-                                OnePlusLinearAppletRow(field.label, value: "Loading…")
+                                SamLinearAppletRow(field.label, value: "Loading…")
                             }
                         }
                     }
                 }
-                OnePlusLinearAppletSection("Safety") {
-                    OnePlusLinearAppletRow("Keep original values", value: "On", systemImage: "clock.arrow.circlepath")
-                    OnePlusLinearAppletRow("Managed preferences", value: "Protected", systemImage: "building.columns")
-                    OnePlusLinearAppletRow("Changes made elsewhere", value: "Protected", systemImage: "lock")
+                SamLinearAppletSection("Safety") {
+                    SamLinearAppletRow("Keep original values", value: "On", systemImage: "clock.arrow.circlepath")
+                    SamLinearAppletRow("Managed preferences", value: "Protected", systemImage: "building.columns")
+                    SamLinearAppletRow("Changes made elsewhere", value: "Protected", systemImage: "lock")
                 }
             }
             Button("Review changes") {
                 ToolActionRouter.shared.open(toolID: "mac-tweaks", page: "modified")
             }
-            .buttonStyle(OnePlusLinearButtonStyle(.soft))
+            .buttonStyle(SamLinearButtonStyle(.soft))
             .frame(maxWidth: .infinity, alignment: .trailing)
             if let notice {
-                OnePlusBanner(notice.message, tone: notice.isError ? .error : .information)
+                SamBanner(notice.message, tone: notice.isError ? .error : .information)
             }
         }
         .task(id: revision) { await reloadPreferences() }
@@ -200,12 +200,12 @@ struct MacTweaksWindowView: View {
             LinearToolWindow(canvas: .macTweaks) { sidebar } content: { workspace }
             if let notice {
                 noticeView(notice)
-                    .padding(OnePlusLinearMetrics.gutter)
+                    .padding(SamLinearMetrics.gutter)
             }
         }
         .background(WindowAccessor(identifier: "mac-tweaks"))
         .background(MacTweaksVisibilityBinding(isVisible: $isWindowVisible))
-        .onePlusLiveUpdates()
+        .samLiveUpdates()
         .task {
             await Task.yield()
             micLock.setWindowOpen(true)
@@ -264,16 +264,16 @@ struct MacTweaksWindowView: View {
     }
 
     private var sidebar: some View {
-        OnePlusLinearSidebar {
-            OnePlusLinearSearchField("Search tweaks", text: $search)
+        SamLinearSidebar {
+            SamLinearSearchField("Search tweaks", text: $search)
                 .accessibilityIdentifier("mac-tweaks.search")
         } navigation: {
-            OnePlusLinearNavCaption("Everyday")
+            SamLinearNavCaption("Everyday")
             sidebarGroup("Everyday")
-            OnePlusLinearNavCaption("System")
+            SamLinearNavCaption("System")
             sidebarGroup("System")
         } bottom: {
-            OnePlusLinearNavRow(
+            SamLinearNavRow(
                 "Modified",
                 systemImage: "arrow.counterclockwise",
                 selected: !isSearching && selectedPage == "modified",
@@ -282,7 +282,7 @@ struct MacTweaksWindowView: View {
             ) {
                 if !modifiedEntries.isEmpty { navigate(to: "modified") }
             }
-            OnePlusLinearNavRow(
+            SamLinearNavRow(
                 "About",
                 systemImage: "info.circle",
                 selected: !isSearching && selectedPage == "about"
@@ -295,7 +295,7 @@ struct MacTweaksWindowView: View {
     private func sidebarGroup(_ name: String) -> some View {
         Group {
             ForEach(MacTweaksCategory.all.filter { $0.group == name }) { category in
-                OnePlusLinearNavRow(
+                SamLinearNavRow(
                     category.title,
                     systemImage: category.systemImage,
                     selected: !isSearching && selectedPage == category.id
@@ -310,19 +310,19 @@ struct MacTweaksWindowView: View {
     private var workspace: some View {
         LinearToolPane(page: $selectedPage, title: pageTitle) {
             if !isSearching && selectedPage == "input" {
-                OnePlusLinearIconButton(systemImage: "arrow.clockwise", help: "Refresh devices",
-                                        size: OnePlusLinearMetrics.toolbarButton) { refreshMicrophones() }
+                SamLinearIconButton(systemImage: "arrow.clockwise", help: "Refresh devices",
+                                        size: SamLinearMetrics.toolbarButton) { refreshMicrophones() }
                     .disabled(!micLock.isEnabled)
                     .accessibilityIdentifier("mac-tweaks.mic-lock.refresh")
             }
         } content: {
             if !isSearching && selectedPage == "modified" {
                 modifiedPage
-                    .padding(.top, OnePlusLinearMetrics.bodyTop)
-                    .padding(.horizontal, OnePlusLinearMetrics.gutter)
-                    .padding(.bottom, OnePlusLinearMetrics.gutter)
+                    .padding(.top, SamLinearMetrics.bodyTop)
+                    .padding(.horizontal, SamLinearMetrics.gutter)
+                    .padding(.bottom, SamLinearMetrics.gutter)
             } else {
-                OnePlusLinearPaneBody {
+                SamLinearPaneBody {
                     Group {
                         if isSearching { searchPage }
                         else if selectedPage == "about" { aboutPage }
@@ -357,10 +357,10 @@ struct MacTweaksWindowView: View {
 
     private var inputPage: some View {
         VStack(spacing: MacTweaksLayout.panelGap) {
-            OnePlusLinearAppletGroup {
+            SamLinearAppletGroup {
                 MacTweaksInlineRow("Mic Lock") {
                     Toggle("Mic Lock", isOn: Binding(get: { micLock.isEnabled }, set: micLock.setEnabled))
-                        .labelsHidden().toggleStyle(OnePlusLinearSwitchStyle())
+                        .labelsHidden().toggleStyle(SamLinearSwitchStyle())
                         .accessibilityLabel("Mic Lock")
                         .accessibilityIdentifier("mac-tweaks.mic-lock.enabled")
                 }
@@ -370,7 +370,7 @@ struct MacTweaksWindowView: View {
                     ForEach(0..<4, id: \.self) { index in
                         MacTweaksInlineRow(
                             index == 0 ? "Primary" : "Fallback \(index)",
-                            controlWidth: OnePlusMetrics.wideControlColumn,
+                            controlWidth: SamMetrics.wideControlColumn,
                             separator: index < 3
                         ) {
                             microphoneMenu(index: index)
@@ -380,7 +380,7 @@ struct MacTweaksWindowView: View {
                 MacTweaksPanel("Current input", glyph: .microphone) {
                     MacTweaksInlineRow("Microphone", separator: true) {
                         Text(currentMicrophoneName).lineLimit(1)
-                            .onePlusText(.control)
+                            .samText(.control)
                     }
                     if micLock.volume != nil {
                         MacTweaksInlineRow("Input volume", separator: true) { inputVolumeControl }
@@ -388,17 +388,17 @@ struct MacTweaksWindowView: View {
                     if micLock.muted != nil {
                         MacTweaksInlineRow("Mute microphone", separator: true) {
                             Toggle("Mute microphone", isOn: Binding(get: { micLock.muted ?? false }, set: micLock.setMuted))
-                                .labelsHidden().toggleStyle(OnePlusLinearSwitchStyle())
+                                .labelsHidden().toggleStyle(SamLinearSwitchStyle())
                                 .accessibilityLabel("Mute microphone")
                         }
                     }
-                    MacTweaksInlineRow("Input level", controlWidth: OnePlusMetrics.wideControlColumn) { inputLevelControl }
+                    MacTweaksInlineRow("Input level", controlWidth: SamMetrics.wideControlColumn) { inputLevelControl }
                 }
             }
-            OnePlusLinearAppletGroup {
+            SamLinearAppletGroup {
                 MacTweaksInlineRow("Open at login", separator: true) {
                     Toggle("Open at login", isOn: Binding(get: { opensAtLogin }, set: setOpenAtLogin))
-                        .labelsHidden().toggleStyle(OnePlusLinearSwitchStyle())
+                        .labelsHidden().toggleStyle(SamLinearSwitchStyle())
                         .accessibilityLabel("Open at login")
                 }
                 MacTweaksInlineRow("Audio service") {
@@ -408,7 +408,7 @@ struct MacTweaksWindowView: View {
             }
             preferencePanel("Keyboard", glyph: .keyboard, itemIDs: ["input.press-hold"])
             if let message = meter.error ?? micLock.message {
-                OnePlusBanner(message, tone: .error)
+                SamBanner(message, tone: .error)
             }
         }
     }
@@ -421,17 +421,17 @@ struct MacTweaksWindowView: View {
                     set: { enabled in
                         setAwakeMode(enabled ? .indefinite : .passive)
                     }
-                )).labelsHidden().toggleStyle(OnePlusLinearSwitchStyle())
+                )).labelsHidden().toggleStyle(SamLinearSwitchStyle())
                     .accessibilityLabel("Keep this Mac awake")
             }
             MacTweaksInlineRow("Duration", separator: true) { awakeDurationMenu }
             MacTweaksInlineRow("Keep display on", separator: true) {
                 Toggle("Keep display on", isOn: Binding(get: { awake.configuration.keepDisplayOn }, set: awake.setKeepDisplayOn))
-                    .labelsHidden().toggleStyle(OnePlusLinearSwitchStyle())
+                    .labelsHidden().toggleStyle(SamLinearSwitchStyle())
                     .accessibilityLabel("Keep display on")
             }
             MacTweaksInlineRow("Status") {
-                Text(awakeStatusText).onePlusText(.mono)
+                Text(awakeStatusText).samText(.mono)
                     .foregroundStyle(awake.assertionError == nil ? MacTweaksPalette.secondary : MacTweaksPalette.accent)
                     .lineLimit(1)
             }
@@ -446,12 +446,12 @@ struct MacTweaksWindowView: View {
         let results = TweakSearch.results(for: trimmedSearch, in: allWorkingItems)
         return Group {
             if results.isEmpty {
-                OnePlusLinearEmptyState(
+                SamLinearEmptyState(
                     "No matching settings",
                     systemImage: "magnifyingglass"
                 ) {
                     Button("Clear search") { search = "" }
-                        .buttonStyle(OnePlusLinearButtonStyle(.soft))
+                        .buttonStyle(SamLinearButtonStyle(.soft))
                 }
                 .frame(maxWidth: .infinity, minHeight: 410)
             } else {
@@ -469,7 +469,7 @@ struct MacTweaksWindowView: View {
             if item.id == "mic-lock" {
                 MacTweaksInlineRow("Enabled") {
                     Toggle("Mic Lock", isOn: Binding(get: { micLock.isEnabled }, set: micLock.setEnabled))
-                        .labelsHidden().toggleStyle(OnePlusLinearSwitchStyle())
+                        .labelsHidden().toggleStyle(SamLinearSwitchStyle())
                         .accessibilityLabel("Mic Lock")
                 }
             } else if item.id == "helper.keep-awake" {
@@ -477,7 +477,7 @@ struct MacTweaksWindowView: View {
                     Toggle("Keep this Mac awake", isOn: Binding(
                         get: { awake.configuration.mode != .passive },
                         set: { setAwakeMode($0 ? .indefinite : .passive) }
-                    )).labelsHidden().toggleStyle(OnePlusLinearSwitchStyle())
+                    )).labelsHidden().toggleStyle(SamLinearSwitchStyle())
                         .accessibilityLabel("Keep this Mac awake")
                 }
             } else {
@@ -489,16 +489,16 @@ struct MacTweaksWindowView: View {
     private var modifiedPage: some View {
         Group {
             if modifiedEntries.isEmpty {
-                OnePlusLinearEmptyState(
+                SamLinearEmptyState(
                     "No modified settings",
                     systemImage: "checkmark.circle"
                 )
                 .frame(maxWidth: .infinity, minHeight: 390)
             } else {
-                VStack(spacing: OnePlusLinearMetrics.appletFooterGap) {
+                VStack(spacing: SamLinearMetrics.appletFooterGap) {
                     modifiedTable
                     Button("Reset all", role: .destructive) { showsResetAllConfirmation = true }
-                        .buttonStyle(OnePlusLinearButtonStyle(.destructive))
+                        .buttonStyle(SamLinearButtonStyle(.destructive))
                 }
             }
         }
@@ -506,14 +506,14 @@ struct MacTweaksWindowView: View {
 
     private var modifiedTable: some View {
                 MacTweaksPanel("Modified settings", glyph: .apps) {
-                    HStack(spacing: OnePlusMetrics.spacing[3]) {
+                    HStack(spacing: SamMetrics.spacing[3]) {
                         Text("Setting").frame(maxWidth: .infinity, alignment: .leading)
                         Text("Current").frame(width: MacTweaksModifiedTableLayout.valueColumn, alignment: .leading)
                         Text("Original").frame(width: MacTweaksModifiedTableLayout.valueColumn, alignment: .leading)
-                        Color.clear.frame(width: OnePlusMetrics.controlHeight)
+                        Color.clear.frame(width: SamMetrics.controlHeight)
                     }
-                    .padding(.horizontal, OnePlusMetrics.cardPadding - OnePlusTable.cellInset)
-                    .onePlusTableHeader()
+                    .padding(.horizontal, SamMetrics.cardPadding - SamTable.cellInset)
+                    .samTableHeader()
                     ScrollView {
                         LazyVStack(spacing: 0) {
                             ForEach(MacTweaksCategory.all) { category in
@@ -523,14 +523,14 @@ struct MacTweaksWindowView: View {
                                     Button { navigate(to: category.id) } label: {
                                         HStack(spacing: 8) {
                                             Image(systemName: category.glyph.systemImage).font(.system(size: 13)).frame(width: 13)
-                                            Text(category.title).onePlusText(.cardTitle)
-                                            Image(systemName: "chevron.right").onePlusText(.caption)
+                                            Text(category.title).samText(.cardTitle)
+                                            Image(systemName: "chevron.right").samText(.caption)
                                             Spacer()
                                         }
                                         .foregroundStyle(MacTweaksPalette.secondary)
-                                        .padding(.horizontal, OnePlusMetrics.cardPadding)
-                                        .frame(height: OnePlusMetrics.navRowHeight)
-                                    }.buttonStyle(OnePlusInteractionStyle())
+                                        .padding(.horizontal, SamMetrics.cardPadding)
+                                        .frame(height: SamMetrics.navRowHeight)
+                                    }.buttonStyle(SamInteractionStyle())
                                     ForEach(Array(zip(entries.indices, entries)), id: \.1.id) { index, entry in
                                         modifiedRow(entry, index: index)
                                     }
@@ -538,13 +538,13 @@ struct MacTweaksWindowView: View {
                             }
                         }
                     }
-                    .onePlusScrollIndicators()
+                    .samScrollIndicators()
                 }
     }
 
     private func modifiedRow(_ entry: MacTweaksModifiedEntry, index: Int) -> some View {
-        HStack(spacing: OnePlusMetrics.spacing[3]) {
-            Text(entry.field.label).onePlusText(.row)
+        HStack(spacing: SamMetrics.spacing[3]) {
+            Text(entry.field.label).samText(.row)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text(MacTweaksPreferenceValue.label(for: entry.currentSelection, field: entry.field))
                 .frame(width: MacTweaksModifiedTableLayout.valueColumn, alignment: .leading)
@@ -559,31 +559,31 @@ struct MacTweaksWindowView: View {
                 } catch { showError(error.localizedDescription) }
             } label: {
                 Image(systemName: "arrow.counterclockwise")
-                    .frame(width: OnePlusLinearMetrics.toolbarButton, height: OnePlusLinearMetrics.toolbarButton)
+                    .frame(width: SamLinearMetrics.toolbarButton, height: SamLinearMetrics.toolbarButton)
             }
-            .buttonStyle(OnePlusLinearButtonStyle())
-            .frame(width: OnePlusMetrics.controlHeight)
+            .buttonStyle(SamLinearButtonStyle())
+            .frame(width: SamMetrics.controlHeight)
             .help("Reset \(entry.field.label)")
             .accessibilityLabel("Reset \(entry.field.label)")
         }
-        .onePlusText(.control)
-        .padding(.horizontal, OnePlusMetrics.cardPadding - OnePlusTable.cellInset)
-        .onePlusTableRow(index: index)
+        .samText(.control)
+        .padding(.horizontal, SamMetrics.cardPadding - SamTable.cellInset)
+        .samTableRow(index: index)
     }
 
     private var aboutPage: some View {
-        VStack(alignment: .leading, spacing: OnePlusLinearMetrics.appletSectionGap) {
-            OnePlusLinearAppletGroup {
-                HStack(spacing: OnePlusLinearMetrics.toolRowGap) {
+        VStack(alignment: .leading, spacing: SamLinearMetrics.appletSectionGap) {
+            SamLinearAppletGroup {
+                HStack(spacing: SamLinearMetrics.toolRowGap) {
                     Image("MacTweaksLogo").resizable().aspectRatio(contentMode: .fit)
                         .frame(width: MainPaneMetrics.headerIcon, height: MainPaneMetrics.headerIcon)
-                    Text("Mac Tweaks").font(.system(size: OnePlusLinearMetrics.body, weight: .semibold))
-                        .foregroundStyle(OnePlusLinearColor.ink)
+                    Text("Mac Tweaks").font(.system(size: SamLinearMetrics.body, weight: .semibold))
+                        .foregroundStyle(SamLinearColor.ink)
                         .help("Small controls for the way you use your Mac. Part of MacPowerToys.")
                     Spacer()
                     LinearCaption(appVersion)
                 }
-                .padding(.horizontal, OnePlusLinearMetrics.appletRowPadding)
+                .padding(.horizontal, SamLinearMetrics.appletRowPadding)
                 .padding(.vertical, MainPaneMetrics.headerPadding)
                 aboutRow("Preferences", value: "Exact-value backup and restore", separator: true)
                 aboutRow("System access", value: "Requested only when selected")
@@ -601,7 +601,7 @@ struct MacTweaksWindowView: View {
     }
 
     private func aboutRow(_ label: String, value: String, separator: Bool = false) -> some View {
-        OnePlusLinearAppletRow(label, value: value).help(value)
+        SamLinearAppletRow(label, value: value).help(value)
     }
 
     private func preferencePanel(_ title: String, glyph: MacTweaksGlyphName, itemIDs: [String]) -> some View {
@@ -621,7 +621,7 @@ struct MacTweaksWindowView: View {
         MacTweaksPreferenceRows(
             itemID: item.id,
             fields: TweakPreferences.fields(for: item.id),
-            controlWidth: OnePlusMetrics.wideControlColumn,
+            controlWidth: SamMetrics.wideControlColumn,
             separator: separator,
             summary: item.summary,
             revision: preferenceRevision,
@@ -744,17 +744,17 @@ struct MacTweaksWindowView: View {
     }
 
     private func noticeView(_ notice: MacTweaksNotice) -> some View {
-        OnePlusBanner(notice.message, tone: notice.isError ? .error : .information) {
+        SamBanner(notice.message, tone: notice.isError ? .error : .information) {
             if let title = notice.actionTitle,
                let bundleID = notice.targetBundleIdentifier,
                let name = notice.targetName {
                 Button(title) { restartRequest = (name, bundleID) }
-                    .buttonStyle(OnePlusButtonStyle(.ghost))
+                    .buttonStyle(SamButtonStyle(.ghost))
             }
             Button { self.notice = nil } label: {
                 Image(systemName: "xmark")
             }
-            .buttonStyle(OnePlusButtonStyle(.icon))
+            .buttonStyle(SamButtonStyle(.icon))
             .accessibilityLabel("Dismiss")
         }
         .accessibilityElement(children: .contain)
@@ -829,21 +829,21 @@ struct MacTweaksWindowView: View {
             choices.append((saved.uid, "\(saved.name) (Unavailable)"))
         }
         choices.append(contentsOf: micLock.devices.map { ($0.id, $0.name) })
-        return OnePlusLinearSelect(
+        return SamLinearSelect(
             choices: choices,
             selection: Binding(
                 get: { saved?.uid ?? "" },
                 set: { micLock.setSavedInput($0.isEmpty ? nil : $0, at: index) }
             ),
             accessibilityLabel: index == 0 ? "Primary microphone" : "Fallback \(index) microphone",
-            width: OnePlusMetrics.wideControlColumn
+            width: SamMetrics.wideControlColumn
         )
         .disabled(!micLock.isEnabled)
     }
 
     private var inputVolumeControl: some View {
         HStack(spacing: 8) {
-            OnePlusLinearSlider("Input volume", value: Binding(
+            SamLinearSlider("Input volume", value: Binding(
                 get: { Double(micLock.volume ?? 0) },
                 set: { micLock.setVolume(Float($0)) }
             ))
@@ -855,12 +855,12 @@ struct MacTweaksWindowView: View {
 
     @ViewBuilder
     private var inputLevelControl: some View {
-        HStack(spacing: OnePlusMetrics.spacing[3]) {
-            OnePlusSegmentBar(
+        HStack(spacing: SamMetrics.spacing[3]) {
+            SamSegmentBar(
                 values: Array(repeating: 1, count: 20),
                 colors: (0..<20).map { index in
                     meter.permission == .authorized && Float(index) / 20 < meter.level
-                        ? OnePlusColor.chartLine : OnePlusColor.track
+                        ? SamColor.chartLine : SamColor.track
                 }
             )
             .accessibilityLabel("Input level")
@@ -888,7 +888,7 @@ struct MacTweaksWindowView: View {
             (.oneHour, "1 hour")
         ]
         if mode == .custom { choices.append((.custom, awakeDurationLabel(mode))) }
-        return OnePlusLinearSelect(
+        return SamLinearSelect(
             choices: choices,
             selection: Binding(
                 get: { mode },
@@ -968,7 +968,7 @@ struct MacTweaksWindowView: View {
 }
 
 private struct MacTweaksVisibilityBinding: View {
-    @Environment(\.onePlusIsVisible) private var sharedVisibility
+    @Environment(\.samIsVisible) private var sharedVisibility
     @Binding var isVisible: Bool
 
     var body: some View {
@@ -985,7 +985,7 @@ private struct MacTweaksInlineRow<Control: View>: View {
     let control: Control
     init(
         _ title: String,
-        controlWidth: CGFloat = OnePlusMetrics.controlColumn,
+        controlWidth: CGFloat = SamMetrics.controlColumn,
         separator: Bool = false,
         @ViewBuilder control: () -> Control
     ) {
@@ -995,7 +995,7 @@ private struct MacTweaksInlineRow<Control: View>: View {
         self.control = control()
     }
     var body: some View {
-        OnePlusLinearAppletRow(title) { control }
+        SamLinearAppletRow(title) { control }
     }
 }
 
@@ -1011,6 +1011,6 @@ private struct MacTweaksBorderedButton: View {
             if let symbol { Label(title, systemImage: symbol) }
             else { Text(title) }
         }
-        .buttonStyle(OnePlusLinearButtonStyle(.soft))
+        .buttonStyle(SamLinearButtonStyle(.soft))
     }
 }

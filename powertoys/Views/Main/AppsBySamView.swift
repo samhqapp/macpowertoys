@@ -1,5 +1,5 @@
 import AppKit
-import OnePlusUI
+import SamUI
 import SwiftUI
 
 /// One of the owner's other Mac apps on the Apps by Sam page.
@@ -45,10 +45,10 @@ nonisolated struct SamApp: Identifiable, Sendable {
         Set(all.map(\.bundleID).filter { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil })
     }
 
-    @MainActor func action(installed: Bool) -> OnePlusLinearAppAction {
-        if installed { return OnePlusLinearAppAction("Open") { open() } }
-        guard let download else { return OnePlusLinearAppAction("Get", help: "Not available yet", action: nil) }
-        return OnePlusLinearAppAction("Get") { NSWorkspace.shared.open(download) }
+    @MainActor func action(installed: Bool) -> SamLinearAppAction {
+        if installed { return SamLinearAppAction("Open") { open() } }
+        guard let download else { return SamLinearAppAction("Get", help: "Not available yet", action: nil) }
+        return SamLinearAppAction("Get") { NSWorkspace.shared.open(download) }
     }
 
     @MainActor private func open() {
@@ -68,19 +68,19 @@ struct AppsBySamView: View {
 
     var body: some View {
         let pro = SamApp.pro
-        OnePlusLinearEditorialBody {
-            OnePlusLinearPageTitle(Self.title, subtitle: "My other Mac apps. Each one runs on its own.")
-            OnePlusLinearAppShelf {
-                OnePlusLinearFeaturedApp(pro.name, detail: pro.summary, icon: pro.image, price: pro.price,
+        SamLinearEditorialBody {
+            SamLinearPageTitle(Self.title, subtitle: "My other Mac apps. Each one runs on its own.")
+            SamLinearAppShelf {
+                SamLinearFeaturedApp(pro.name, detail: pro.summary, icon: pro.image, price: pro.price,
                                          action: pro.action(installed: installed.contains(pro.bundleID)))
             } covers: {
                 ForEach(SamApp.covered, id: \.app.id) { app, cover in
-                    OnePlusLinearAppCoverCard(app.name, summary: app.summary, icon: app.image, cover: Image(cover),
+                    SamLinearAppCoverCard(app.name, summary: app.summary, icon: app.image, cover: Image(cover),
                                               action: app.action(installed: installed.contains(app.bundleID)))
                 }
             } rows: {
                 ForEach(SamApp.listed) { app in
-                    OnePlusLinearAppRow(app.name, summary: app.summary, icon: app.image,
+                    SamLinearAppRow(app.name, summary: app.summary, icon: app.image,
                                         separator: app.id != SamApp.listed.first?.id,
                                         action: app.action(installed: installed.contains(app.bundleID)))
                 }

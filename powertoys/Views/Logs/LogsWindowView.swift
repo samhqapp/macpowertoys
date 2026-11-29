@@ -1,5 +1,5 @@
 import AppKit
-import OnePlusUI
+import SamUI
 import OSLog
 import SwiftUI
 import UniformTypeIdentifiers
@@ -350,19 +350,19 @@ private struct LogsSidebar: View {
     }
 
     var body: some View {
-        OnePlusLinearSidebar {
-            OnePlusLinearSearchField("Search logs", text: $search, accessibilityIdentifier: "logs.search",
+        SamLinearSidebar {
+            SamLinearSearchField("Search logs", text: $search, accessibilityIdentifier: "logs.search",
                                      focusTrigger: searchFocus)
         } navigation: {
-            OnePlusLinearNavCaption("Sources")
-            OnePlusLinearNavRow(
+            SamLinearNavCaption("Sources")
+            SamLinearNavRow(
                 "Internal",
                 systemImage: LogsPage.internalLogs.icon,
                 selected: page == .internalLogs,
                 count: logManager.logs.count
             ) { page = .internalLogs }
                 .keyboardShortcut("1")
-            OnePlusLinearNavRow(
+            SamLinearNavRow(
                 "System issues",
                 systemImage: LogsPage.systemIssues.icon,
                 selected: page == .systemIssues,
@@ -370,9 +370,9 @@ private struct LogsSidebar: View {
             ) { page = .systemIssues }
                 .keyboardShortcut("2")
 
-            OnePlusLinearNavCaption("Levels")
+            SamLinearNavCaption("Levels")
             ForEach(LogLevel.allCases, id: \.self) { level in
-                OnePlusLinearNavRow(
+                SamLinearNavRow(
                     level.name,
                     systemImage: selectedLevels.contains(level) ? level.icon : "circle",
                     count: count(for: level)
@@ -380,7 +380,7 @@ private struct LogsSidebar: View {
                     .accessibilityValue(selectedLevels.contains(level) ? "Included" : "Excluded")
             }
         } bottom: {
-            OnePlusLinearNavRow("Settings", systemImage: "gearshape", selected: page == .settings, shortcut: "⌘,") {
+            SamLinearNavRow("Settings", systemImage: "gearshape", selected: page == .settings, shortcut: "⌘,") {
                 page = .settings
             }
                 .keyboardShortcut(",")
@@ -420,11 +420,11 @@ private struct LogsSidebar: View {
 }
 
 private struct LogsPageView: View {
-    private static let columns: [OnePlusGridColumn] = [
-        OnePlusGridColumn("Time", width: 168, textRole: .mono),
-        OnePlusGridColumn("Level", width: 96, textColor: OnePlusLinearColor.secondary),
-        OnePlusGridColumn("Source", width: 215),
-        OnePlusGridColumn("Message", width: 500)
+    private static let columns: [SamGridColumn] = [
+        SamGridColumn("Time", width: 168, textRole: .mono),
+        SamGridColumn("Level", width: 96, textColor: SamLinearColor.secondary),
+        SamGridColumn("Source", width: 215),
+        SamGridColumn("Message", width: 500)
     ]
 
     let page: LogsPage
@@ -462,41 +462,41 @@ private struct LogsPageView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: OnePlusLinearMetrics.sectionGap) {
-            HStack(spacing: OnePlusLinearMetrics.appletActionGap) {
+        VStack(alignment: .leading, spacing: SamLinearMetrics.sectionGap) {
+            HStack(spacing: SamLinearMetrics.appletActionGap) {
                 if page == .systemIssues {
-                    OnePlusLinearSelect(
+                    SamLinearSelect(
                         choices: SystemLogRange.allCases.map { ($0, $0.title) },
                         selection: $systemRange,
                         accessibilityLabel: "System log time range",
-                        width: OnePlusLinearControlWidth.regular
+                        width: SamLinearControlWidth.regular
                     )
-                    OnePlusLinearIconButton(systemImage: "arrow.clockwise", help: "Refresh system issues",
-                                            size: OnePlusLinearMetrics.toolbarButton) { systemLogs.refresh(range: systemRange) }
+                    SamLinearIconButton(systemImage: "arrow.clockwise", help: "Refresh system issues",
+                                            size: SamLinearMetrics.toolbarButton) { systemLogs.refresh(range: systemRange) }
                         .disabled(systemLogs.isLoading)
                 }
-                OnePlusLinearSelect(
+                SamLinearSelect(
                     choices: [(String?.none, "All sources")] + sources.map { (Optional($0), $0) },
                     selection: $sourceFilter,
                     accessibilityLabel: "Log source",
-                    width: OnePlusLinearControlWidth.regular
+                    width: SamLinearControlWidth.regular
                 )
                 Spacer(minLength: 0)
                 LinearCaption(summary)
                 if page == .systemIssues {
                     Image(systemName: "info.circle")
-                        .foregroundStyle(OnePlusLinearColor.muted)
+                        .foregroundStyle(SamLinearColor.muted)
                         .help("Reads macOS errors and faults on demand, up to \(SystemLogReader.maximumEntries) entries. System issues are not stored.")
                         .accessibilityLabel("System issues are read on demand, limited to \(SystemLogReader.maximumEntries) entries, and not stored.")
                 }
-                Button("Copy") { copyRows() }.buttonStyle(OnePlusLinearButtonStyle(.soft)).disabled(visibleRows.isEmpty)
-                Button("Export") { exportRows() }.buttonStyle(OnePlusLinearButtonStyle(.soft)).disabled(visibleRows.isEmpty || isExporting)
+                Button("Copy") { copyRows() }.buttonStyle(SamLinearButtonStyle(.soft)).disabled(visibleRows.isEmpty)
+                Button("Export") { exportRows() }.buttonStyle(SamLinearButtonStyle(.soft)).disabled(visibleRows.isEmpty || isExporting)
             }
             if let error = logManager.persistenceError, page == .internalLogs {
-                OnePlusLinearBanner(.error, title: "Internal log storage is unavailable: \(error)") { EmptyView() }
+                SamLinearBanner(.error, title: "Internal log storage is unavailable: \(error)") { EmptyView() }
             }
             if let error = systemLogs.errorMessage, page == .systemIssues {
-                OnePlusLinearBanner(.error, title: error) {
+                SamLinearBanner(.error, title: error) {
                     Button("Try Again") { systemLogs.refresh(range: systemRange) }
                 }
             }
@@ -504,31 +504,31 @@ private struct LogsPageView: View {
                 ProgressView("Reading system issues…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if visibleRows.isEmpty {
-                OnePlusLinearEmptyState(
+                SamLinearEmptyState(
                     page == .internalLogs ? "No internal logs" : "No system issues",
                     systemImage: page == .internalLogs ? "doc.text" : "checkmark.circle"
                 )
                     .frame(maxHeight: .infinity)
             } else {
-                OnePlusLinearAppletGroup {
+                SamLinearAppletGroup {
                     Table(visibleRows, selection: $selection, sortOrder: sortBinding) {
                         TableColumn("Time", value: \LogsRow.timestamp) { row in
                             Text(row.time)
                                 .textSelection(.enabled)
-                                .onePlusTableCell(Self.columns[0], position: .first)
+                                .samTableCell(Self.columns[0], position: .first)
                         }
                         .width(Self.columns[0].width)
                         TableColumn("Level", value: \LogsRow.level) { row in
-                            HStack(spacing: OnePlusLinearSpace.tight) {
+                            HStack(spacing: SamLinearSpace.tight) {
                                 Image(systemName: row.symbol)
                                     .foregroundStyle(levelGlyphColor(row))
                                     .accessibilityHidden(true)
-                                    .frame(width: OnePlusLinearMetrics.navIcon, alignment: .leading)
+                                    .frame(width: SamLinearMetrics.navIcon, alignment: .leading)
                                 Text(row.level)
                                     .lineLimit(1)
                             }
                                 .textSelection(.enabled)
-                                .onePlusTableCell(Self.columns[1])
+                                .samTableCell(Self.columns[1])
                         }
                         .width(Self.columns[1].width)
                         TableColumn("Source", value: \LogsRow.source) { row in
@@ -536,7 +536,7 @@ private struct LogsPageView: View {
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                                 .textSelection(.enabled)
-                                .onePlusTableCell(Self.columns[2])
+                                .samTableCell(Self.columns[2])
                         }
                         .width(Self.columns[2].width)
                         TableColumn("Message", value: \LogsRow.message) { row in
@@ -544,7 +544,7 @@ private struct LogsPageView: View {
                                 .lineLimit(1)
                                 .truncationMode(.tail)
                                 .textSelection(.enabled)
-                                .onePlusTableCell(Self.columns[3], position: .last)
+                                .samTableCell(Self.columns[3], position: .last)
                         }
                         .width(min: 300, ideal: Self.columns[3].width)
                     }
@@ -553,20 +553,20 @@ private struct LogsPageView: View {
                     } primaryAction: { selected in
                         detailID = selected.first
                     }
-                    .onePlusNativeTable(columns: Self.columns)
+                    .samNativeTable(columns: Self.columns)
                 }
                 .frame(maxHeight: .infinity)
             }
             if page == .internalLogs {
                 Button("Clear Logs", role: .destructive) { confirmClear = true }
-                    .buttonStyle(OnePlusLinearButtonStyle(.destructive))
+                    .buttonStyle(SamLinearButtonStyle(.destructive))
                     .disabled(logManager.logs.isEmpty)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(.top, OnePlusLinearEditorialMetrics.bodyTop)
-        .padding(.horizontal, OnePlusLinearEditorialMetrics.gutter)
-        .padding(.bottom, OnePlusLinearEditorialMetrics.bottom)
+        .padding(.top, SamLinearEditorialMetrics.bodyTop)
+        .padding(.horizontal, SamLinearEditorialMetrics.gutter)
+        .padding(.bottom, SamLinearEditorialMetrics.bottom)
         .accessibilityIdentifier("logs.\(page.rawValue)")
         .task {
             sortOrder = LogsPresentation.sortOrder(column: sortColumn, direction: sortDirection)
@@ -690,12 +690,12 @@ private struct LogsPageView: View {
     }
 
     private func levelGlyphColor(_ row: LogsRow) -> Color {
-        if row.level == SystemLogLine.Level.fault.rawValue { return OnePlusLinearColor.destructiveText }
+        if row.level == SystemLogLine.Level.fault.rawValue { return SamLinearColor.destructiveText }
         switch row.levelFilter {
-        case .error: return OnePlusLinearColor.destructiveText
-        case .warning: return OnePlusLinearColor.warning
-        case .info: return OnePlusLinearColor.secondary
-        case .debug: return OnePlusLinearColor.muted
+        case .error: return SamLinearColor.destructiveText
+        case .warning: return SamLinearColor.warning
+        case .info: return SamLinearColor.secondary
+        case .debug: return SamLinearColor.muted
         }
     }
 
@@ -744,44 +744,44 @@ struct LogDetailSheet: View {
     let close: () -> Void
 
     var body: some View {
-        OnePlusLinearSheet("Log Entry", width: .large, close: close) {
+        SamLinearSheet("Log Entry", width: .large, close: close) {
             ScrollView {
-                VStack(alignment: .leading, spacing: OnePlusLinearSpace.section) {
-                    OnePlusLinearAppletGroup {
+                VStack(alignment: .leading, spacing: SamLinearSpace.section) {
+                    SamLinearAppletGroup {
                         detailRow("Time", row.detailTime)
                         detailRow("Level", row.level)
                         detailRow("Source", row.source)
                     }
                     Text(row.message)
                         .font(.system(size: CGFloat(fontSize), design: .monospaced))
-                        .foregroundStyle(OnePlusLinearColor.ink)
+                        .foregroundStyle(SamLinearColor.ink)
                         .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, minHeight: OnePlusLinearSpace.page * 4, alignment: .topLeading)
-                        .padding(OnePlusLinearMetrics.appletRowPadding)
-                        .background(OnePlusLinearColor.fillGroup,
-                                    in: RoundedRectangle(cornerRadius: OnePlusLinearMetrics.appletGroupRadius, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: OnePlusLinearMetrics.appletGroupRadius, style: .continuous)
-                            .strokeBorder(OnePlusLinearColor.line, lineWidth: 1))
+                        .frame(maxWidth: .infinity, minHeight: SamLinearSpace.page * 4, alignment: .topLeading)
+                        .padding(SamLinearMetrics.appletRowPadding)
+                        .background(SamLinearColor.fillGroup,
+                                    in: RoundedRectangle(cornerRadius: SamLinearMetrics.appletGroupRadius, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: SamLinearMetrics.appletGroupRadius, style: .continuous)
+                            .strokeBorder(SamLinearColor.line, lineWidth: 1))
                 }
             }
-            .onePlusScrollIndicators()
-            .frame(maxHeight: OnePlusWindowCanvas.logs.size.height / 2)
+            .samScrollIndicators()
+            .frame(maxHeight: SamWindowCanvas.logs.size.height / 2)
         } footer: {
             Button("Copy Message") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(row.message, forType: .string)
             }
-            .buttonStyle(OnePlusLinearButtonStyle(.push))
+            .buttonStyle(SamLinearButtonStyle(.push))
             Button("Done", action: close)
                 .keyboardShortcut(.defaultAction)
-                .buttonStyle(OnePlusLinearButtonStyle(.push))
+                .buttonStyle(SamLinearButtonStyle(.push))
         }
     }
 
     /// A label and a selectable value, so time, level, and source copy like the message.
     private func detailRow(_ label: String, _ value: String) -> some View {
-        OnePlusLinearAppletRow(label) {
-            Text(value).linearText(color: OnePlusLinearColor.secondary).textSelection(.enabled)
+        SamLinearAppletRow(label) {
+            Text(value).linearText(color: SamLinearColor.secondary).textSelection(.enabled)
                 .lineLimit(1).truncationMode(.middle).help(value)
         }
     }
@@ -789,7 +789,7 @@ struct LogDetailSheet: View {
 
 struct LogsSettingsPage: View {
     var body: some View {
-        OnePlusLinearEditorialBody {
+        SamLinearEditorialBody {
             LogsSettingsView()
         }
         .accessibilityIdentifier("logs.settings")
@@ -800,19 +800,19 @@ struct LogsSettingsView: View {
     @AppStorage("logs.fontSize") private var fontSize = 11
 
     var body: some View {
-        OnePlusLinearAppletSection("Event Viewer") {
-            OnePlusLinearAppletRow("Font size", systemImage: "textformat.size") {
-                OnePlusLinearSelect(
+        SamLinearAppletSection("Event Viewer") {
+            SamLinearAppletRow("Font size", systemImage: "textformat.size") {
+                SamLinearSelect(
                     choices: [(10, "Small"), (11, "Medium"), (12, "Default"), (14, "Large")],
                     selection: $fontSize,
                     accessibilityLabel: "Log font size",
-                    width: OnePlusLinearControlWidth.regular
+                    width: SamLinearControlWidth.regular
                 )
             }
             .help("Used for selectable log detail text.")
-            OnePlusLinearAppletRow("Retention", value: "\(LogManager.retentionDays) days", systemImage: "calendar")
+            SamLinearAppletRow("Retention", value: "\(LogManager.retentionDays) days", systemImage: "calendar")
                 .help("Fixed policy for internal logs.")
-            OnePlusLinearAppletRow("System issues", value: "Not stored", systemImage: "exclamationmark.triangle")
+            SamLinearAppletRow("System issues", value: "Not stored", systemImage: "exclamationmark.triangle")
                 .help("Read from macOS only when requested.")
         }
     }

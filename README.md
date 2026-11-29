@@ -169,7 +169,7 @@ make build          # or: make build ADHOC=1 without an Apple Development identi
 
 [Development guide](docs/DEVELOPMENT.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Build your own tool](docs/MARKETPLACE_TOOLS.md)
 
-Partition Manager, System Cleaner, Task Manager, and Sam's Network Utilities are separate apps now. Every window uses [OnePlusUI](https://github.com/samhqapp/oneplus-ui), a SwiftUI component package.
+Partition Manager, System Cleaner, Task Manager, and Sam's Network Utilities are separate apps now. Every window uses [Sam UI](https://github.com/samhqapp/sam-ui), a SwiftUI component package.
 
 </details>
 

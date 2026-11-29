@@ -1,6 +1,6 @@
 import Cocoa
 import SwiftUI
-import OnePlusUI
+import SamUI
 
 private let colorPanelOpaqueConfigurationRetryDelays: [TimeInterval] = [0.1, 0.3]
 private let rulerColorPanelIdentifier = NSUserInterfaceItemIdentifier("ruler-color-panel")
@@ -117,9 +117,9 @@ class RulerColorWell: NSColorWell {
         let line = NSBezierPath(roundedRect: swatch.insetBy(dx: hairline / 2, dy: hairline / 2),
                                 xRadius: radius - hairline / 2, yRadius: radius - hairline / 2)
         line.lineWidth = hairline
-        NSColor(OnePlusLinearColor.quietSwatchLine).setStroke()
+        NSColor(SamLinearColor.quietSwatchLine).setStroke()
         line.stroke()
-        if window?.firstResponder == self, OnePlusFocusPolicy.shared.showsFocus {
+        if window?.firstResponder == self, SamFocusPolicy.shared.showsFocus {
             RulerQuietRaised.drawFocus(well, radius: look.radius)
         }
     }
@@ -140,7 +140,7 @@ private func configureResetRulerColorButtonAppearance(_ button: NSButton, identi
         systemSymbolName: "arrow.counterclockwise",
         accessibilityDescription: resetRulerColorLabel
     )?.withSymbolConfiguration(
-        NSImage.SymbolConfiguration(pointSize: OnePlusTextRole.sectionTitle.size(for: .regular), weight: .regular)
+        NSImage.SymbolConfiguration(pointSize: SamTextRole.sectionTitle.size(for: .regular), weight: .regular)
     ) ?? NSImage()
     symbol.isTemplate = true
 
@@ -148,7 +148,7 @@ private func configureResetRulerColorButtonAppearance(_ button: NSButton, identi
     button.isBordered = false
     button.imagePosition = .imageOnly
     button.imageScaling = .scaleProportionallyDown
-    button.contentTintColor = NSColor(OnePlusColor.secondary)
+    button.contentTintColor = NSColor(SamColor.secondary)
     button.toolTip = resetRulerColorLabel
     button.identifier = NSUserInterfaceItemIdentifier(identifier)
     button.setAccessibilityIdentifier(identifier)

@@ -1,16 +1,16 @@
 import AppKit
 import Carbon.HIToolbox
 import SwiftUI
-import OnePlusUI
+import SamUI
 
 struct ShortcutRecorderField: View {
     let action: GlobalShortcutAction
-    var width: CGFloat = OnePlusMetrics.controlColumn
+    var width: CGFloat = SamMetrics.controlColumn
     @State private var shortcuts = GlobalShortcutManager.shared
     @State private var isRecording = false
     @State private var monitor: Any?
     @State private var recordingWindowNumber: Int?
-    @Environment(\.onePlusLinearControlLook) private var look
+    @Environment(\.samLinearControlLook) private var look
 
     private var registrationError: String? {
         if case .failed(let message) = shortcuts.registrationStatus[action] { return message }
@@ -19,8 +19,8 @@ struct ShortcutRecorderField: View {
 
     var body: some View {
         recorderButton
-        .onePlusNeutralControls()
-        .environment(\.onePlusControlState, isRecording ? .focus : .rest)
+        .samNeutralControls()
+        .environment(\.samControlState, isRecording ? .focus : .rest)
         .help(registrationError ?? (isRecording ? "Press the new keys, or Escape to cancel" : "Click, then press the new shortcut"))
         .accessibilityLabel("\(registrationError == nil ? "Record" : "Change") \(action.title) shortcut")
         .accessibilityValue(shortcuts.shortcut(for: action).display)
@@ -37,15 +37,15 @@ struct ShortcutRecorderField: View {
     @ViewBuilder private var recorderButton: some View {
         if look == nil {
             Button { isRecording ? stopRecording() : startRecording() } label: {
-                recorderLabel.onePlusText(.control).foregroundStyle(OnePlusColor.controlInk)
-                    .frame(width: max(0, width - 2 * OnePlusMetrics.controlHorizontalPadding))
+                recorderLabel.samText(.control).foregroundStyle(SamColor.controlInk)
+                    .frame(width: max(0, width - 2 * SamMetrics.controlHorizontalPadding))
             }
-            .buttonStyle(OnePlusButtonStyle())
+            .buttonStyle(SamButtonStyle())
         } else {
             Button { isRecording ? stopRecording() : startRecording() } label: {
                 recorderLabel.frame(width: Self.appletLabelWidth)
             }
-            .buttonStyle(OnePlusLinearButtonStyle(.soft))
+            .buttonStyle(SamLinearButtonStyle(.soft))
         }
     }
 
@@ -143,17 +143,17 @@ struct ShortcutPermissionNotice: View {
 
     var body: some View {
         if shortcuts.needsAccessibilityPermission(for: action) {
-            HStack(spacing: OnePlusMetrics.actionSpacing) {
+            HStack(spacing: SamMetrics.actionSpacing) {
                 Text("Accessibility access needed")
-                    .onePlusText(.caption, color: OnePlusColor.warn)
-                Spacer(minLength: OnePlusMetrics.actionSpacing)
+                    .samText(.caption, color: SamColor.warn)
+                Spacer(minLength: SamMetrics.actionSpacing)
                 Button("Allow Access…") { PermissionCenter.shared.fixAccessibility() }
-                    .buttonStyle(OnePlusButtonStyle(.ghost))
+                    .buttonStyle(SamButtonStyle(.ghost))
             }
             .help("macOS reserves screenshot shortcuts. Accessibility access lets MacPowerToys use them.")
             .permissionWatch(.accessibility)
         } else if case .failed(let message) = shortcuts.registrationStatus[action] {
-            Text(message).onePlusText(.caption, color: OnePlusColor.warn)
+            Text(message).samText(.caption, color: SamColor.warn)
         }
     }
 }

@@ -6,7 +6,7 @@
 import Foundation
 import AppKit
 import CoreServices
-import OnePlusUI
+import SamUI
 import SamPermissions
 import Darwin
 import UserNotifications
@@ -31,13 +31,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     var timerOwnerCount: Int { timer == nil ? 0 : 1 }
     var eventMonitorOwnerCount: Int {
-        (statusItemClickMonitor == nil ? 0 : 1) + OnePlusFocusPolicy.shared.eventMonitorOwnerCount
+        (statusItemClickMonitor == nil ? 0 : 1) + SamFocusPolicy.shared.eventMonitorOwnerCount
             + (statusItemTimingMonitor == nil ? 0 : 1)
             + (freeRulerKeyMonitor == nil ? 0 : 1)
     }
     var observerOwnerCount: Int {
         freeRulerObservers.count + (dockIconAppearanceObservation == nil ? 0 : 1)
-            + OnePlusFocusPolicy.shared.observerOwnerCount
+            + SamFocusPolicy.shared.observerOwnerCount
     }
 
     static func shouldOpenMainWindowAfterLaunch(userInfo: [AnyHashable: Any]?,
@@ -183,7 +183,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             NSMenu.popUpContextMenu(menu, with: event, for: statusButton)
             return nil
         }
-        OnePlusFocusPolicy.shared.install()
+        SamFocusPolicy.shared.install()
         statusItemTimingMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown]) { event in
             let hit = event.window?.contentView?.hitTest(event.locationInWindow)
             if let button = Self.statusItemButton(containing: hit) {
@@ -192,7 +192,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                     ? String(identifier.dropFirst("individual-menu.".count))
                     : DiagnosticsPanel.allCases.first { $0.matchingButton(in: [button]) != nil }?.rawValue
                 if let panel {
-                    OnePlusPanelTimings.shared.begin(panel: panel, input: "mouseDown", started: event.timestamp)
+                    SamPanelTimings.shared.begin(panel: panel, input: "mouseDown", started: event.timestamp)
                 }
             }
             return event
@@ -278,14 +278,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         if let statusItemTimingMonitor { NSEvent.removeMonitor(statusItemTimingMonitor) }
         statusItemTimingMonitor = nil
-        OnePlusFocusPolicy.shared.stop()
+        SamFocusPolicy.shared.stop()
         PortmanService.shared.stopAll()
         PortmanServerMonitor.shared.stop()
     }
 
     @MainActor
     static func dismissKeyboardFocus(in window: NSWindow, at point: NSPoint) {
-        OnePlusFocusPolicy.dismissPointerFocus(in: window, at: point)
+        SamFocusPolicy.dismissPointerFocus(in: window, at: point)
     }
 
     @MainActor

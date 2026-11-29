@@ -1,6 +1,6 @@
 import SwiftUI
 import XCTest
-import OnePlusUI
+import SamUI
 import os
 @testable import powertoys
 
@@ -342,8 +342,8 @@ final class InputDevicesTests: XCTestCase {
     }
 
     func testScrollSettingsStackInOneColumnAtTheWindowWidth() {
-        let width = OnePlusWindowCanvas.macTweaks.size.width - OnePlusWindowCanvas.macTweaks.sidebarWidth
-            - 2 * OnePlusMetrics.gutter
+        let width = SamWindowCanvas.macTweaks.size.width - SamWindowCanvas.macTweaks.sidebarWidth
+            - 2 * SamMetrics.gutter
         let mouse = InputScrollProfileCard(title: "Mouse", icon: "computermouse", deviceCount: 1,
                                            profile: .constant(InputScrollProfile()))
         let trackpad = InputScrollProfileCard(title: "Trackpad", icon: "rectangle.and.hand.point.up.left",
@@ -353,7 +353,7 @@ final class InputDevicesTests: XCTestCase {
     }
 
     func testEveryPageRendersAtTheMacTweaksSizeInBothAppearances() throws {
-        let size = OnePlusWindowCanvas.macTweaks.size
+        let size = SamWindowCanvas.macTweaks.size
         let directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("tmp/redesign/captures")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

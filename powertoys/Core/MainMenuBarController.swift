@@ -1,12 +1,12 @@
 import AppKit
-import OnePlusUI
+import SamUI
 import SwiftUI
 
 @MainActor
 final class MainMenuBarController: NSObject {
     static let shared = MainMenuBarController()
     private var item: NSStatusItem?
-    private let panel = OnePlusMenuPresenter()
+    private let panel = SamMenuPresenter()
     private var content: (() -> AnyView)?
     // Kept while the status item exists (about 3 MB): rebuilding it after a long close took 116 ms instead of 15-37 ms
     // and opened with an empty process list.
@@ -54,26 +54,26 @@ final class MainMenuBarController: NSObject {
     @objc private func toggle() {
         if panel.isShown {
             panel.close()
-            OnePlusPanelTimings.shared.cancel(panel: "main")
+            SamPanelTimings.shared.cancel(panel: "main")
             return
         }
         guard let button = item?.button, let content else { return }
-        OnePlusPanelTimings.shared.beginOpenIfNeeded(panel: "main")
+        SamPanelTimings.shared.beginOpenIfNeeded(panel: "main")
         MainPanelReadingsModel.shared.prepareForOpening()
-        let ceiling = (button.window?.screen?.visibleFrame.height ?? 800) * OnePlusMenuMetrics.heightFraction
+        let ceiling = (button.window?.screen?.visibleFrame.height ?? 800) * SamMenuMetrics.heightFraction
         if hosting == nil || maximumHeight != ceiling {
             // The panel root has a fixed natural height, so its geometry is the panel's content height.
-            let root = AnyView(content().environment(\.onePlusMenuMaximumHeight, ceiling)
+            let root = AnyView(content().environment(\.samMenuMaximumHeight, ceiling)
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { [weak panel] height in
                     guard height > 0 else { return }
-                    panel?.contentSize = NSSize(width: OnePlusMenuMetrics.width, height: height)
+                    panel?.contentSize = NSSize(width: SamMenuMetrics.width, height: height)
                 })
             if let hosting { hosting.rootView = root }
             else { hosting = NSHostingController(rootView: root) }
             maximumHeight = ceiling
         }
         guard let hosting else { return }
-        let size = hosting.sizeThatFits(in: NSSize(width: OnePlusMenuMetrics.width, height: ceiling))
+        let size = hosting.sizeThatFits(in: NSSize(width: SamMenuMetrics.width, height: ceiling))
         hosting.view.setFrameSize(size)
         hosting.view.layoutSubtreeIfNeeded()
         panel.contentViewController = hosting

@@ -1,5 +1,5 @@
 import AppKit
-import OnePlusUI
+import SamUI
 import SwiftUI
 
 struct FanControlView: View {
@@ -7,7 +7,7 @@ struct FanControlView: View {
 
     @State private var service = FanControlService.shared
     @State private var showsSetup = false
-    @Environment(\.onePlusIsVisible) private var isVisible
+    @Environment(\.samIsVisible) private var isVisible
 
     private var display: FanControlPresentation { service.display }
     private var detail: String { display.detail }
@@ -31,7 +31,7 @@ struct FanControlView: View {
         .onChange(of: display.canControl) { _, canControl in
             if canControl { showsSetup = false }
         }
-        .popover(isPresented: $showsSetup, arrowEdge: .bottom) { setupPopover.onePlusFocusPolicy().onePlusOpaquePopover() }
+        .popover(isPresented: $showsSetup, arrowEdge: .bottom) { setupPopover.samFocusPolicy().samOpaquePopover() }
     }
 
     private static let glyphOpticalOffset: CGFloat = 0.5
@@ -39,13 +39,13 @@ struct FanControlView: View {
     private var setupButton: some View {
         Button { showsSetup = true } label: {
             Image(systemName: "exclamationmark.triangle")
-                .font(.system(size: OnePlusLinearMetrics.caption))
-                .foregroundStyle(OnePlusColor.warn)
+                .font(.system(size: SamLinearMetrics.caption))
+                .foregroundStyle(SamColor.warn)
                 // The symbol box sits 0.5 pt above the row's cap center; this centers its ink on the "Fan" caps.
                 .offset(y: Self.glyphOpticalOffset)
-                .frame(width: OnePlusLinearMetrics.segment.height + 4, height: OnePlusLinearMetrics.segment.height + 4)
+                .frame(width: SamLinearMetrics.segment.height + 4, height: SamLinearMetrics.segment.height + 4)
         }
-        .buttonStyle(OnePlusLinearButtonStyle())
+        .buttonStyle(SamLinearButtonStyle())
         .accessibilityLabel(!display.hasError ? "Set up fan control" : "Fan control issue")
         .accessibilityHint(detail)
         .accessibilityIdentifier("fan-control.setup")
@@ -53,7 +53,7 @@ struct FanControlView: View {
     }
 
     private var setupPopover: some View {
-        VStack(alignment: .leading, spacing: OnePlusMetrics.spacing[5]) {
+        VStack(alignment: .leading, spacing: SamMetrics.spacing[5]) {
             Label(!display.hasError ? "Enable fan control" : "Fan control issue", systemImage: "fanblades")
                 .font(.system(size: 14, weight: .semibold))
             Text(detail)
@@ -63,7 +63,7 @@ struct FanControlView: View {
             HStack(spacing: 8) {
                 if display.canRestoreAutomatic && !display.canControl {
                     Button("Restore Auto") { service.select(.auto) }
-                        .onePlusControl()
+                        .samControl()
                         .disabled(display.isChanging)
                         .help("Return fan control to macOS")
                 }
@@ -71,17 +71,17 @@ struct FanControlView: View {
                     showsSetup = false
                     service.retry()
                 }
-                .onePlusControl(.primary)
+                .samControl(.primary)
                 .disabled(display.isChanging)
             }
             .frame(minHeight: 34)
         }
         .frame(width: 292, alignment: .leading)
-        .padding(OnePlusMetrics.spacing[6])
-        .foregroundStyle(OnePlusTheme.ink)
-        .background(OnePlusTheme.card)
-        .onePlusFocusPolicy()
-        .onePlusAppAppearance()
+        .padding(SamMetrics.spacing[6])
+        .foregroundStyle(SamTheme.ink)
+        .background(SamTheme.card)
+        .samFocusPolicy()
+        .samAppAppearance()
     }
 
     private var activePreset: FanPreset? {
@@ -122,11 +122,11 @@ struct MainPanelFanRow<Setup: View>: View {
 
     var body: some View {
         // No fixed title width: "Fan" is short, and the room keeps the RPM whole beside the fitted segments.
-        OnePlusLinearControlRow("Fan", systemImage: "fanblades", status: status, titleWidth: nil) {
-            HStack(spacing: OnePlusLinearMetrics.rowGap) {
+        SamLinearControlRow("Fan", systemImage: "fanblades", status: status, titleWidth: nil) {
+            HStack(spacing: SamLinearMetrics.rowGap) {
                 setup
                 if let cpuCelsius { CPUThermometer(celsius: cpuCelsius, name: inputName) }
-                OnePlusLinearSegmented(choices: choices, selection: shownSelection, accessibilityLabel: "Fan preset",
+                SamLinearSegmented(choices: choices, selection: shownSelection, accessibilityLabel: "Fan preset",
                                        sizing: .snug, isChoiceEnabled: { $0.map(isChoiceEnabled) ?? false || $0 == requested })
                     .onChange(of: selection) { requested = nil }
                     .task(id: requested) {
@@ -148,20 +148,20 @@ struct CPUThermometer: View {
 
     var body: some View {
         Image(systemName: "thermometer.medium")
-            .font(.system(size: OnePlusLinearMetrics.rowStatusGlyph))
+            .font(.system(size: SamLinearMetrics.rowStatusGlyph))
             .foregroundStyle(Self.color(CPUHeat(celsius: Double(celsius))))
-            .frame(height: OnePlusLinearMetrics.segment.height)
+            .frame(height: SamLinearMetrics.segment.height)
             .help(CPUHeat.help(celsius, name: name))
             .accessibilityLabel(CPUHeat.help(celsius, name: name))
     }
 
     static func color(_ heat: CPUHeat) -> Color {
         switch heat {
-        case .normal: OnePlusLinearColor.panelMuted
-        case .warm: OnePlusLinearColor.temperatureWarm
-        case .hot: OnePlusLinearColor.temperatureHot
-        case .veryHot: OnePlusLinearColor.temperatureVeryHot
-        case .nearLimit: OnePlusLinearColor.temperatureCritical
+        case .normal: SamLinearColor.panelMuted
+        case .warm: SamLinearColor.temperatureWarm
+        case .hot: SamLinearColor.temperatureHot
+        case .veryHot: SamLinearColor.temperatureVeryHot
+        case .nearLimit: SamLinearColor.temperatureCritical
         }
     }
 }

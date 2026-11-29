@@ -1,7 +1,7 @@
 import AppKit
 import Observation
 import SwiftUI
-import OnePlusUI
+import SamUI
 
 nonisolated struct PortmanOverviewRow: Identifiable, Sendable {
     let port: PortmanLocalPort
@@ -218,13 +218,13 @@ struct PortmanPanelView: View {
     @State private var pendingCleanupPorts: [PortmanLocalPort] = []
     @State private var pendingKill: KillRequest?
     @State private var pendingRestart: PortmanLocalPort?
-    @State private var reveal: Double = PortmanEntrance.pending && !OnePlusMotion.reducesMotion ? 0 : 1
-    @Environment(\.onePlusMenuMaximumHeight) private var suppliedCeiling
+    @State private var reveal: Double = PortmanEntrance.pending && !SamMotion.reducesMotion ? 0 : 1
+    @Environment(\.samMenuMaximumHeight) private var suppliedCeiling
     @AppStorage("portman.detail.showDetails") private var showingMore = false
     @AppStorage("portman.detail.showProcesses") private var showingProcesses = false
     /// Bumped by every list to detail move; drives the push. Tab switches and vanished servers do not push.
     @State private var pushCount = 0
-    @State private var pushEdge = OnePlusPushEdge.trailing
+    @State private var pushEdge = SamPushEdge.trailing
     /// Set once Forward has waited `forwardPlaceholderLimit` for its hosts to answer.
     @State private var forwardWaitOver = false
     @State private var overviewGeneration = 0
@@ -237,7 +237,7 @@ struct PortmanPanelView: View {
     @AppStorage("portman.editor") private var editor = "auto"
     @AppStorage("portman.serverSort") private var serverSort = PortmanServerSort.port.rawValue
 
-    private let portColors = OnePlusColor.portmanSeries
+    private let portColors = SamColor.portmanSeries
 
     private nonisolated struct OverviewRequest: Hashable, Sendable {
         let generation: Int
@@ -304,21 +304,21 @@ struct PortmanPanelView: View {
 
     /// The v15 Fill steps shell shared with the combined panel: tabs, gear, and the Open key in the top bar.
     private var panel: some View {
-        OnePlusLinearPanel(style: TrayPopoverLayout.style) {
-            OnePlusLinearPanelFooter(edge: .top) {
-                OnePlusLinearIconTabs(tabs: [
-                    OnePlusMenuTab(.local, "Servers", systemImage: ToolGlyph.portman.symbol, image: ToolGlyph.portman.assetImage, accessibilityIdentifier: "portman.page.Servers"),
-                    OnePlusMenuTab(.forward, "Forward", systemImage: "arrow.left.arrow.right", accessibilityIdentifier: "portman.page.Forward")
+        SamLinearPanel(style: TrayPopoverLayout.style) {
+            SamLinearPanelFooter(edge: .top) {
+                SamLinearIconTabs(tabs: [
+                    SamMenuTab(.local, "Servers", systemImage: ToolGlyph.portman.symbol, image: ToolGlyph.portman.assetImage, accessibilityIdentifier: "portman.page.Servers"),
+                    SamMenuTab(.forward, "Forward", systemImage: "arrow.left.arrow.right", accessibilityIdentifier: "portman.page.Forward")
                 ], selection: Binding(get: { page }, set: navigate))
             } trailing: {
                 AttentionBell()
-                OnePlusLinearIconTrack {
-                    OnePlusLinearIconButton(systemImage: "gearshape", help: "Portman settings", size: OnePlusLinearMetrics.iconTab,
+                SamLinearIconTrack {
+                    SamLinearIconButton(systemImage: "gearshape", help: "Portman settings", size: SamLinearMetrics.iconTab,
                                             busy: service.isLoadingRemote ? "Scanning" : nil) {
                         ToolActionRouter.shared.openFromPanel(toolID: "main", page: "tool/portman")
                     }
                     .accessibilityIdentifier("portman.settings")
-                    OnePlusLinearIconButton(systemImage: "arrow.up.right", help: "Open MacPowerToys", size: OnePlusLinearMetrics.iconTab) {
+                    SamLinearIconButton(systemImage: "arrow.up.right", help: "Open MacPowerToys", size: SamLinearMetrics.iconTab) {
                         ToolActionRouter.shared.openFromPanel(toolID: "portman")
                     }
                     .accessibilityIdentifier("portman.open-app")
@@ -339,22 +339,22 @@ struct PortmanPanelView: View {
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
             }
-            .onePlusPush(trigger: pushCount, from: pushEdge)
+            .samPush(trigger: pushCount, from: pushEdge)
         }
         .fixedSize(horizontal: false, vertical: true)
-        .onePlusDensity(.compact)
-        .onePlusNeutralControls()
-        .onePlusFocusPolicy()
-        .onePlusAppAppearance()
-        .onePlusLiveUpdates()
+        .samDensity(.compact)
+        .samNeutralControls()
+        .samFocusPolicy()
+        .samAppAppearance()
+        .samLiveUpdates()
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
             if height > 0 { PortmanMenuController.shared.setHeight(height); panelHeight = height }
         }
-        .onePlusPanelTimings(panel: "portman", tab: page.panelID)
+        .samPanelTimings(panel: "portman", tab: page.panelID)
     }
 
     private var panelCeiling: CGFloat {
-        suppliedCeiling ?? (NSScreen.main?.visibleFrame.height ?? 800) * OnePlusMenuMetrics.heightFraction
+        suppliedCeiling ?? (NSScreen.main?.visibleFrame.height ?? 800) * SamMenuMetrics.heightFraction
     }
 
     /// The detail header and the Forward toolbar stay put while the body below them scrolls.
@@ -534,8 +534,8 @@ struct PortmanPanelView: View {
     }
 
     private func navigate(to destination: Page) {
-        if destination != page, !OnePlusPanelTimings.shared.hasPending("portman", tab: destination.panelID) {
-            OnePlusPanelTimings.shared.begin(panel: "portman", operation: .tabSwitch, tab: destination.panelID)
+        if destination != page, !SamPanelTimings.shared.hasPending("portman", tab: destination.panelID) {
+            SamPanelTimings.shared.begin(panel: "portman", operation: .tabSwitch, tab: destination.panelID)
         }
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
@@ -594,33 +594,33 @@ struct PortmanPanelView: View {
         VStack(alignment: .leading, spacing: TrayPopoverLayout.style.blockGap) {
             if !overviewPresentation.rows.isEmpty {
                 PortmanHeroRing(presentation: overviewPresentation, caption: ringCaption)
-                    .animation(.easeOut(duration: OnePlusMotion.chartScale), value: overviewPresentation.segments.map(\.memoryBytes))
-                OnePlusLinearList(style: .panel) {
+                    .animation(.easeOut(duration: SamMotion.chartScale), value: overviewPresentation.segments.map(\.memoryBytes))
+                SamLinearList(style: .panel) {
                     VStack(spacing: 0) {
                         ForEach(overviewPresentation.rows) { row in
                             serverRow(row).transition(PortmanRowPresence.transition)
                         }
                     }
-                    .onePlusSteadyRows(count: overviewPresentation.rows.count, rowHeight: PortmanOverviewMetrics.rowHeight)
+                    .samSteadyRows(count: overviewPresentation.rows.count, rowHeight: PortmanOverviewMetrics.rowHeight)
                     .animation(PortmanRowPresence.animation, value: overviewPresentation.rows.map(\.id))
                 }
                 if cleanupMode { cleanupActions }
             } else {
-                OnePlusLinearList(style: .panel) {
-                    OnePlusLinearControlRow("No servers listening", systemImage: "network", titleWidth: nil) { EmptyView() }
+                SamLinearList(style: .panel) {
+                    SamLinearControlRow("No servers listening", systemImage: "network", titleWidth: nil) { EmptyView() }
                 }
                 .help("Local development ports \(overviewPresentation.scanRangeText) will appear here.")
             }
             if let error = service.localError { errorText(error) }
             if let error = service.controlError { errorText(error) }
         }
-        .environment(\.onePlusLinearReveal, reveal)
+        .environment(\.samLinearReveal, reveal)
         .contentShape(Rectangle())
         .contextMenu { overviewMenu }
         .onChange(of: overviewPresentation.rows.isEmpty, initial: true) {
             guard !overviewPresentation.rows.isEmpty, reveal < 1 else { return }
             PortmanEntrance.pending = false
-            withAnimation(OnePlusMotion.animation(OnePlusMotion.panelReveal)) { reveal = 1 }
+            withAnimation(SamMotion.animation(SamMotion.panelReveal)) { reveal = 1 }
         }
     }
 
@@ -632,16 +632,16 @@ struct PortmanPanelView: View {
 
     /// Only while Clean up is on: Cancel and the confirmed stop of the selected processes.
     private var cleanupActions: some View {
-        OnePlusLinearList(style: .panel) {
-            OnePlusLinearControlRow("\(selectedCleanupProcesses.count) selected", systemImage: "sparkles",
+        SamLinearList(style: .panel) {
+            SamLinearControlRow("\(selectedCleanupProcesses.count) selected", systemImage: "sparkles",
                                     status: "frees \(portmanMemoryString(overviewPresentation.memoryBytes))", titleWidth: nil) {
-                HStack(spacing: OnePlusLinearMetrics.rowGap / 2) {
+                HStack(spacing: SamLinearMetrics.rowGap / 2) {
                     Button("Cancel") { cleanupMode = false; selectedCleanupProcesses = [] }
-                        .buttonStyle(OnePlusLinearKeyButtonStyle.compact)
+                        .buttonStyle(SamLinearKeyButtonStyle.compact)
                     Button("Stop", role: .destructive) {
                         pendingCleanupPorts = service.localPorts.filter { selectedCleanupProcesses.contains($0.processID) }
                     }
-                    .buttonStyle(OnePlusLinearKeyButtonStyle.compact)
+                    .buttonStyle(SamLinearKeyButtonStyle.compact)
                     .disabled(selectedCleanupProcesses.isEmpty)
                     .accessibilityIdentifier("portman.cleanup.stop")
                 }
@@ -772,14 +772,14 @@ struct PortmanPanelView: View {
 
     /// The detail header row: back, server name and port, and the open-in-browser key.
     private func localDetailHeader(_ port: PortmanLocalPort) -> some View {
-        HStack(spacing: OnePlusLinearMetrics.rowGap) {
-            OnePlusLinearIconButton(systemImage: "chevron.left", help: "Back to Servers") { showDetail(nil) }
+        HStack(spacing: SamLinearMetrics.rowGap) {
+            SamLinearIconButton(systemImage: "chevron.left", help: "Back to Servers") { showDetail(nil) }
                 .accessibilityIdentifier("portman.detail.back")
             Text(portmanServerName(port: port, metadata: service.metadata[port.id]))
                 .linearText(weight: .semibold).lineLimit(1).truncationMode(.middle)
             Text(":\(String(port.port))").linearText(weight: .semibold, color: portColor(port)).fixedSize()
             Spacer(minLength: 0)
-            OnePlusLinearIconButton(systemImage: "link", help: "Open localhost:\(String(port.port))") { openLocal(port.port) }
+            SamLinearIconButton(systemImage: "link", help: "Open localhost:\(String(port.port))") { openLocal(port.port) }
         }
     }
 
@@ -794,10 +794,10 @@ struct PortmanPanelView: View {
             detailBento(port)
             serverGroup(port)
             processGroup(port)
-            OnePlusLinearActionBar(detailActions(port))
+            SamLinearActionBar(detailActions(port))
             if let error = service.controlError { errorText(error) }
         }
-        .environment(\.onePlusLinearReveal, reveal)
+        .environment(\.samLinearReveal, reveal)
     }
 
     private func detailBento(_ port: PortmanLocalPort) -> some View {
@@ -806,17 +806,17 @@ struct PortmanPanelView: View {
         let memory = samples.map { Double($0.memoryBytes) }
         let cpu = samples.map(\.cpuPercent)
         let (memoryValue, memoryUnit) = Self.valueAndUnit(memoryString(port.memoryBytes))
-        return OnePlusLinearBento(style: .instrument) {
-            OnePlusLinearTile(chart: OnePlusLinearChart([OnePlusLinearSeries(memory, color: color)],
+        return SamLinearBento(style: .instrument) {
+            SamLinearTile(chart: SamLinearChart([SamLinearSeries(memory, color: color)],
                                                         range: 0...max(1, (memory.max() ?? 1) * 1.2)), tint: color) {
-                OnePlusLinearTileLabel("Memory", systemImage: "memorychip", color: color, meta: "10 min")
-                OnePlusLinearTileValue(memoryValue, unit: memoryUnit, color: color, pace: .memory)
+                SamLinearTileLabel("Memory", systemImage: "memorychip", color: color, meta: "10 min")
+                SamLinearTileValue(memoryValue, unit: memoryUnit, color: color, pace: .memory)
             }
         } trailing: {
-            OnePlusLinearTile(chart: OnePlusLinearChart([OnePlusLinearSeries(cpu, color: color)],
+            SamLinearTile(chart: SamLinearChart([SamLinearSeries(cpu, color: color)],
                                                         range: 0...max(100, ceil((cpu.max() ?? 0) / 50) * 50), order: 1), tint: color) {
-                OnePlusLinearTileLabel("CPU", systemImage: "cpu", color: color, meta: "up \(port.uptime)")
-                OnePlusLinearTileValue(String(format: "%.1f", port.cpuPercent), unit: "%", color: color, pace: .cpu)
+                SamLinearTileLabel("CPU", systemImage: "cpu", color: color, meta: "up \(port.uptime)")
+                SamLinearTileValue(String(format: "%.1f", port.cpuPercent), unit: "%", color: color, pace: .cpu)
             }
         }
         .accessibilityLabel("Memory and CPU history for port \(String(port.port))")
@@ -832,23 +832,23 @@ struct PortmanPanelView: View {
         let canStop = overviewPresentation.rows.first { $0.id == port.id }?.canStop ?? false
         let metadata = service.metadata[port.id]
         let session = service.sessions[port.id]
-        return OnePlusLinearList(style: .panel) {
-            OnePlusLinearControlRow("Server", systemImage: "server.rack", status: "up \(port.uptime)", titleWidth: nil) {
+        return SamLinearList(style: .panel) {
+            SamLinearControlRow("Server", systemImage: "server.rack", status: "up \(port.uptime)", titleWidth: nil) {
                 if canStop {
                     Button("Restart") { pendingRestart = port }
-                        .buttonStyle(OnePlusLinearKeyButtonStyle.compact)
+                        .buttonStyle(SamLinearKeyButtonStyle.compact)
                         .disabled(!service.restartableIDs.contains(port.id) || service.restartingIDs.contains(port.id))
                         .help(service.restartableIDs.contains(port.id)
                               ? "Restart with the original command and environment"
                               : "Restart requires the original command, environment, and folder")
                 }
             }
-            OnePlusLinearControlRow("Process", systemImage: "xmark.octagon", titleWidth: nil) {
-                HStack(spacing: OnePlusLinearMetrics.rowGap / 2) {
+            SamLinearControlRow("Process", systemImage: "xmark.octagon", titleWidth: nil) {
+                HStack(spacing: SamLinearMetrics.rowGap / 2) {
                     ForEach(killActions, id: \.self) { action in
                         let request = killRequest(action, port)
                         Button(killKeyTitle(action)) { pendingKill = request }
-                            .buttonStyle(OnePlusLinearKeyButtonStyle.compact)
+                            .buttonStyle(SamLinearKeyButtonStyle.compact)
                             .disabled(request.blocked != nil)
                             .help(request.blocked ?? killHelp(request))
                             .accessibilityIdentifier("portman.detail.\(action)")
@@ -858,17 +858,17 @@ struct PortmanPanelView: View {
             if let branch = metadata?.branch { PortmanDetailRow("Branch", branch) }
             if let session {
                 PortmanDetailRow("Session", session.label) {
-                    OnePlusLinearIconButton(systemImage: "doc.on.doc", help: "Copy \(session.label) resume command",
-                                            size: OnePlusLinearMetrics.panelAccessory) { copy(session.resumeCommand) }
+                    SamLinearIconButton(systemImage: "doc.on.doc", help: "Copy \(session.label) resume command",
+                                            size: SamLinearMetrics.panelAccessory) { copy(session.resumeCommand) }
                 }
             }
             if let links = service.githubLinks[port.id], let url = links.pullRequestURL, let number = links.pullRequestNumber {
                 PortmanDetailRow("Pull request", "#\(String(number))") {
-                    OnePlusLinearIconButton(systemImage: "arrow.up.right", help: url.absoluteString,
-                                            size: OnePlusLinearMetrics.panelAccessory) { NSWorkspace.shared.open(url) }
+                    SamLinearIconButton(systemImage: "arrow.up.right", help: url.absoluteString,
+                                            size: SamLinearMetrics.panelAccessory) { NSWorkspace.shared.open(url) }
                 }
             }
-            OnePlusLinearDisclosureRow("Details", systemImage: "info.circle", isExpanded: $showingMore)
+            SamLinearDisclosureRow("Details", systemImage: "info.circle", isExpanded: $showingMore)
             if showingMore {
                 PortmanDetailRow("Process", "\(port.pid)")
                 PortmanDetailRow("Address", port.address)
@@ -877,7 +877,7 @@ struct PortmanPanelView: View {
                     PortmanDetailRow("Started by", startedBy) {
                         if let icon = port.origin.startedByAppPath.flatMap({ processIcons.images[$0] }) {
                             Image(nsImage: icon).resizable().scaledToFit()
-                                .frame(width: OnePlusLinearMetrics.processIcon, height: OnePlusLinearMetrics.processIcon)
+                                .frame(width: SamLinearMetrics.processIcon, height: SamLinearMetrics.processIcon)
                                 .accessibilityHidden(true)
                         }
                     }
@@ -887,8 +887,8 @@ struct PortmanPanelView: View {
                     PortmanDetailRow("Folder", metadata.folder)
                 }
                 PortmanDetailRow("Command", port.launchCommand) {
-                    OnePlusLinearIconButton(systemImage: "doc.on.doc", help: "Copy command",
-                                            size: OnePlusLinearMetrics.panelAccessory) { copy(port.launchCommand) }
+                    SamLinearIconButton(systemImage: "doc.on.doc", help: "Copy command",
+                                            size: SamLinearMetrics.panelAccessory) { copy(port.launchCommand) }
                 }
                 if let session { PortmanDetailRow("Session ID", session.id.uuidString.lowercased()) }
                 if let note = service.githubLinks[port.id]?.note { PortmanDetailRow("GitHub", note) }
@@ -900,8 +900,8 @@ struct PortmanPanelView: View {
         let color = portColor(port)
         let rootBytes = max(0, port.memoryBytes - port.processes.reduce(0) { $0 + $1.memoryBytes })
         let total = Double(max(1, port.memoryBytes))
-        return OnePlusLinearList(style: .panel) {
-            OnePlusLinearDisclosureRow("Processes", systemImage: "square.stack.3d.up",
+        return SamLinearList(style: .panel) {
+            SamLinearDisclosureRow("Processes", systemImage: "square.stack.3d.up",
                                        detail: "\(port.processes.count + 1) · \(memoryString(port.memoryBytes))",
                                        isExpanded: $showingProcesses)
             if showingProcesses {
@@ -915,20 +915,20 @@ struct PortmanPanelView: View {
         }
     }
 
-    private func detailActions(_ port: PortmanLocalPort) -> [OnePlusLinearAction] {
-        var actions: [OnePlusLinearAction] = []
+    private func detailActions(_ port: PortmanLocalPort) -> [SamLinearAction] {
+        var actions: [SamLinearAction] = []
         if let details = service.metadata[port.id] {
             let folder = details.root ?? details.folder
-            actions.append(OnePlusLinearAction("Editor", systemImage: "chevron.left.forwardslash.chevron.right") {
+            actions.append(SamLinearAction("Editor", systemImage: "chevron.left.forwardslash.chevron.right") {
                 PortmanEditor.open(folder, preferred: editor)
             })
-            actions.append(OnePlusLinearAction("Finder", systemImage: "folder") {
+            actions.append(SamLinearAction("Finder", systemImage: "folder") {
                 NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: folder)
             })
         }
-        actions.append(OnePlusLinearAction("Copy URL", systemImage: "link") { copy("http://127.0.0.1:\(port.port)/") })
+        actions.append(SamLinearAction("Copy URL", systemImage: "link") { copy("http://127.0.0.1:\(port.port)/") })
         if let preview = service.githubLinks[port.id]?.previewURL {
-            actions.append(OnePlusLinearAction("Preview", systemImage: "safari") { NSWorkspace.shared.open(preview) })
+            actions.append(SamLinearAction("Preview", systemImage: "safari") { NSWorkspace.shared.open(preview) })
         }
         return actions
     }
@@ -949,13 +949,13 @@ struct PortmanPanelView: View {
             if ready {
                 forwardResults.transition(.opacity)
             } else {
-                VStack(spacing: OnePlusLinearPanelStyle.fillSteps.blockGap) {
-                    ForEach(groups) { OnePlusLinearTreeCardPlaceholder(children: $0.children.count) }
+                VStack(spacing: SamLinearPanelStyle.fillSteps.blockGap) {
+                    ForEach(groups) { SamLinearTreeCardPlaceholder(children: $0.children.count) }
                 }
                 .transition(.opacity)
             }
         }
-        .animation(OnePlusMotion.reducesMotion ? nil : OnePlusMotion.animation(OnePlusMotion.placeholderFade), value: ready)
+        .animation(SamMotion.reducesMotion ? nil : SamMotion.animation(SamMotion.placeholderFade), value: ready)
         .portmanForwardLook()
         .task {
             forwardWaitOver = false
@@ -966,7 +966,7 @@ struct PortmanPanelView: View {
 
     /// Scan results and added ports in one group (status, rows, Forward), then the forwarded ports in another.
     private var forwardResults: some View {
-        VStack(alignment: .leading, spacing: OnePlusLinearPanelStyle.fillSteps.blockGap) {
+        VStack(alignment: .leading, spacing: SamLinearPanelStyle.fillSteps.blockGap) {
             switch firstCard {
             case .empty: PortmanForwardEmpty(aliases: aliases) { addStep = .pick }
             case .adding: addServerDialog
@@ -979,7 +979,7 @@ struct PortmanPanelView: View {
     @ViewBuilder private var forwardWork: some View {
             let scanned = !host.isEmpty && discoveredHost == host
             if scanSheetHost == nil, scanned || !manualRemotePorts.isEmpty {
-                OnePlusLinearList(style: .panel) {
+                SamLinearList(style: .panel) {
                     PortmanForwardRow {
                         let ports = (scanned ? service.remotePorts : []) + manualRemotePorts
                         Toggle(isOn: Binding(
@@ -989,7 +989,7 @@ struct PortmanPanelView: View {
                                 lastSelectedRemotePort = nil
                             }
                         )) { EmptyView() }
-                        .labelsHidden().toggleStyle(OnePlusCheckboxStyle()).disabled(ports.isEmpty)
+                        .labelsHidden().toggleStyle(SamCheckboxStyle()).disabled(ports.isEmpty)
                         .accessibilityLabel("Select all ports")
                         PortmanForwardStatus(scanned ? "\(host) · \(service.remotePorts.count) ports" : "\(host) · added ports")
                         if scanned { PortmanForwardKey("Clear", action: clearRemoteScan).help("Clear scan results") }
@@ -997,7 +997,7 @@ struct PortmanPanelView: View {
                     if scanned {
                         if service.remotePorts.isEmpty {
                             PortmanForwardRow {
-                                Text("No listening ports found").linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+                                Text("No listening ports found").linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
                             .help("You can add a remote port manually.")
@@ -1007,7 +1007,7 @@ struct PortmanPanelView: View {
                     ForEach(manualRemotePorts, id: \.self) { remoteRow($0) }
                     PortmanForwardRow {
                         Text(selectedRemotePorts.isEmpty ? "No ports selected" : "\(selectedRemotePorts.count) selected")
-                            .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+                            .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         PortmanForwardKey("Forward", action: forwardAndSave)
                             .disabled(host.isEmpty || selectedRemotePorts.isEmpty)
@@ -1018,7 +1018,7 @@ struct PortmanPanelView: View {
             if !groups.isEmpty {
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     PortmanReorderStack(items: groups, movable: groups.filter(\.saved).count,
-                                        spacing: OnePlusLinearPanelStyle.fillSteps.blockGap,
+                                        spacing: SamLinearPanelStyle.fillSteps.blockGap,
                                         name: \.host.destination,
                                         move: { hostList.moveHost($0.host.destination, to: $1) }) { group, index in
                         hostGroup(group, first: index == 0, now: context.date)
@@ -1039,7 +1039,7 @@ struct PortmanPanelView: View {
         } else {
             let scanning = service.isLoadingRemote || pendingScanHost != nil
             let ready = !scanning && discoveredHost == host
-            OnePlusLinearList(style: .panel) {
+            SamLinearList(style: .panel) {
                 PortmanAddServerHeader(title: host, step: .setup, back: backToPick)
                 if ready {
                     let count = service.remotePorts.count
@@ -1048,7 +1048,7 @@ struct PortmanPanelView: View {
                     PortmanJobPicker(mode: $newHostMode)
                     PortmanForwardRow {
                         Button(action: finishAddServer) { Text(addServerTitle).lineLimit(1).frame(maxWidth: .infinity) }
-                            .buttonStyle(OnePlusLinearButtonStyle(.filled))
+                            .buttonStyle(SamLinearButtonStyle(.filled))
                             .disabled(newHostMode.forwards && selectedRemotePorts.isEmpty)
                     }
                 } else if !scanning, let error = service.forwardingError, passwordPromptHost == nil {
@@ -1190,7 +1190,7 @@ struct PortmanPanelView: View {
                     }
                 )) { EmptyView() }
                 .labelsHidden()
-                .toggleStyle(OnePlusCheckboxStyle())
+                .toggleStyle(SamCheckboxStyle())
                 .disabled(added)
                 .accessibilityLabel("Select remote port \(String(port))")
                 Button {
@@ -1205,17 +1205,17 @@ struct PortmanPanelView: View {
                         remoteDetailTask?.cancel()
                     }
                 } label: {
-                    HStack(spacing: OnePlusLinearMetrics.rowGap) {
+                    HStack(spacing: SamLinearMetrics.rowGap) {
                         PortmanPortChip(port: port)
                         Text(detail?.displayName ?? "Unknown service")
-                            .linearText(OnePlusLinearMetrics.control)
+                            .linearText(SamLinearMetrics.control)
                             .lineLimit(1)
                         Spacer(minLength: 0)
                         if !compact {
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 9, weight: .semibold))
                                 .rotationEffect(.degrees(expandedRemotePort == port ? 90 : 0))
-                                .foregroundStyle(OnePlusLinearColor.secondary)
+                                .foregroundStyle(SamLinearColor.secondary)
                         }
                     }
                     .frame(maxWidth: .infinity, minHeight: PortmanForwardMetrics.rowHeight)
@@ -1224,11 +1224,11 @@ struct PortmanPanelView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Details for remote port \(String(port))")
                 if added {
-                    Text("Added").linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+                    Text("Added").linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
                         .frame(width: PortmanForwardMetrics.column)
                         .help("Already on this host's card")
                 } else if !compact {
-                    OnePlusLinearTextField(String(port), text: Binding(
+                    SamLinearTextField(String(port), text: Binding(
                         get: { localPortInputs[port] ?? String(port) },
                         set: { localPortInputs[port] = $0; selectedRemotePorts.insert(port) }
                     ), onSubmit: forwardSelected)
@@ -1238,7 +1238,7 @@ struct PortmanPanelView: View {
                 }
             }
             if expandedRemotePort == port {
-                HStack(alignment: .firstTextBaseline, spacing: OnePlusMetrics.actionSpacing) {
+                HStack(alignment: .firstTextBaseline, spacing: SamMetrics.actionSpacing) {
                     if let command = detail?.command {
                         Text(command).lineLimit(2).textSelection(.enabled).help(command)
                     } else {
@@ -1249,12 +1249,12 @@ struct PortmanPanelView: View {
                     Spacer(minLength: 0)
                     if let pid = detail?.pid { Text("PID \(String(pid))") }
                 }
-                .onePlusText(.mono)
+                .samText(.mono)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, OnePlusLinearMetrics.panelRowInset)
-                .padding(.bottom, OnePlusMetrics.actionSpacing)
+                .padding(.horizontal, SamLinearMetrics.panelRowInset)
+                .padding(.bottom, SamMetrics.actionSpacing)
                 if let container = detail?.container { 
-                    OnePlusLinearAppletRow("Container") {
+                    SamLinearAppletRow("Container") {
                         Text(container).textSelection(.enabled).lineLimit(1).help(container)
                     }
                 }
@@ -1348,17 +1348,17 @@ struct PortmanPanelView: View {
         let ready = discoveredHost == destination && !service.isLoadingRemote
         let rows = ready ? service.remotePorts : []
         let sheetChrome: CGFloat = 140
-        let listCap = max(PortmanForwardMetrics.rowHeight * 3, panelHeight * OnePlusMenuMetrics.heightFraction - sheetChrome)
-        return OnePlusLinearSheet("Ports on \(destination)", width: .panel, close: closeScanSheet) {
-            VStack(alignment: .leading, spacing: OnePlusLinearPanelStyle.fillSteps.blockGap) {
+        let listCap = max(PortmanForwardMetrics.rowHeight * 3, panelHeight * SamMenuMetrics.heightFraction - sheetChrome)
+        return SamLinearSheet("Ports on \(destination)", width: .panel, close: closeScanSheet) {
+            VStack(alignment: .leading, spacing: SamLinearPanelStyle.fillSteps.blockGap) {
                 if rows.isEmpty {
-                    OnePlusLinearList(style: .panel) {
+                    SamLinearList(style: .panel) {
                         PortmanForwardRow {
                             PortmanForwardStatus(ready ? "No listening ports found" : "Scanning \(destination)…")
                         }
                     }
                 } else {
-                    OnePlusLinearList(style: .panel, maxHeight: listCap) {
+                    SamLinearList(style: .panel, maxHeight: listCap) {
                         ForEach(rows, id: \.self) { remoteRow($0, added: added.contains($0)) }
                     }
                 }
@@ -1367,13 +1367,13 @@ struct PortmanPanelView: View {
         } footer: {
             Button("Cancel", action: closeScanSheet)
                 .keyboardShortcut(.cancelAction)
-                .buttonStyle(OnePlusLinearButtonStyle(.push))
+                .buttonStyle(SamLinearButtonStyle(.push))
             Button(selectedRemotePorts.isEmpty ? "Add" : "Add \(selectedRemotePorts.count)") {
                 forwardSelected()
                 if selectedRemotePorts.isEmpty, service.forwardingError == nil { closeScanSheet() }
             }
             .keyboardShortcut(.defaultAction)
-            .buttonStyle(OnePlusLinearButtonStyle(.push))
+            .buttonStyle(SamLinearButtonStyle(.push))
             .disabled(selectedRemotePorts.isEmpty)
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -1440,7 +1440,7 @@ struct PortmanPanelView: View {
     }
 
     private func errorText(_ message: String) -> some View {
-        OnePlusLinearBanner(.warning, title: message).textSelection(.enabled)
+        SamLinearBanner(.warning, title: message).textSelection(.enabled)
             .accessibilityIdentifier("portman.forwarding.error")
     }
 
@@ -1458,21 +1458,21 @@ private struct PortmanPasswordSheet: View {
     @State private var password = ""
 
     var body: some View {
-        OnePlusSheet("SSH password for \(host)", width: .panel, close: onCancel) {
-            VStack(alignment: .leading, spacing: OnePlusMetrics.actionSpacing) {
-            HStack(spacing: OnePlusMetrics.actionSpacing) {
-                OnePlusLinearTextField("Password", text: $password, secure: true, onSubmit: submit)
-                Image(systemName: "info.circle").foregroundStyle(OnePlusColor.secondary)
+        SamSheet("SSH password for \(host)", width: .panel, close: onCancel) {
+            VStack(alignment: .leading, spacing: SamMetrics.actionSpacing) {
+            HStack(spacing: SamMetrics.actionSpacing) {
+                SamLinearTextField("Password", text: $password, secure: true, onSubmit: submit)
+                Image(systemName: "info.circle").foregroundStyle(SamColor.secondary)
                     .help("The password stays in memory until you leave Forward. Portman uses it for the scan and selected forwards.")
                     .accessibilityLabel("The password stays in memory until you leave Forward.")
             }
             if let errorMessage {
-                OnePlusBanner(errorMessage, tone: .error)
+                SamBanner(errorMessage, tone: .error)
             }
             }
         } footer: {
-            Button("Cancel", action: onCancel).buttonStyle(OnePlusLinearButtonStyle(.push))
-            Button("Continue", action: submit).buttonStyle(OnePlusLinearButtonStyle(.pushProminent)).disabled(password.isEmpty)
+            Button("Cancel", action: onCancel).buttonStyle(SamLinearButtonStyle(.push))
+            Button("Continue", action: submit).buttonStyle(SamLinearButtonStyle(.pushProminent)).disabled(password.isEmpty)
         }
         .onDisappear { password = "" }
         .onExitCommand(perform: onCancel)
@@ -1503,7 +1503,7 @@ final class PortmanSettingsState {
 struct PortmanSettingsView: View {
     var search = ""
     @State var state = PortmanSettingsState()
-    @Environment(\.onePlusDensity) private var density
+    @Environment(\.samDensity) private var density
     @AppStorage("portman.scanLowerPort") private var lowerPort = 3000
     @AppStorage("portman.scanUpperPort") private var upperPort = 9999
     @AppStorage("portman.scanInterval") private var scanInterval = 2.0
@@ -1543,13 +1543,13 @@ struct PortmanSettingsView: View {
         }
     }
     private var portControlWidth: CGFloat {
-        density == .compact ? OnePlusMetrics.controlColumn : OnePlusMetrics.wideControlColumn
+        density == .compact ? SamMetrics.controlColumn : SamMetrics.wideControlColumn
     }
     var body: some View {
         // One column of groups, like the Ruler page (DESIGN.md "Tool page").
-        VStack(alignment: .leading, spacing: OnePlusLinearEditorialMetrics.blockGap) {
+        VStack(alignment: .leading, spacing: SamLinearEditorialMetrics.blockGap) {
             if !generalVisible && !portsVisible && !cleanupVisible && !integrationsVisible {
-                OnePlusEmptyState("No matching settings", systemImage: "magnifyingglass")
+                SamEmptyState("No matching settings", systemImage: "magnifyingglass")
             } else {
                 if generalVisible { generalSettings }
                 if portsVisible { portSettings }
@@ -1568,13 +1568,13 @@ struct PortmanSettingsView: View {
     }
 
     private var generalSettings: some View {
-        OnePlusLinearAppletSection("General") {
+        SamLinearAppletSection("General") {
             if shows("Keyboard shortcut") {
-                OnePlusLinearAppletRow("Shortcut", systemImage: "keyboard") { ShortcutRecorderField(action: .portman) }
+                SamLinearAppletRow("Shortcut", systemImage: "keyboard") { ShortcutRecorderField(action: .portman) }
             }
             if shows("Open folders in", "editor") {
-                OnePlusLinearAppletRow("Open folders in", systemImage: "folder") {
-                    OnePlusLinearSelect(choices: [("auto", "Automatic")] + (state.installedEditors ?? []).map { ($0.id, $0.name) } + [("finder", "Finder")],
+                SamLinearAppletRow("Open folders in", systemImage: "folder") {
+                    SamLinearSelect(choices: [("auto", "Automatic")] + (state.installedEditors ?? []).map { ($0.id, $0.name) } + [("finder", "Finder")],
                                         selection: $editor, accessibilityLabel: "Open folders in", width: portControlWidth)
                         .accessibilityIdentifier("portman.settings.editor")
                 }
@@ -1583,34 +1583,34 @@ struct PortmanSettingsView: View {
     }
 
     private var portSettings: some View {
-        OnePlusLinearAppletSection("Ports & processes") {
+        SamLinearAppletSection("Ports & processes") {
             if shows("Ports & processes", "All listeners", "Include other listening processes") {
-                OnePlusLinearAppletRow("All listeners", detail: "Include other listening processes",
+                SamLinearAppletRow("All listeners", detail: "Include other listening processes",
                                        systemImage: "antenna.radiowaves.left.and.right") {
                     Toggle("Include other listening processes", isOn: $showAllListeners)
-                        .labelsHidden().toggleStyle(OnePlusLinearSwitchStyle())
+                        .labelsHidden().toggleStyle(SamLinearSwitchStyle())
                 }
             }
             if shows("Ports & processes", "First port", "Scan ports") {
-                OnePlusLinearAppletRow("First port", systemImage: "arrow.down.to.line") {
-                    OnePlusStepperField("First scan port", value: $lowerPort, in: 1...max(1, min(upperPort, 65535)))
+                SamLinearAppletRow("First port", systemImage: "arrow.down.to.line") {
+                    SamStepperField("First scan port", value: $lowerPort, in: 1...max(1, min(upperPort, 65535)))
                 }
             }
             if shows("Ports & processes", "Last port", "Scan ports") {
-                OnePlusLinearAppletRow("Last port", systemImage: "arrow.up.to.line") {
-                    OnePlusStepperField("Last scan port", value: $upperPort, in: max(1, min(lowerPort, 65535))...65535)
+                SamLinearAppletRow("Last port", systemImage: "arrow.up.to.line") {
+                    SamStepperField("Last scan port", value: $upperPort, in: max(1, min(lowerPort, 65535))...65535)
                 }
             }
             if shows("Ports & processes", "Scan every") {
-                OnePlusLinearAppletRow("Scan every", systemImage: "arrow.clockwise") {
-                    OnePlusLinearSelect(choices: [2.0, 5.0, 10.0, 30.0].map { ($0, "\(Int($0)) seconds") },
+                SamLinearAppletRow("Scan every", systemImage: "arrow.clockwise") {
+                    SamLinearSelect(choices: [2.0, 5.0, 10.0, 30.0].map { ($0, "\(Int($0)) seconds") },
                                         selection: $scanInterval, accessibilityLabel: "Scan every", width: portControlWidth)
                         .accessibilityIdentifier("portman.settings.interval")
                 }
             }
             if shows("Ports & processes", "Protected apps", "Extra protected process names") {
-                OnePlusLinearAppletRow("Protected apps", systemImage: "lock.shield") {
-                    OnePlusLinearTextField("Process names", text: $protectedCommands)
+                SamLinearAppletRow("Protected apps", systemImage: "lock.shield") {
+                    SamLinearTextField("Process names", text: $protectedCommands)
                         .frame(width: portControlWidth)
                 }
                 .help("Extra protected process names, comma-separated. Databases, Docker, and SSH stay protected.")
@@ -1619,10 +1619,10 @@ struct PortmanSettingsView: View {
     }
 
     private var cleanupSettings: some View {
-        OnePlusLinearAppletSection("Clean up") {
+        SamLinearAppletSection("Clean up") {
             if shows("Clean up", "Cleanup mode") {
-                OnePlusLinearAppletRow("Mode", detail: cleanupHelp, systemImage: "sparkles") {
-                    OnePlusLinearSegmented(choices: [("off", "Off"), ("ask", "Ask"), ("automatic", "Auto")],
+                SamLinearAppletRow("Mode", detail: cleanupHelp, systemImage: "sparkles") {
+                    SamLinearSegmented(choices: [("off", "Off"), ("ask", "Ask"), ("automatic", "Auto")],
                                            selection: Binding(get: { cleanupMode }, set: { value in
                         if value == PortmanCleanupMode.automatic.rawValue && cleanupMode != value {
                             state.pendingAutomaticCleanup = true
@@ -1632,45 +1632,45 @@ struct PortmanSettingsView: View {
                 }
             }
             if shows("Clean up", "Include deleted folders") {
-                OnePlusLinearAppletRow("Deleted folders", systemImage: "folder.badge.minus") {
+                SamLinearAppletRow("Deleted folders", systemImage: "folder.badge.minus") {
                     Toggle("Include deleted folders", isOn: $includeDeletedFolders)
-                        .labelsHidden().toggleStyle(OnePlusLinearSwitchStyle())
+                        .labelsHidden().toggleStyle(SamLinearSwitchStyle())
                 }
             }
             if shows("Clean up", "Idle for", "Suggest after idle hours") {
-                OnePlusLinearAppletRow("Idle for", systemImage: "zzz") {
-                    OnePlusStepperField("Idle hours", value: integer($idleHours), in: 1...72, unit: "hours")
+                SamLinearAppletRow("Idle for", systemImage: "zzz") {
+                    SamStepperField("Idle hours", value: integer($idleHours), in: 1...72, unit: "hours")
                 }
             }
             if shows("Clean up", "Running for", "Suggest after running days") {
-                OnePlusLinearAppletRow("Running for", systemImage: "clock") {
-                    OnePlusStepperField("Running days", value: integer($runningDays), in: 1...30, unit: "days")
+                SamLinearAppletRow("Running for", systemImage: "clock") {
+                    SamStepperField("Running days", value: integer($runningDays), in: 1...30, unit: "days")
                 }
             }
             if shows("Clean up", "Force quit after seconds") {
-                OnePlusLinearAppletRow("Force quit after", systemImage: "xmark.octagon") {
-                    OnePlusStepperField("Force quit seconds", value: integer($forceQuitSeconds), in: 1...30, unit: "sec")
+                SamLinearAppletRow("Force quit after", systemImage: "xmark.octagon") {
+                    SamStepperField("Force quit seconds", value: integer($forceQuitSeconds), in: 1...30, unit: "sec")
                 }
             }
         }
     }
 
     private var integrationSettings: some View {
-        OnePlusLinearAppletSection("Integrations") {
+        SamLinearAppletSection("Integrations") {
             if shows("Integrations", "Link coding sessions") {
-                OnePlusLinearAppletRow("Coding sessions",
+                SamLinearAppletRow("Coding sessions",
                                        detail: "Copy a resume command for a matching Claude Code or Codex session.",
                                        systemImage: "terminal") {
                     Toggle("Link coding sessions", isOn: $sessionLinksEnabled)
-                        .labelsHidden().toggleStyle(OnePlusLinearSwitchStyle())
+                        .labelsHidden().toggleStyle(SamLinearSwitchStyle())
                 }
             }
             if shows("Integrations", "Find public GitHub links") {
-                OnePlusLinearAppletRow("GitHub links",
+                SamLinearAppletRow("GitHub links",
                                        detail: "Find public pull requests and previews. Private repositories are excluded.",
                                        systemImage: "link") {
                     Toggle("Find public GitHub links", isOn: $publicGitHubLinksEnabled)
-                        .labelsHidden().toggleStyle(OnePlusLinearSwitchStyle())
+                        .labelsHidden().toggleStyle(SamLinearSwitchStyle())
                 }
             }
         }
@@ -1718,7 +1718,7 @@ final class PortmanMenuController: NSObject {
     private static let titleBaselineOffset: CGFloat = -1
 
     private var item: NSStatusItem?
-    private let popover = OnePlusMenuPresenter()
+    private let popover = SamMenuPresenter()
     private var cachedHosting: NSHostingController<AnyView>?
     private var observers: [NSObjectProtocol] = []
     private var showTask: Task<Void, Never>?
@@ -1766,7 +1766,7 @@ final class PortmanMenuController: NSObject {
             }
             return
         }
-        OnePlusPanelTimings.shared.beginOpenIfNeeded(panel: "portman")
+        SamPanelTimings.shared.beginOpenIfNeeded(panel: "portman")
         let request = ToolPageRouter.shared.take(tool: "portman")
         let destination = initialPage ?? request.flatMap { PortmanPanelView.Page(panelID: $0.page) }
         if present(initialPage: destination, activateApp: activateApp) { return }
@@ -1777,7 +1777,7 @@ final class PortmanMenuController: NSObject {
                 guard !Task.isCancelled, self.item != nil, !self.popover.isShown else { return }
                 if self.present(initialPage: destination, activateApp: activateApp) { return }
             }
-            OnePlusPanelTimings.shared.cancel(panel: "portman")
+            SamPanelTimings.shared.cancel(panel: "portman")
             if AppRuntime.isUITesting { NSLog("Portman status item has no visible anchor") }
         }
     }
@@ -1799,9 +1799,9 @@ final class PortmanMenuController: NSObject {
               !button.visibleRect.isEmpty, button.bounds.width > 0 else { return false }
         if activateApp { NSApp.activate(ignoringOtherApps: true) }
         popover.appearance = NSApp.appearance
-        let ceiling = (button.window?.screen?.visibleFrame.height ?? 800) * OnePlusMenuMetrics.heightFraction
+        let ceiling = (button.window?.screen?.visibleFrame.height ?? 800) * SamMenuMetrics.heightFraction
         let content = AnyView(PortmanPanelView(initialPage: initialPage).utilityMotionPolicy()
-            .environment(\.onePlusMenuMaximumHeight, ceiling))
+            .environment(\.samMenuMaximumHeight, ceiling))
         MenuPanelRelease.shared.cancel("portman")
         let hosting: NSHostingController<AnyView>
         if let existing = cachedHosting {
@@ -1815,7 +1815,7 @@ final class PortmanMenuController: NSObject {
             cachedHosting = hosting
         }
         hosting.view.appearance = NSApp.appearance
-        let size = hosting.sizeThatFits(in: NSSize(width: OnePlusMenuMetrics.width, height: ceiling))
+        let size = hosting.sizeThatFits(in: NSSize(width: SamMenuMetrics.width, height: ceiling))
         hosting.view.setFrameSize(size)
         hosting.view.layoutSubtreeIfNeeded()
         popover.contentViewController = hosting
@@ -1836,7 +1836,7 @@ final class PortmanMenuController: NSObject {
 
     private func panelDidClose() {
         UserDefaults.standard.set(Date(), forKey: PortmanPanelView.lastClosedKey)
-        OnePlusPanelTimings.shared.cancel(panel: "portman")
+        SamPanelTimings.shared.cancel(panel: "portman")
         popover.contentViewController = nil
         MenuPanelRelease.shared.schedule("portman") { [weak self] in
             guard let self, !self.popover.isShown else { return }
@@ -1845,7 +1845,7 @@ final class PortmanMenuController: NSObject {
     }
 
     func setHeight(_ height: CGFloat) {
-        let size = NSSize(width: OnePlusMenuMetrics.width, height: height)
+        let size = NSSize(width: SamMenuMetrics.width, height: height)
         if popover.contentSize != size { popover.contentSize = size }
     }
 

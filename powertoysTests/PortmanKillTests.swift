@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 import XCTest
-import OnePlusUI
+import SamUI
 @testable import powertoys
 
 /// The kill key rules, the five minute Home rule, and offscreen renders of the Forward placeholder and the server
@@ -65,21 +65,21 @@ final class PortmanKillTests: XCTestCase {
         let tunnels = [PortmanTunnel(id: UUID(), host: "build-box", remotePort: 5432, localPort: 5432, state: .running),
                        PortmanTunnel(id: UUID(), host: "build-box", remotePort: 9000, localPort: 9000, state: .running)]
         let group = try XCTUnwrap(PortmanForwardTree.groups(hosts: hosts, tunnels: tunnels).first)
-        let skeleton = VStack(spacing: OnePlusLinearPanelStyle.fillSteps.blockGap) {
-            OnePlusLinearTreeCardPlaceholder(children: 2)
+        let skeleton = VStack(spacing: SamLinearPanelStyle.fillSteps.blockGap) {
+            SamLinearTreeCardPlaceholder(children: 2)
             PortmanHostCard(group: group, model: PortmanHostCardModel(monitors: true, forwards: 2, state: nil, now: Date()),
                             expanded: false, actions: PortmanHostCardActions())
         }
-        .padding(OnePlusLinearMetrics.panelBodyInset)
-        .frame(width: OnePlusLinearMetrics.panelWidth)
-        .background(OnePlusLinearColor.fillShell)
+        .padding(SamLinearMetrics.panelBodyInset)
+        .frame(width: SamLinearMetrics.panelWidth)
+        .background(SamLinearColor.fillShell)
         .portmanForwardLook()
-        .environment(\.onePlusLinearPanelStyle, .fillSteps)
-        .onePlusDensity(.compact)
+        .environment(\.samLinearPanelStyle, .fillSteps)
+        .samDensity(.compact)
 
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             try save(AnyView(skeleton), "forward-placeholder-\(name)", appearance, directory)
-            try save(AnyView(PortmanPanelView(initialPortID: observed.id).background(OnePlusLinearColor.fillShell)
+            try save(AnyView(PortmanPanelView(initialPortID: observed.id).background(SamLinearColor.fillShell)
                 .environment(\.colorScheme, name == "dark" ? .dark : .light)),
                      "detail-kill-\(name)", appearance, directory)
         }

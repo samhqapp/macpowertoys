@@ -4,7 +4,7 @@
 //
 
 import SwiftUI
-import OnePlusUI
+import SamUI
 
 struct DevSyncRulesSection: View {
     @Binding var configuration: DevSyncConfiguration
@@ -22,28 +22,28 @@ struct DevSyncRulesSection: View {
 
     var body: some View {
         RSyncGroup(title: title) {
-            OnePlusLinearAppletRow("Skip caches, dependencies, build outputs, and tmp") {
+            SamLinearAppletRow("Skip caches, dependencies, build outputs, and tmp") {
                 Button("Extra patterns…") { isEditingSkipPatterns = true }
-                    .buttonStyle(OnePlusLinearButtonStyle(.soft))
+                    .buttonStyle(SamLinearButtonStyle(.soft))
                     .popover(isPresented: $isEditingSkipPatterns, arrowEdge: .bottom) {
                         patternEditor(
                             "Extra skip patterns",
                             patterns: $configuration.policy.explicitExcludes,
                             help: "One glob per line. A trailing slash matches a folder anywhere. The built-in list already covers node_modules, caches, build outputs, and tmp."
-                        ).onePlusOpaquePopover()
+                        ).samOpaquePopover()
                     }
                 Toggle("Skip caches, dependencies, build outputs, and tmp", isOn: $configuration.policy.skipCommonCaches)
-                    .labelsHidden().toggleStyle(OnePlusLinearSwitchStyle())
+                    .labelsHidden().toggleStyle(SamLinearSwitchStyle())
             }
             .help("Git-tracked content inside a skipped folder still syncs.")
-            OnePlusLinearAppletRow("Back up ignored sensitive and local files") {
+            SamLinearAppletRow("Back up ignored sensitive and local files") {
                 Button("Edit patterns…") { isEditingPatterns = true }
-                    .buttonStyle(OnePlusLinearButtonStyle(.soft))
+                    .buttonStyle(SamLinearButtonStyle(.soft))
                     .popover(isPresented: $isEditingPatterns, arrowEdge: .bottom) {
-                        patternEditor("Sensitive patterns", patterns: $configuration.policy.sensitivePatterns, help: "One glob per line.").onePlusOpaquePopover()
+                        patternEditor("Sensitive patterns", patterns: $configuration.policy.sensitivePatterns, help: "One glob per line.").samOpaquePopover()
                     }
                 Toggle("Back up ignored sensitive and local files", isOn: $configuration.policy.includeIgnoredSensitiveFiles)
-                    .labelsHidden().toggleStyle(OnePlusLinearSwitchStyle())
+                    .labelsHidden().toggleStyle(SamLinearSwitchStyle())
             }
             RSyncSwitchRow("Include Git object store", isOn: $configuration.policy.includeGitMetadata)
             RSyncSwitchRow("Include Git LFS objects", isOn: $configuration.policy.includeGitLFSObjects)
@@ -55,12 +55,12 @@ struct DevSyncRulesSection: View {
     }
 
     private func patternEditor(_ title: String, patterns: Binding<[String]>, help: String) -> some View {
-        patternEditorBody(title, patterns: patterns, help: help).onePlusFocusPolicy()
+        patternEditorBody(title, patterns: patterns, help: help).samFocusPolicy()
     }
 
     private func patternEditorBody(_ title: String, patterns: Binding<[String]>, help: String) -> some View {
-        OnePlusLinearAppletSection(title) {
-            OnePlusTextEditor(title, text: Binding(
+        SamLinearAppletSection(title) {
+            SamTextEditor(title, text: Binding(
                 get: { patterns.wrappedValue.joined(separator: "\n") },
                 set: { text in
                     patterns.wrappedValue = text
@@ -69,16 +69,16 @@ struct DevSyncRulesSection: View {
                         .filter { !$0.isEmpty }
                 }
             ))
-            .frame(width: OnePlusLinearControlWidth.regular * 2, height: OnePlusLinearSpace.page * 8)
-            .padding(OnePlusLinearMetrics.appletRowPadding)
+            .frame(width: SamLinearControlWidth.regular * 2, height: SamLinearSpace.page * 8)
+            .padding(SamLinearMetrics.appletRowPadding)
             .help(help)
         }
-        .padding(OnePlusLinearMetrics.appletGutter)
+        .padding(SamLinearMetrics.appletGutter)
     }
 
     private func metadataRow(title: String, selection: Binding<DevMetadataOption>) -> some View {
-        OnePlusLinearAppletRow(title) {
-            OnePlusLinearSegmented(choices: [(DevMetadataOption.auto, "Auto"), (.on, "On"), (.off, "Off")],
+        SamLinearAppletRow(title) {
+            SamLinearSegmented(choices: [(DevMetadataOption.auto, "Auto"), (.on, "On"), (.off, "Off")],
                                    selection: selection, accessibilityLabel: title)
         }
     }
@@ -92,20 +92,20 @@ struct DevSyncActivitySection: View {
 
     var body: some View {
         RSyncGroup(title: title) {
-            OnePlusLinearAppletRow("Activity preset") {
-                OnePlusLinearSelect(choices: DevActivityPreset.allCases.map { ($0, $0.displayName) }, selection: Binding(
+            SamLinearAppletRow("Activity preset") {
+                SamLinearSelect(choices: DevActivityPreset.allCases.map { ($0, $0.displayName) }, selection: Binding(
                     get: { configuration.activityPreset },
                     set: { preset in
                         configuration.activityPreset = preset
                         configuration.timing = preset.timing
                     }
-                ), accessibilityLabel: "Activity preset", width: OnePlusLinearControlWidth.wide)
+                ), accessibilityLabel: "Activity preset", width: SamLinearControlWidth.wide)
             }
-            OnePlusLinearAppletRow("Advanced timing") {
-                OnePlusLinearIconButton(
+            SamLinearAppletRow("Advanced timing") {
+                SamLinearIconButton(
                     systemImage: isShowingAdvanced ? "chevron.up" : "chevron.down",
                     help: isShowingAdvanced ? "Hide advanced timing" : "Show advanced timing",
-                    size: OnePlusLinearMetrics.appletRowAction
+                    size: SamLinearMetrics.appletRowAction
                 ) { isShowingAdvanced.toggle() }
             }
             if isShowingAdvanced {
@@ -137,9 +137,9 @@ struct DevSyncPairSettingsPage: View {
     @State private var isConfirmingRemoval = false
 
     var body: some View {
-        OnePlusLinearPaneBody {
+        SamLinearPaneBody {
             if let message = manager.errorBanner {
-                OnePlusLinearBanner(.error, title: message) {
+                SamLinearBanner(.error, title: message) {
                     Button("Dismiss") { manager.errorBanner = nil }
                 }
             }
@@ -162,7 +162,7 @@ struct DevSyncPairSettingsPage: View {
                 DevSyncSafetySection(configuration: binding)
                 DevSyncPowerSection(configuration: binding)
                 Button("Remove Pair…", role: .destructive) { isConfirmingRemoval = true }
-                    .buttonStyle(OnePlusLinearButtonStyle(.destructive))
+                    .buttonStyle(SamLinearButtonStyle(.destructive))
                     .help("Files stay on both drives. The safety store is kept.")
             }
         }
@@ -178,10 +178,10 @@ struct DevSyncPairSettingsPage: View {
     }
 
     private var modeCard: some View {
-        OnePlusLinearAppletSection("Mode") {
-            OnePlusLinearAppletRow(pair.mode.displayName, detail: pair.mode.summary) { EmptyView() }
-            OnePlusLinearAppletRow("Internal root") { LinearCaption(pair.internalRoot.path, monospaced: true) }
-            OnePlusLinearAppletRow("External root") { LinearCaption(pair.externalRoot.path, monospaced: true) }
+        SamLinearAppletSection("Mode") {
+            SamLinearAppletRow(pair.mode.displayName, detail: pair.mode.summary) { EmptyView() }
+            SamLinearAppletRow("Internal root") { LinearCaption(pair.internalRoot.path, monospaced: true) }
+            SamLinearAppletRow("External root") { LinearCaption(pair.externalRoot.path, monospaced: true) }
         }
     }
 }
@@ -197,7 +197,7 @@ private struct DevSyncSafetySection: View {
     }
 
     var body: some View {
-        OnePlusLinearAppletSection("Safety") {
+        SamLinearAppletSection("Safety") {
             StepperField(label: "Keep overwritten files", value: $configuration.safety.retainOverwritesDays, range: 0...365, format: .number, suffix: "days")
             StepperField(label: "Keep deleted files", value: $configuration.safety.retainDeletesDays, range: 0...365, format: .number, suffix: "days")
             StepperField(label: "Keep resolved conflicts", value: $configuration.safety.retainResolvedConflictsDays, range: 0...365, format: .number, suffix: "days")
@@ -212,7 +212,7 @@ private struct DevSyncPowerSection: View {
     @Binding var configuration: DevSyncConfiguration
 
     var body: some View {
-        OnePlusLinearAppletSection("Power") {
+        SamLinearAppletSection("Power") {
             RSyncSwitchRow("Pause in Low Power Mode", isOn: $configuration.power.pauseOnLowPowerMode)
             RSyncSwitchRow("Large transfers require power", isOn: $configuration.power.largeTransfersRequirePower)
         }

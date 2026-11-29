@@ -6,7 +6,7 @@
 import Foundation
 import SwiftUI
 import Darwin
-import OnePlusUI
+import SamUI
 import SamPermissions
 
 @Observable
@@ -75,7 +75,7 @@ final class DeepLinkHandler {
 
         switch DiagnosticsRoute.parse(url) {
         case .timings:
-            let records = OnePlusPanelTimings.shared.records
+            let records = SamPanelTimings.shared.records
             let sourceCommit = Bundle.main.object(forInfoDictionaryKey: "MPTSourceCommit") as? String ?? "unknown"
             Task {
                 do {
@@ -180,7 +180,7 @@ final class DeepLinkHandler {
     private static let windowCornerRadius: CGFloat = 16
 
     static func nativeCloseWindow(id: String, windows: [NSWindow]) {
-        guard OnePlusWindowCanvas.appTool(id) != nil,
+        guard SamWindowCanvas.appTool(id) != nil,
               let window = windows.first(where: {
                   AppDelegate.window($0, belongsTo: id) && ($0.isVisible || $0.isMiniaturized)
               }) else { return }

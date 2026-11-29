@@ -4,7 +4,7 @@
 //
 
 import SwiftUI
-import OnePlusUI
+import SamUI
 
 nonisolated struct DevConflictDiffLine: Identifiable, Equatable, Sendable {
     enum Kind: Sendable {
@@ -106,8 +106,8 @@ struct DevSyncConflictCard: View {
     }
 
     var body: some View {
-        OnePlusLinearList {
-            VStack(alignment: .leading, spacing: OnePlusLinearSpace.row) {
+        SamLinearList {
+            VStack(alignment: .leading, spacing: SamLinearSpace.row) {
             headerLine
             metadataGrid
             safetyCopies
@@ -118,9 +118,9 @@ struct DevSyncConflictCard: View {
 
             actionRow
             }
-            .padding(OnePlusLinearSpace.section)
+            .padding(SamLinearSpace.section)
         }
-        .overlay { RoundedRectangle(cornerRadius: OnePlusLinearMetrics.listRadius).strokeBorder(isFocused ? OnePlusLinearColor.lineStrong : .clear) }
+        .overlay { RoundedRectangle(cornerRadius: SamLinearMetrics.listRadius).strokeBorder(isFocused ? SamLinearColor.lineStrong : .clear) }
         .task(id: conflict.id) {
             diff = await DevConflictDiff.load(
                 internalPath: conflict.internalSafetyPath,
@@ -132,8 +132,8 @@ struct DevSyncConflictCard: View {
     private var headerLine: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(conflict.relativePath)
-                .font(.system(size: OnePlusLinearMetrics.control, design: .monospaced))
-                .foregroundStyle(OnePlusLinearColor.secondary)
+                .font(.system(size: SamLinearMetrics.control, design: .monospaced))
+                .foregroundStyle(SamLinearColor.secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .textSelection(.enabled)
@@ -141,13 +141,13 @@ struct DevSyncConflictCard: View {
             DevSyncStateBadge(
                 icon: "exclamationmark.triangle.fill",
                 title: conflict.type.displayName,
-                tint: OnePlusLinearColor.destructiveText
+                tint: SamLinearColor.destructiveText
             )
         }
     }
 
     private var metadataGrid: some View {
-        VStack(alignment: .leading, spacing: OnePlusLinearSpace.small) {
+        VStack(alignment: .leading, spacing: SamLinearSpace.small) {
             sideColumn(title: "Internal", signature: conflict.internalSignature)
             sideColumn(title: "External", signature: conflict.externalSignature)
             sideColumn(title: "Baseline", signature: conflict.baselineSignature)
@@ -155,14 +155,14 @@ struct DevSyncConflictCard: View {
     }
 
     private func sideColumn(title: String, signature: DevFileSignature?) -> some View {
-        HStack(spacing: OnePlusLinearSpace.row) {
+        HStack(spacing: SamLinearSpace.row) {
             Text(title).linearText()
-            Spacer(minLength: OnePlusLinearSpace.small)
+            Spacer(minLength: SamLinearSpace.small)
             Text(sizeText(signature))
-                .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+                .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
                 .monospacedDigit()
             Text(timeText(signature))
-                .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+                .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
                 .monospacedDigit()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -196,8 +196,8 @@ struct DevSyncConflictCard: View {
     private func safetyRow(title: String, path: String) -> some View {
         HStack(spacing: 8) {
             Text("\(title): \(path)")
-                .font(.system(size: OnePlusLinearMetrics.control, design: .monospaced))
-                .foregroundStyle(OnePlusLinearColor.secondary)
+                .font(.system(size: SamLinearMetrics.control, design: .monospaced))
+                .foregroundStyle(SamLinearColor.secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .textSelection(.enabled)
@@ -212,7 +212,7 @@ struct DevSyncConflictCard: View {
         LazyVStack(alignment: .leading, spacing: 1) {
             ForEach(diff) { line in
                 Text("\(line.prefix) \(line.text)")
-                    .font(.system(size: OnePlusLinearMetrics.control, design: .monospaced))
+                    .font(.system(size: SamLinearMetrics.control, design: .monospaced))
                     .foregroundStyle(line.tint)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -221,7 +221,7 @@ struct DevSyncConflictCard: View {
         }
         .padding(8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8).fill(OnePlusLinearColor.barTrack))
+        .background(RoundedRectangle(cornerRadius: 8).fill(SamLinearColor.barTrack))
     }
 
     private var actionRow: some View {

@@ -24,7 +24,7 @@ distribution needs Developer ID signing and Apple notarization.
 
 | Package | Repository | Used for |
 | --- | --- | --- |
-| OnePlusUI | [samhqapp/oneplus-ui](https://github.com/samhqapp/oneplus-ui) | Every window, page, card, control, and menu panel |
+| Sam UI | [samhqapp/sam-ui](https://github.com/samhqapp/sam-ui) | Every window, page, card, control, and menu panel |
 
 The package is pinned to an exact version tag in
 `powertoys.xcodeproj/project.pbxproj`. To update it, tag a new version in its

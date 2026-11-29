@@ -1,5 +1,5 @@
 import AppKit
-import OnePlusUI
+import SamUI
 
 @MainActor
 enum StatusItemIcon {
@@ -13,13 +13,13 @@ enum StatusItemIcon {
         if let image = symbols[name] { return image }
         if ToolGlyph.allCases.contains(where: { $0.isAsset && $0.symbol == name }) {
             guard let image = NSImage(named: name)?.copy() as? NSImage else { return nil }
-            image.size = NSSize(width: OnePlusMenuMetrics.statusIconSize, height: OnePlusMenuMetrics.statusIconSize)
+            image.size = NSSize(width: SamMenuMetrics.statusIconSize, height: SamMenuMetrics.statusIconSize)
             image.isTemplate = true
             symbols[name] = image
             return image
         }
         guard let source = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: OnePlusMenuMetrics.statusIconSize, weight: .regular))
+            .withSymbolConfiguration(.init(pointSize: SamMenuMetrics.statusIconSize, weight: .regular))
         else { return nil }
         let image = normalized(source)
         symbols[name] = image
@@ -69,8 +69,8 @@ enum StatusItemIcon {
 
     private static func normalized(
         _ source: NSImage,
-        side: CGFloat = OnePlusMenuMetrics.statusIconSize,
-        inkSize: CGFloat = OnePlusMenuMetrics.statusIconInkSize
+        side: CGFloat = SamMenuMetrics.statusIconSize,
+        inkSize: CGFloat = SamMenuMetrics.statusIconInkSize
     ) -> NSImage {
         let size = NSSize(width: side, height: side)
         let (source, ink) = rasterized(source)

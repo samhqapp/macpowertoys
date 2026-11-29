@@ -4,7 +4,7 @@
 //
 
 import SwiftUI
-import OnePlusUI
+import SamUI
 import CryptoKit
 
 struct TransferFileTreeView: View {
@@ -112,30 +112,30 @@ struct TransferFileTreeView: View {
     private var controls: some View {
         VStack(spacing: 8) {
             HStack(spacing: 6) {
-                OnePlusLinearSearchField("Filter files", text: $searchText, style: .applet)
+                SamLinearSearchField("Filter files", text: $searchText, style: .applet)
                 if isIndexing {
                     ProgressView().controlSize(.mini)
                 }
             }
             .frame(height: UtilityLayout.workspaceActionHeight)
 
-            HStack(spacing: OnePlusLinearMetrics.appletRowGap) {
+            HStack(spacing: SamLinearMetrics.appletRowGap) {
                 LinearCaption("List uploaded")
                 Toggle("List uploaded", isOn: $splitByUploadStatus)
                     .labelsHidden()
-                    .toggleStyle(OnePlusLinearSwitchStyle())
+                    .toggleStyle(SamLinearSwitchStyle())
 
                 LinearCaption("Hide ignored")
                 Toggle("Hide ignored", isOn: $hideIgnored)
                     .labelsHidden()
-                    .toggleStyle(OnePlusLinearSwitchStyle())
+                    .toggleStyle(SamLinearSwitchStyle())
 
                 Spacer()
                 LinearCaption("\(patterns.count) patterns active")
-                OnePlusLinearIconButton(
+                SamLinearIconButton(
                     systemImage: showPatternEditor ? "chevron.down" : "chevron.right",
                     help: "Edit ignore patterns",
-                    size: OnePlusLinearMetrics.toolbarButton
+                    size: SamLinearMetrics.toolbarButton
                 ) {
                     showPatternEditor.toggle()
                 }
@@ -144,12 +144,12 @@ struct TransferFileTreeView: View {
             if showPatternEditor {
                 TextEditor(text: $patternsText)
                     .thinScrollIndicators()
-                    .font(.system(size: OnePlusLinearMetrics.control, design: .monospaced))
-                    .foregroundStyle(OnePlusLinearColor.secondary)
+                    .font(.system(size: SamLinearMetrics.control, design: .monospaced))
+                    .foregroundStyle(SamLinearColor.secondary)
                     .scrollContentBackground(.hidden)
                     .frame(height: 70)
                     .padding(6)
-                    .background(OnePlusLinearColor.barTrack)
+                    .background(SamLinearColor.barTrack)
                     .clipShape(RoundedRectangle(cornerRadius: 6))
             }
         }
@@ -171,7 +171,7 @@ struct TransferFileTreeView: View {
             centered {
                 VStack(spacing: 10) {
                     Text(rootError)
-                        .linearText(color: OnePlusLinearColor.secondary)
+                        .linearText(color: SamLinearColor.secondary)
                         .textSelection(.enabled)
                         .multilineTextAlignment(.center)
                     Button("Retry") {
@@ -183,7 +183,7 @@ struct TransferFileTreeView: View {
         } else if roots.isEmpty {
             centered {
                 Text("No files found")
-                    .linearText(color: OnePlusLinearColor.muted)
+                    .linearText(color: SamLinearColor.muted)
             }
         } else {
             treeList
@@ -220,7 +220,7 @@ struct TransferFileTreeView: View {
             centered {
                 VStack(spacing: 10) {
                     Text(indexError)
-                        .linearText(color: OnePlusLinearColor.secondary)
+                        .linearText(color: SamLinearColor.secondary)
                         .textSelection(.enabled)
                         .multilineTextAlignment(.center)
                     Button("Retry") { ensureIndex() }
@@ -232,21 +232,21 @@ struct TransferFileTreeView: View {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     Text("indexing…")
-                        .linearText(color: OnePlusLinearColor.secondary)
+                        .linearText(color: SamLinearColor.secondary)
                 }
             }
         } else {
             if projection.searchRows.isEmpty {
                 centered {
                     Text("No matches")
-                        .linearText(color: OnePlusLinearColor.muted)
+                        .linearText(color: SamLinearColor.muted)
                 }
             } else {
                 ScrollView {
                     LazyVStack(spacing: 1) {
                         if indexTruncated {
                             Text("showing first \(Self.indexLimit.formatted())")
-                                .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.muted)
+                                .linearText(SamLinearMetrics.control, color: SamLinearColor.muted)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.horizontal, 8)
                                 .padding(.bottom, 4)
@@ -277,33 +277,33 @@ struct TransferFileTreeView: View {
     @ViewBuilder
     private var splitStatusView: some View {
         if let rootError {
-            centered { Text(rootError).linearText(color: OnePlusLinearColor.secondary).textSelection(.enabled) }
+            centered { Text(rootError).linearText(color: SamLinearColor.secondary).textSelection(.enabled) }
         } else if let indexError {
-            centered { Text(indexError).linearText(color: OnePlusLinearColor.secondary).textSelection(.enabled) }
+            centered { Text(indexError).linearText(color: SamLinearColor.secondary).textSelection(.enabled) }
         } else if let destinationError {
-            centered { Text(destinationError).linearText(color: OnePlusLinearColor.secondary).textSelection(.enabled) }
+            centered { Text(destinationError).linearText(color: SamLinearColor.secondary).textSelection(.enabled) }
         } else if allEntries == nil || isIndexing || isLoadingRoot || isLoadingDestination {
             centered {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     Text("Comparing source and destination…")
-                        .linearText(color: OnePlusLinearColor.secondary)
+                        .linearText(color: SamLinearColor.secondary)
                 }
             }
         } else {
             VStack(spacing: 0) {
                 if indexTruncated {
                     Text("Comparison is limited to the first \(Self.indexLimit.formatted()) source entries.")
-                        .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.warning)
+                        .linearText(SamLinearMetrics.control, color: SamLinearColor.warning)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
                     QuietDivider()
                 }
                 HStack(spacing: 0) {
-                    statusColumn(title: "NOT UPLOADED", status: .pending, rows: projection.pendingRows, tint: OnePlusLinearColor.warning)
+                    statusColumn(title: "NOT UPLOADED", status: .pending, rows: projection.pendingRows, tint: SamLinearColor.warning)
                     QuietDivider()
-                    statusColumn(title: "UPLOADED", status: .uploaded, rows: projection.uploadedRows, tint: OnePlusLinearColor.success)
+                    statusColumn(title: "UPLOADED", status: .uploaded, rows: projection.uploadedRows, tint: SamLinearColor.success)
                 }
             }
         }
@@ -318,8 +318,8 @@ struct TransferFileTreeView: View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 Circle().fill(tint).frame(width: 6, height: 6)
-                Text(title).linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
-                Text("\(rows.count)").linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.muted).monospacedDigit()
+                Text(title).linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
+                Text("\(rows.count)").linearText(SamLinearMetrics.control, color: SamLinearColor.muted).monospacedDigit()
                 Spacer()
             }
             .padding(.horizontal, 12)
@@ -328,7 +328,7 @@ struct TransferFileTreeView: View {
 
             if rows.isEmpty {
                 Text(status == .uploaded ? "Nothing uploaded yet" : "Everything is uploaded")
-                    .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.muted)
+                    .linearText(SamLinearMetrics.control, color: SamLinearColor.muted)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
@@ -378,7 +378,7 @@ struct TransferFileTreeView: View {
     private var toastView: some View {
         if let toast {
             Text(toast)
-                .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+                .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
                 .lineLimit(2)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
@@ -619,14 +619,14 @@ private struct FileTreeRowView: View {
 
             if isIgnored {
                 Text("ignored")
-                    .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.muted)
+                    .linearText(SamLinearMetrics.control, color: SamLinearColor.muted)
 
             } else {
-                OnePlusLinearIconButton(systemImage: "eye.slash", help: "Add to ignore patterns",
-                                        size: OnePlusLinearMetrics.toolbarButton, action: onIgnore)
-                .opacity(isHovering || OnePlusFocusPolicy.shared.showsFocus ? 1 : 0)
-                .allowsHitTesting(isHovering || OnePlusFocusPolicy.shared.showsFocus)
-                .accessibilityHidden(!isHovering && !OnePlusFocusPolicy.shared.showsFocus)
+                SamLinearIconButton(systemImage: "eye.slash", help: "Add to ignore patterns",
+                                        size: SamLinearMetrics.toolbarButton, action: onIgnore)
+                .opacity(isHovering || SamFocusPolicy.shared.showsFocus ? 1 : 0)
+                .allowsHitTesting(isHovering || SamFocusPolicy.shared.showsFocus)
+                .accessibilityHidden(!isHovering && !SamFocusPolicy.shared.showsFocus)
                 .accessibilityLabel("Add to ignore patterns")
             }
 
@@ -636,7 +636,7 @@ private struct FileTreeRowView: View {
         .padding(.trailing, 8)
         .padding(.leading, 8 + CGFloat(depth) * 16)
         .linearGroupRowHover()
-        .onePlusHover($isHovering)
+        .samHover($isHovering)
     }
 
     @ViewBuilder
@@ -651,7 +651,7 @@ private struct FileTreeRowView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .focusEffectDisabled(!OnePlusFocusPolicy.shared.showsFocus)
+            .focusEffectDisabled(!SamFocusPolicy.shared.showsFocus)
         } else {
             HStack(spacing: 6) {
                 if showsDisclosure {
@@ -671,7 +671,7 @@ private struct FileTreeRowView: View {
                 .frame(width: 12, height: 12)
         } else {
             Image(systemName: "chevron.right")
-                .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+                .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
                 .rotationEffect(.degrees(isExpanded ? 90 : 0))
                 .frame(width: 12, height: 12)
         }
@@ -679,7 +679,7 @@ private struct FileTreeRowView: View {
 
     private var entryIcon: some View {
         Image(systemName: entry.icon)
-            .linearText(OnePlusLinearMetrics.control, color: entry.isDir ? OnePlusLinearColor.accent : OnePlusLinearColor.secondary)
+            .linearText(SamLinearMetrics.control, color: entry.isDir ? SamLinearColor.accent : SamLinearColor.secondary)
             .frame(width: 16)
     }
 
@@ -694,12 +694,12 @@ private struct FileTreeRowView: View {
     private var trailingMeta: some View {
         if !size.isEmpty {
             Text(size)
-                .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+                .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
                 .monospacedDigit()
         }
         if let modified {
             Text(modified)
-                .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.muted)
+                .linearText(SamLinearMetrics.control, color: SamLinearColor.muted)
         }
     }
 }

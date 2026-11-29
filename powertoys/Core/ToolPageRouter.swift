@@ -1,6 +1,6 @@
 import AppKit
 import SwiftUI
-import OnePlusUI
+import SamUI
 
 nonisolated struct OpenToolRoute: Equatable, Sendable {
     let tool: String
@@ -52,7 +52,7 @@ final class ToolPageRouter {
 
     func post(tool: String, page: String, recordTiming: Bool = true) {
         if recordTiming {
-            OnePlusPanelTimings.shared.begin(panel: "page.\(tool)", operation: .pageSwitch,
+            SamPanelTimings.shared.begin(panel: "page.\(tool)", operation: .pageSwitch,
                                             tab: page, input: "page-router")
         }
         let request = ToolPageRequest(tool: tool, page: page)
@@ -97,7 +97,7 @@ extension View {
     func onToolWindowURL(_ tool: String) -> some View {
         // AppDelegate owns external URLs. Registering a SwiftUI receiver here
         // lets already-mounted scene content participate in URL activation.
-        onePlusWindowTimings(tool)
+        samWindowTimings(tool)
             .handlesExternalEvents(preferring: [], allowing: [])
     }
 

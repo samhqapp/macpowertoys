@@ -1,4 +1,4 @@
-import OnePlusUI
+import SamUI
 import SwiftUI
 
 /// A drag inside one reorderable stack: the rows' rest frames in the stack's space, the dragged row, and how
@@ -63,7 +63,7 @@ struct PortmanReorderStack<Item: Identifiable, Row: View, Slot: View>: View {
         .overlay(alignment: .topLeading) { line }
     }
 
-    private var slide: Animation? { reduceMotion ? nil : OnePlusMotion.animation(PortmanForwardMetrics.reorderSlide) }
+    private var slide: Animation? { reduceMotion ? nil : SamMotion.animation(PortmanForwardMetrics.reorderSlide) }
 
     private func reorderable(_ content: Row, item: Item, index: Int) -> some View {
         let canMove = index < movable && movable > 1
@@ -74,8 +74,8 @@ struct PortmanReorderStack<Item: Identifiable, Row: View, Slot: View>: View {
             }
             .background {
                 if lifted {
-                    RoundedRectangle(cornerRadius: OnePlusLinearMetrics.listRadius).fill(OnePlusLinearColor.fillGroup)
-                        .shadow(color: OnePlusLinearColor.fillTileShadow, radius: PortmanForwardMetrics.liftShadowRadius,
+                    RoundedRectangle(cornerRadius: SamLinearMetrics.listRadius).fill(SamLinearColor.fillGroup)
+                        .shadow(color: SamLinearColor.fillTileShadow, radius: PortmanForwardMetrics.liftShadowRadius,
                                 y: PortmanForwardMetrics.liftShadowY)
                 }
             }
@@ -114,7 +114,7 @@ struct PortmanReorderStack<Item: Identifiable, Row: View, Slot: View>: View {
     @ViewBuilder private var line: some View {
         // Drawn over the rows, so it stays visible across the lifted row.
         if let y = drag.indicator(movable: movable, spacing: spacing) {
-            Capsule().fill(OnePlusLinearColor.accent)
+            Capsule().fill(SamLinearColor.accent)
                 .frame(height: PortmanForwardMetrics.dropLine)
                 .padding(lineInsets)
                 .offset(y: max(0, y - PortmanForwardMetrics.dropLine / 2))

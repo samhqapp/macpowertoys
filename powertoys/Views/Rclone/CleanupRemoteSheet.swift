@@ -4,7 +4,7 @@
 //
 
 import SwiftUI
-import OnePlusUI
+import SamUI
 
 extension Notification.Name {
     static let remoteCleanupCompleted = Notification.Name("remoteCleanupCompleted")
@@ -53,21 +53,21 @@ struct CleanupRemoteSheet: View {
     }
 
     var body: some View {
-        OnePlusLinearSheet("Clean Up by Ignore Rules", width: .medium, close: close) {
+        SamLinearSheet("Clean Up by Ignore Rules", width: .medium, close: close) {
             Text(scope)
-                .font(.system(size: OnePlusLinearMetrics.control, design: .monospaced))
-                .foregroundStyle(OnePlusLinearColor.secondary)
+                .font(.system(size: SamLinearMetrics.control, design: .monospaced))
+                .foregroundStyle(SamLinearColor.secondary)
                 .textSelection(.enabled)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .help(scope)
             content
-                .frame(minHeight: OnePlusLinearSpace.page * 15)
+                .frame(minHeight: SamLinearSpace.page * 15)
             if phase == .review {
                 Button(checked.count == 1 ? "Delete 1 Item" : "Delete \(checked.count) Items", role: .destructive) {
                     isConfirmingDeletion = true
                 }
-                .buttonStyle(OnePlusLinearButtonStyle(.destructive))
+                .buttonStyle(SamLinearButtonStyle(.destructive))
                 .keyboardShortcut(.defaultAction)
                 .disabled(checked.isEmpty)
             }
@@ -75,7 +75,7 @@ struct CleanupRemoteSheet: View {
             if phase == .review {
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                    .buttonStyle(OnePlusLinearButtonStyle(.push))
+                    .buttonStyle(SamLinearButtonStyle(.push))
             }
         }
         .confirmationDialog("Delete \(checked.count) selected items?", isPresented: $isConfirmingDeletion) {
@@ -98,15 +98,15 @@ struct CleanupRemoteSheet: View {
                 ProgressView()
                     .controlSize(.small)
                 Text("Scanning \(scope) for matches…")
-                    .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+                    .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
             }
         case .empty:
             stateContainer {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: OnePlusLinearEditorialMetrics.title, weight: .semibold))
-                    .foregroundStyle(OnePlusLinearColor.success)
+                    .font(.system(size: SamLinearEditorialMetrics.title, weight: .semibold))
+                    .foregroundStyle(SamLinearColor.success)
                 Text("Nothing matches your ignore rules.")
-                    .linearText(color: OnePlusLinearColor.secondary)
+                    .linearText(color: SamLinearColor.secondary)
             }
         case .review:
             reviewList
@@ -115,7 +115,7 @@ struct CleanupRemoteSheet: View {
                 ProgressView()
                     .controlSize(.small)
                 Text("Deleting \(count) items…")
-                    .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+                    .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
                     .monospacedDigit()
             }
         case .done(let deleted, let failed):
@@ -123,15 +123,15 @@ struct CleanupRemoteSheet: View {
         case .failure(let message):
             stateContainer {
                 Image(systemName: "exclamationmark.triangle")
-                    .font(.system(size: OnePlusLinearEditorialMetrics.title, weight: .semibold))
-                    .foregroundStyle(OnePlusLinearColor.secondary)
+                    .font(.system(size: SamLinearEditorialMetrics.title, weight: .semibold))
+                    .foregroundStyle(SamLinearColor.secondary)
                 Text(message)
-                    .linearText(color: OnePlusLinearColor.secondary)
+                    .linearText(color: SamLinearColor.secondary)
                     .textSelection(.enabled)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 40)
                 Button("Retry", action: startScan)
-                    .buttonStyle(OnePlusLinearButtonStyle(.soft))
+                    .buttonStyle(SamLinearButtonStyle(.soft))
             }
         }
     }
@@ -146,15 +146,15 @@ struct CleanupRemoteSheet: View {
     private func doneSummary(deleted: Int, failed: Int) -> some View {
         stateContainer {
             Image(systemName: failed > 0 ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                .font(.system(size: OnePlusLinearEditorialMetrics.title, weight: .semibold))
-                .foregroundStyle(failed > 0 ? OnePlusLinearColor.warning : OnePlusLinearColor.success)
+                .font(.system(size: SamLinearEditorialMetrics.title, weight: .semibold))
+                .foregroundStyle(failed > 0 ? SamLinearColor.warning : SamLinearColor.success)
             HStack(spacing: 4) {
                 Text(deleted == 1 ? "Deleted 1 item" : "Deleted \(deleted) items")
                     .linearText()
                     .monospacedDigit()
                 if failed > 0 {
                     Text("· \(failed) failed")
-                        .linearText(color: OnePlusLinearColor.destructiveText)
+                        .linearText(color: SamLinearColor.destructiveText)
                         .monospacedDigit()
                 }
             }
@@ -193,7 +193,7 @@ struct CleanupRemoteSheet: View {
                 .linearText()
             Spacer()
             Text("\(checked.count) selected · \(RcloneFormat.bytes(checkedBytes))")
-                .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+                .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
                 .monospacedDigit()
         }
         .padding(.horizontal, 20)
@@ -202,7 +202,7 @@ struct CleanupRemoteSheet: View {
 
     private func truncationNote(total: Int) -> some View {
         Text("Showing the first \(Self.displayCap) of \(total) matches. Run the cleanup again to catch the rest.")
-            .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+            .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
             .padding(.horizontal, 8)
             .padding(.bottom, 6)
     }
@@ -211,7 +211,7 @@ struct CleanupRemoteSheet: View {
         HStack(spacing: 8) {
             CheckboxButton(state: groupState(group)) { toggleGroup(group) }.accessibilityLabel("Select \(group.title)")
             Image(systemName: "folder")
-                .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+                .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
                 .frame(width: 16)
             Text(group.title)
                 .linearText(weight: .semibold)
@@ -219,7 +219,7 @@ struct CleanupRemoteSheet: View {
                 .truncationMode(.middle)
             Spacer(minLength: 8)
             Text("\(group.items.count)")
-                .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.muted)
+                .linearText(SamLinearMetrics.control, color: SamLinearColor.muted)
                 .monospacedDigit()
         }
         .padding(.horizontal, 8)
@@ -232,7 +232,7 @@ struct CleanupRemoteSheet: View {
         HStack(spacing: 8) {
             CheckboxButton(state: checked.contains(entry.path) ? .on : .off) { toggle(entry) }.accessibilityLabel("Select \(entry.name)")
             Image(systemName: entry.icon)
-                .linearText(color: entry.isDir ? OnePlusLinearColor.accent : OnePlusLinearColor.secondary)
+                .linearText(color: entry.isDir ? SamLinearColor.accent : SamLinearColor.secondary)
                 .frame(width: 16)
             Text(entry.name)
                 .linearText()
@@ -240,7 +240,7 @@ struct CleanupRemoteSheet: View {
                 .truncationMode(.middle)
             Spacer(minLength: 8)
             Text(entry.isDir ? "folder + contents" : RcloneFormat.bytes(entry.size))
-                .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+                .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
                 .monospacedDigit()
         }
         .padding(.leading, 24)
@@ -405,11 +405,11 @@ private struct CheckboxButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: state.icon)
-                .linearText(color: state == .off ? OnePlusLinearColor.secondary : OnePlusLinearColor.accent)
+                .linearText(color: state == .off ? SamLinearColor.secondary : SamLinearColor.accent)
                 .frame(width: 20, height: 20)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(OnePlusLinearButtonStyle())
+        .buttonStyle(SamLinearButtonStyle())
         .accessibilityValue(state == .on ? "Selected" : state == .mixed ? "Partly selected" : "Not selected")
     }
 }

@@ -1,5 +1,5 @@
 import SwiftUI
-import OnePlusUI
+import SamUI
 
 /// One overview row: the package tool row plus the app's routing, keyboard, and context menu.
 struct MainToolRow: View {
@@ -13,7 +13,7 @@ struct MainToolRow: View {
     @State private var shortcuts = GlobalShortcutManager.shared
 
     var body: some View {
-        OnePlusLinearEditorialToolRow(tool.name, summary: tool.summary, icon: MainToolIcon.image(for: tool),
+        SamLinearEditorialToolRow(tool.name, summary: tool.summary, icon: MainToolIcon.image(for: tool),
                                       isOn: settings.isToolEnabled(tool.id),
                                       shortcut: MainLaunchTile.activeShortcut(for: tool.id, in: shortcuts),
                                       isFavorite: $favorite, open: open)

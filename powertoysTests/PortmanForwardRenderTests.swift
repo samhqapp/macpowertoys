@@ -1,5 +1,5 @@
 import AppKit
-import OnePlusUI
+import SamUI
 import SwiftUI
 import XCTest
 @testable import powertoys
@@ -44,7 +44,7 @@ final class PortmanForwardRenderTests: XCTestCase {
             "gpu-lab": PortmanServerState(status: .failed(.offline), lastSeen: now.addingTimeInterval(-180)),
         ]
         let groups = PortmanForwardTree.groups(hosts: hosts, tunnels: tunnels)
-        return VStack(spacing: OnePlusLinearPanelStyle.fillSteps.blockGap) {
+        return VStack(spacing: SamLinearPanelStyle.fillSteps.blockGap) {
             PortmanJobSwitch(host: .constant("build-box"), port: .constant(""), mode: .constant(.both),
                              aliases: ["build-box", "staging-eu", "gpu-lab"], scanning: false,
                              findPorts: {}, forwardPort: {}, watch: {}, cancel: {})
@@ -54,12 +54,12 @@ final class PortmanForwardRenderTests: XCTestCase {
                                 expanded: group.id == "build-box", actions: PortmanHostCardActions())
             }
         }
-        .padding(OnePlusLinearMetrics.panelBodyInset)
-        .frame(width: OnePlusLinearMetrics.panelWidth)
-        .background(OnePlusLinearColor.fillShell)
+        .padding(SamLinearMetrics.panelBodyInset)
+        .frame(width: SamLinearMetrics.panelWidth)
+        .background(SamLinearColor.fillShell)
         .portmanForwardLook()
-        .environment(\.onePlusLinearPanelStyle, .fillSteps)
-        .onePlusDensity(.compact)
+        .environment(\.samLinearPanelStyle, .fillSteps)
+        .samDensity(.compact)
     }
 
     func testFirstCardIsEmptyUntilAServerExists() {

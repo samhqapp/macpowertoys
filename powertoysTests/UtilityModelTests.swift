@@ -74,7 +74,7 @@ final class UtilityModelTests: XCTestCase {
     func testLongPathsUseDedicatedRowsInCompactSettings() throws {
         let marketplace = try sourceFile("Views/Marketplace/MarketplaceSettingsView.swift")
         XCTAssertTrue(marketplace.contains(
-            "Text(source.url.absoluteString).onePlusText(.mono).lineLimit(1).truncationMode(.middle)"
+            "Text(source.url.absoluteString).samText(.mono).lineLimit(1).truncationMode(.middle)"
         ))
         XCTAssertTrue(marketplace.contains(
             ".help(source.url.absoluteString).textSelection(.enabled)"
@@ -82,7 +82,7 @@ final class UtilityModelTests: XCTestCase {
 
         let cleanup = try sourceFile("Views/Rclone/CleanupRemoteSheet.swift")
         XCTAssertTrue(cleanup.contains(
-            "OnePlusLinearSheet(\"Clean Up by Ignore Rules\", width: .medium, close: close)"
+            "SamLinearSheet(\"Clean Up by Ignore Rules\", width: .medium, close: close)"
         ))
         XCTAssertTrue(cleanup.contains(
             ".lineLimit(1)\n                .truncationMode(.middle)\n                .help(scope)"

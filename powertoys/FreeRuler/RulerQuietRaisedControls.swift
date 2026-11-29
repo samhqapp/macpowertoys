@@ -1,31 +1,31 @@
 import AppKit
 import SwiftUI
-import OnePlusUI
+import SamUI
 
-// The owner's v15 "Quiet Raised" control look for the AppKit Ruler windows, drawn 1:1 with the OnePlusUI SwiftUI
+// The owner's v15 "Quiet Raised" control look for the AppKit Ruler windows, drawn 1:1 with the SamUI SwiftUI
 // controls: quiet sunken tracks, one solid knob with one soft shadow, coral only for "on". Only drawing changes here;
 // values, keyboard, and accessibility stay native.
-// shortcut: AppKit Quiet Raised drawing lives here because OnePlusUI 1.3.0 has SwiftUI controls only; move it there when it adds AppKit ones.
+// shortcut: AppKit Quiet Raised drawing lives here because SamUI 1.3.0 has SwiftUI controls only; move it there when it adds AppKit ones.
 enum RulerQuietRaised {
-    static let track = NSColor(OnePlusLinearColor.quietTrack)
-    static let trackLine = NSColor(OnePlusLinearColor.quietTrackLine)
-    static let trackShade = NSColor(OnePlusLinearColor.quietTrackShade)
-    static let field = NSColor(OnePlusLinearColor.quietField)
-    static let fieldLine = NSColor(OnePlusLinearColor.quietFieldLine)
-    static let knob = NSColor(OnePlusLinearColor.quietKnob)
-    static let knobOn = NSColor(OnePlusLinearColor.quietKnobOn)
-    static let knobPressed = NSColor(OnePlusLinearColor.quietKnobPressed)
-    static let knobLine = NSColor(OnePlusLinearColor.quietKnobLine)
-    static let knobShadow = NSColor(OnePlusLinearColor.quietKnobShadow)
-    static let fillTrack = NSColor(OnePlusLinearColor.fillTrack)
-    static let fillThumb = NSColor(OnePlusLinearColor.fillThumb)
-    static let on = NSColor(OnePlusLinearColor.accent)
-    static let pressed = NSColor(OnePlusLinearColor.pressed)
-    static let ink = NSColor(OnePlusLinearColor.ink)
-    static let secondary = NSColor(OnePlusLinearColor.appletSecondary)
-    static let label = NSColor(OnePlusLinearColor.secondary)
+    static let track = NSColor(SamLinearColor.quietTrack)
+    static let trackLine = NSColor(SamLinearColor.quietTrackLine)
+    static let trackShade = NSColor(SamLinearColor.quietTrackShade)
+    static let field = NSColor(SamLinearColor.quietField)
+    static let fieldLine = NSColor(SamLinearColor.quietFieldLine)
+    static let knob = NSColor(SamLinearColor.quietKnob)
+    static let knobOn = NSColor(SamLinearColor.quietKnobOn)
+    static let knobPressed = NSColor(SamLinearColor.quietKnobPressed)
+    static let knobLine = NSColor(SamLinearColor.quietKnobLine)
+    static let knobShadow = NSColor(SamLinearColor.quietKnobShadow)
+    static let fillTrack = NSColor(SamLinearColor.fillTrack)
+    static let fillThumb = NSColor(SamLinearColor.fillThumb)
+    static let on = NSColor(SamLinearColor.accent)
+    static let pressed = NSColor(SamLinearColor.pressed)
+    static let ink = NSColor(SamLinearColor.ink)
+    static let secondary = NSColor(SamLinearColor.appletSecondary)
+    static let label = NSColor(SamLinearColor.secondary)
 
-    /// The menu panel's control well, as `OnePlusLinearSegmented` and `OnePlusLinearStepper` draw it on a page:
+    /// The menu panel's control well, as `SamLinearSegmented` and `SamLinearStepper` draw it on a page:
     /// a flat `fillTrack` well and flat `fillThumb` parts 2 pt inside it.
     static let wellInset = look.segmentInset
     static var innerRadius: CGFloat { look.radius - wellInset }
@@ -34,12 +34,12 @@ enum RulerQuietRaised {
         color.setFill()
         NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
     }
-    static let focus = NSColor(OnePlusLinearColor.hover)
+    static let focus = NSColor(SamLinearColor.hover)
 
-    /// The look's sizes, equal to `OnePlusLinearControlLook.quietRaised`.
-    static let look = OnePlusLinearControlLook.quietRaised
+    /// The look's sizes, equal to `SamLinearControlLook.quietRaised`.
+    static let look = SamLinearControlLook.quietRaised
 
-    static var reducesMotion: Bool { OnePlusMotion.reducesMotion }
+    static var reducesMotion: Bool { SamMotion.reducesMotion }
 
     /// A control-height rect centered vertically in `bounds`.
     static func controlRect(in bounds: NSRect, width: CGFloat? = nil, trailing: Bool = false) -> NSRect {
@@ -114,18 +114,18 @@ enum RulerQuietRaised {
         return 1 / max(scale, 1)
     }
 
-    static func run(_ changes: @escaping () -> Void, animated: Bool, duration: TimeInterval = OnePlusMotion.knob) {
+    static func run(_ changes: @escaping () -> Void, animated: Bool, duration: TimeInterval = SamMotion.knob) {
         guard animated, !reducesMotion else { changes(); return }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = duration
-            context.timingFunction = OnePlusMotion.easeOutTiming
+            context.timingFunction = SamMotion.easeOutTiming
             changes()
         }
     }
 }
 
 /// Switch: a 32 x 18 sunken track, the accent when on, and a 14 pt knob that slides in 140 ms.
-final class RulerQuietRaisedSwitch: OnePlusNativeSwitchButton {
+final class RulerQuietRaisedSwitch: SamNativeSwitchButton {
     @objc dynamic var knobProgress: CGFloat = 0 { didSet { needsDisplay = true } }
 
     override class func defaultAnimation(forKey key: NSAnimatablePropertyKey) -> Any? {
@@ -155,7 +155,7 @@ final class RulerQuietRaisedSwitch: OnePlusNativeSwitchButton {
 
     override func draw(_ dirtyRect: NSRect) {
         let look = RulerQuietRaised.look
-        let alpha = isEnabled ? 1 : OnePlusMetrics.disabledOpacity
+        let alpha = isEnabled ? 1 : SamMetrics.disabledOpacity
         let size = look.switchSize
         let track = NSRect(x: bounds.maxX - size.width, y: (bounds.midY - size.height / 2).rounded(), width: size.width, height: size.height)
         let radius = size.height / 2
@@ -171,7 +171,7 @@ final class RulerQuietRaisedSwitch: OnePlusNativeSwitchButton {
         let knob = NSRect(x: track.minX + inset + knobProgress * travel, y: track.minY + inset, width: look.switchKnob, height: look.switchKnob)
         let fill = cell?.isHighlighted == true ? RulerQuietRaised.knobPressed : knobProgress > 0.5 ? RulerQuietRaised.knobOn : RulerQuietRaised.knob
         RulerQuietRaised.drawCap(knob, radius: look.switchKnob / 2, fill: fill)
-        if window?.firstResponder === self, OnePlusFocusPolicy.shared.showsFocus {
+        if window?.firstResponder === self, SamFocusPolicy.shared.showsFocus {
             RulerQuietRaised.drawFocus(track, radius: radius)
         }
         NSGraphicsContext.restoreGraphicsState()
@@ -221,13 +221,13 @@ final class RulerQuietRaisedSliderCell: NSSliderCell {
         let track = trackRect(in: controlBounds)
         let radius = Self.trackHeight / 2
         NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current?.cgContext.setAlpha(isEnabled ? 1 : OnePlusMetrics.disabledOpacity)
+        NSGraphicsContext.current?.cgContext.setAlpha(isEnabled ? 1 : SamMetrics.disabledOpacity)
         RulerQuietRaised.drawWell(track, radius: radius)
         let fill = NSRect(x: track.minX, y: track.minY,
                           width: Self.knobSize / 2 + (track.width - Self.knobSize) * fraction, height: track.height)
         RulerQuietRaised.on.setFill()
         NSBezierPath(roundedRect: fill, xRadius: radius, yRadius: radius).fill()
-        if controlView?.window?.firstResponder === controlView, OnePlusFocusPolicy.shared.showsFocus {
+        if controlView?.window?.firstResponder === controlView, SamFocusPolicy.shared.showsFocus {
             RulerQuietRaised.drawFocus(track, radius: radius)
         }
         NSGraphicsContext.restoreGraphicsState()
@@ -236,13 +236,13 @@ final class RulerQuietRaisedSliderCell: NSSliderCell {
     override func drawKnob(_ knobRect: NSRect) {
         let knob = self.knobRect(flipped: controlView?.isFlipped ?? false)
         NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current?.cgContext.setAlpha(isEnabled ? 1 : OnePlusMetrics.disabledOpacity)
+        NSGraphicsContext.current?.cgContext.setAlpha(isEnabled ? 1 : SamMetrics.disabledOpacity)
         RulerQuietRaised.drawCap(knob, radius: Self.knobSize / 2, fill: isHighlighted ? RulerQuietRaised.knobPressed : RulerQuietRaised.knob)
         NSGraphicsContext.restoreGraphicsState()
     }
 }
 
-/// Segmented control, drawn like `OnePlusLinearSegmented`: a flat `fillTrack` well, one flat `fillThumb` thumb
+/// Segmented control, drawn like `SamLinearSegmented`: a flat `fillTrack` well, one flat `fillThumb` thumb
 /// 2 pt inside it that slides in 140 ms, and a `pressed` shade on the hovered segment.
 final class RulerQuietRaisedSegmentedControl: NSSegmentedControl {
     @objc dynamic var thumbPosition: CGFloat = 0 { didSet { needsDisplay = true } }
@@ -297,7 +297,7 @@ final class RulerQuietRaisedSegmentedControl: NSSegmentedControl {
         guard abs(thumbPosition - target) > 0.001 else { return }
         guard window?.isVisible == true, !RulerQuietRaised.reducesMotion else { thumbPosition = target; return }
         RulerQuietRaised.run({ [weak self] in self?.animator().thumbPosition = target }, animated: true,
-                             duration: OnePlusMotion.segment)
+                             duration: SamMotion.segment)
     }
 }
 
@@ -305,7 +305,7 @@ final class RulerQuietRaisedSegmentedCell: NSSegmentedCell {
     override func draw(withFrame cellFrame: NSRect, in controlView: NSView) {
         let look = RulerQuietRaised.look
         let track = RulerQuietRaised.controlRect(in: controlView.bounds)
-        let alpha = isEnabled ? 1 : OnePlusMetrics.disabledOpacity
+        let alpha = isEnabled ? 1 : SamMetrics.disabledOpacity
         let count = max(segmentCount, 1)
         let inset = RulerQuietRaised.wellInset
         let radius = RulerQuietRaised.innerRadius
@@ -326,14 +326,14 @@ final class RulerQuietRaisedSegmentedCell: NSSegmentedCell {
         if let hovered = control?.hoveredSegment, hovered != selectedSegment {
             RulerQuietRaised.fill(segmentRect(CGFloat(hovered)), radius: radius, RulerQuietRaised.pressed)
         }
-        if controlView.window?.firstResponder === controlView, OnePlusFocusPolicy.shared.showsFocus {
+        if controlView.window?.firstResponder === controlView, SamFocusPolicy.shared.showsFocus {
             RulerQuietRaised.drawFocus(track, radius: look.radius)
         }
         NSGraphicsContext.restoreGraphicsState()
         for segment in 0..<segmentCount {
             let selected = segment == selectedSegment
             let attributes: [NSAttributedString.Key: Any] = [
-                .font: NSFont.systemFont(ofSize: OnePlusLinearMetrics.body, weight: selected ? .medium : .regular),
+                .font: NSFont.systemFont(ofSize: SamLinearMetrics.body, weight: selected ? .medium : .regular),
                 .foregroundColor: (selected ? RulerQuietRaised.ink : RulerQuietRaised.label).withAlphaComponent(alpha),
             ]
             let label = self.label(forSegment: segment) ?? ""
@@ -341,14 +341,14 @@ final class RulerQuietRaisedSegmentedCell: NSSegmentedCell {
             let cell = NSRect(x: track.minX + inset + CGFloat(segment) * segmentWidth, y: track.minY,
                               width: segmentWidth, height: track.height)
             // Lowercase-only labels center their x-height, as in the SwiftUI control.
-            let lift = OnePlusLinearSegmented<Int>.opticalOffset(label)
+            let lift = SamLinearSegmented<Int>.opticalOffset(label)
             let y = cell.midY - size.height / 2 + (controlView.isFlipped ? lift : -lift)
             (label as NSString).draw(at: NSPoint(x: cell.midX - size.width / 2, y: y), withAttributes: attributes)
         }
     }
 }
 
-/// Stepper field, drawn like `OnePlusLinearStepper`: the value trails on a flat `fillTrack` well and a 16 pt
+/// Stepper field, drawn like `SamLinearStepper`: the value trails on a flat `fillTrack` well and a 16 pt
 /// `fillThumb` key on the right holds a chevron up over a chevron down; each half shades on hover and press. The
 /// text stays a native editable NSTextField (formatter, field editor, undo); Up and Down arrows and the key step by 1.
 final class RulerQuietRaisedStepperField: NSTextField {
@@ -388,7 +388,7 @@ final class RulerQuietRaisedStepperField: NSTextField {
         let field = fieldRect
         let key = keyRect
         let radius = RulerQuietRaised.innerRadius
-        let alpha = isEnabled ? 1 : OnePlusMetrics.disabledOpacity
+        let alpha = isEnabled ? 1 : SamMetrics.disabledOpacity
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current?.cgContext.setAlpha(alpha)
         RulerQuietRaised.fill(field, radius: RulerQuietRaised.look.radius, RulerQuietRaised.fillTrack)
@@ -408,7 +408,7 @@ final class RulerQuietRaisedStepperField: NSTextField {
             RulerQuietRaised.drawSymbol(symbol, pointSize: 7, weight: .bold, color: lit ? RulerQuietRaised.ink : RulerQuietRaised.label,
                                         center: NSPoint(x: rect.midX, y: rect.midY + nudge))
         }
-        if currentEditor() != nil, OnePlusFocusPolicy.shared.showsFocus {
+        if currentEditor() != nil, SamFocusPolicy.shared.showsFocus {
             RulerQuietRaised.drawFocus(field, radius: RulerQuietRaised.look.radius)
         }
         NSGraphicsContext.restoreGraphicsState()

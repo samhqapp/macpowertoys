@@ -1,4 +1,4 @@
-import OnePlusUI
+import SamUI
 import SwiftUI
 
 enum InputDevicesPage: String, CaseIterable, Identifiable {
@@ -63,7 +63,7 @@ struct InputDevicesWindowView: View {
     }
 
     private var sidebar: some View {
-        OnePlusLinearSidebar {
+        SamLinearSidebar {
             EmptyView()
         } navigation: {
             navRow(.devices)
@@ -75,7 +75,7 @@ struct InputDevicesWindowView: View {
     }
 
     private func navRow(_ destination: InputDevicesPage) -> some View {
-        OnePlusLinearNavRow(destination.title, systemImage: destination.icon, selected: page == destination) {
+        SamLinearNavRow(destination.title, systemImage: destination.icon, selected: page == destination) {
             page = destination
         }
     }
@@ -86,9 +86,9 @@ struct InputDevicesWindowView: View {
         case .devices:
             LinearCaption(deviceSubtitle)
             Button("Refresh", systemImage: "arrow.clockwise") { manager.refresh() }
-                .buttonStyle(OnePlusLinearButtonStyle(.soft))
+                .buttonStyle(SamLinearButtonStyle(.soft))
         case .scrolling:
-            OnePlusStatus(manager.interceptionActive ? "Control active" : "Control inactive",
+            SamStatus(manager.interceptionActive ? "Control active" : "Control inactive",
                           state: manager.interceptionActive ? .online : .offline)
         case .about:
             LinearCaption(appVersion)
@@ -108,7 +108,7 @@ struct InputDevicesWindowView: View {
     }
 
     private var devicesPage: some View {
-        OnePlusLinearPaneBody {
+        SamLinearPaneBody {
             ForEach(manager.devices) { device in deviceCard(device) }
             if !manager.devices.contains(where: { $0.kind == .mouse }) { missingDeviceCard(.mouse) }
             if !manager.devices.contains(where: { $0.kind == .trackpad }) { missingDeviceCard(.trackpad) }
@@ -123,7 +123,7 @@ struct InputDevicesWindowView: View {
 
     private var scrollingPage: some View {
         VStack(spacing: 0) {
-            OnePlusLinearPaneBody {
+            SamLinearPaneBody {
                 InputDevicesSettingsContent(includesDeviceFooter: false)
             }
             LinearPaneFooter { InputScrollDeviceBar() }
@@ -131,16 +131,16 @@ struct InputDevicesWindowView: View {
     }
 
     private var aboutPage: some View {
-        OnePlusLinearPaneBody {
-            OnePlusLinearAppletSection("Input Devices") {
-                OnePlusLinearAppletRow("Profiles", detail: "Mouse and trackpad settings stay independent.") {
-                    OnePlusStatus("Saved locally")
+        SamLinearPaneBody {
+            SamLinearAppletSection("Input Devices") {
+                SamLinearAppletRow("Profiles", detail: "Mouse and trackpad settings stay independent.") {
+                    SamStatus("Saved locally")
                 }
-                OnePlusLinearAppletRow(
+                SamLinearAppletRow(
                     "System control",
                     detail: "Accessibility permission is required only for system-wide scrolling."
                 ) {
-                    OnePlusStatus(manager.permissionGranted ? "Allowed" : "No access",
+                    SamStatus(manager.permissionGranted ? "Allowed" : "No access",
                                   state: manager.permissionGranted ? .online : .warning)
                 }
             }

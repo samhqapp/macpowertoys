@@ -7,7 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		B30000000000000000000001 /* OnePlusUI in Frameworks */ = {isa = PBXBuildFile; productRef = B30000000000000000000003 /* OnePlusUI */; };
+		B30000000000000000000001 /* SamUI in Frameworks */ = {isa = PBXBuildFile; productRef = B30000000000000000000003 /* SamUI */; };
 		B30000000000000000000011 /* IndieCrumbCore in Frameworks */ = {isa = PBXBuildFile; productRef = B30000000000000000000013 /* IndieCrumbCore */; };
 		B30000000000000000000014 /* IndieCrumbUsage in Frameworks */ = {isa = PBXBuildFile; productRef = B30000000000000000000015 /* IndieCrumbUsage */; };
 		B30000000000000000000016 /* IndieCrumbCrash in Frameworks */ = {isa = PBXBuildFile; productRef = B30000000000000000000017 /* IndieCrumbCrash */; };
@@ -113,7 +113,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				B30000000000000000000001 /* OnePlusUI in Frameworks */,
+				B30000000000000000000001 /* SamUI in Frameworks */,
 				B30000000000000000000011 /* IndieCrumbCore in Frameworks */,
 				B30000000000000000000014 /* IndieCrumbUsage in Frameworks */,
 				B30000000000000000000016 /* IndieCrumbCrash in Frameworks */,
@@ -214,7 +214,7 @@
 			);
 			name = powertoys;
 			packageProductDependencies = (
-				B30000000000000000000003 /* OnePlusUI */,
+				B30000000000000000000003 /* SamUI */,
 				B30000000000000000000013 /* IndieCrumbCore */,
 				B30000000000000000000015 /* IndieCrumbUsage */,
 				B30000000000000000000017 /* IndieCrumbCrash */,
@@ -308,7 +308,7 @@
 			mainGroup = 1BDFA9452F08A44C009A9009;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				B30000000000000000000002 /* XCRemoteSwiftPackageReference "OnePlusUI" */,
+				B30000000000000000000002 /* XCRemoteSwiftPackageReference "SamUI" */,
 				B30000000000000000000012 /* XCRemoteSwiftPackageReference "indiecrumb-swift" */,
 				B3000000000000000000001D /* XCRemoteSwiftPackageReference "sam-permissions" */,
 			);
@@ -816,12 +816,12 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		B30000000000000000000002 /* XCRemoteSwiftPackageReference "OnePlusUI" */ = {
+		B30000000000000000000002 /* XCRemoteSwiftPackageReference "SamUI" */ = {
 			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/samhqapp/oneplus-ui.git";
+			repositoryURL = "https://github.com/samhqapp/sam-ui.git";
 			requirement = {
 				kind = exactVersion;
-				version = 1.9.17;
+				version = 2.4.0;
 			};
 		};
 		B30000000000000000000012 /* XCRemoteSwiftPackageReference "indiecrumb-swift" */ = {
@@ -843,10 +843,10 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		B30000000000000000000003 /* OnePlusUI */ = {
+		B30000000000000000000003 /* SamUI */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = B30000000000000000000002 /* XCRemoteSwiftPackageReference "OnePlusUI" */;
-			productName = OnePlusUI;
+			package = B30000000000000000000002 /* XCRemoteSwiftPackageReference "SamUI" */;
+			productName = SamUI;
 		};
 		B30000000000000000000013 /* IndieCrumbCore */ = {
 			isa = XCSwiftPackageProductDependency;

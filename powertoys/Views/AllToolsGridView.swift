@@ -1,5 +1,5 @@
 import SwiftUI
-import OnePlusUI
+import SamUI
 
 /// The v15 overview: one captioned section per category, one row per tool. The filter tabs sit in the pane toolbar.
 struct AllToolsGridView: View {
@@ -31,11 +31,11 @@ struct AllToolsGridView: View {
     }
 
     var body: some View {
-        OnePlusLinearEditorialBody {
-            OnePlusLinearPageTitle("All tools", subtitle: counts)
+        SamLinearEditorialBody {
+            SamLinearPageTitle("All tools", subtitle: counts)
             if groups.isEmpty { emptyState }
             ForEach(groups) { group in
-                OnePlusLinearSection(group.category.rawValue) {
+                SamLinearSection(group.category.rawValue) {
                     ForEach(group.tools, id: \.id) { tool in
                         MainToolRow(tool: tool, favorite: favoriteBinding(tool.id), focus: $focusedRow,
                                     move: { moveFocus(from: tool.id, direction: $0) }, typeSelect: typeSelect) {
@@ -58,7 +58,7 @@ struct AllToolsGridView: View {
     }
 
     private var emptyState: some View {
-        OnePlusEmptyState(query.isEmpty ? filter == .favorites ? "No favorites yet" : "No enabled tools" : "No matching tools",
+        SamEmptyState(query.isEmpty ? filter == .favorites ? "No favorites yet" : "No enabled tools" : "No matching tools",
                           systemImage: query.isEmpty ? "star" : "magnifyingglass",
                           caption: query.isEmpty
                             ? filter == .favorites ? "Use the star on a tool to add a favorite." : "Enable a tool to show it here."
@@ -116,7 +116,7 @@ struct MainCatalogTabs: View {
     @Binding var filter: MainCatalogFilter
     @AppStorage("main.favorites") private var storedFavorites = "[]"
     @State private var settings = SettingsManager.shared
-    @State private var tabs: [OnePlusTab<MainCatalogFilter>] = []
+    @State private var tabs: [SamTab<MainCatalogFilter>] = []
 
     init(filter: Binding<MainCatalogFilter>) {
         _filter = filter
@@ -124,7 +124,7 @@ struct MainCatalogTabs: View {
     }
 
     var body: some View {
-        OnePlusLinearTextTabs(tabs: tabs, selection: $filter)
+        SamLinearTextTabs(tabs: tabs, selection: $filter)
             .accessibilityLabel("Show tools")
             .accessibilityIdentifier("main.catalog.filter")
             .onChange(of: storedFavorites) { _, _ in refresh() }
@@ -136,7 +136,7 @@ struct MainCatalogTabs: View {
         tabs = Self.currentTabs(favorites: MainCatalog.favorites(from: storedFavorites))
     }
 
-    private static func currentTabs(favorites: Set<String>) -> [OnePlusTab<MainCatalogFilter>] {
+    private static func currentTabs(favorites: Set<String>) -> [SamTab<MainCatalogFilter>] {
         let rows = MainCatalog.preparedRows(ToolRegistry.allTools, query: "", filter: .all, favorites: favorites,
                                             disabled: SettingsManager.shared.disabledToolIDs)
         return MainCatalog.tabs(total: rows.total, enabled: rows.enabled, favorites: rows.favorites)

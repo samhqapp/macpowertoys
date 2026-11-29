@@ -1,40 +1,40 @@
 import AppKit
-import OnePlusUI
+import SamUI
 import SwiftUI
 
 @MainActor
 enum MacPowerToysAbout {
-    static let info: OnePlusAboutInfo = {
+    static let info: SamAboutInfo = {
         let repository = HostAppMetadata.repository
-        return OnePlusAboutInfo(
+        return SamAboutInfo(
             tagline: "Nine small Mac utilities in one native app.",
-            website: OnePlusAboutLink("Website", title: "GitHub", url: repository),
-            releaseNotes: OnePlusAboutLink("Release notes", title: "Changelog", url: HostAppMetadata.releases),
+            website: SamAboutLink("Website", title: "GitHub", url: repository),
+            releaseNotes: SamAboutLink("Release notes", title: "Changelog", url: HostAppMetadata.releases),
             support: HostAppMetadata.contact,
-            license: OnePlusAboutLink("License and privacy", title: "MIT license",
+            license: SamAboutLink("License and privacy", title: "MIT license",
                                       url: URL(string: "https://macpowertoys.samhq.app/terms")!),
-            credits: [OnePlusAboutLink("RSync UI engine", title: "Powered by rclone", url: URL(string: "https://rclone.org/")!)])
+            credits: [SamAboutLink("RSync UI engine", title: "Powered by rclone", url: URL(string: "https://rclone.org/")!)])
     }()
 
-    static func update(_ checker: HostUpdateChecker) -> OnePlusAboutUpdate {
-        let state: OnePlusAboutUpdate.State = switch checker.state {
+    static func update(_ checker: HostUpdateChecker) -> SamAboutUpdate {
+        let state: SamAboutUpdate.State = switch checker.state {
         case .idle: .idle
         case .checking: .checking
         case .current: .current
         case .available(let version, _): .available(version)
         case .failed: .failed
         }
-        return OnePlusAboutUpdate(state, check: { checker.check() })
+        return SamAboutUpdate(state, check: { checker.check() })
     }
 
     static func show() {
-        OnePlusAboutWindow.show(size: OnePlusAboutColorField.size) { MacPowerToysAboutWindow() }
+        SamAboutWindow.show(size: SamAboutColorField.size) { MacPowerToysAboutWindow() }
     }
 }
 
 private struct MacPowerToysAboutWindow: View {
     @State private var updates = HostUpdateChecker.shared
     var body: some View {
-        OnePlusAboutColorField(info: MacPowerToysAbout.info, update: MacPowerToysAbout.update(updates))
+        SamAboutColorField(info: MacPowerToysAbout.info, update: MacPowerToysAbout.update(updates))
     }
 }

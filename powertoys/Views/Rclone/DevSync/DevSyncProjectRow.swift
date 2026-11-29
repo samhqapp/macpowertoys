@@ -4,7 +4,7 @@
 //
 
 import SwiftUI
-import OnePlusUI
+import SamUI
 
 struct DevSyncProjectRow: View {
     let pair: DevSyncPair
@@ -21,23 +21,23 @@ struct DevSyncProjectRow: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: OnePlusLinearSpace.row) {
+        VStack(alignment: .leading, spacing: SamLinearSpace.row) {
             identityLine
 
             ForEach(project.warnings, id: \.self) { warning in
                 Label(warning.displayName, systemImage: "exclamationmark.triangle.fill")
-                    .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.warning)
+                    .linearText(SamLinearMetrics.control, color: SamLinearColor.warning)
             }
 
             if project.state == .missing {
                 missingDecisions
             }
         }
-        .padding(.horizontal, OnePlusLinearSpace.section)
-        .padding(.vertical, OnePlusLinearSpace.row)
-        .frame(minHeight: OnePlusLinearEditorialMetrics.toolRow)
+        .padding(.horizontal, SamLinearSpace.section)
+        .padding(.vertical, SamLinearSpace.row)
+        .frame(minHeight: SamLinearEditorialMetrics.toolRow)
         .linearGroupRowHover()
-        .overlay(alignment: .bottom) { OnePlusLinearColor.lineSoft.frame(height: 1) }
+        .overlay(alignment: .bottom) { SamLinearColor.lineSoft.frame(height: 1) }
     }
 
     // MARK: Identity
@@ -49,16 +49,16 @@ struct DevSyncProjectRow: View {
                 Text(project.displayName)
                     .linearText()
                 Text(project.isRootUnit ? "Files outside repositories" : project.relativePath)
-                    .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+                    .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
-            Spacer(minLength: OnePlusLinearSpace.row)
-            Text(metricsText).linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary).lineLimit(1).help(metricsText)
+            Spacer(minLength: SamLinearSpace.row)
+            Text(metricsText).linearText(SamLinearMetrics.control, color: SamLinearColor.secondary).lineLimit(1).help(metricsText)
             DevSyncStateBadge(
                 icon: project.residency.icon,
                 title: project.residency.displayName,
-                tint: OnePlusLinearColor.secondary
+                tint: SamLinearColor.secondary
             )
             DevSyncStateBadge(
                 icon: stateIcon,
@@ -78,8 +78,8 @@ struct DevSyncProjectRow: View {
 
     private var residencyChip: some View {
         Image(systemName: project.residency.icon)
-            .linearText(weight: .semibold, color: OnePlusLinearColor.accent)
-            .frame(width: OnePlusLinearMetrics.navIcon)
+            .linearText(weight: .semibold, color: SamLinearColor.accent)
+            .frame(width: SamLinearMetrics.navIcon)
             .accessibilityHidden(true)
     }
 
@@ -114,15 +114,15 @@ struct DevSyncProjectRow: View {
             DevSyncStateBadge(
                 icon: "arrow.triangle.branch",
                 title: DevSyncFormat.count(driftPaths.count, singular: "drift path", plural: "drift paths"),
-                tint: OnePlusLinearColor.warning
+                tint: SamLinearColor.warning
             )
         }
         .buttonStyle(.plain)
-        .focusEffectDisabled(!OnePlusFocusPolicy.shared.showsFocus)
+        .focusEffectDisabled(!SamFocusPolicy.shared.showsFocus)
         .contentShape(Rectangle())
         .accessibilityLabel("Resolve destination drift")
         .popover(isPresented: $isShowingDrift, arrowEdge: .bottom) {
-            driftPopover.onePlusFocusPolicy().onePlusOpaquePopover()
+            driftPopover.samFocusPolicy().samOpaquePopover()
         }
     }
 
@@ -132,8 +132,8 @@ struct DevSyncProjectRow: View {
             ForEach(driftPaths, id: \.self) { path in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(path)
-                        .font(.system(size: OnePlusLinearMetrics.control, design: .monospaced))
-                        .foregroundStyle(OnePlusLinearColor.secondary)
+                        .font(.system(size: SamLinearMetrics.control, design: .monospaced))
+                        .foregroundStyle(SamLinearColor.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .textSelection(.enabled)
@@ -162,8 +162,8 @@ struct DevSyncProjectRow: View {
     // MARK: Menu
 
     private var projectMenu: some View {
-        OnePlusMenuButton("More actions for \(project.displayName)", variant: .borderedIcon) {
-            var items: [OnePlusPopupMenuEntry] = []
+        SamMenuButton("More actions for \(project.displayName)", variant: .borderedIcon) {
+            var items: [SamPopupMenuEntry] = []
             if !project.isRootUnit {
                 if project.residency == .mirrored || project.residency == .internalOnlyPendingMirror {
                     items.append(.item(.init("Move to External") {
@@ -203,7 +203,7 @@ struct DevSyncProjectRow: View {
     private var missingDecisions: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("This project is no longer on the internal drive.")
-                .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+                .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
             HStack(spacing: 8) {
                 ForEach(DevMissingProjectDecision.allCases, id: \.self) { decision in
                     Button(decision.displayName) {

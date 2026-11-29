@@ -5,7 +5,7 @@
 
 #if MPT_DEMO
 import AppKit
-import OnePlusUI
+import SamUI
 import SwiftUI
 
 /// The ruler measures a real demo window: Mac Tweaks opens, the ruler's zero corner snaps to its top left,
@@ -90,7 +90,7 @@ enum DemoRuler {
                     window.titleVisibility = .hidden
                     window.isReleasedWhenClosed = false
                     window.appearance = NSAppearance(named: .darkAqua)
-                    window.contentView = OnePlusHostingContainer(NSHostingView(rootView: DemoWireframe(size: size)))
+                    window.contentView = SamHostingContainer(NSHostingView(rootView: DemoWireframe(size: size)))
                     let visible = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
                     window.setFrameTopLeftPoint(NSPoint(x: visible.minX + 40, y: visible.maxY - 40))
                     window.orderFront(nil)
@@ -123,18 +123,18 @@ private struct DemoWireframe: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            OnePlusLinearColor.window
-            box(CGRect(x: 96, y: 20, width: 160, height: 12), fill: OnePlusLinearColor.fillTrack)
-            box(CGRect(x: Self.card.minX, y: 64, width: 220, height: 16), fill: OnePlusLinearColor.fillTrack)
+            SamLinearColor.window
+            box(CGRect(x: 96, y: 20, width: 160, height: 12), fill: SamLinearColor.fillTrack)
+            box(CGRect(x: Self.card.minX, y: 64, width: 220, height: 16), fill: SamLinearColor.fillTrack)
             ForEach(0..<cards, id: \.self) { index in
                 cardBoxes(at: Self.card.offsetBy(dx: Double(index) * (Self.card.width + Self.gap), dy: 0))
             }
             ForEach(0..<rows, id: \.self) { row in
                 let top = Self.card.maxY + 32 + Double(row) * Self.rowPitch
                 box(CGRect(x: Self.card.minX, y: top, width: Double(cards) * (Self.card.width + Self.gap) - Self.gap, height: 40),
-                    fill: OnePlusLinearColor.fillGroup)
+                    fill: SamLinearColor.fillGroup)
                 box(CGRect(x: Self.card.minX + Self.padding, y: top + 14, width: 180 - Double(row % 4) * 24, height: 12),
-                    fill: OnePlusLinearColor.fillTrack)
+                    fill: SamLinearColor.fillTrack)
             }
         }
         .frame(width: size.width, height: size.height)
@@ -143,13 +143,13 @@ private struct DemoWireframe: View {
 
     @ViewBuilder private func cardBoxes(at card: CGRect) -> some View {
         let inner = card.width - 2 * Self.padding
-        box(card, fill: OnePlusLinearColor.fillGroup)
+        box(card, fill: SamLinearColor.fillGroup)
         box(CGRect(x: card.minX + Self.padding, y: card.minY + Self.padding, width: inner, height: 112),
-            fill: OnePlusLinearColor.fillTrack)
-        box(CGRect(x: card.minX + Self.padding, y: card.minY + 140, width: 200, height: 10), fill: OnePlusLinearColor.fillTrack)
-        box(CGRect(x: card.minX + Self.padding, y: card.minY + 158, width: 136, height: 10), fill: OnePlusLinearColor.fillTrack)
+            fill: SamLinearColor.fillTrack)
+        box(CGRect(x: card.minX + Self.padding, y: card.minY + 140, width: 200, height: 10), fill: SamLinearColor.fillTrack)
+        box(CGRect(x: card.minX + Self.padding, y: card.minY + 158, width: 136, height: 10), fill: SamLinearColor.fillTrack)
         box(CGRect(x: card.minX + Self.padding, y: card.maxY - Self.padding - Self.button, width: inner, height: Self.button),
-            fill: OnePlusLinearColor.fillThumb)
+            fill: SamLinearColor.fillThumb)
     }
 
     private func box(_ rect: CGRect, fill: Color) -> some View {

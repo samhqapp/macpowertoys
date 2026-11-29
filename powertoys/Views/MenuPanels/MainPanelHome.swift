@@ -1,6 +1,6 @@
 import IOKit
 import IOKit.ps
-import OnePlusUI
+import SamUI
 import SwiftUI
 
 /// The first open of each panel tab after launch counts numbers up, grows bars, and draws charts in; later opens
@@ -9,20 +9,20 @@ struct MainPanelReveal: ViewModifier {
     @MainActor static var pending: Set<String> = Set(TrayTab.allCases.map(\.panelID))
     let tab: TrayTab
     @State private var reveal: Double
-    @Environment(\.onePlusIsVisible) private var isVisible
+    @Environment(\.samIsVisible) private var isVisible
 
     init(_ tab: TrayTab) {
         self.tab = tab
-        _reveal = State(initialValue: Self.pending.contains(tab.panelID) && !OnePlusMotion.reducesMotion ? 0 : 1)
+        _reveal = State(initialValue: Self.pending.contains(tab.panelID) && !SamMotion.reducesMotion ? 0 : 1)
     }
 
     func body(content: Content) -> some View {
         content
-            .environment(\.onePlusLinearReveal, reveal)
+            .environment(\.samLinearReveal, reveal)
             .onChange(of: isVisible, initial: true) {
                 guard isVisible, reveal < 1 else { return }
                 Self.pending.remove(tab.panelID)
-                withAnimation(OnePlusMotion.animation(OnePlusMotion.panelReveal)) { reveal = 1 }
+                withAnimation(SamMotion.animation(SamMotion.panelReveal)) { reveal = 1 }
             }
     }
 }
@@ -33,7 +33,7 @@ struct TrayHomeView: View {
     static let owner = "main-tray-home"
     let toolIDs: [String]
     @State private var taskManager: MainPanelTaskManager?
-    @Environment(\.onePlusIsVisible) private var isVisible
+    @Environment(\.samIsVisible) private var isVisible
 
     var body: some View {
         MainPanelHomeContent(readings: MainPanelReadingsModel.shared.readings,
@@ -48,14 +48,14 @@ struct TrayHomeView: View {
         .modifier(MenuPanelMetricSampling(owner: Self.owner))
     }
 
-    private var actions: [OnePlusLinearAction] {
+    private var actions: [SamLinearAction] {
         let items: [(id: String, title: String, action: ToolActionID)] = [
             ("color-picker", "Pick Color", .colorPickerPick),
             ("text-extractor", "Extract Text", .textExtractorCapture),
             ("ruler", "Ruler", .rulerOpen),
         ]
         return items.filter { toolIDs.contains($0.id) }.map { item in
-            OnePlusLinearAction(item.title, systemImage: ToolGlyph(rawValue: item.id)?.symbol ?? "circle",
+            SamLinearAction(item.title, systemImage: ToolGlyph(rawValue: item.id)?.symbol ?? "circle",
                                 id: "tray.action.\(item.id)") {
                 ToolActionRouter.shared.execute(ToolActionRequest(action: item.action))
             }
@@ -67,30 +67,30 @@ struct TrayHomeView: View {
 struct MainPanelHomeContent<Controls: View>: View {
     let readings: MainPanelReadings
     let processes: [MainPanelProcessDisplay]
-    let actions: [OnePlusLinearAction]
+    let actions: [SamLinearAction]
     var taskManager: MainPanelTaskManager?
     @ViewBuilder let controls: Controls
     /// Tracked by PID: rows reorder on every refresh.
     @State private var selectedPID: Int32?
-    @Environment(\.onePlusIsVisible) private var isVisible
+    @Environment(\.samIsVisible) private var isVisible
 
     var body: some View {
         VStack(alignment: .leading, spacing: TrayPopoverLayout.style.blockGap) {
             MainPanelBento(readings: readings)
             controls
             VStack(spacing: 0) {
-                OnePlusLinearPanelHeader.processes()
-                OnePlusLinearList(style: .panel) {
+                SamLinearPanelHeader.processes()
+                SamLinearList(style: .panel) {
                     ForEach(0..<MainPanelProcessDisplay.rowCount, id: \.self) { index in
                         if index < processes.count {
                             processRow(processes[index])
                         } else {
-                            Color.clear.frame(height: OnePlusLinearMetrics.processRow)
+                            Color.clear.frame(height: SamLinearMetrics.processRow)
                         }
                     }
                 }
             }
-            if !actions.isEmpty { OnePlusLinearActionBar(actions) }
+            if !actions.isEmpty { SamLinearActionBar(actions) }
         }
         .onChange(of: processes.map(\.pid)) { _, pids in
             if let selectedPID, !pids.contains(selectedPID) { self.selectedPID = nil }
@@ -100,9 +100,9 @@ struct MainPanelHomeContent<Controls: View>: View {
 
     private func processRow(_ row: MainPanelProcessDisplay) -> some View {
         Button { selectedPID = row.pid } label: {
-            OnePlusLinearProcessRow(row.name, icon: row.icon, cpu: row.cpu, memory: row.memory, selected: row.pid == selectedPID)
+            SamLinearProcessRow(row.name, icon: row.icon, cpu: row.cpu, memory: row.memory, selected: row.pid == selectedPID)
         }
-        .buttonStyle(OnePlusLinearPlainRowStyle())
+        .buttonStyle(SamLinearPlainRowStyle())
         .contextMenu {
             Button("Quit Process…") { MainPanelProcessQuit.confirm(name: row.name, pid: row.pid, started: row.started) }
             if let taskManager {
@@ -162,7 +162,7 @@ struct MenuPanelMetricSampling: ViewModifier {
     }
 
     let owner: String
-    @Environment(\.onePlusIsVisible) private var isVisible
+    @Environment(\.samIsVisible) private var isVisible
 
     func body(content: Content) -> some View {
         content
@@ -181,7 +181,7 @@ struct MenuPanelMetricSampling: ViewModifier {
 /// Hidden Home reads no sample, so background samples never wake the view.
 private struct MainPanelReadingsFeed: View {
     let model: MainPanelReadingsModel
-    @Environment(\.onePlusIsVisible) private var isVisible
+    @Environment(\.samIsVisible) private var isVisible
 
     var body: some View {
         let service = SystemMonitorService.shared
@@ -314,7 +314,7 @@ nonisolated struct MainPanelReadings: Equatable, Sendable {
         if let upload = sample.networkUpload { up = Self.rate(upload).0 + " " + Self.rate(upload).1 }
         downHistory = Self.recent(history, .network, \.networkDownload)
         upHistory = Self.recent(history, .network, \.networkUpload)
-        networkRange = 0...OnePlusChartSmoothing.ceiling(peak: Self.peak(downHistory + upHistory),
+        networkRange = 0...SamChartSmoothing.ceiling(peak: Self.peak(downHistory + upHistory),
                                                          previous: previous?.networkRange.upperBound, minimum: 10_000)
     }
 
@@ -336,7 +336,7 @@ nonisolated struct MainPanelReadings: Equatable, Sendable {
 
     /// A stable 5, 10, 20, 25, 50, or 100 percent top that never clips a sample and settles down slowly.
     static func percentRange(_ values: [Double], previous: ClosedRange<Double>? = nil) -> ClosedRange<Double> {
-        0...OnePlusChartSmoothing.ceiling(peak: peak(values), previous: previous?.upperBound, minimum: 5, maximum: 100)
+        0...SamChartSmoothing.ceiling(peak: peak(values), previous: previous?.upperBound, minimum: 5, maximum: 100)
     }
 
     private static func peak(_ values: [Double]) -> Double { values.filter(\.isFinite).max() ?? 0 }
@@ -351,7 +351,7 @@ nonisolated struct MainPanelReadings: Equatable, Sendable {
     private static func recent(_ history: SystemMonitorHistory, _ metric: SystemMonitorMetric,
                                _ value: KeyPath<SystemMonitorSample, Double?>) -> [Double] {
         let raw = history.samples(for: metric).map { $0[keyPath: value] ?? .nan }
-        return Array(OnePlusChartSmoothing.eased(raw).suffix(historySeconds))
+        return Array(SamChartSmoothing.eased(raw).suffix(historySeconds))
     }
 }
 
@@ -363,14 +363,14 @@ nonisolated struct MainPanelBentoLayout: Equatable {
     init(hasBattery: Bool, hasGPU: Bool) {
         let style = TrayPopoverLayout.style
         let gap = style.bentoGap
-        let left = style.tallTile + gap + OnePlusLinearMetrics.shortTile
-            + (hasBattery ? gap + OnePlusLinearMetrics.shortTile : 0)
+        let left = style.tallTile + gap + SamLinearMetrics.shortTile
+            + (hasBattery ? gap + SamLinearMetrics.shortTile : 0)
         let right = (hasGPU ? style.tile + gap : 0) + 2 * style.tile + gap
         height = max(left, right)
         cpu = style.tallTile + height - left
-        cpuChart = OnePlusLinearMetrics.tallChart + height - left
+        cpuChart = SamLinearMetrics.tallChart + height - left
         network = style.tile + height - right
-        networkChart = OnePlusLinearMetrics.chart + height - right
+        networkChart = SamLinearMetrics.chart + height - right
     }
 }
 
@@ -379,60 +379,60 @@ struct MainPanelBento: View {
 
     var body: some View {
         let layout = MainPanelBentoLayout(hasBattery: readings.hasBattery, hasGPU: readings.hasGPU)
-        OnePlusLinearBento(style: .instrument) {
-            OnePlusLinearTile(height: layout.cpu, chart: OnePlusLinearChart(
-                [OnePlusLinearSeries(readings.cpuHistory, color: OnePlusLinearColor.cpu)], range: readings.cpuRange,
-                height: layout.cpuChart, slots: MainPanelReadings.historySeconds), tint: OnePlusLinearColor.cpu) {
-                OnePlusLinearTileLabel("CPU", systemImage: "cpu", color: OnePlusLinearColor.cpu, meta: readings.cores)
-                OnePlusLinearTileValue(readings.cpu, unit: "%", color: OnePlusLinearColor.cpuText, pace: .cpu)
-                OnePlusLinearTileSplit([("User", readings.cpuUser, "%"), ("System", readings.cpuSystem, "%")])
+        SamLinearBento(style: .instrument) {
+            SamLinearTile(height: layout.cpu, chart: SamLinearChart(
+                [SamLinearSeries(readings.cpuHistory, color: SamLinearColor.cpu)], range: readings.cpuRange,
+                height: layout.cpuChart, slots: MainPanelReadings.historySeconds), tint: SamLinearColor.cpu) {
+                SamLinearTileLabel("CPU", systemImage: "cpu", color: SamLinearColor.cpu, meta: readings.cores)
+                SamLinearTileValue(readings.cpu, unit: "%", color: SamLinearColor.cpuText, pace: .cpu)
+                SamLinearTileSplit([("User", readings.cpuUser, "%"), ("System", readings.cpuSystem, "%")])
             }
-            OnePlusLinearTile(height: OnePlusLinearMetrics.shortTile, usage: OnePlusLinearUsage(
-                readings.diskFraction, color: OnePlusLinearColor.disk, caption: readings.diskUsed, pace: .disk), tint: OnePlusLinearColor.disk) {
-                OnePlusLinearTileLabel("Disk", systemImage: "internaldrive", color: OnePlusLinearColor.disk) {
-                    OnePlusLinearInlineValue(readings.diskFree, unit: readings.diskFreeUnit, color: OnePlusLinearColor.disk, pace: .disk)
+            SamLinearTile(height: SamLinearMetrics.shortTile, usage: SamLinearUsage(
+                readings.diskFraction, color: SamLinearColor.disk, caption: readings.diskUsed, pace: .disk), tint: SamLinearColor.disk) {
+                SamLinearTileLabel("Disk", systemImage: "internaldrive", color: SamLinearColor.disk) {
+                    SamLinearInlineValue(readings.diskFree, unit: readings.diskFreeUnit, color: SamLinearColor.disk, pace: .disk)
                 }
             }
             if readings.hasBattery {
-                OnePlusLinearTile(height: OnePlusLinearMetrics.shortTile, usage: OnePlusLinearUsage(
-                    readings.batteryFraction, color: OnePlusLinearColor.battery, caption: readings.batteryCaption, pace: .battery),
-                    tint: OnePlusLinearColor.battery) {
-                    OnePlusLinearTileLabel("Battery", systemImage: readings.batterySymbol, color: OnePlusLinearColor.battery) {
-                        OnePlusLinearInlineValue(readings.battery, unit: "%", color: OnePlusLinearColor.battery, pace: .battery)
+                SamLinearTile(height: SamLinearMetrics.shortTile, usage: SamLinearUsage(
+                    readings.batteryFraction, color: SamLinearColor.battery, caption: readings.batteryCaption, pace: .battery),
+                    tint: SamLinearColor.battery) {
+                    SamLinearTileLabel("Battery", systemImage: readings.batterySymbol, color: SamLinearColor.battery) {
+                        SamLinearInlineValue(readings.battery, unit: "%", color: SamLinearColor.battery, pace: .battery)
                     }
                 }
             }
         } trailing: {
             if readings.hasGPU {
-                OnePlusLinearTile(chart: OnePlusLinearChart(
-                    [OnePlusLinearSeries(readings.gpuHistory, color: OnePlusLinearColor.gpu)], range: readings.gpuRange,
-                    slots: MainPanelReadings.historySeconds, order: 1), tint: OnePlusLinearColor.gpu) {
-                    OnePlusLinearTileLabel("GPU", systemImage: "display", color: OnePlusLinearColor.gpu, meta: readings.gpuName)
-                    OnePlusLinearTileValue(readings.gpu, unit: "%", color: OnePlusLinearColor.gpu, pace: .gpu)
+                SamLinearTile(chart: SamLinearChart(
+                    [SamLinearSeries(readings.gpuHistory, color: SamLinearColor.gpu)], range: readings.gpuRange,
+                    slots: MainPanelReadings.historySeconds, order: 1), tint: SamLinearColor.gpu) {
+                    SamLinearTileLabel("GPU", systemImage: "display", color: SamLinearColor.gpu, meta: readings.gpuName)
+                    SamLinearTileValue(readings.gpu, unit: "%", color: SamLinearColor.gpu, pace: .gpu)
                 }
             }
-            OnePlusLinearTile(usage: OnePlusLinearUsage(readings.memoryFraction, color: OnePlusLinearColor.memory),
-                              tint: OnePlusLinearColor.memory) {
-                OnePlusLinearTileLabel("Memory", systemImage: "memorychip", color: OnePlusLinearColor.memory,
+            SamLinearTile(usage: SamLinearUsage(readings.memoryFraction, color: SamLinearColor.memory),
+                              tint: SamLinearColor.memory) {
+                SamLinearTileLabel("Memory", systemImage: "memorychip", color: SamLinearColor.memory,
                                        meta: readings.memoryTotal)
-                OnePlusLinearTileValue(readings.memory, unit: "%", note: readings.memoryUsed, color: OnePlusLinearColor.memory, pace: .memory)
+                SamLinearTileValue(readings.memory, unit: "%", note: readings.memoryUsed, color: SamLinearColor.memory, pace: .memory)
             }
-            OnePlusLinearTile(height: layout.network, chart: OnePlusLinearChart(
-                [OnePlusLinearSeries(readings.downHistory, color: OnePlusLinearColor.networkDown),
-                 OnePlusLinearSeries(readings.upHistory, color: OnePlusLinearColor.networkUp, filled: false)],
+            SamLinearTile(height: layout.network, chart: SamLinearChart(
+                [SamLinearSeries(readings.downHistory, color: SamLinearColor.networkDown),
+                 SamLinearSeries(readings.upHistory, color: SamLinearColor.networkUp, filled: false)],
                 range: readings.networkRange, height: layout.networkChart, slots: MainPanelReadings.historySeconds, order: 2),
-                tint: OnePlusLinearColor.networkDown) {
-                OnePlusLinearTileLabel("Network", systemImage: "network", color: OnePlusLinearColor.networkDown) {
+                tint: SamLinearColor.networkDown) {
+                SamLinearTileLabel("Network", systemImage: "network", color: SamLinearColor.networkDown) {
                     HStack(spacing: 2) {
                         Image(systemName: "arrow.up").font(.system(size: 9, weight: .medium))
-                            .foregroundStyle(OnePlusLinearColor.secondary).accessibilityHidden(true)
-                        OnePlusLinearNumberText(readings.up, pace: .network).font(.system(size: OnePlusLinearMetrics.caption)).monospacedDigit()
-                            .foregroundStyle(OnePlusLinearColor.networkUp)
+                            .foregroundStyle(SamLinearColor.secondary).accessibilityHidden(true)
+                        SamLinearNumberText(readings.up, pace: .network).font(.system(size: SamLinearMetrics.caption)).monospacedDigit()
+                            .foregroundStyle(SamLinearColor.networkUp)
                     }
                     .accessibilityLabel("Upload \(readings.up)")
                 }
-                OnePlusLinearTileValue(readings.down, unit: readings.downUnit,
-                                       glyph: ("arrow.down", OnePlusLinearColor.networkDown), color: OnePlusLinearColor.networkDown, pace: .network)
+                SamLinearTileValue(readings.down, unit: readings.downUnit,
+                                       glyph: ("arrow.down", SamLinearColor.networkDown), color: SamLinearColor.networkDown, pace: .network)
             }
         }
     }
@@ -445,7 +445,7 @@ private struct MainPanelControlCard: View {
     var body: some View {
         let showsFan = !FanControlService.shared.display.hasNoFans
         if showsFan || showsAwake {
-            OnePlusLinearList(style: .panel) {
+            SamLinearList(style: .panel) {
                 if showsFan { FanControlView(owner: TrayHomeView.owner) }
                 if showsAwake { MainPanelAwakeControl() }
             }
@@ -459,9 +459,9 @@ struct MainPanelAwakeRow: View {
     let status: String
 
     var body: some View {
-        OnePlusLinearControlRow("Awake", systemImage: ToolGlyph.awake.symbol, status: status) {
+        SamLinearControlRow("Awake", systemImage: ToolGlyph.awake.symbol, status: status) {
             Toggle("Awake", isOn: $isOn)
-                .toggleStyle(OnePlusLinearSwitchStyle())
+                .toggleStyle(SamLinearSwitchStyle())
                 .accessibilityIdentifier("awake.toggle")
         }
     }
@@ -482,7 +482,7 @@ private struct MainPanelAwakeControl: View {
         MainPanelAwakeRow(isOn: Binding(get: { service.configuration.mode != .passive },
                                         set: { service.setMode($0 ? .indefinite : .passive) }),
                           status: Self.status(service))
-            .onePlusLinearRowMark(pending: $mark.pending)
+            .samLinearRowMark(pending: $mark.pending)
     }
 
     static func status(_ service: AwakeService) -> String {
@@ -513,7 +513,7 @@ enum MainPanelProcessCadence {
 
 /// Runs the top-process cadence while Home is visible; hiding, closing, or a tab change cancels it.
 private struct MenuPanelProcessRefresh: ViewModifier {
-    @Environment(\.onePlusIsVisible) private var isVisible
+    @Environment(\.samIsVisible) private var isVisible
 
     func body(content: Content) -> some View {
         content.task(id: isVisible) {
@@ -549,9 +549,9 @@ struct AwakeTrayRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: TrayPopoverLayout.style.blockGap) {
-            OnePlusLinearList(style: .panel) {
-                OnePlusLinearControlRow("Awake", systemImage: ToolGlyph.awake.symbol, status: status) {
-                    OnePlusLinearSegmented(
+            SamLinearList(style: .panel) {
+                SamLinearControlRow("Awake", systemImage: ToolGlyph.awake.symbol, status: status) {
+                    SamLinearSegmented(
                         choices: [
                             (AwakeQuickMode?.some(.off), "Off"),
                             (AwakeQuickMode?.some(.thirtyMinutes), "30m"),
@@ -562,17 +562,17 @@ struct AwakeTrayRow: View {
                         accessibilityLabel: "Awake duration"
                     )
                 }
-                OnePlusLinearControlRow("Keep display on", systemImage: "display", titleWidth: nil) {
+                SamLinearControlRow("Keep display on", systemImage: "display", titleWidth: nil) {
                     Toggle("Keep display on", isOn: Binding(
                         get: { service.configuration.keepDisplayOn },
                         set: service.setKeepDisplayOn
                     ))
-                    .toggleStyle(OnePlusLinearSwitchStyle())
+                    .toggleStyle(SamLinearSwitchStyle())
                     .accessibilityIdentifier("awake.keep-display-on")
                 }
             }
             if let assertionError = service.assertionError {
-                OnePlusLinearBanner(.warning, title: assertionError)
+                SamLinearBanner(.warning, title: assertionError)
             }
         }
     }

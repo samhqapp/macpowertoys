@@ -1,5 +1,5 @@
 import AppKit
-import OnePlusUI
+import SamUI
 import SwiftUI
 import XCTest
 @testable import powertoys
@@ -86,14 +86,14 @@ final class SidebarGlyphRenderTests: XCTestCase {
     // MARK: Fixtures
 
     private func sidebar(_ treatment: Treatment, groups: [MainToolGroup]) -> some View {
-        OnePlusLinearSidebar {
-            OnePlusLinearSearchField(text: .constant(""))
+        SamLinearSidebar {
+            SamLinearSearchField(text: .constant(""))
         } navigation: {
             row("All tools", id: "all-tools", treatment: treatment) {
                 treatment == .current ? MainToolIcon.app : glyphImage(SidebarGlyph.allTools, id: "all-tools", treatment: treatment)
             }
             ForEach(groups) { group in
-                OnePlusLinearNavCaption(group.category.rawValue)
+                SamLinearNavCaption(group.category.rawValue)
                 ForEach(group.tools, id: \.id) { tool in
                     self.row(tool.name, id: tool.id, treatment: treatment) {
                         treatment == .current ? MainToolIcon.image(for: tool)
@@ -109,19 +109,19 @@ final class SidebarGlyphRenderTests: XCTestCase {
     }
 
     private func row(_ title: String, id: String, treatment: Treatment, image: () -> Image) -> some View {
-        OnePlusLinearNavRow(title, image: image(), selected: id == Self.selectedID) {}
-            .environment(\.onePlusControlState, id == Self.hoveredID ? .hover : .rest)
+        SamLinearNavRow(title, image: image(), selected: id == Self.selectedID) {}
+            .environment(\.samControlState, id == Self.hoveredID ? .hover : .rest)
     }
 
     @ViewBuilder
     private func bottomRow(_ title: String, symbol: String, shortcut: String, treatment: Treatment) -> some View {
         if treatment == .current {
-            OnePlusLinearNavRow(title, systemImage: symbol, shortcut: shortcut) {}
+            SamLinearNavRow(title, systemImage: symbol, shortcut: shortcut) {}
         } else {
-            OnePlusLinearNavRow(title, image: symbolImage(symbol, treatment: treatment)) {}
+            SamLinearNavRow(title, image: symbolImage(symbol, treatment: treatment)) {}
                 .overlay(alignment: .trailing) {
-                    Text(shortcut).linearText(OnePlusLinearMetrics.caption, color: OnePlusLinearColor.muted)
-                        .padding(.trailing, OnePlusLinearMetrics.navPadding)
+                    Text(shortcut).linearText(SamLinearMetrics.caption, color: SamLinearColor.muted)
+                        .padding(.trailing, SamLinearMetrics.navPadding)
                 }
         }
     }
@@ -129,9 +129,9 @@ final class SidebarGlyphRenderTests: XCTestCase {
     private func color(id: String, treatment: Treatment) -> NSColor {
         let selected = id == Self.selectedID
         switch treatment {
-        case .monochrome: return NSColor(selected ? OnePlusLinearColor.ink : OnePlusLinearColor.secondary)
-        case .monoAccentSelection: return NSColor(selected ? OnePlusLinearColor.accent : OnePlusLinearColor.secondary)
-        case .accent: return NSColor(OnePlusLinearColor.accent)
+        case .monochrome: return NSColor(selected ? SamLinearColor.ink : SamLinearColor.secondary)
+        case .monoAccentSelection: return NSColor(selected ? SamLinearColor.accent : SamLinearColor.secondary)
+        case .accent: return NSColor(SamLinearColor.accent)
         case .colored, .tiles: return Self.hex(Self.identity[id] ?? 0x8E8E93)
         case .current: return .labelColor
         }
@@ -167,18 +167,18 @@ final class SidebarGlyphRenderTests: XCTestCase {
             ForEach(names, id: \.1) { name, asset in
                 let source = NSImage(named: asset) ?? NSImage()
                 VStack(spacing: 10) {
-                    Image(nsImage: SidebarGlyph.image(source, color: NSColor(OnePlusLinearColor.ink), size: 16))
+                    Image(nsImage: SidebarGlyph.image(source, color: NSColor(SamLinearColor.ink), size: 16))
                         .frame(width: 16, height: 16)
-                    Image(nsImage: SidebarGlyph.image(source, color: NSColor(OnePlusLinearColor.ink), size: 32))
+                    Image(nsImage: SidebarGlyph.image(source, color: NSColor(SamLinearColor.ink), size: 32))
                         .frame(width: 32, height: 32)
-                    Text(name).linearText(OnePlusLinearMetrics.caption, color: OnePlusLinearColor.muted).lineLimit(1)
+                    Text(name).linearText(SamLinearMetrics.caption, color: SamLinearColor.muted).lineLimit(1)
                 }
                 .frame(width: 84)
             }
         }
         .padding(.top, 24)
         .frame(width: 860, height: 124, alignment: .top)
-        .background(OnePlusLinearColor.window)
+        .background(SamLinearColor.window)
     }
 
     // MARK: Rendering

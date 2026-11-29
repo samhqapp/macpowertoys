@@ -1,5 +1,5 @@
 import Foundation
-import OnePlusUI
+import SamUI
 import SwiftUI
 
 nonisolated enum RcloneBandwidthInput {
@@ -30,7 +30,7 @@ struct RcloneSettingsView: View {
     @AppStorage(RcloneDefaults.binaryPathKey) private var binaryPath = RcloneDefaults.binaryPath
 
     var body: some View {
-        VStack(alignment: .leading, spacing: OnePlusLinearMetrics.appletSectionGap) {
+        VStack(alignment: .leading, spacing: SamLinearMetrics.appletSectionGap) {
             syncEngineSection
             transfersSection
             ignorePatternsSection
@@ -43,80 +43,80 @@ struct RcloneSettingsView: View {
     }
 
     private var syncEngineSection: some View {
-        OnePlusLinearAppletSection("Sync engine") {
-            OnePlusLinearAppletRow("Start at launch", detail: "Ready after sign-in.", systemImage: "power") {
-                Toggle("Start at launch", isOn: $startAtLaunch).labelsHidden().toggleStyle(OnePlusLinearSwitchStyle())
+        SamLinearAppletSection("Sync engine") {
+            SamLinearAppletRow("Start at launch", detail: "Ready after sign-in.", systemImage: "power") {
+                Toggle("Start at launch", isOn: $startAtLaunch).labelsHidden().toggleStyle(SamLinearSwitchStyle())
             }
-            OnePlusLinearAppletRow("Show transfer status", detail: "In the MacPowerToys menu bar.", systemImage: "menubar.rectangle") {
-                Toggle("Show transfer status", isOn: $showTray).labelsHidden().toggleStyle(OnePlusLinearSwitchStyle())
+            SamLinearAppletRow("Show transfer status", detail: "In the MacPowerToys menu bar.", systemImage: "menubar.rectangle") {
+                Toggle("Show transfer status", isOn: $showTray).labelsHidden().toggleStyle(SamLinearSwitchStyle())
             }
-            OnePlusLinearAppletRow("Animate menu bar icon", detail: "Briefly, when a transfer starts.", systemImage: "sparkles") {
-                Toggle("Animate menu bar icon", isOn: $animatedIcon).labelsHidden().toggleStyle(OnePlusLinearSwitchStyle())
+            SamLinearAppletRow("Animate menu bar icon", detail: "Briefly, when a transfer starts.", systemImage: "sparkles") {
+                Toggle("Animate menu bar icon", isOn: $animatedIcon).labelsHidden().toggleStyle(SamLinearSwitchStyle())
             }
-            OnePlusLinearAppletRow("Retry interrupted transfers", value: "On", systemImage: "arrow.clockwise")
+            SamLinearAppletRow("Retry interrupted transfers", value: "On", systemImage: "arrow.clockwise")
                 .help("Always on; unfinished transfers resume.")
         }
     }
 
     private var transfersSection: some View {
-        OnePlusLinearAppletSection("Transfers") {
-            OnePlusLinearAppletRow("Parallel transfers", detail: "Files copied at the same time.", systemImage: "square.stack") {
-                OnePlusStepperField("Parallel transfers", value: $transfers, in: 1...64)
+        SamLinearAppletSection("Transfers") {
+            SamLinearAppletRow("Parallel transfers", detail: "Files copied at the same time.", systemImage: "square.stack") {
+                SamStepperField("Parallel transfers", value: $transfers, in: 1...64)
             }
-            OnePlusLinearAppletRow("Checkers", detail: "Remote checks at the same time.", systemImage: "checkmark.circle") {
-                OnePlusStepperField("Checkers", value: $checkers, in: 1...128)
+            SamLinearAppletRow("Checkers", detail: "Remote checks at the same time.", systemImage: "checkmark.circle") {
+                SamStepperField("Checkers", value: $checkers, in: 1...128)
             }
-            OnePlusLinearAppletRow("Bandwidth limit", detail: "Leave blank or enter off for no limit.", systemImage: "speedometer") {
-                OnePlusLinearTextField("10M, 1.5GiB, or off", text: $bandwidthLimit, error: RcloneBandwidthInput.error(for: bandwidthLimit))
-                    .frame(width: OnePlusLinearControlWidth.wide)
+            SamLinearAppletRow("Bandwidth limit", detail: "Leave blank or enter off for no limit.", systemImage: "speedometer") {
+                SamLinearTextField("10M, 1.5GiB, or off", text: $bandwidthLimit, error: RcloneBandwidthInput.error(for: bandwidthLimit))
+                    .frame(width: SamLinearControlWidth.wide)
             }
-            OnePlusLinearAppletRow("Default operation", systemImage: "arrow.left.arrow.right") {
-                OnePlusLinearSelect(
+            SamLinearAppletRow("Default operation", systemImage: "arrow.left.arrow.right") {
+                SamLinearSelect(
                     choices: RcloneOperation.allCases.map { ($0.rawValue, $0.displayName) },
                     selection: $defaultOperation,
                     accessibilityLabel: "Default operation",
-                    width: OnePlusLinearControlWidth.wide
+                    width: SamLinearControlWidth.wide
                 )
             }
         }
     }
 
     private var ignorePatternsSection: some View {
-        OnePlusLinearAppletSection("Ignore patterns") {
-            OnePlusTextEditor("Ignore patterns", text: $ignorePatterns)
-                .frame(height: OnePlusLinearSpace.section * 8)
+        SamLinearAppletSection("Ignore patterns") {
+            SamTextEditor("Ignore patterns", text: $ignorePatterns)
+                .frame(height: SamLinearSpace.section * 8)
                 .help("One glob per line. Used as an exclude rule.")
-                .padding(OnePlusLinearMetrics.appletRowPadding)
+                .padding(SamLinearMetrics.appletRowPadding)
         }
     }
 
     private var retriesSection: some View {
-        OnePlusLinearAppletSection("Retries") {
-            OnePlusLinearAppletRow("Max retries", systemImage: "arrow.counterclockwise") {
-                OnePlusStepperField("Max retries", value: $maxRetries, in: 0...20)
+        SamLinearAppletSection("Retries") {
+            SamLinearAppletRow("Max retries", systemImage: "arrow.counterclockwise") {
+                SamStepperField("Max retries", value: $maxRetries, in: 0...20)
             }
-            OnePlusLinearAppletRow("Retry backoff", detail: "The wait doubles after each failed try.", systemImage: "hourglass") {
-                OnePlusStepperField(
+            SamLinearAppletRow("Retry backoff", detail: "The wait doubles after each failed try.", systemImage: "hourglass") {
+                SamStepperField(
                     "Retry backoff",
                     value: Binding(get: { Int(retryBackoff) }, set: { retryBackoff = Double($0) }),
                     in: 0...300,
                     unit: "s"
                 )
             }
-            OnePlusLinearAppletRow("Low-level retries", systemImage: "arrow.triangle.2.circlepath") {
-                OnePlusStepperField("Low-level retries", value: $lowLevelRetries, in: 1...50)
+            SamLinearAppletRow("Low-level retries", systemImage: "arrow.triangle.2.circlepath") {
+                SamStepperField("Low-level retries", value: $lowLevelRetries, in: 1...50)
             }
-            OnePlusLinearAppletRow("Concurrent jobs", systemImage: "square.3.layers.3d") {
-                OnePlusStepperField("Concurrent jobs", value: $maxConcurrentJobs, in: 1...16)
+            SamLinearAppletRow("Concurrent jobs", systemImage: "square.3.layers.3d") {
+                SamStepperField("Concurrent jobs", value: $maxConcurrentJobs, in: 1...16)
             }
         }
     }
 
     private var binarySection: some View {
-        OnePlusLinearAppletSection("rclone binary") {
-            OnePlusLinearAppletRow("rclone binary path", detail: "Leave blank to use the detected binary.", systemImage: "terminal") {
-                OnePlusLinearTextField("Auto-detected", text: $binaryPath)
-                    .frame(width: OnePlusLinearControlWidth.wide)
+        SamLinearAppletSection("rclone binary") {
+            SamLinearAppletRow("rclone binary path", detail: "Leave blank to use the detected binary.", systemImage: "terminal") {
+                SamLinearTextField("Auto-detected", text: $binaryPath)
+                    .frame(width: SamLinearControlWidth.wide)
                     .accessibilityLabel("rclone binary path")
             }
         }
@@ -144,8 +144,8 @@ struct StepperField: View {
     }
 
     var body: some View {
-        OnePlusLinearAppletRow(label) {
-            OnePlusStepperField(label, value: $value, in: range, unit: suffix)
+        SamLinearAppletRow(label) {
+            SamStepperField(label, value: $value, in: range, unit: suffix)
         }
     }
 }

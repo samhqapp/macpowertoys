@@ -1,6 +1,6 @@
 import AppKit
 import SwiftUI
-import OnePlusUI
+import SamUI
 
 nonisolated enum DiagnosticsRoute: Equatable, Sendable {
     case openPanel(DiagnosticsPanel, tab: String? = nil)
@@ -56,7 +56,7 @@ nonisolated enum DiagnosticsRoute: Equatable, Sendable {
 final class DiagnosticsMenuPanels: NSObject {
     static let shared = DiagnosticsMenuPanels()
     weak var mainWindow: NSWindow?
-    private let popovers = NSHashTable<OnePlusMenuPresenter>.weakObjects()
+    private let popovers = NSHashTable<SamMenuPresenter>.weakObjects()
     private(set) var captureWindow: NSPanel?
     private var cachedWindows: [DiagnosticsPanel: NSPanel] = [:]
     private var cachedTabs: [DiagnosticsPanel: String] = [:]
@@ -69,18 +69,18 @@ final class DiagnosticsMenuPanels: NSObject {
         self.defaults = defaults
         super.init()
         NotificationCenter.default.addObserver(self, selector: #selector(didShow(_:)),
-                                               name: OnePlusMenuPresenter.didShowNotification, object: nil)
+                                               name: SamMenuPresenter.didShowNotification, object: nil)
     }
 
     isolated deinit { NotificationCenter.default.removeObserver(self) }
 
     @objc private func didShow(_ notification: Notification) {
-        if let popover = notification.object as? OnePlusMenuPresenter { popovers.add(popover) }
+        if let popover = notification.object as? SamMenuPresenter { popovers.add(popover) }
     }
 
     func close(clearCache: Bool = false) {
-        for panel in DiagnosticsPanel.allCases { OnePlusPanelTimings.shared.cancel(panel: panel.rawValue) }
-        for tool in IndividualMenuBarTool.allCases { OnePlusPanelTimings.shared.cancel(panel: tool.id) }
+        for panel in DiagnosticsPanel.allCases { SamPanelTimings.shared.cancel(panel: panel.rawValue) }
+        for tool in IndividualMenuBarTool.allCases { SamPanelTimings.shared.cancel(panel: tool.id) }
         if clearCache {
             releaseCapturePanels()
         } else {
@@ -123,7 +123,7 @@ final class DiagnosticsMenuPanels: NSObject {
         let switching = (captureWindow?.identifier?.rawValue == "diagnostics-panel.\(panel.rawValue)"
             && captureWindow?.isVisible == true) || (panel == .portman && PortmanMenuController.shared.isShown)
         if !switching { close() }
-        OnePlusPanelTimings.shared.begin(panel: panel.rawValue, operation: switching ? .tabSwitch : .open,
+        SamPanelTimings.shared.begin(panel: panel.rawValue, operation: switching ? .tabSwitch : .open,
                                          tab: tab ?? "", input: "diagnostics")
         present(panel, tab: tab)
     }
@@ -160,7 +160,7 @@ final class DiagnosticsMenuPanels: NSObject {
             scheduleCaptureRelease()
             return
         }
-        let window = DiagnosticsCapturePanel(contentRect: CGRect(x: 0, y: 0, width: OnePlusMenuMetrics.width, height: 80),
+        let window = DiagnosticsCapturePanel(contentRect: CGRect(x: 0, y: 0, width: SamMenuMetrics.width, height: 80),
                                              styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         window.title = "MacPowerToys Menu"
         window.identifier = .init("diagnostics-panel.\(panel.rawValue)")
@@ -173,12 +173,12 @@ final class DiagnosticsMenuPanels: NSObject {
         window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         window.animationBehavior = .none
         let top = anchor?.minY ?? visible.maxY
-        let x = min(max(visible.minX, (anchor?.midX ?? visible.maxX) - OnePlusMenuMetrics.width / 2),
-                    visible.maxX - OnePlusMenuMetrics.width)
+        let x = min(max(visible.minX, (anchor?.midX ?? visible.maxX) - SamMenuMetrics.width / 2),
+                    visible.maxX - SamMenuMetrics.width)
         window.setFrameTopLeftPoint(CGPoint(x: x, y: top))
         let resize: (CGFloat) -> Void = { [weak window] height in
             guard let window, height.isFinite, height > 0, abs(window.frame.height - height) > 0.5 else { return }
-            window.setContentSize(CGSize(width: OnePlusMenuMetrics.width, height: height))
+            window.setContentSize(CGSize(width: SamMenuMetrics.width, height: height))
             window.setFrameTopLeftPoint(CGPoint(x: x, y: top))
         }
         guard let content = makeCaptureContent?(panel, resize) else {
@@ -186,18 +186,18 @@ final class DiagnosticsMenuPanels: NSObject {
             return
         }
         let hosting = NSHostingController(rootView: content
-            .environment(\.onePlusMenuMaximumHeight, visible.height * OnePlusMenuMetrics.heightFraction)
-            .fixedSize(horizontal: false, vertical: true).frame(width: OnePlusMenuMetrics.width)
+            .environment(\.samMenuMaximumHeight, visible.height * SamMenuMetrics.heightFraction)
+            .fixedSize(horizontal: false, vertical: true).frame(width: SamMenuMetrics.width)
             .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: resize)
-            .onePlusFocusPolicy().onOnePlusMenuHeightChange(resize))
-        window.contentView = OnePlusHostingContainer(controller: hosting)
-        let size = hosting.sizeThatFits(in: NSSize(width: OnePlusMenuMetrics.width,
-                                                   height: visible.height * OnePlusMenuMetrics.heightFraction))
+            .samFocusPolicy().onSamMenuHeightChange(resize))
+        window.contentView = SamHostingContainer(controller: hosting)
+        let size = hosting.sizeThatFits(in: NSSize(width: SamMenuMetrics.width,
+                                                   height: visible.height * SamMenuMetrics.heightFraction))
         hosting.view.setFrameSize(size)
         hosting.view.layoutSubtreeIfNeeded()
         window.setContentSize(size)
         window.setFrameTopLeftPoint(CGPoint(x: x, y: top))
-        OnePlusFocusPolicy.shared.configure(window)
+        SamFocusPolicy.shared.configure(window)
         captureWindow = window
         cachedWindows[panel] = window
         cachedTabs[panel] = tab ?? ""

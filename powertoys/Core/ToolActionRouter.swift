@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 import IndieCrumbCrash
 import SwiftUI
-import OnePlusUI
+import SamUI
 import QuartzCore
 
 enum ToolActionID: String, CaseIterable, Codable, Sendable {
@@ -178,8 +178,8 @@ final class ToolActionRouter {
     }
 
     private func openWindow(id resolved: String, activateApp: Bool) {
-        if !OnePlusPanelTimings.shared.hasPending("window.\(resolved)") {
-            OnePlusPanelTimings.shared.begin(panel: "window.\(resolved)", operation: .windowOpen, input: "tool-router")
+        if !SamPanelTimings.shared.hasPending("window.\(resolved)") {
+            SamPanelTimings.shared.begin(panel: "window.\(resolved)", operation: .windowOpen, input: "tool-router")
         }
         guard let openWindowAction else {
             if pendingToolOpens.last?.id != resolved || pendingToolOpens.last?.activateApp != activateApp {
@@ -256,7 +256,7 @@ final class ToolActionRouter {
         }
 
         if request.action == .rulerOpen {
-            OnePlusPanelTimings.shared.begin(panel: "window.ruler", operation: .windowOpen, input: "tool-router")
+            SamPanelTimings.shared.begin(panel: "window.ruler", operation: .windowOpen, input: "tool-router")
         }
         var userInfo: [String: Any] = request.parameters
         userInfo["activateApp"] = request.activateApp
@@ -270,11 +270,11 @@ final class ToolActionRouter {
             DispatchQueue.main.async {
                 guard let window = NSApp.windows.first(where: {
                     $0.identifier?.rawValue == "ruler-window" && $0.isVisible
-                }) else { OnePlusPanelTimings.shared.cancel(panel: "window.ruler"); return }
+                }) else { SamPanelTimings.shared.cancel(panel: "window.ruler"); return }
                 window.contentView?.layoutSubtreeIfNeeded()
                 window.displayIfNeeded()
                 CATransaction.flush()
-                OnePlusPanelTimings.shared.finish(panel: "window.ruler", tab: nil,
+                SamPanelTimings.shared.finish(panel: "window.ruler", tab: nil,
                                                   size: window.contentView?.frame.size ?? .zero)
             }
         }
@@ -288,7 +288,7 @@ final class ToolActionRouter {
                 && !WindowStateManager.shared.isClosedSceneWindow($0)
         })
         if existing == nil, activateApp {
-            windows.first { Self.windowIdentifier($0.identifier?.rawValue, matches: id) }?.onePlusPrepareForOpening()
+            windows.first { Self.windowIdentifier($0.identifier?.rawValue, matches: id) }?.samPrepareForOpening()
             openWindow(id)
             activate()
             return
@@ -298,10 +298,10 @@ final class ToolActionRouter {
         if let background = window as? BackgroundToolWindow {
             background.prepareContent()
         }
-        window.onePlusPrepareForOpening()
+        window.samPrepareForOpening()
         window.contentView?.needsLayout = true
         window.contentView?.layoutSubtreeIfNeeded()
-        if !window.isVisible, !(window is BackgroundToolWindow), let canvas = OnePlusWindowCanvas.appTool(id),
+        if !window.isVisible, !(window is BackgroundToolWindow), let canvas = SamWindowCanvas.appTool(id),
            let content = window.contentView {
             var size = canvas.size
             if let range = canvas.heightRange {
@@ -386,7 +386,7 @@ extension NSWindow {
     }
 }
 
-extension OnePlusMenuPresenter {
+extension SamMenuPresenter {
     func showInBackground(relativeTo rect: NSRect, of view: NSView) {
         guard let window = contentViewController?.view.window, window.isOnActiveSpace else { return }
         if NSApp.isActive {

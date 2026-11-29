@@ -1,5 +1,5 @@
 import SwiftUI
-import OnePlusUI
+import SamUI
 import ServiceManagement
 
 struct MainSettingsView: View {
@@ -7,7 +7,7 @@ struct MainSettingsView: View {
     var showManual: (String) -> Void = { _ in }
 
     var body: some View {
-        OnePlusLinearPaneBody {
+        SamLinearPaneBody {
             switch tab {
             case .general: MainGeneralSettings()
             case .marketplace: MarketplaceSettingsView()
@@ -17,7 +17,7 @@ struct MainSettingsView: View {
         .accessibilityIdentifier("main.settings.\(tab.rawValue)")
     }
 
-    static let tabs = MainSettingsTab.allCases.map { OnePlusTab($0, $0.title) }
+    static let tabs = MainSettingsTab.allCases.map { SamTab($0, $0.title) }
 }
 
 private struct MainGeneralSettings: View {
@@ -33,7 +33,7 @@ private struct MainGeneralSettings: View {
     @State private var loginError: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: OnePlusLinearMetrics.sectionGap) {
+        VStack(alignment: .leading, spacing: SamLinearMetrics.sectionGap) {
             appearanceCard
             launchCard
             shortcutCard
@@ -57,32 +57,32 @@ private struct MainGeneralSettings: View {
     private var appearanceCard: some View {
         MainSection(title: "Appearance and windows") {
             VStack(spacing: 0) {
-                OnePlusSettingRow("Appearance", controlWidth: OnePlusCatalogMetrics.placementWidth) {
-                    OnePlusSegmented(choices: AppAppearance.allCases.map { ($0, $0.title) },
+                SamSettingRow("Appearance", controlWidth: SamCatalogMetrics.placementWidth) {
+                    SamSegmented(choices: AppAppearance.allCases.map { ($0, $0.title) },
                                      selection: $appearance, accessibilityLabel: "Appearance")
                 }
-                OnePlusSettingRow("Close after opening a tool") {
+                SamSettingRow("Close after opening a tool") {
                     Toggle("Close main window after opening a tool", isOn: $closeMainAfterOpen)
-                        .labelsHidden().toggleStyle(OnePlusSwitchStyle())
+                        .labelsHidden().toggleStyle(SamSwitchStyle())
                 }
-                OnePlusSettingRow("Animated menu bar icons",
+                SamSettingRow("Animated menu bar icons",
                                   help: "Lets a tool's menu bar icon move while it works, such as Awake's rays while it keeps the Mac awake. Each tool also has its own switch.") {
                     Toggle("Animated menu bar icons", isOn: $animatedIcons)
-                        .labelsHidden().toggleStyle(OnePlusSwitchStyle())
+                        .labelsHidden().toggleStyle(SamSwitchStyle())
                 }
-                OnePlusSettingRow("Show the menu-bar icon",
+                SamSettingRow("Show the menu-bar icon",
                                   help: "This switch controls MacPowerToys. macOS can hide the icon in System Settings > Menu Bar > Allow in the Menu Bar. If the menu bar is full, hide or move other items to make room.",
                                   separator: false) {
-                    HStack(spacing: OnePlusMetrics.actionSpacing) {
+                    HStack(spacing: SamMetrics.actionSpacing) {
                         Button("System Settings") {
                             // settings-link: not a permission (Menu Bar page)
                             if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.systempreferences") {
                                 NSWorkspace.shared.open(url)
                             }
                         }
-                        .buttonStyle(OnePlusButtonStyle(.link, horizontalPadding: 0))
+                        .buttonStyle(SamButtonStyle(.link, horizontalPadding: 0))
                         .help("Open System Settings, then choose Menu Bar")
-                        Toggle("Show the menu-bar icon", isOn: $showTray).labelsHidden().toggleStyle(OnePlusSwitchStyle())
+                        Toggle("Show the menu-bar icon", isOn: $showTray).labelsHidden().toggleStyle(SamSwitchStyle())
                     }
                 }
             }
@@ -92,26 +92,26 @@ private struct MainGeneralSettings: View {
     private var launchCard: some View {
         MainSection(title: "Launch and iCloud") {
             VStack(spacing: 0) {
-                OnePlusSettingRow("Open at login") {
+                SamSettingRow("Open at login") {
                     Toggle("Open at login", isOn: Binding(
                         get: { loginStatus == .enabled || loginStatus == .requiresApproval }, set: setOpenAtLogin
-                    )).labelsHidden().toggleStyle(OnePlusSwitchStyle())
+                    )).labelsHidden().toggleStyle(SamSwitchStyle())
                 }
                 if loginStatus == .requiresApproval {
-                    OnePlusBanner("Allow MacPowerToys in Login Items to finish setup.", tone: .warning) {
+                    SamBanner("Allow MacPowerToys in Login Items to finish setup.", tone: .warning) {
                         Button("Open Login Items") { PermissionCenter.shared.openLoginItems() }
-                    }.padding(OnePlusMetrics.cardPadding)
+                    }.padding(SamMetrics.cardPadding)
                 }
                 if let loginError {
-                    OnePlusBanner(loginError, tone: .error).padding(OnePlusMetrics.cardPadding)
+                    SamBanner(loginError, tone: .error).padding(SamMetrics.cardPadding)
                 }
-                OnePlusSettingRow("Sync settings via iCloud",
+                SamSettingRow("Sync settings via iCloud",
                                   help: "Syncs safe preferences and marketplace sources. Credentials, histories, file paths, and installed apps stay on this Mac.",
                                   separator: false) {
                     Toggle("Sync settings via iCloud", isOn: Binding(get: { sync.isEnabled }, set: { enabled in
                         if enabled { showSyncConflict = sync.enable() == .conflict }
                         else { sync.disable() }
-                    })).labelsHidden().toggleStyle(OnePlusSwitchStyle())
+                    })).labelsHidden().toggleStyle(SamSwitchStyle())
                 }
             }
         }
@@ -120,13 +120,13 @@ private struct MainGeneralSettings: View {
     private var shortcutCard: some View {
         MainSection(title: "Quick Access shortcut") {
             VStack(spacing: 0) {
-                OnePlusSettingRow("Enable shortcut") {
+                SamSettingRow("Enable shortcut") {
                     Toggle("Enable Quick Access shortcut", isOn: Binding(
                         get: { shortcuts.isEnabled(.mainPanel) },
                         set: { shortcuts.setEnabled($0, for: .mainPanel) }
-                    )).labelsHidden().toggleStyle(OnePlusSwitchStyle())
+                    )).labelsHidden().toggleStyle(SamSwitchStyle())
                 }
-                OnePlusSettingRow("Keyboard shortcut", help: "Assign a shortcut to open Quick Access from any app.",
+                SamSettingRow("Keyboard shortcut", help: "Assign a shortcut to open Quick Access from any app.",
                                   separator: false) {
                     ShortcutRecorderField(action: .mainPanel).disabled(!shortcuts.isEnabled(.mainPanel))
                 }
@@ -137,11 +137,11 @@ private struct MainGeneralSettings: View {
 
     private var privacyCard: some View {
         MainSection(title: "Privacy") {
-            OnePlusSettingRow("Share anonymous usage",
+            SamSettingRow("Share anonymous usage",
                               help: "Once a day, sends the app version, macOS version, and chip to crumb.samhq.app. No name, email, files, or IP address.",
                               separator: false) {
                 Toggle("Share anonymous usage", isOn: $shareDailyCounts)
-                    .labelsHidden().toggleStyle(OnePlusSwitchStyle())
+                    .labelsHidden().toggleStyle(SamSwitchStyle())
             }
         }
     }
@@ -163,16 +163,16 @@ private struct MainAboutSettings: View {
     @State private var updates = HostUpdateChecker.shared
 
     var body: some View {
-        OnePlusAboutSettingsSection(info: MacPowerToysAbout.info, update: MacPowerToysAbout.update(updates)) {
+        SamAboutSettingsSection(info: MacPowerToysAbout.info, update: MacPowerToysAbout.update(updates)) {
             MainSection(title: "Using MacPowerToys") {
-                OnePlusSettingRow("Tool manuals", controlWidth: OnePlusCatalogMetrics.placementWidth, separator: false) {
-                    OnePlusMenuButton("Open a manual", variant: .raised, items: ToolRegistry.allTools.map { tool in
-                        .item(OnePlusPopupMenuItem(tool.name) { showManual(tool.id) })
+                SamSettingRow("Tool manuals", controlWidth: SamCatalogMetrics.placementWidth, separator: false) {
+                    SamMenuButton("Open a manual", variant: .raised, items: ToolRegistry.allTools.map { tool in
+                        .item(SamPopupMenuItem(tool.name) { showManual(tool.id) })
                     })
                 }
             }
             Text("Closing a window leaves enabled background tools running. Choose Quit MacPowerToys to stop them. Each tool's How to use section explains its actions and background work.")
-                .onePlusText(.caption)
+                .samText(.caption)
         }
     }
 }

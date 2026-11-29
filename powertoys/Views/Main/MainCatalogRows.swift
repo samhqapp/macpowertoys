@@ -1,5 +1,5 @@
 import Foundation
-import OnePlusUI
+import SamUI
 
 extension MainCatalog {
     static func preparedRows(
@@ -17,9 +17,9 @@ extension MainCatalog {
                 tools.lazy.filter { favorites.contains($0.id) }.count)
     }
 
-    static func tabs(total: Int, enabled: Int, favorites: Int) -> [OnePlusTab<MainCatalogFilter>] {
-        [OnePlusTab(.all, "All", count: total), OnePlusTab(.enabled, "Enabled", count: enabled),
-         OnePlusTab(.favorites, "Favorites", count: favorites)]
+    static func tabs(total: Int, enabled: Int, favorites: Int) -> [SamTab<MainCatalogFilter>] {
+        [SamTab(.all, "All", count: total), SamTab(.enabled, "Enabled", count: enabled),
+         SamTab(.favorites, "Favorites", count: favorites)]
     }
 
     static func setting(favorite: Bool, for id: String, in favorites: Set<String>) -> Set<String> {

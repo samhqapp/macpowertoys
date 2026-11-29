@@ -6,7 +6,7 @@
 import SwiftUI
 import SwiftData
 import AppIntents
-import OnePlusUI
+import SamUI
 
 @main
 struct MacPowerToysApp: App {
@@ -72,7 +72,7 @@ struct MacPowerToysApp: App {
 
     @MainActor
     static func makeBackgroundWindow(id: String) -> NSWindow? {
-        guard let canvas = OnePlusWindowCanvas.appTool(id) else { return nil }
+        guard let canvas = SamWindowCanvas.appTool(id) else { return nil }
         let window = BackgroundToolWindow(contentRect: .init(origin: .zero, size: canvas.size),
                               styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
@@ -95,16 +95,16 @@ struct MacPowerToysApp: App {
     static func windowContent(id: String) -> some View {
         switch id {
         case "main":
-            OnePlusWindowContent {
+            SamWindowContent {
                 MainWindowView()
                     .modifier(AppStorageRecovery())
                     .utilityMotionPolicy()
                     .environment(\.toolWindowID, "main")
-                    .onePlusFixedCanvas(.mainWindow)
+                    .samFixedCanvas(.mainWindow)
                     .onToolWindowURL("main")
             }
         case "rclone":
-            OnePlusWindowContent {
+            SamWindowContent {
                 AppStorageContent {
                     RcloneWindowView()
                         .utilityMotionPolicy()
@@ -112,40 +112,40 @@ struct MacPowerToysApp: App {
                 .onToolWindowURL("rclone")
             }
         case "logs":
-            OnePlusWindowContent {
+            SamWindowContent {
                 LogsWindowView()
                     .utilityMotionPolicy()
-                    .onePlusFixedCanvas(.logs.linear)
+                    .samFixedCanvas(.logs.linear)
                     .onToolWindowURL("logs")
             }
         case "color-picker":
-            OnePlusWindowContent {
+            SamWindowContent {
                 ColorHistoryView()
                     .utilityMotionPolicy()
                     .background(WindowAccessor(identifier: "color-picker"))
-                    .onePlusFixedCanvas(.colorPicker)
+                    .samFixedCanvas(.colorPicker)
                     .onToolWindowURL("color-picker")
             }
         case "text-extractor":
-            OnePlusWindowContent {
+            SamWindowContent {
                 TextExtractorView()
                     .utilityMotionPolicy()
                     .background(WindowAccessor(identifier: "text-extractor"))
-                    .onePlusFixedCanvas(.textExtractor)
+                    .samFixedCanvas(.textExtractor)
                     .onToolWindowURL("text-extractor")
             }
         case "input-devices":
-            OnePlusWindowContent {
+            SamWindowContent {
                 InputDevicesWindowView()
                     .utilityMotionPolicy()
-                    .onePlusFixedCanvas(.inputDevicesWindow)
+                    .samFixedCanvas(.inputDevicesWindow)
                     .onToolWindowURL("input-devices")
             }
         case "mac-tweaks":
-            OnePlusWindowContent {
+            SamWindowContent {
                 MacTweaksWindowView()
                     .utilityMotionPolicy()
-                    .onePlusFixedCanvas(.macTweaks.linear)
+                    .samFixedCanvas(.macTweaks.linear)
                     .onToolWindowURL("mac-tweaks")
             }
         default: EmptyView()
@@ -159,7 +159,7 @@ struct MacPowerToysApp: App {
             Self.windowContent(id: "main")
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(OnePlusWindowCanvas.mainWindow.size)
+        .defaultSize(SamWindowCanvas.mainWindow.size)
         .windowResizability(.contentSize)
         .restorationBehavior(.disabled)
         .defaultLaunchBehavior(.suppressed)
@@ -172,7 +172,7 @@ struct MacPowerToysApp: App {
         Window("RSync UI", id: "rclone") {
             Self.windowContent(id: "rclone")
         }
-        .defaultSize(OnePlusWindowCanvas.rclone.size)
+        .defaultSize(SamWindowCanvas.rclone.size)
         .windowResizability(.contentSize)
         .windowStyle(.hiddenTitleBar)
         .handlesExternalEvents(matching: [])
@@ -181,7 +181,7 @@ struct MacPowerToysApp: App {
         Window("Event Viewer", id: "logs") {
             Self.windowContent(id: "logs")
         }
-        .defaultSize(OnePlusWindowCanvas.logs.size)
+        .defaultSize(SamWindowCanvas.logs.size)
         .windowResizability(.contentSize)
         .windowStyle(.hiddenTitleBar)
         .handlesExternalEvents(matching: [])
@@ -191,7 +191,7 @@ struct MacPowerToysApp: App {
             Self.windowContent(id: "color-picker")
         }
         .defaultSize(
-            width: OnePlusWindowCanvas.colorPicker.size.width,
+            width: SamWindowCanvas.colorPicker.size.width,
             height: ColorPickerLayout.historyBaseHeight + UtilityLayout.compactTitlebarHeight
         )
         .windowResizability(.contentSize)
@@ -203,7 +203,7 @@ struct MacPowerToysApp: App {
             Self.windowContent(id: "text-extractor")
         }
         .defaultSize(
-            width: OnePlusWindowCanvas.textExtractor.size.width,
+            width: SamWindowCanvas.textExtractor.size.width,
             height: TextExtractorLayout.historyBaseHeight + UtilityLayout.compactTitlebarHeight
         )
         .windowResizability(.contentSize)
@@ -214,7 +214,7 @@ struct MacPowerToysApp: App {
         Window("Input Devices", id: "input-devices") {
             Self.windowContent(id: "input-devices")
         }
-        .defaultSize(OnePlusWindowCanvas.macTweaks.size)
+        .defaultSize(SamWindowCanvas.macTweaks.size)
         .windowResizability(.contentSize)
         .windowStyle(.hiddenTitleBar)
         .handlesExternalEvents(matching: [])
@@ -223,7 +223,7 @@ struct MacPowerToysApp: App {
         Window("Mac Tweaks", id: "mac-tweaks") {
             Self.windowContent(id: "mac-tweaks")
         }
-        .defaultSize(OnePlusWindowCanvas.macTweaks.size)
+        .defaultSize(SamWindowCanvas.macTweaks.size)
         .windowResizability(.contentSize)
         .windowStyle(.hiddenTitleBar)
         .handlesExternalEvents(matching: [])
@@ -241,7 +241,7 @@ final class BackgroundToolWindow: NSWindow {
     }
 
     private static func mountContent(id: String, in window: BackgroundToolWindow) {
-        guard let canvas = OnePlusWindowCanvas.appTool(id) else { return }
+        guard let canvas = SamWindowCanvas.appTool(id) else { return }
         let topLeft = NSPoint(x: window.frame.minX, y: window.frame.maxY)
         window.styleMask = window.styleMask.union(.fullSizeContentView).subtracting(.resizable)
         window.titleVisibility = .hidden
@@ -339,25 +339,25 @@ private struct AppStorageContent<Content: View>: View {
             if let container = store.container {
                 content().modelContainer(container)
             } else if let error = store.errorMessage {
-                VStack(spacing: OnePlusLinearSpace.group) {
+                VStack(spacing: SamLinearSpace.group) {
                     Text("Cannot open saved data").linearText(weight: .semibold)
-                    Text(error).linearText(color: OnePlusLinearColor.secondary).textSelection(.enabled)
-                    HStack(spacing: OnePlusLinearMetrics.appletActionGap) {
+                    Text(error).linearText(color: SamLinearColor.secondary).textSelection(.enabled)
+                    HStack(spacing: SamLinearMetrics.appletActionGap) {
                         Button("Retry") { Task { await AppInitializer.shared.openStorage() } }
                         Button("Reveal Data Folder") { NSWorkspace.shared.open(AppDataLocation.directory) }
                     }
-                    .buttonStyle(OnePlusLinearButtonStyle(.soft))
+                    .buttonStyle(SamLinearButtonStyle(.soft))
                 }
-                .padding(OnePlusLinearEditorialMetrics.gutter)
+                .padding(SamLinearEditorialMetrics.gutter)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(OnePlusLinearColor.window)
-                .onePlusLinearEditorialPage()
+                .background(SamLinearColor.window)
+                .samLinearEditorialPage()
             } else {
                 ProgressView("Opening saved data")
             }
         }
         .modifier(AppStorageRecovery())
-        .onePlusFixedCanvas(.rclone.linear)
+        .samFixedCanvas(.rclone.linear)
     }
 }
 

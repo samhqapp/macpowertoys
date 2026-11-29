@@ -1,4 +1,4 @@
-import OnePlusUI
+import SamUI
 import AppKit
 import SwiftUI
 import XCTest
@@ -7,8 +7,8 @@ import XCTest
 final class CompactAppletRedesignTests: XCTestCase {
     func testHistoryWindowsStayWithinTheirCanvasForEmptyAndLargeHistories() {
         for count in [0, 1, 2, 5, 1000] {
-            XCTAssertTrue(OnePlusWindowCanvas.colorPicker.heightRange!.contains(ColorPickerLayout.historyHeight(count: count)))
-            XCTAssertTrue(OnePlusWindowCanvas.textExtractor.heightRange!.contains(TextExtractorLayout.historyHeight(count: count)))
+            XCTAssertTrue(SamWindowCanvas.colorPicker.heightRange!.contains(ColorPickerLayout.historyHeight(count: count)))
+            XCTAssertTrue(SamWindowCanvas.textExtractor.heightRange!.contains(TextExtractorLayout.historyHeight(count: count)))
         }
         XCTAssertEqual(ColorPickerLayout.historyHeight(count: 1000), 460)
         XCTAssertEqual(TextExtractorLayout.historyHeight(count: 1000), 462)
@@ -80,7 +80,7 @@ final class CompactAppletRedesignTests: XCTestCase {
                 NSApp.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
                 defer { NSApp.appearance = priorAppearance }
                 try await Task.sleep(for: .milliseconds(300))
-                let width = OnePlusWindowCanvas.colorPicker.size.width
+                let width = SamWindowCanvas.colorPicker.size.width
                 let host = NSHostingView(rootView: ColorHistoryView(service: service, page: page)
                     .environment(\.colorScheme, scheme))
                 let window = NSWindow(contentRect: CGRect(x: -10000, y: -10000, width: width, height: 460),
@@ -120,7 +120,7 @@ final class CompactAppletRedesignTests: XCTestCase {
     func testAppletTitlebarGearRendersForTextExtractor() async throws {
         let directory = URL(fileURLWithPath: "/Volumes/External1TB/dev/organization/samhq/macpowertoys/tmp/redesign/captures")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let width = OnePlusWindowCanvas.textExtractor.size.width
+        let width = SamWindowCanvas.textExtractor.size.width
         let applets: [(String, AnyView)] = [
             ("text-extractor-history", AnyView(TextExtractorView())),
         ]

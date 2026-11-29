@@ -4,7 +4,7 @@
 //
 
 import SwiftUI
-import OnePlusUI
+import SamUI
 
 enum DevSyncFormat {
     private static let relativeFormatter: RelativeDateTimeFormatter = {
@@ -33,7 +33,7 @@ struct DevSyncSectionHeader: View {
     let title: String
 
     var body: some View {
-        OnePlusLinearSectionCaption(title)
+        SamLinearSectionCaption(title)
     }
 }
 
@@ -45,9 +45,9 @@ struct DevSyncStateBadge: View {
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: icon)
-                .linearText(OnePlusLinearMetrics.control, color: tint)
+                .linearText(SamLinearMetrics.control, color: tint)
             Text(title)
-                .linearText(OnePlusLinearMetrics.control, color: tint)
+                .linearText(SamLinearMetrics.control, color: tint)
         }
         .fixedSize()
         .accessibilityElement(children: .combine)
@@ -63,11 +63,11 @@ struct DevSyncIconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: OnePlusLinearMetrics.control))
+                .font(.system(size: SamLinearMetrics.control))
                 .foregroundStyle(tint)
-                .frame(width: OnePlusLinearMetrics.appletRowAction, height: OnePlusLinearMetrics.appletRowAction)
+                .frame(width: SamLinearMetrics.appletRowAction, height: SamLinearMetrics.appletRowAction)
         }
-        .buttonStyle(OnePlusLinearButtonStyle())
+        .buttonStyle(SamLinearButtonStyle())
         .accessibilityLabel(label)
         .help(label)
     }
@@ -82,15 +82,15 @@ struct DevSyncValueRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(label)
-                .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+                .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
             Spacer(minLength: 8)
             HStack(spacing: 4) {
                 if let icon {
                     Image(systemName: icon)
-                        .linearText(OnePlusLinearMetrics.control, color: tint)
+                        .linearText(SamLinearMetrics.control, color: tint)
                 }
                 Text(value)
-                    .linearText(OnePlusLinearMetrics.control, color: tint)
+                    .linearText(SamLinearMetrics.control, color: tint)
                     .monospacedDigit()
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -129,12 +129,12 @@ struct DevSyncPage: View {
             DevSyncSetupSheet()
         }
         .sheet(item: $manager.previewPlan) { plan in
-            OnePlusLinearSheet("Pending Changes", width: .medium, close: { manager.previewPlan = nil }) {
+            SamLinearSheet("Pending Changes", width: .medium, close: { manager.previewPlan = nil }) {
                 Text(plan.summary.primaryActionTitle)
-                    .font(.system(size: OnePlusLinearMetrics.body, weight: .semibold))
-                    .foregroundStyle(OnePlusLinearColor.ink)
+                    .font(.system(size: SamLinearMetrics.body, weight: .semibold))
+                    .foregroundStyle(SamLinearColor.ink)
                 if !plan.scanComplete {
-                    Text("The scan is incomplete. Deletions are blocked.").linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.warning)
+                    Text("The scan is incomplete. Deletions are blocked.").linearText(SamLinearMetrics.control, color: SamLinearColor.warning)
                 }
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
@@ -142,24 +142,24 @@ struct DevSyncPage: View {
                             Text("No pending changes.").linearText()
                         }
                         ForEach(Array(zip(plan.actions.indices, plan.actions)), id: \.1.id) { index, action in
-                            HStack(spacing: OnePlusLinearMetrics.appletActionGap) {
+                            HStack(spacing: SamLinearMetrics.appletActionGap) {
                                 Text(action.relativePath)
-                                    .font(.system(size: OnePlusLinearMetrics.control, design: .monospaced))
-                                    .foregroundStyle(OnePlusLinearColor.secondary)
+                                    .font(.system(size: SamLinearMetrics.control, design: .monospaced))
+                                    .foregroundStyle(SamLinearColor.secondary)
                                     .lineLimit(1).truncationMode(.middle)
                                     .textSelection(.enabled)
                                     .frame(maxWidth: .infinity, alignment: .leading).help(action.relativePath)
-                                Text(action.reason).linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary).lineLimit(1).help(action.reason)
+                                Text(action.reason).linearText(SamLinearMetrics.control, color: SamLinearColor.secondary).lineLimit(1).help(action.reason)
                             }
-                            .onePlusTableRow(index: index)
+                            .samTableRow(index: index)
                         }
                     }
                 }
-                .onePlusScrollIndicators()
-                .frame(height: OnePlusLinearSpace.page * 12)
+                .samScrollIndicators()
+                .frame(height: SamLinearSpace.page * 12)
             } footer: {
                 Button("Done") { manager.previewPlan = nil }
-                    .buttonStyle(OnePlusLinearButtonStyle(.push))
+                    .buttonStyle(SamLinearButtonStyle(.push))
                     .keyboardShortcut(.defaultAction)
             }
         }
@@ -168,13 +168,13 @@ struct DevSyncPage: View {
 
     private var emptyState: some View {
         RSyncFixedPane {
-            OnePlusLinearEmptyState("No Dev Sync pair yet", systemImage: "externaldrive.badge.plus", message: "Pair an internal development folder with an external drive. Review every change before files move.") {
+            SamLinearEmptyState("No Dev Sync pair yet", systemImage: "externaldrive.badge.plus", message: "Pair an internal development folder with an external drive. Review every change before files move.") {
                 Button {
                     manager.isPresentingSetup = true
                 } label: {
                     Label("Set Up Dev Sync", systemImage: "plus")
                 }
-                .buttonStyle(OnePlusLinearButtonStyle(.soft))
+                .buttonStyle(SamLinearButtonStyle(.soft))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -231,11 +231,11 @@ private struct DevSyncPairPage: View {
     }
 
     private var safetyCard: some View {
-        OnePlusLinearAppletSection("Safety") {
-            OnePlusLinearAppletRow(manager.safetyStoreURL(for: pair).path) {
+        SamLinearAppletSection("Safety") {
+            SamLinearAppletRow(manager.safetyStoreURL(for: pair).path) {
                 LinearCaption(RcloneFormat.bytes(status.safetyStoreBytes), monospaced: true)
                 Button("Open Safety Store") { manager.reveal(manager.safetyStoreURL(for: pair)) }
-                    .buttonStyle(OnePlusLinearButtonStyle(.soft))
+                    .buttonStyle(SamLinearButtonStyle(.soft))
             }
             .help(manager.safetyStoreURL(for: pair).path)
         }
@@ -251,14 +251,14 @@ private struct DevSyncProjectsList: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: OnePlusLinearEditorialMetrics.blockGap) {
+            LazyVStack(alignment: .leading, spacing: SamLinearEditorialMetrics.blockGap) {
                 if projection.groups.isEmpty {
-                    OnePlusLinearAppletSection("Projects") {
-                        OnePlusLinearAppletRow("No projects discovered yet.") { EmptyView() }
+                    SamLinearAppletSection("Projects") {
+                        SamLinearAppletRow("No projects discovered yet.") { EmptyView() }
                     }
                 } else {
                     ForEach(projection.groups) { group in
-                        OnePlusLinearAppletSection(group.title.isEmpty ? "Projects" : group.title) {
+                        SamLinearAppletSection(group.title.isEmpty ? "Projects" : group.title) {
                             ForEach(group.projects) { project in
                                 DevSyncProjectRow(pair: pair, project: project, manager: manager)
                             }
@@ -267,10 +267,10 @@ private struct DevSyncProjectsList: View {
                 }
 
                 if !projection.conflicts.isEmpty {
-                    VStack(alignment: .leading, spacing: OnePlusLinearSpace.group) {
+                    VStack(alignment: .leading, spacing: SamLinearSpace.group) {
                         Text("Conflicts")
-                            .linearText(OnePlusLinearMetrics.control, weight: .semibold, color: OnePlusLinearColor.secondary)
-                            .padding(.leading, OnePlusLinearMetrics.appletRowPadding)
+                            .linearText(SamLinearMetrics.control, weight: .semibold, color: SamLinearColor.secondary)
+                            .padding(.leading, SamLinearMetrics.appletRowPadding)
                             .accessibilityAddTraits(.isHeader)
                         ForEach(projection.conflicts) { conflict in
                             DevSyncConflictCard(pair: pair, conflict: conflict, manager: manager)
@@ -278,9 +278,9 @@ private struct DevSyncProjectsList: View {
                     }
                 }
             }
-            .padding(.bottom, OnePlusLinearEditorialMetrics.bottom)
+            .padding(.bottom, SamLinearEditorialMetrics.bottom)
         }
-        .onePlusScrollIndicators()
+        .samScrollIndicators()
         .task(id: pair.id) { rebuildProjection() }
         .onChange(of: manager.projects(for: pair.id)) { rebuildProjection() }
         .onChange(of: manager.conflicts[pair.id] ?? []) { rebuildProjection() }
@@ -325,15 +325,15 @@ private struct DevSyncPairActions: View {
         @Bindable var manager = manager
 
         if manager.pairs.count > 1 {
-            OnePlusLinearSelect(
+            SamLinearSelect(
                 choices: manager.pairs.map { (Optional($0.id), $0.displayName) },
                 selection: $manager.selectedPairID,
                 accessibilityLabel: "Selected pair",
-                width: OnePlusLinearControlWidth.wide
+                width: SamLinearControlWidth.wide
             )
         }
 
-        OnePlusMenuButton("More Dev Sync actions", variant: .borderedIcon, items: [
+        SamMenuButton("More Dev Sync actions", variant: .borderedIcon, items: [
             .item(.init("Preview Pending") { Task { await manager.previewPending(pairID: pair.id) } }),
             .item(.init("Verify Now") { Task { await manager.verifyNow(pairID: pair.id) } }),
             .separator(),
@@ -354,12 +354,12 @@ private struct DevSyncPairActions: View {
                 }
             }
         }
-        .buttonStyle(OnePlusLinearButtonStyle(.soft))
+        .buttonStyle(SamLinearButtonStyle(.soft))
 
         Button("Sync Now") {
             Task { await manager.syncNow(pairID: pair.id) }
         }
-        .buttonStyle(OnePlusLinearButtonStyle(.soft))
+        .buttonStyle(SamLinearButtonStyle(.soft))
         .disabled(!status.volumeOnline)
     }
 }
@@ -376,8 +376,8 @@ private struct DevSyncStatusCard: View {
     ]
 
     var body: some View {
-        OnePlusLinearAppletGroup {
-            VStack(alignment: .leading, spacing: OnePlusLinearSpace.row) {
+        SamLinearAppletGroup {
+            VStack(alignment: .leading, spacing: SamLinearSpace.row) {
             LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
                 DevSyncValueRow(
                     label: "Drive",
@@ -423,11 +423,11 @@ private struct DevSyncStatusCard: View {
 
             if let error = status.lastError {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
-                    .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.warning)
+                    .linearText(SamLinearMetrics.control, color: SamLinearColor.warning)
                     .textSelection(.enabled)
             }
             }
-            .padding(OnePlusLinearMetrics.appletRowPadding)
+            .padding(SamLinearMetrics.appletRowPadding)
         }
     }
 }
@@ -439,7 +439,7 @@ struct DevSyncProgressCapsule: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(OnePlusLinearColor.barTrack)
+                Capsule().fill(SamLinearColor.barTrack)
                 Capsule()
                     .fill(tint)
                     .frame(width: max(0, min(1, fraction)) * geo.size.width)
@@ -453,7 +453,7 @@ struct DevSyncErrorBanner: View {
     let dismiss: () -> Void
 
     var body: some View {
-        OnePlusLinearBanner(.error, title: message) {
+        SamLinearBanner(.error, title: message) {
             DevSyncIconButton(icon: "xmark", label: "Dismiss", action: dismiss)
         }
     }

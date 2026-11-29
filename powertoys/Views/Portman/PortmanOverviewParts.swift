@@ -1,5 +1,5 @@
 import AppKit
-import OnePlusUI
+import SamUI
 import SwiftUI
 
 /// The Portman Servers page parts (DESIGN.md "Portman"): the hero ring and the two-line rows.
@@ -19,14 +19,14 @@ enum PortmanEntrance {
 }
 
 func portmanPortColor(_ port: UInt16) -> Color {
-    let series = OnePlusColor.portmanSeries
+    let series = SamColor.portmanSeries
     return series[(Int(port) * 7 / 11) % series.count]
 }
 
 /// Each listening process's memory share as a colored arc on one track. The arcs grow with the first-open reveal.
 struct PortmanShareRing: View {
     let segments: [PortmanUsagePresentation]
-    @Environment(\.onePlusLinearReveal) private var reveal
+    @Environment(\.samLinearReveal) private var reveal
 
     var body: some View {
         let size = PortmanOverviewMetrics.ringSize, width = PortmanOverviewMetrics.ringWidth
@@ -39,7 +39,7 @@ struct PortmanShareRing: View {
             return (segment, start, span)
         }
         ZStack {
-            Circle().stroke(OnePlusLinearColor.fillTrack, lineWidth: width)
+            Circle().stroke(SamLinearColor.fillTrack, lineWidth: width)
             ForEach(arcs, id: \.0.id) { segment, start, span in
                 if span > gap {
                     Circle()
@@ -66,26 +66,26 @@ struct PortmanHeroRing: View {
                 PortmanShareRing(segments: presentation.segments)
                 VStack(spacing: 1) {
                     HStack(alignment: .firstTextBaseline, spacing: 3) {
-                        OnePlusLinearNumberText(String(format: "%.1f", Double(presentation.memoryBytes) / 1_048_576), pace: .process)
-                            .font(.system(size: 26, weight: .light)).monospacedDigit().foregroundStyle(OnePlusLinearColor.ink)
-                        Text("MB").linearText(13, color: OnePlusLinearColor.secondary)
+                        SamLinearNumberText(String(format: "%.1f", Double(presentation.memoryBytes) / 1_048_576), pace: .process)
+                            .font(.system(size: 26, weight: .light)).monospacedDigit().foregroundStyle(SamLinearColor.ink)
+                        Text("MB").linearText(13, color: SamLinearColor.secondary)
                     }
-                    Text(caption).linearText(OnePlusLinearMetrics.caption, color: OnePlusLinearColor.panelMuted)
+                    Text(caption).linearText(SamLinearMetrics.caption, color: SamLinearColor.panelMuted)
                 }
             }
             .help("Memory used only by processes listening on scanned ports")
             HStack(spacing: 0) {
-                stat(String(presentation.uniquePortCount), "Servers", color: OnePlusLinearColor.ink)
+                stat(String(presentation.uniquePortCount), "Servers", color: SamLinearColor.ink)
                 statDivider
-                stat(String(format: "%.1f%%", presentation.cpuPercent), "CPU", color: OnePlusLinearColor.cpuText)
+                stat(String(format: "%.1f%%", presentation.cpuPercent), "CPU", color: SamLinearColor.cpuText)
                 statDivider
-                stat(longestUptime, "Longest up", color: OnePlusLinearColor.ink)
+                stat(longestUptime, "Longest up", color: SamLinearColor.ink)
             }
-            .padding(.horizontal, OnePlusLinearMetrics.panelRowInset)
+            .padding(.horizontal, SamLinearMetrics.panelRowInset)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 16)
-        .background(OnePlusLinearColor.fillGroup, in: RoundedRectangle(cornerRadius: 10))
+        .background(SamLinearColor.fillGroup, in: RoundedRectangle(cornerRadius: 10))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("portman.memoryBreakdown")
     }
@@ -97,16 +97,16 @@ struct PortmanHeroRing: View {
     /// Three equal columns: a value in its data color or ink over a muted caption.
     private func stat(_ value: String, _ label: String, color: Color) -> some View {
         VStack(spacing: 2) {
-            OnePlusLinearNumberText(value, pace: .process).font(.system(size: 15, weight: .medium)).monospacedDigit()
+            SamLinearNumberText(value, pace: .process).font(.system(size: 15, weight: .medium)).monospacedDigit()
                 .foregroundStyle(color)
-            Text(label).linearText(OnePlusLinearMetrics.caption, color: OnePlusLinearColor.panelMuted)
+            Text(label).linearText(SamLinearMetrics.caption, color: SamLinearColor.panelMuted)
         }
         .frame(maxWidth: .infinity)
     }
 
     /// A faint divider that fades out at both ends, like the soft-key dividers.
     private var statDivider: some View {
-        LinearGradient(colors: [.clear, OnePlusLinearColor.panelLine, .clear], startPoint: .top, endPoint: .bottom)
+        LinearGradient(colors: [.clear, SamLinearColor.panelLine, .clear], startPoint: .top, endPoint: .bottom)
             .frame(width: 1, height: PortmanOverviewMetrics.statDividerHeight)
     }
 }
@@ -114,7 +114,7 @@ struct PortmanHeroRing: View {
 /// The port in its data color in a sunken badge well, on every Portman list. The 52 pt columns fit ":65535".
 struct PortmanPortChip: View {
     let port: UInt16
-    var body: some View { OnePlusLinearBadge(":\(String(port))", color: portmanPortColor(port)).fixedSize() }
+    var body: some View { SamLinearBadge(":\(String(port))", color: portmanPortColor(port)).fixedSize() }
 }
 
 /// A 40 pt server row: port chip, app icon, name over branch and uptime, then a sparkline and memory. On hover the
@@ -132,38 +132,38 @@ struct PortmanServerRow: View {
     var body: some View {
         let port = row.port
         let showsActions = hover && !cleanupMode
-        HStack(spacing: OnePlusLinearMetrics.rowGap) {
+        HStack(spacing: SamLinearMetrics.rowGap) {
             if cleanupMode {
                 Toggle(isOn: $selected) { EmptyView() }
-                    .labelsHidden().toggleStyle(OnePlusCheckboxStyle()).disabled(!row.canStop)
+                    .labelsHidden().toggleStyle(SamCheckboxStyle()).disabled(!row.canStop)
                     .accessibilityLabel("Select process \(String(port.pid)) for cleanup")
             }
             PortmanPortChip(port: port.port).frame(width: PortmanOverviewMetrics.chipColumn, alignment: .leading)
             serverIcon
             VStack(alignment: .leading, spacing: 1) {
-                Text(row.title).linearText(OnePlusLinearMetrics.control).lineLimit(1)
+                Text(row.title).linearText(SamLinearMetrics.control).lineLimit(1)
                 caption
             }
             Spacer(minLength: 0)
             if showsActions {
-                OnePlusLinearIconButton(systemImage: "arrow.up.right.square", help: "Open localhost:\(String(port.port))",
+                SamLinearIconButton(systemImage: "arrow.up.right.square", help: "Open localhost:\(String(port.port))",
                                         size: 22, action: openLocal)
                     .accessibilityIdentifier("portman.link.\(String(port.port))")
                 if row.canStop {
-                    OnePlusLinearIconButton(systemImage: "stop.circle", help: "Stop process tree for port \(String(port.port))",
+                    SamLinearIconButton(systemImage: "stop.circle", help: "Stop process tree for port \(String(port.port))",
                                             size: 22, action: stop)
                         .accessibilityIdentifier("portman.stop.\(String(port.port))")
                 }
             } else {
-                OnePlusSparkline(values: row.sparklineValues, range: row.sparklineRange, color: portmanPortColor(port.port))
+                SamSparkline(values: row.sparklineValues, range: row.sparklineRange, color: portmanPortColor(port.port))
                     .frame(width: 32, height: 14)
                     .accessibilityHidden(true)
             }
-            Text(row.memoryText).linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+            Text(row.memoryText).linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
                 .lineLimit(1).fixedSize()
                 .frame(width: PortmanOverviewMetrics.memoryColumn, alignment: .trailing)
         }
-        .padding(.horizontal, OnePlusLinearMetrics.panelRowInset)
+        .padding(.horizontal, SamLinearMetrics.panelRowInset)
         .frame(height: PortmanOverviewMetrics.rowHeight)
         .contentShape(Rectangle())
         .onTapGesture {
@@ -186,12 +186,12 @@ struct PortmanServerRow: View {
         Group {
             if let icon { Image(nsImage: icon).resizable().scaledToFit() }
             else if !row.processSymbol.isEmpty {
-                Image(systemName: row.processSymbol).resizable().scaledToFit().foregroundStyle(OnePlusLinearColor.secondary)
+                Image(systemName: row.processSymbol).resizable().scaledToFit().foregroundStyle(SamLinearColor.secondary)
             } else if let fallback = PortmanRowIcon.fallbackImage {
                 Image(nsImage: fallback).resizable().scaledToFit()
             }
         }
-        .frame(width: OnePlusLinearMetrics.processIcon, height: OnePlusLinearMetrics.processIcon)
+        .frame(width: SamLinearMetrics.processIcon, height: SamLinearMetrics.processIcon)
         .accessibilityHidden(true)
     }
 
@@ -204,7 +204,7 @@ struct PortmanServerRow: View {
             }
             Text("up \(row.port.uptime)")
         }
-        .linearText(11, color: OnePlusLinearColor.panelMuted).lineLimit(1)
+        .linearText(11, color: SamLinearColor.panelMuted).lineLimit(1)
     }
 }
 
@@ -212,7 +212,7 @@ struct PortmanServerRow: View {
 /// 150 ms and closes over 250 ms after 50 ms. Drive it with `PortmanRowPresence.animation`.
 struct PortmanRowPresence: ViewModifier, Animatable {
     static let duration = 0.3
-    static var animation: Animation? { OnePlusMotion.reducesMotion ? nil : .linear(duration: duration) }
+    static var animation: Animation? { SamMotion.reducesMotion ? nil : .linear(duration: duration) }
     static var transition: AnyTransition {
         .asymmetric(insertion: .modifier(active: Self(progress: 0, removal: false), identity: Self(progress: 1, removal: false)),
                     removal: .modifier(active: Self(progress: 0, removal: true), identity: Self(progress: 1, removal: true)))
@@ -245,7 +245,7 @@ extension PortmanRowIcon {
     nonisolated(unsafe) static let fallbackImage: NSImage? = {
         let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: fallbackBundleID)?.path
             ?? (FileManager.default.fileExists(atPath: fallbackAppPath) ? fallbackAppPath : nil)
-        return app.flatMap(trimmedIcon(ofApp:)).map { NSImage(cgImage: $0, size: NSSize(width: OnePlusLinearMetrics.processIcon, height: OnePlusLinearMetrics.processIcon)) }
+        return app.flatMap(trimmedIcon(ofApp:)).map { NSImage(cgImage: $0, size: NSSize(width: SamLinearMetrics.processIcon, height: SamLinearMetrics.processIcon)) }
     }()
 
     /// The app icon cut to the square around its pixels above half alpha, so the soft shadow is skipped.
@@ -281,23 +281,23 @@ struct PortmanDetailRow<Accessory: View>: View {
     private let value: String
     private let accessory: Accessory
     @State private var hover = false
-    @Environment(\.onePlusControlState) private var sample
-    @Environment(\.onePlusLinearPanelStyle) private var panelStyle
+    @Environment(\.samControlState) private var sample
+    @Environment(\.samLinearPanelStyle) private var panelStyle
     init(_ label: String, _ value: String, @ViewBuilder accessory: () -> Accessory) {
         self.label = label; self.value = value; self.accessory = accessory()
     }
     var body: some View {
-        HStack(spacing: OnePlusLinearMetrics.rowGap) {
-            Text(label).linearText(color: OnePlusLinearColor.panelMuted).lineLimit(1)
+        HStack(spacing: SamLinearMetrics.rowGap) {
+            Text(label).linearText(color: SamLinearColor.panelMuted).lineLimit(1)
                 .frame(width: PortmanDetailMetrics.label, alignment: .leading)
-            Text(value).linearText(OnePlusLinearMetrics.control).textSelection(.enabled)
+            Text(value).linearText(SamLinearMetrics.control).textSelection(.enabled)
                 .lineLimit(2).truncationMode(.middle).multilineTextAlignment(.trailing)
                 .frame(maxWidth: .infinity, alignment: .trailing).help(value)
-            if Accessory.self != EmptyView.self { accessory.frame(width: OnePlusLinearMetrics.panelAccessory) }
+            if Accessory.self != EmptyView.self { accessory.frame(width: SamLinearMetrics.panelAccessory) }
         }
-        .padding(.horizontal, OnePlusLinearMetrics.panelRowInset)
+        .padding(.horizontal, SamLinearMetrics.panelRowInset)
         .padding(.vertical, PortmanDetailMetrics.rowPadding)
-        .frame(minHeight: OnePlusLinearMetrics.controlRow)
+        .frame(minHeight: SamLinearMetrics.controlRow)
         .linearRowHover($hover, sample: sample, enabled: true, panelStyle: panelStyle)
         .accessibilityElement(children: .contain)
     }
@@ -315,21 +315,21 @@ struct PortmanProcessRow: View {
     let fraction: Double
     let color: Color
     @State private var hover = false
-    @Environment(\.onePlusControlState) private var sample
-    @Environment(\.onePlusLinearPanelStyle) private var panelStyle
+    @Environment(\.samControlState) private var sample
+    @Environment(\.samLinearPanelStyle) private var panelStyle
     var body: some View {
         VStack(spacing: PortmanDetailMetrics.processBarGap) {
-            HStack(spacing: OnePlusLinearMetrics.rowGap) {
-                Text(command).linearText(OnePlusLinearMetrics.control).lineLimit(1).truncationMode(.middle)
+            HStack(spacing: SamLinearMetrics.rowGap) {
+                Text(command).linearText(SamLinearMetrics.control).lineLimit(1).truncationMode(.middle)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Text(String(pid)).linearText(OnePlusLinearMetrics.caption, color: OnePlusLinearColor.panelMuted)
-                Text(memory).linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
-                    .frame(width: OnePlusLinearMetrics.memoryColumn, alignment: .trailing)
+                Text(String(pid)).linearText(SamLinearMetrics.caption, color: SamLinearColor.panelMuted)
+                Text(memory).linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
+                    .frame(width: SamLinearMetrics.memoryColumn, alignment: .trailing)
             }
-            OnePlusLinearUsageBar(fraction, color: color)
+            SamLinearUsageBar(fraction, color: color)
         }
-        .padding(.horizontal, OnePlusLinearMetrics.panelRowInset)
-        .frame(height: OnePlusLinearMetrics.panelTwoLineRow)
+        .padding(.horizontal, SamLinearMetrics.panelRowInset)
+        .frame(height: SamLinearMetrics.panelTwoLineRow)
         .linearRowHover($hover, sample: sample, enabled: true, panelStyle: panelStyle)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(command), process \(pid), \(memory)")

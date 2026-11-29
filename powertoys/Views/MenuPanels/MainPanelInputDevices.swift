@@ -1,11 +1,11 @@
-import OnePlusUI
+import SamUI
 import SwiftUI
 
 /// The Input Devices tab in Home's language: a Mouse and Trackpad tile pair, the scrolling switch, one floating
 /// group per profile with a disclosure row, and the Open key. Rows use Home's 32 pt row and hover fill step.
 struct InputDevicesTrayView: View {
     @State private var manager = InputDevicesManager.shared
-    @Environment(\.onePlusIsVisible) private var isVisible
+    @Environment(\.samIsVisible) private var isVisible
     @AppStorage("tray.inputDevices.mouse.expanded") private var mouseExpanded = false
     @AppStorage("tray.inputDevices.trackpad.expanded") private var trackpadExpanded = false
     @AppStorage("tray.inputDevices.scrollDevice.expanded") private var scrollDeviceExpanded = false
@@ -13,21 +13,21 @@ struct InputDevicesTrayView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: TrayPopoverLayout.style.blockGap) {
-            OnePlusLinearBento(style: .instrument) {
+            SamLinearBento(style: .instrument) {
                 InputDeviceKindTile(kind: .mouse, devices: devices(.mouse), state: state(.mouse))
             } trailing: {
                 InputDeviceKindTile(kind: .trackpad, devices: devices(.trackpad), state: state(.trackpad))
             }
             scrollingGroup
             accessibilityBanner
-            if let errorMessage = manager.errorMessage { OnePlusLinearBanner(.warning, title: errorMessage) }
+            if let errorMessage = manager.errorMessage { SamLinearBanner(.warning, title: errorMessage) }
             InputPanelProfileGroup(title: "Mouse", kind: .mouse, deviceCount: devices(.mouse).count,
                                    profile: profileBinding(\.mouse), isExpanded: $mouseExpanded)
             InputPanelProfileGroup(title: "Trackpad", kind: .trackpad, deviceCount: devices(.trackpad).count,
                                    profile: profileBinding(\.trackpad), isExpanded: $trackpadExpanded)
             scrollDeviceGroup
             if showsOpenKey {
-                OnePlusLinearActionBar([OnePlusLinearAction("Open Input Devices", systemImage: TrayTab.inputDevices.symbol,
+                SamLinearActionBar([SamLinearAction("Open Input Devices", systemImage: TrayTab.inputDevices.symbol,
                                                             id: "tray.action.input-devices") {
                     ToolActionRouter.shared.openFromPanel(toolID: TrayTab.inputDevices.rawValue)
                 }])
@@ -40,13 +40,13 @@ struct InputDevicesTrayView: View {
     }
 
     private var scrollingGroup: some View {
-        OnePlusLinearList(style: .panel) {
-            OnePlusLinearControlRow("Use custom scrolling", systemImage: "scroll", titleWidth: nil) {
+        SamLinearList(style: .panel) {
+            SamLinearControlRow("Use custom scrolling", systemImage: "scroll", titleWidth: nil) {
                 Toggle("Use custom scrolling", isOn: Binding(
                     get: { manager.settings.scrollControlEnabled },
                     set: { value in manager.update { $0.scrollControlEnabled = value } }
                 ))
-                .toggleStyle(OnePlusLinearSwitchStyle())
+                .toggleStyle(SamLinearSwitchStyle())
             }
             .help("Apply these profiles in every app.")
         }
@@ -55,21 +55,21 @@ struct InputDevicesTrayView: View {
     @ViewBuilder
     private var accessibilityBanner: some View {
         if let problem = PermissionCenter.shared.accessibilityProblem {
-            OnePlusLinearBanner(.warning, title: "Scrolling is off", message: problem) {
-                Button("Fix") { manager.fixAccessibility() }.buttonStyle(OnePlusLinearKeyButtonStyle.compact)
+            SamLinearBanner(.warning, title: "Scrolling is off", message: problem) {
+                Button("Fix") { manager.fixAccessibility() }.buttonStyle(SamLinearKeyButtonStyle.compact)
             }
             .permissionWatch(.accessibility)
         }
     }
 
     private var scrollDeviceGroup: some View {
-        OnePlusLinearList(style: .panel) {
-            OnePlusLinearDisclosureRow("Scroll device", systemImage: "computermouse",
+        SamLinearList(style: .panel) {
+            SamLinearDisclosureRow("Scroll device", systemImage: "computermouse",
                                        detail: scrollDeviceExpanded ? nil : manager.settings.eventOverride.title,
                                        isExpanded: $scrollDeviceExpanded)
             if scrollDeviceExpanded {
-                OnePlusLinearControlRow("Use profile", systemImage: "slider.horizontal.3", titleWidth: nil) {
-                    OnePlusLinearSelect(
+                SamLinearControlRow("Use profile", systemImage: "slider.horizontal.3", titleWidth: nil) {
+                    SamLinearSelect(
                         choices: InputEventOverride.allCases.map { ($0, $0.title) },
                         selection: Binding(
                             get: { manager.settings.eventOverride },
@@ -104,7 +104,7 @@ struct InputDeviceKindTile: View {
     let devices: [InputDeviceDescriptor]
     let state: InputControlState
 
-    private var color: Color { kind == .mouse ? OnePlusLinearColor.cpu : OnePlusLinearColor.gpu }
+    private var color: Color { kind == .mouse ? SamLinearColor.cpu : SamLinearColor.gpu }
     private var battery: Int? { devices.compactMap(\.batteryPercent).min() }
     private var summary: String {
         switch devices.count {
@@ -115,20 +115,20 @@ struct InputDeviceKindTile: View {
     }
 
     var body: some View {
-        OnePlusLinearTile(height: OnePlusLinearMetrics.shortTile, usage: battery.map {
-            OnePlusLinearUsage(Double($0) / 100, color: $0 <= 20 ? OnePlusLinearColor.warning : OnePlusLinearColor.battery,
+        SamLinearTile(height: SamLinearMetrics.shortTile, usage: battery.map {
+            SamLinearUsage(Double($0) / 100, color: $0 <= 20 ? SamLinearColor.warning : SamLinearColor.battery,
                                caption: summary, pace: .battery)
         }, tint: color) {
             if let battery {
-                OnePlusLinearTileLabel(kind.rawValue, systemImage: kind.icon, color: color) {
-                    OnePlusLinearInlineValue(String(battery), unit: "%", color: OnePlusLinearColor.battery, pace: .battery)
+                SamLinearTileLabel(kind.rawValue, systemImage: kind.icon, color: color) {
+                    SamLinearInlineValue(String(battery), unit: "%", color: SamLinearColor.battery, pace: .battery)
                 }
             } else {
-                OnePlusLinearTileLabel(kind.rawValue, systemImage: kind.icon, color: color, meta: devices.isEmpty ? "" : state.title)
+                SamLinearTileLabel(kind.rawValue, systemImage: kind.icon, color: color, meta: devices.isEmpty ? "" : state.title)
                 Spacer(minLength: 0)
-                Text(summary).linearText(OnePlusLinearMetrics.caption, color: OnePlusLinearColor.panelMuted)
+                Text(summary).linearText(SamLinearMetrics.caption, color: SamLinearColor.panelMuted)
                     .lineLimit(1).truncationMode(.middle).help(summary)
-                    .padding(.bottom, OnePlusLinearMetrics.usageRowBottom - 2)
+                    .padding(.bottom, SamLinearMetrics.usageRowBottom - 2)
             }
         }
         .help(devices.isEmpty ? summary : "\(summary), \(state.title)")
@@ -144,8 +144,8 @@ struct InputPanelProfileGroup: View {
     @Binding var isExpanded: Bool
 
     var body: some View {
-        OnePlusLinearList(style: .panel) {
-            OnePlusLinearDisclosureRow(title, systemImage: kind.icon, detail: Self.detail(profile, expanded: isExpanded,
+        SamLinearList(style: .panel) {
+            SamLinearDisclosureRow(title, systemImage: kind.icon, detail: Self.detail(profile, expanded: isExpanded,
                                                                                          deviceCount: deviceCount),
                                        isExpanded: $isExpanded)
             if isExpanded { rows }
@@ -166,21 +166,21 @@ struct InputPanelProfileGroup: View {
     @ViewBuilder
     private var rows: some View {
         let name = title.lowercased()
-        OnePlusLinearControlRow("Use this profile", systemImage: "power", titleWidth: nil) {
-            Toggle("Use \(name) profile", isOn: $profile.enabled).toggleStyle(OnePlusLinearSwitchStyle())
+        SamLinearControlRow("Use this profile", systemImage: "power", titleWidth: nil) {
+            Toggle("Use \(name) profile", isOn: $profile.enabled).toggleStyle(SamLinearSwitchStyle())
         }
         .help("Apply this profile to \(name) scroll events.")
         Group {
-            OnePlusLinearControlRow("Direction", systemImage: "arrow.up.arrow.down", titleWidth: nil) {
-                OnePlusLinearSegmented(choices: [(false, "System"), (true, "Reversed")], selection: $profile.reverseVertical,
+            SamLinearControlRow("Direction", systemImage: "arrow.up.arrow.down", titleWidth: nil) {
+                SamLinearSegmented(choices: [(false, "System"), (true, "Reversed")], selection: $profile.reverseVertical,
                                        accessibilityLabel: "\(title) scroll direction", sizing: .fitted)
             }
             .help("Keep the macOS scroll direction or reverse it.")
-            OnePlusLinearControlRow("Speed", systemImage: "speedometer", titleWidth: nil) {
-                OnePlusLinearSlider("\(title) scroll speed", value: $profile.speed, in: 0.35...3, step: 0.05)
-                OnePlusLinearNumberText(profile.speed.formatted(.number.precision(.fractionLength(2))) + "×", pace: .process)
-                    .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary).monospacedDigit()
-                    .frame(width: OnePlusLinearMetrics.cpuColumn, alignment: .trailing)
+            SamLinearControlRow("Speed", systemImage: "speedometer", titleWidth: nil) {
+                SamLinearSlider("\(title) scroll speed", value: $profile.speed, in: 0.35...3, step: 0.05)
+                SamLinearNumberText(profile.speed.formatted(.number.precision(.fractionLength(2))) + "×", pace: .process)
+                    .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary).monospacedDigit()
+                    .frame(width: SamLinearMetrics.cpuColumn, alignment: .trailing)
             }
             .help("Multiply every scroll delta from this device type.")
             toggleRow("Horizontal scrolling", "arrow.left.arrow.right", $profile.horizontalEnabled,
@@ -198,8 +198,8 @@ struct InputPanelProfileGroup: View {
     }
 
     private func toggleRow(_ label: String, _ glyph: String, _ isOn: Binding<Bool>, help: String) -> some View {
-        OnePlusLinearControlRow(label, systemImage: glyph, titleWidth: nil) {
-            Toggle("\(title) \(label.lowercased())", isOn: isOn).toggleStyle(OnePlusLinearSwitchStyle())
+        SamLinearControlRow(label, systemImage: glyph, titleWidth: nil) {
+            Toggle("\(title) \(label.lowercased())", isOn: isOn).toggleStyle(SamLinearSwitchStyle())
         }
         .help(help)
     }

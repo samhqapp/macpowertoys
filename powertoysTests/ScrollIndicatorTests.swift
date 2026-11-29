@@ -1,5 +1,5 @@
 import AppKit
-import OnePlusUI
+import SamUI
 import SwiftUI
 import XCTest
 @testable import powertoys
@@ -13,18 +13,18 @@ final class ScrollIndicatorTests: XCTestCase {
         scrollView.scrollerStyle = .legacy
         scrollView.autohidesScrollers = false
 
-        scrollView.configureOnePlusScrollIndicators()
+        scrollView.configureSamScrollIndicators()
 
         XCTAssertEqual(scrollView.scrollerStyle, .overlay)
         XCTAssertTrue(scrollView.autohidesScrollers)
         let verticalScroller = try XCTUnwrap(scrollView.verticalScroller)
         let horizontalScroller = try XCTUnwrap(scrollView.horizontalScroller)
-        XCTAssertTrue(verticalScroller is OnePlusOverlayScroller)
-        XCTAssertTrue(horizontalScroller is OnePlusOverlayScroller)
+        XCTAssertTrue(verticalScroller is SamOverlayScroller)
+        XCTAssertTrue(horizontalScroller is SamOverlayScroller)
         XCTAssertEqual(verticalScroller.controlSize, .mini)
         XCTAssertEqual(horizontalScroller.controlSize, .mini)
-        XCTAssertEqual(OnePlusOverlayScroller.knobThickness(increasedContrast: false), 4)
-        XCTAssertEqual(OnePlusOverlayScroller.knobThickness(increasedContrast: true), 6)
+        XCTAssertEqual(SamOverlayScroller.knobThickness(increasedContrast: false), 4)
+        XCTAssertEqual(SamOverlayScroller.knobThickness(increasedContrast: true), 6)
         XCTAssertEqual(verticalScroller.alphaValue, 0)
 
         NotificationCenter.default.post(
@@ -65,7 +65,7 @@ final class ScrollIndicatorTests: XCTestCase {
         XCTAssertEqual(scrollView.scrollerStyle, .overlay)
         XCTAssertTrue(scrollView.autohidesScrollers)
         let scroller = try XCTUnwrap(scrollView.verticalScroller)
-        XCTAssertTrue(scroller is OnePlusOverlayScroller, hierarchyDescription(hostingView))
+        XCTAssertTrue(scroller is SamOverlayScroller, hierarchyDescription(hostingView))
         XCTAssertEqual(scroller.controlSize, .mini, hierarchyDescription(hostingView))
     }
 
@@ -99,8 +99,8 @@ final class ScrollIndicatorTests: XCTestCase {
                     < $1.convert($1.bounds, to: hostingView).minX
             }
         XCTAssertEqual(scrollViews.count, 2, hierarchyDescription(hostingView))
-        XCTAssertFalse(try XCTUnwrap(scrollViews.first?.verticalScroller) is OnePlusOverlayScroller)
-        XCTAssertTrue(try XCTUnwrap(scrollViews.last?.verticalScroller) is OnePlusOverlayScroller)
+        XCTAssertFalse(try XCTUnwrap(scrollViews.first?.verticalScroller) is SamOverlayScroller)
+        XCTAssertTrue(try XCTUnwrap(scrollViews.last?.verticalScroller) is SamOverlayScroller)
     }
 
     private func firstScrollView(in view: NSView) -> NSScrollView? {

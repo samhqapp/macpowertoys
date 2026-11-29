@@ -1,4 +1,4 @@
-import OnePlusUI
+import SamUI
 import SwiftUI
 import XCTest
 @testable import powertoys
@@ -124,13 +124,13 @@ final class SleepTimerTests: XCTestCase {
             for scheme in [ColorScheme.light, .dark] {
                 let name = scheme == .dark ? "dark" : "light"
                 let view = SleepTimerCard(service: service)
-                    .padding(OnePlusMetrics.appletGutter)
-                    .frame(width: OnePlusWindowCanvas.awake.size.width)
-                    .background(OnePlusColor.window)
+                    .padding(SamMetrics.appletGutter)
+                    .frame(width: SamWindowCanvas.awake.size.width)
+                    .background(SamColor.window)
                     .environment(\.colorScheme, scheme)
                 let host = NSHostingView(rootView: view)
                 let height = host.fittingSize.height
-                host.frame = CGRect(x: 0, y: 0, width: OnePlusWindowCanvas.awake.size.width, height: height)
+                host.frame = CGRect(x: 0, y: 0, width: SamWindowCanvas.awake.size.width, height: height)
                 let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
                 window.isReleasedWhenClosed = false
                 window.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
@@ -141,7 +141,7 @@ final class SleepTimerTests: XCTestCase {
                 host.cacheDisplay(in: host.bounds, to: bitmap)
                 let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
                 try png.write(to: directory.appendingPathComponent("awake-sleep-timer-\(running ? "running" : "idle")-\(name).png"))
-                XCTAssertLessThan(height, OnePlusWindowCanvas.awake.size.height)
+                XCTAssertLessThan(height, SamWindowCanvas.awake.size.height)
             }
         }
     }

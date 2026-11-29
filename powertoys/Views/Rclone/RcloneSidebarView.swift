@@ -1,5 +1,5 @@
 import AppKit
-import OnePlusUI
+import SamUI
 import SwiftUI
 
 struct RcloneSidebarView: View {
@@ -10,13 +10,13 @@ struct RcloneSidebarView: View {
     private var devSyncManager: DevSyncManager { .shared }
 
     var body: some View {
-        OnePlusLinearSidebar {
+        SamLinearSidebar {
             EmptyView()
         } navigation: {
-            OnePlusLinearNavCaption("Transfers")
+            SamLinearNavCaption("Transfers")
             ForEach(JobFilter.allCases) { filter in
                 let index = JobFilter.allCases.firstIndex(of: filter) ?? 0
-                OnePlusLinearNavRow(
+                SamLinearNavRow(
                     filter.displayName,
                     systemImage: filter.icon,
                     selected: content == .transfers && manager.filter == filter,
@@ -29,11 +29,11 @@ struct RcloneSidebarView: View {
                 .accessibilityIdentifier("rclone.transfers.\(filter.rawValue)")
             }
 
-            OnePlusLinearNavRow("Activity", systemImage: "clock.arrow.circlepath", selected: content == .activity) {
+            SamLinearNavRow("Activity", systemImage: "clock.arrow.circlepath", selected: content == .activity) {
                 content = .activity
             }
             .keyboardShortcut("5")
-            OnePlusLinearNavRow(
+            SamLinearNavRow(
                 "Dev Sync",
                 systemImage: "externaldrive.badge.plus",
                 selected: content == .devSync,
@@ -46,8 +46,8 @@ struct RcloneSidebarView: View {
             remotesHeader
             if manager.remotes.isEmpty {
                 LinearCaption("No remotes configured")
-                    .padding(.horizontal, OnePlusLinearMetrics.navPadding)
-                    .frame(height: OnePlusLinearMetrics.navRow)
+                    .padding(.horizontal, SamLinearMetrics.navPadding)
+                    .frame(height: SamLinearMetrics.navRow)
             } else {
                 ForEach(manager.remotes) { remote in
                     let index = manager.remotes.firstIndex(of: remote) ?? manager.remotes.count
@@ -63,11 +63,11 @@ struct RcloneSidebarView: View {
             }
         } bottom: {
             if !manager.daemonIsHealthy {
-                OnePlusLinearNavRow("Reconnect", systemImage: "arrow.clockwise") {
+                SamLinearNavRow("Reconnect", systemImage: "arrow.clockwise") {
                     Task { await manager.restartDaemon() }
                 }
             }
-            OnePlusLinearNavRow("Settings", systemImage: "gearshape", selected: content == .settings, shortcut: "⌘,") {
+            SamLinearNavRow("Settings", systemImage: "gearshape", selected: content == .settings, shortcut: "⌘,") {
                 content = .settings
             }
             .keyboardShortcut(",")
@@ -76,9 +76,9 @@ struct RcloneSidebarView: View {
     }
 
     private var remotesHeader: some View {
-        OnePlusLinearNavCaption("Remotes")
+        SamLinearNavCaption("Remotes")
             .overlay(alignment: .bottomTrailing) {
-                OnePlusLinearIconButton(systemImage: "plus", help: "Add remote", size: OnePlusLinearMetrics.toolbarButton) {
+                SamLinearIconButton(systemImage: "plus", help: "Add remote", size: SamLinearMetrics.toolbarButton) {
                     showAddRemote = true
                 }
             }
@@ -109,7 +109,7 @@ private struct RcloneRemoteNavRow: View {
     @State private var confirmRemoval = false
 
     var body: some View {
-        OnePlusLinearNavRow(
+        SamLinearNavRow(
             remote.displayName,
             systemImage: remote.icon,
             selected: selected,
@@ -146,5 +146,5 @@ private struct RcloneRemoteNavRow: View {
 #Preview {
     RcloneSidebarView(content: .constant(.transfers), showAddRemote: .constant(false))
         .environment(RcloneJobManager())
-        .frame(height: OnePlusWindowCanvas.rclone.size.height)
+        .frame(height: SamWindowCanvas.rclone.size.height)
 }
