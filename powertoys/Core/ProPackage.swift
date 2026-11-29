@@ -10,6 +10,8 @@ enum ProPackage {
         await OpenWithBrowsers.openFallback(url)
     }
     static func setEnabled(_ enabled: Bool, toolID: String) {}
+    /// Opens a Pro tool's own window. False when the tool has none, so its main-window page opens instead.
+    @MainActor static func openWindow(toolID: String, activate: Bool) -> Bool { false }
     static func settingsView(for toolID: String) -> AnyView? { nil }
     static func marketplaceCard() -> AnyView? { nil }
 }
