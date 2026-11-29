@@ -1,6 +1,6 @@
 import AppKit
 import Foundation
-import OnePlusUI
+import SamUI
 import SwiftUI
 
 enum MenuBarDisplayMode: String, CaseIterable, Identifiable {
@@ -151,7 +151,7 @@ final class IndividualMenuBarController: NSObject {
 
     private let defaults = UserDefaults.standard
     private var statusItems: [IndividualMenuBarTool: NSStatusItem] = [:]
-    private var popovers: [IndividualMenuBarTool: OnePlusMenuPresenter] = [:]
+    private var popovers: [IndividualMenuBarTool: SamMenuPresenter] = [:]
     private var observers: [NSObjectProtocol] = []
     private var pulseRays: NSImageView?
     private var pulseStyle: AwakeMenuBarStyle?
@@ -464,11 +464,11 @@ final class IndividualMenuBarController: NSObject {
         let controlClick = NSApp.currentEvent?.modifierFlags.contains(.control) == true
         if case .execute(let action) = tool.activation, !controlClick {
             popovers[tool]?.performClose(nil)
-            OnePlusPanelTimings.shared.cancel(panel: tool.id)
+            SamPanelTimings.shared.cancel(panel: tool.id)
             ToolActionRouter.shared.execute(ToolActionRequest(action: action))
         } else if let popover = popovers[tool], popover.isShown {
             popover.performClose(nil)
-            OnePlusPanelTimings.shared.cancel(panel: tool.id)
+            SamPanelTimings.shared.cancel(panel: tool.id)
         } else {
             show(tool: tool)
         }
@@ -486,15 +486,15 @@ final class IndividualMenuBarController: NSObject {
         guard let button = statusItems[tool]?.button else { return }
         MenuPanelRelease.shared.cancel(tool.id)
         if diagnostic {
-            OnePlusPanelTimings.shared.begin(panel: tool.id, tab: tool.id, input: "diagnostics")
-        } else { OnePlusPanelTimings.shared.beginOpenIfNeeded(panel: tool.id) }
-        let ceiling = (button.window?.screen?.visibleFrame.height ?? 800) * OnePlusMenuMetrics.heightFraction
+            SamPanelTimings.shared.begin(panel: tool.id, tab: tool.id, input: "diagnostics")
+        } else { SamPanelTimings.shared.beginOpenIfNeeded(panel: tool.id) }
+        let ceiling = (button.window?.screen?.visibleFrame.height ?? 800) * SamMenuMetrics.heightFraction
         let popover = popovers[tool] ?? makePopover(for: tool, maximumHeight: ceiling)
         popovers[tool] = popover
         guard let host = popover.contentViewController as? NSHostingController<AnyView> else { return }
         host.rootView = content(for: tool, maximumHeight: ceiling, popover: popover)
-        host.view.frame.size.width = OnePlusMenuMetrics.width
-        let size = NSSize(width: OnePlusMenuMetrics.width, height: min(host.view.fittingSize.height, ceiling))
+        host.view.frame.size.width = SamMenuMetrics.width
+        let size = NSSize(width: SamMenuMetrics.width, height: min(host.view.fittingSize.height, ceiling))
         host.view.setFrameSize(size)
         host.view.layoutSubtreeIfNeeded()
         popover.contentSize = size
@@ -505,8 +505,8 @@ final class IndividualMenuBarController: NSObject {
         }
     }
 
-    private func makePopover(for tool: IndividualMenuBarTool, maximumHeight: CGFloat) -> OnePlusMenuPresenter {
-        let popover = OnePlusMenuPresenter()
+    private func makePopover(for tool: IndividualMenuBarTool, maximumHeight: CGFloat) -> SamMenuPresenter {
+        let popover = SamMenuPresenter()
         popover.contentViewController = NSHostingController(rootView: content(for: tool, maximumHeight: maximumHeight, popover: popover))
         popover.onClose = { [weak self, weak popover] in
             MenuPanelRelease.shared.schedule(tool.id) { [weak self, weak popover] in
@@ -517,11 +517,11 @@ final class IndividualMenuBarController: NSObject {
         return popover
     }
 
-    private func content(for tool: IndividualMenuBarTool, maximumHeight: CGFloat, popover: OnePlusMenuPresenter) -> AnyView {
+    private func content(for tool: IndividualMenuBarTool, maximumHeight: CGFloat, popover: SamMenuPresenter) -> AnyView {
         AnyView(IndividualToolMenuPanel(tool: tool)
-            .environment(\.onePlusMenuMaximumHeight, maximumHeight)
-            .onOnePlusMenuHeightChange { [weak popover] height in
-                let size = NSSize(width: OnePlusMenuMetrics.width, height: height)
+            .environment(\.samMenuMaximumHeight, maximumHeight)
+            .onSamMenuHeightChange { [weak popover] height in
+                let size = NSSize(width: SamMenuMetrics.width, height: height)
                 if popover?.contentSize != size { popover?.contentSize = size }
             })
     }

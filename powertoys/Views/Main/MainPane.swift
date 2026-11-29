@@ -1,16 +1,16 @@
 import SwiftUI
-import OnePlusUI
+import SamUI
 
-// shortcut: header geometry lives in the app until OnePlusUI has a Linear page header row; move it there at the next tag.
+// shortcut: header geometry lives in the app until SamUI has a Linear page header row; move it there at the next tag.
 enum MainPaneMetrics {
     static let headerIcon: CGFloat = 32
     static let headerPadding: CGFloat = 10
     static let headerLineGap: CGFloat = 2
 }
 
-extension OnePlusWindowCanvas {
-    // shortcut: `isApplet` is the only 1.1.0 way to center the traffic lights on C = 22 for the 44 pt v15 toolbar; use a v15 canvas flag when OnePlusUI adds one.
-    static let mainWindow = Self(width: 820 + DemoMode.mainWindowExtraWidth, height: 660, sidebarWidth: OnePlusLinearMetrics.sidebarWidth, isApplet: true)
+extension SamWindowCanvas {
+    // shortcut: `isApplet` is the only 1.1.0 way to center the traffic lights on C = 22 for the 44 pt v15 toolbar; use a v15 canvas flag when SamUI adds one.
+    static let mainWindow = Self(width: 820 + DemoMode.mainWindowExtraWidth, height: 660, sidebarWidth: SamLinearMetrics.sidebarWidth, isApplet: true)
 }
 
 struct MainPageHistory: Equatable {
@@ -48,10 +48,10 @@ struct MainWindowShell<Sidebar: View, Content: View>: View {
             sidebar.frame(maxHeight: .infinity).clipped()
             content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).clipped()
         }
-        .background(OnePlusLinearColor.window)
+        .background(SamLinearColor.window)
         .ignoresSafeArea()
-        .onePlusFixedCanvas(.mainWindow)
-        .onePlusNeutralControls()
+        .samFixedCanvas(.mainWindow)
+        .samNeutralControls()
     }
 }
 
@@ -61,9 +61,9 @@ struct MainSection<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: OnePlusLinearMetrics.sectionCaptionBelow) {
-            if let title { OnePlusLinearSectionCaption(title) }
-            OnePlusCard { content }
+        VStack(alignment: .leading, spacing: SamLinearMetrics.sectionCaptionBelow) {
+            if let title { SamLinearSectionCaption(title) }
+            SamCard { content }
         }
     }
 }
@@ -76,23 +76,23 @@ struct MainPageHeader<Icon: View, Controls: View>: View {
     @ViewBuilder let controls: Controls
 
     var body: some View {
-        OnePlusLinearList {
-            HStack(spacing: OnePlusLinearMetrics.toolRowGap) {
+        SamLinearList {
+            HStack(spacing: SamLinearMetrics.toolRowGap) {
                 icon.frame(width: MainPaneMetrics.headerIcon, height: MainPaneMetrics.headerIcon)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: MainPaneMetrics.headerLineGap) {
-                    Text(title).font(.system(size: OnePlusLinearMetrics.body, weight: .semibold))
-                        .tracking(OnePlusLinearMetrics.bodyTracking)
-                        .foregroundStyle(OnePlusLinearColor.ink).lineLimit(1).help(title)
+                    Text(title).font(.system(size: SamLinearMetrics.body, weight: .semibold))
+                        .tracking(SamLinearMetrics.bodyTracking)
+                        .foregroundStyle(SamLinearColor.ink).lineLimit(1).help(title)
                         .accessibilityAddTraits(.isHeader)
-                    Text(subtitle).font(.system(size: OnePlusLinearMetrics.control))
-                        .foregroundStyle(OnePlusLinearColor.secondary)
+                    Text(subtitle).font(.system(size: SamLinearMetrics.control))
+                        .foregroundStyle(SamLinearColor.secondary)
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true).help(subtitle)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 controls
             }
-            .padding(.horizontal, OnePlusLinearMetrics.toolRowPadding)
+            .padding(.horizontal, SamLinearMetrics.toolRowPadding)
             .padding(.vertical, MainPaneMetrics.headerPadding)
         }
     }

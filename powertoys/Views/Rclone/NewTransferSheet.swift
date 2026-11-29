@@ -5,7 +5,7 @@
 
 import SwiftUI
 import AppKit
-import OnePlusUI
+import SamUI
 
 struct NewTransferSheet: View {
     @Environment(RcloneJobManager.self) private var manager
@@ -30,9 +30,9 @@ struct NewTransferSheet: View {
     }
 
     var body: some View {
-        OnePlusLinearSheet("New Transfer", width: .medium, close: { dismiss() }) {
+        SamLinearSheet("New Transfer", width: .medium, close: { dismiss() }) {
             ScrollView {
-                VStack(alignment: .leading, spacing: OnePlusLinearMetrics.appletSectionGap) {
+                VStack(alignment: .leading, spacing: SamLinearMetrics.appletSectionGap) {
                     operationSection
                     EndpointCard(title: "Source", config: $source, remotes: manager.remotes, chooseDirectoriesOnly: false)
 
@@ -40,15 +40,15 @@ struct NewTransferSheet: View {
                     excludesSection
                 }
             }
-            .onePlusScrollIndicators()
-            .frame(height: OnePlusLinearSpace.page * 17)
+            .samScrollIndicators()
+            .frame(height: SamLinearSpace.page * 17)
         } footer: {
             Button("Cancel") { dismiss() }
                 .keyboardShortcut(.cancelAction)
-                .buttonStyle(OnePlusLinearButtonStyle(.push))
+                .buttonStyle(SamLinearButtonStyle(.push))
             Button("Start Transfer") { start() }
                 .keyboardShortcut(.defaultAction)
-                .buttonStyle(OnePlusLinearButtonStyle(.push))
+                .buttonStyle(SamLinearButtonStyle(.push))
                 .disabled(!canStart)
         }
         .onAppear {
@@ -67,35 +67,35 @@ struct NewTransferSheet: View {
 
     private var operationSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            OnePlusLinearAppletGroup {
-                OnePlusLinearAppletRow(
+            SamLinearAppletGroup {
+                SamLinearAppletRow(
                     "Operation",
                     detail: source.isFile && operation == .sync
                         ? "Sync needs a source folder. Choose Copy or Move for a file."
                         : "The exact size is calculated by comparing both sides before files move."
                 ) {
-                    OnePlusLinearSelect(choices: RcloneOperation.allCases.map { ($0, $0.displayName) },
+                    SamLinearSelect(choices: RcloneOperation.allCases.map { ($0, $0.displayName) },
                                         selection: $operation, accessibilityLabel: "Operation",
-                                        width: OnePlusLinearControlWidth.wide)
+                                        width: SamLinearControlWidth.wide)
                 }
             }
 
             if operation.isDestructive {
                 HStack(spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .linearText(color: OnePlusLinearColor.warning)
+                        .linearText(color: SamLinearColor.warning)
                     Text(operation == .sync
                          ? "Sync deletes files at the destination that no longer exist in the source."
                          : "Move removes files from the source after they are transferred.")
-                        .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.warning)
+                        .linearText(SamLinearMetrics.control, color: SamLinearColor.warning)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
-                    RoundedRectangle(cornerRadius: OnePlusLinearMetrics.appletGroupRadius)
-                        .fill(OnePlusLinearColor.warning.opacity(0.12))
+                    RoundedRectangle(cornerRadius: SamLinearMetrics.appletGroupRadius)
+                        .fill(SamLinearColor.warning.opacity(0.12))
                 )
             }
         }
@@ -104,19 +104,19 @@ struct NewTransferSheet: View {
     // MARK: Excludes
 
     private var excludesSection: some View {
-        OnePlusLinearAppletSection("Ignore patterns") {
-            OnePlusLinearAppletRow("Global patterns") {
+        SamLinearAppletSection("Ignore patterns") {
+            SamLinearAppletRow("Global patterns") {
                 LinearCaption(
                     manager.settings.ignorePatterns.isEmpty ? "None configured" : manager.settings.ignorePatterns.joined(separator: ", "),
                     monospaced: !manager.settings.ignorePatterns.isEmpty
                 )
             }
-            OnePlusLinearAppletRow("Additional excludes for this transfer", detail: "One glob per line. Used as an exclude rule for this transfer.") {
+            SamLinearAppletRow("Additional excludes for this transfer", detail: "One glob per line. Used as an exclude rule for this transfer.") {
                 EmptyView()
             }
-            OnePlusTextEditor("Additional ignore patterns", text: $extraExcludesText)
+            SamTextEditor("Additional ignore patterns", text: $extraExcludesText)
                 .frame(height: 76)
-                .padding(OnePlusLinearMetrics.appletRowPadding)
+                .padding(SamLinearMetrics.appletRowPadding)
         }
     }
 
@@ -195,37 +195,37 @@ private struct EndpointCard: View {
     let chooseDirectoriesOnly: Bool
 
     var body: some View {
-        OnePlusLinearAppletSection(title) {
-            OnePlusLinearAppletRow("Location") {
-                OnePlusLinearSegmented(choices: [(EndpointKind.local, "Local"), (.remote, "Remote")],
+        SamLinearAppletSection(title) {
+            SamLinearAppletRow("Location") {
+                SamLinearSegmented(choices: [(EndpointKind.local, "Local"), (.remote, "Remote")],
                                        selection: $config.kind, accessibilityLabel: "\(title) location", sizing: .fitted)
             }
             switch config.kind {
             case .local:
-                OnePlusLinearAppletRow("Path") {
+                SamLinearAppletRow("Path") {
                     LinearCaption(config.localPath.isEmpty ? "No path selected" : config.localPath, monospaced: !config.localPath.isEmpty)
                     Button("Choose…") { chooseLocalPath() }
-                        .buttonStyle(OnePlusLinearButtonStyle(.soft))
+                        .buttonStyle(SamLinearButtonStyle(.soft))
                 }
             case .remote:
                 if remotes.isEmpty {
-                    OnePlusLinearAppletRow("Remote", value: "No remotes configured. Add one from the sidebar.")
+                    SamLinearAppletRow("Remote", value: "No remotes configured. Add one from the sidebar.")
                 } else {
-                    OnePlusLinearAppletRow("Remote") {
-                        OnePlusLinearSelect(
+                    SamLinearAppletRow("Remote") {
+                        SamLinearSelect(
                             choices: remotes.map { ($0.name, "\($0.name) · \($0.typeLabel)") },
                             selection: $config.remoteName,
                             accessibilityLabel: "Remote",
-                            width: OnePlusLinearControlWidth.wide
+                            width: SamLinearControlWidth.wide
                         )
                     }
-                    OnePlusLinearAppletRow("Path within remote") {
-                        OnePlusLinearTextField("Optional", text: $config.remotePath)
-                            .frame(width: OnePlusLinearControlWidth.wide)
+                    SamLinearAppletRow("Path within remote") {
+                        SamLinearTextField("Optional", text: $config.remotePath)
+                            .frame(width: SamLinearControlWidth.wide)
                     }
                 }
             }
-            OnePlusLinearAppletRow("rclone path") {
+            SamLinearAppletRow("rclone path") {
                 LinearCaption(config.fs.isEmpty ? "Not selected" : config.fs, monospaced: true)
             }
         }

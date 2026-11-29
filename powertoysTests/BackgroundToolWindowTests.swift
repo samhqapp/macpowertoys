@@ -1,7 +1,7 @@
 import AppKit
 import Combine
 import SwiftUI
-import OnePlusUI
+import SamUI
 import XCTest
 @testable import powertoys
 
@@ -79,7 +79,7 @@ final class BackgroundToolWindowTests: XCTestCase {
             window.prepareContent()
             XCTAssertNotNil(window.contentViewController)
             XCTAssertFalse(window.contentViewController === original)
-            XCTAssertEqual(window.frame.size, OnePlusWindowCanvas.mainWindow.size)
+            XCTAssertEqual(window.frame.size, SamWindowCanvas.mainWindow.size)
             XCTAssertFalse(window.styleMask.contains(.resizable))
             XCTAssertTrue(window.styleMask.contains(.fullSizeContentView))
             XCTAssertTrue(window.titlebarAppearsTransparent)
@@ -106,8 +106,8 @@ final class BackgroundToolWindowTests: XCTestCase {
         defer { window.beforeOrdering = {}; window.close() }
         let probe = BackgroundWindowProbe()
         window.contentViewController = NSHostingController(rootView:
-            OnePlusWindowContent {
-                BackgroundWindowPayloadView(probe: probe).onePlusFixedCanvas(.mainWindow)
+            SamWindowContent {
+                BackgroundWindowPayloadView(probe: probe).samFixedCanvas(.mainWindow)
             })
         let original = try XCTUnwrap(window.contentViewController)
         let host = try XCTUnwrap(window.contentView)
@@ -115,7 +115,7 @@ final class BackgroundToolWindowTests: XCTestCase {
             XCTAssertTrue(window.contentViewController === original)
             XCTAssertTrue(window.contentView === host)
             XCTAssertNotNil(probe.payload)
-            XCTAssertEqual(window.frame.size, OnePlusWindowCanvas.mainWindow.size)
+            XCTAssertEqual(window.frame.size, SamWindowCanvas.mainWindow.size)
         }
         ToolActionRouter.presentSingleWindow(id: "main", windows: [window], activateApp: false,
             createWindow: { _ in XCTFail("Cold first route must keep its scene"); return nil },
@@ -143,10 +143,10 @@ final class BackgroundToolWindowTests: XCTestCase {
             defer { window.beforeOrdering = {}; window.close() }
             let probe = BackgroundWindowProbe()
             // An unregistered ID keeps this fixture out of owner window preferences.
-            window.contentViewController = NSHostingController(rootView: OnePlusWindowContent {
+            window.contentViewController = NSHostingController(rootView: SamWindowContent {
                 BackgroundWindowPayloadView(probe: probe, height: height)
                     .background(WindowAccessor(identifier: "BackgroundToolWindowTests"))
-                    .onePlusFixedCanvas(.colorPicker)
+                    .samFixedCanvas(.colorPicker)
             })
             window.contentView?.layoutSubtreeIfNeeded()
             window.identifier = .init("color-picker")
@@ -180,7 +180,7 @@ final class BackgroundToolWindowTests: XCTestCase {
         for _ in 0..<3 {
             autoreleasepool {
                 window.contentViewController = NSHostingController(rootView:
-                    OnePlusWindowContent { BackgroundWindowPayloadView(probe: probe) })
+                    SamWindowContent { BackgroundWindowPayloadView(probe: probe) })
             }
             settle()
             weak var controller = window.contentViewController

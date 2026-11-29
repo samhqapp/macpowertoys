@@ -1,11 +1,11 @@
 import AppKit
-import OnePlusUI
+import SamUI
 import SwiftUI
 
 enum UtilityLayout {
-    static let horizontalInset = OnePlusMetrics.gutter
-    static let workspaceActionHeight = OnePlusMetrics.controlHeight
-    static let compactTitlebarHeight = OnePlusMetrics.appletTitlebar
+    static let horizontalInset = SamMetrics.gutter
+    static let workspaceActionHeight = SamMetrics.controlHeight
+    static let compactTitlebarHeight = SamMetrics.appletTitlebar
     static let hiddenTitlebarBottomSurplus = NSWindow.frameRect(
         forContentRect: .zero,
         styleMask: .titled
@@ -14,7 +14,7 @@ enum UtilityLayout {
 
 struct QuietDivider: View {
     var body: some View {
-        OnePlusColor.lineSoft.frame(height: 1).accessibilityHidden(true)
+        SamColor.lineSoft.frame(height: 1).accessibilityHidden(true)
     }
 }
 
@@ -22,21 +22,21 @@ struct UtilityInteractionButtonStyle: ButtonStyle {
     var cornerRadius: CGFloat = 8
 
     func makeBody(configuration: Configuration) -> some View {
-        OnePlusInteractionStyle(radius: cornerRadius).makeBody(configuration: configuration)
+        SamInteractionStyle(radius: cornerRadius).makeBody(configuration: configuration)
     }
 }
 
 extension View {
     func utilitySectionHeader() -> some View {
-        onePlusText(.captionUpper)
+        samText(.captionUpper)
     }
 
     func utilitySectionCard() -> some View {
-        OnePlusCard { self.padding(OnePlusMetrics.cardPadding) }
+        SamCard { self.padding(SamMetrics.cardPadding) }
     }
 
     func thinScrollIndicators() -> some View {
-        onePlusScrollIndicators()
+        samScrollIndicators()
     }
 
     func utilityMotionPolicy() -> some View {
@@ -48,7 +48,7 @@ private struct UtilityMotionPolicyModifier: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        content.onePlusFocusPolicy().transaction { transaction in
+        content.samFocusPolicy().transaction { transaction in
             guard reduceMotion else { return }
             transaction.animation = nil
             transaction.disablesAnimations = true

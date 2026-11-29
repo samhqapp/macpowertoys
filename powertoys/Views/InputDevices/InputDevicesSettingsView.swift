@@ -1,17 +1,17 @@
-import OnePlusUI
+import SamUI
 import SwiftUI
 
 struct InputScrollDeviceBar: View {
     @State private var manager = InputDevicesManager.shared
     var body: some View {
-        OnePlusLinearAppletGroup {
-            OnePlusLinearAppletRow("Scroll device", systemImage: "computermouse") { scrollDeviceSelect }
+        SamLinearAppletGroup {
+            SamLinearAppletRow("Scroll device", systemImage: "computermouse") { scrollDeviceSelect }
                 .help("Automatic separates continuous trackpad events from mouse wheel steps.")
         }
     }
 
     private var scrollDeviceSelect: some View {
-        OnePlusLinearSelect(
+        SamLinearSelect(
             choices: InputEventOverride.allCases.map { ($0, $0.title) },
             selection: Binding(
                 get: { manager.settings.eventOverride },
@@ -27,7 +27,7 @@ struct InputDevicesSettingsContent: View {
     var includesDeviceFooter = true
 
     var body: some View {
-        VStack(alignment: .leading, spacing: OnePlusMetrics.cardGap) {
+        VStack(alignment: .leading, spacing: SamMetrics.cardGap) {
             linearScrollControl
             mouseProfile
             trackpadProfile
@@ -36,25 +36,25 @@ struct InputDevicesSettingsContent: View {
     }
 
     private var linearScrollControl: some View {
-        VStack(alignment: .leading, spacing: OnePlusLinearMetrics.appletSectionGap) {
-            OnePlusLinearAppletSection("Scrolling") {
-                OnePlusLinearAppletRow("Use custom scrolling", systemImage: "scroll") {
+        VStack(alignment: .leading, spacing: SamLinearMetrics.appletSectionGap) {
+            SamLinearAppletSection("Scrolling") {
+                SamLinearAppletRow("Use custom scrolling", systemImage: "scroll") {
                     Toggle("Use custom scrolling", isOn: setting(
                         get: { $0.scrollControlEnabled },
                         set: { $0.scrollControlEnabled = $1 }
                     ))
-                    .toggleStyle(OnePlusLinearSwitchStyle())
+                    .toggleStyle(SamLinearSwitchStyle())
                 }
                 .help("Apply these profiles in every app.")
             }
             if let problem = PermissionCenter.shared.accessibilityProblem {
-                OnePlusLinearBanner(.warning, title: "Scrolling is off", message: problem) {
-                    Button("Fix") { manager.fixAccessibility() }.buttonStyle(OnePlusLinearButtonStyle(.soft))
+                SamLinearBanner(.warning, title: "Scrolling is off", message: problem) {
+                    Button("Fix") { manager.fixAccessibility() }.buttonStyle(SamLinearButtonStyle(.soft))
                 }
                 .permissionWatch(.accessibility)
             }
             if let errorMessage = manager.errorMessage {
-                OnePlusBanner(errorMessage, tone: .error)
+                SamBanner(errorMessage, tone: .error)
             }
         }
     }

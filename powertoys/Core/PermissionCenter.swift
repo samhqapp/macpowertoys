@@ -3,7 +3,7 @@ import ApplicationServices
 import AVFoundation
 import CoreGraphics
 import Observation
-import OnePlusUI
+import SamUI
 import SamPermissions
 import SwiftUI
 import UserNotifications
@@ -194,13 +194,13 @@ final class PermissionCenter {
 extension View {
     /// Re-reads `kind` every 2 s while this view is on screen and the permission is missing.
     func permissionWatch(_ kind: PermissionKind) -> some View {
-        background(PermissionWatcher(kind: kind).onePlusLiveUpdates())
+        background(PermissionWatcher(kind: kind).samLiveUpdates())
     }
 }
 
 private struct PermissionWatcher: View {
     let kind: PermissionKind
-    @Environment(\.onePlusIsVisible) private var isVisible
+    @Environment(\.samIsVisible) private var isVisible
     @State private var id = UUID()
 
     var body: some View {

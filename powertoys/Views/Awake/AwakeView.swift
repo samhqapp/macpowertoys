@@ -1,5 +1,5 @@
 import SwiftUI
-import OnePlusUI
+import SamUI
 
 enum AwakeLayout {
     static let selectWidth: CGFloat = 140
@@ -39,8 +39,8 @@ struct SleepTimerCard: View {
     private var minutes: Int { preset.minutes ?? customMinutes }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: OnePlusLinearMetrics.appletCaptionBelow) {
-            OnePlusLinearAppletSection("Sleep timer") {
+        VStack(alignment: .leading, spacing: SamLinearMetrics.appletCaptionBelow) {
+            SamLinearAppletSection("Sleep timer") {
                 if let deadline = service.deadline {
                     running(until: deadline)
                 } else {
@@ -48,30 +48,30 @@ struct SleepTimerCard: View {
                 }
             }
             if service.deadline != nil {
-                OnePlusLinearBanner(awake.isActive ? .warning : .info,
+                SamLinearBanner(awake.isActive ? .warning : .info,
                                     title: awake.isActive
                                         ? "Keep awake is on. The Mac still sleeps when the timer ends."
                                         : "Keep awake is off while the sleep timer runs.")
             }
         }
-        .buttonStyle(OnePlusLinearButtonStyle(.soft))
-        .transformEnvironment(\.onePlusLinearControlLook) { if $0 == nil { $0 = .quietRaised } }
+        .buttonStyle(SamLinearButtonStyle(.soft))
+        .transformEnvironment(\.samLinearControlLook) { if $0 == nil { $0 = .quietRaised } }
     }
 
     @ViewBuilder
     private var idle: some View {
-        OnePlusLinearAppletRow("Sleep after", systemImage: "moon") {
-            OnePlusLinearSegmented(choices: SleepTimerPreset.allCases.map { ($0, $0.title) },
+        SamLinearAppletRow("Sleep after", systemImage: "moon") {
+            SamLinearSegmented(choices: SleepTimerPreset.allCases.map { ($0, $0.title) },
                                    selection: $preset, accessibilityLabel: "Sleep after", sizing: .fitted)
                 .accessibilityIdentifier("awake.sleep-timer.preset")
         }
         if preset == .custom {
-            OnePlusLinearAppletRow("Custom time", systemImage: "clock") {
-                OnePlusStepperField("Minutes", value: $customMinutes,
+            SamLinearAppletRow("Custom time", systemImage: "clock") {
+                SamStepperField("Minutes", value: $customMinutes,
                                     in: 1...SleepTimerService.maximumMinutes, step: 5, unit: "min")
             }
         }
-        OnePlusLinearAppletRow("Sleep the Mac",
+        SamLinearAppletRow("Sleep the Mac",
                                detail: awake.isActive ? "Starting this turns keep awake off." : "The Mac sleeps when the time ends.",
                                systemImage: "powersleep") {
             Button("Start Timer") { service.start(minutes: minutes) }
@@ -81,7 +81,7 @@ struct SleepTimerCard: View {
 
     private func running(until deadline: Date) -> some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
-            OnePlusLinearAppletRow(AwakeService.duration(service.remaining(at: context.date) ?? 0),
+            SamLinearAppletRow(AwakeService.duration(service.remaining(at: context.date) ?? 0),
                                    detail: "Mac sleeps at \(deadline.formatted(date: .omitted, time: .shortened))",
                                    systemImage: "timer") {
                 Button("Cancel") { service.cancel() }
@@ -95,22 +95,22 @@ private struct AwakeStatusRow: View {
     @State private var service = AwakeService.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: OnePlusLinearMetrics.appletCaptionBelow) {
-            OnePlusLinearAppletSection("Status") {
-                // shortcut: OnePlusLinearAppletRow 1.2.1 has a String label only; use it once it takes a status dot.
-                HStack(spacing: OnePlusLinearMetrics.appletRowGap) {
-                    OnePlusStatus(service.statusText, state: service.isActive ? .online : .offline, textRole: .row)
+        VStack(alignment: .leading, spacing: SamLinearMetrics.appletCaptionBelow) {
+            SamLinearAppletSection("Status") {
+                // shortcut: SamLinearAppletRow 1.2.1 has a String label only; use it once it takes a status dot.
+                HStack(spacing: SamLinearMetrics.appletRowGap) {
+                    SamStatus(service.statusText, state: service.isActive ? .online : .offline, textRole: .row)
                         .monospacedDigit()
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Button("Turn Off") { service.setMode(.passive) }
                         .disabled(service.configuration.mode == .passive)
                 }
-                .padding(.horizontal, OnePlusLinearMetrics.appletRowPadding)
+                .padding(.horizontal, SamLinearMetrics.appletRowPadding)
                 .linearRowHeight()
             }
-            if let error = service.assertionError { OnePlusBanner(error, tone: .error) }
+            if let error = service.assertionError { SamBanner(error, tone: .error) }
         }
-        .buttonStyle(OnePlusLinearButtonStyle(.soft))
+        .buttonStyle(SamLinearButtonStyle(.soft))
     }
 }
 
@@ -130,15 +130,15 @@ struct AwakeSettingsView: View {
     private var duration: TimeInterval { TimeInterval(hours * 3600 + minutes * 60) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: OnePlusLinearMetrics.appletSectionGap) {
+        VStack(alignment: .leading, spacing: SamLinearMetrics.appletSectionGap) {
             AwakeStatusRow()
             modes
             quickTimes
             SleepTimerCard()
             process
         }
-        .buttonStyle(OnePlusLinearButtonStyle(.soft))
-        .transformEnvironment(\.onePlusLinearControlLook) { if $0 == nil { $0 = .quietRaised } }
+        .buttonStyle(SamLinearButtonStyle(.soft))
+        .transformEnvironment(\.samLinearControlLook) { if $0 == nil { $0 = .quietRaised } }
         .onAppear {
             let seconds = max(60, Int(service.configuration.intervalSeconds))
             hours = min(168, seconds / 3600)
@@ -156,42 +156,42 @@ struct AwakeSettingsView: View {
     }
 
     private var modes: some View {
-        OnePlusLinearAppletSection("Session") {
-            OnePlusLinearAppletRow("Keep awake", systemImage: "cup.and.saucer") {
-                OnePlusLinearSelect(choices: [(AwakeMode.passive, "Off"), (.indefinite, "Indefinitely"),
+        SamLinearAppletSection("Session") {
+            SamLinearAppletRow("Keep awake", systemImage: "cup.and.saucer") {
+                SamLinearSelect(choices: [(AwakeMode.passive, "Off"), (.indefinite, "Indefinitely"),
                                               (.timed, "For a duration"), (.until, "Until a time")],
                                     selection: Binding(get: { service.configuration.mode }, set: selectMode),
                                     accessibilityLabel: "Keep awake", width: AwakeLayout.selectWidth)
                     .accessibilityIdentifier("awake.mode")
             }
-            OnePlusLinearAppletRow("Keep display on", systemImage: "display") {
+            SamLinearAppletRow("Keep display on", systemImage: "display") {
                 Toggle("Keep Display On", isOn: Binding(
                     get: { service.configuration.keepDisplayOn }, set: service.setKeepDisplayOn
-                )).toggleStyle(OnePlusLinearSwitchStyle())
+                )).toggleStyle(SamLinearSwitchStyle())
                 .accessibilityIdentifier("awake.keep-display-on")
             }
-            OnePlusLinearAppletRow("Menu bar symbol", systemImage: "eye") {
-                OnePlusLinearSegmented(choices: AwakeMenuBarStyle.allCases.map { ($0, $0.title) },
+            SamLinearAppletRow("Menu bar symbol", systemImage: "eye") {
+                SamLinearSegmented(choices: AwakeMenuBarStyle.allCases.map { ($0, $0.title) },
                                        selection: $menuBarStyle, accessibilityLabel: "Menu bar symbol", sizing: .fitted)
                     .accessibilityIdentifier("awake.menu-bar-symbol")
             }
-            OnePlusLinearAppletRow("Animate menu bar icon", systemImage: "sparkles") {
-                Toggle("Animate menu bar icon", isOn: $animatedIcon).toggleStyle(OnePlusLinearSwitchStyle())
+            SamLinearAppletRow("Animate menu bar icon", systemImage: "sparkles") {
+                Toggle("Animate menu bar icon", isOn: $animatedIcon).toggleStyle(SamLinearSwitchStyle())
                     .accessibilityIdentifier("awake.animated-menu-bar-icon")
             }
             if service.configuration.mode == .timed || duration == 0 {
-                OnePlusLinearAppletRow("Duration", systemImage: "hourglass") {
-                    HStack(spacing: OnePlusLinearMetrics.appletActionGap) {
-                        OnePlusStepperField("Hours", value: $hours, in: 0...168, unit: "h")
-                        OnePlusStepperField("Minutes", value: $minutes, in: 0...59, step: 5, unit: "min")
+                SamLinearAppletRow("Duration", systemImage: "hourglass") {
+                    HStack(spacing: SamLinearMetrics.appletActionGap) {
+                        SamStepperField("Hours", value: $hours, in: 0...168, unit: "h")
+                        SamStepperField("Minutes", value: $minutes, in: 0...59, step: 5, unit: "min")
                         Button("Start") { selectMode(.timed) }.disabled(duration == 0)
                     }
                 }
             }
             if service.configuration.mode == .until {
-                OnePlusLinearAppletRow("End time", systemImage: "calendar.badge.clock") {
-                    HStack(spacing: OnePlusLinearMetrics.appletActionGap) {
-                        OnePlusLinearDateField("End time", selection: $expiration, minimum: Date())
+                SamLinearAppletRow("End time", systemImage: "calendar.badge.clock") {
+                    HStack(spacing: SamLinearMetrics.appletActionGap) {
+                        SamLinearDateField("End time", selection: $expiration, minimum: Date())
                         Button("Start") { selectMode(.until) }
                     }
                 }
@@ -200,22 +200,22 @@ struct AwakeSettingsView: View {
     }
 
     @ViewBuilder private var quickTimes: some View {
-        OnePlusLinearAppletSection("Quick times") {
+        SamLinearAppletSection("Quick times") {
             ScrollView(.horizontal) {
-                HStack(spacing: OnePlusLinearMetrics.appletActionGap) {
+                HStack(spacing: SamLinearMetrics.appletActionGap) {
                     ForEach(service.configuration.presets, id: \.self) { seconds in
                         Button(quickTimeLabel(seconds)) { service.setMode(.timed, duration: seconds) }
                             .fixedSize()
                             .contextMenu { Button("Remove Preset", role: .destructive) { presetToRemove = seconds } }
                     }
                 }
-                .padding(.horizontal, OnePlusLinearMetrics.appletRowPadding)
+                .padding(.horizontal, SamLinearMetrics.appletRowPadding)
                 .linearRowHeight()
             }
-            .onePlusScrollIndicators()
-            OnePlusLinearAppletRow("New preset", detail: "Save up to eight durations.", systemImage: "plus.circle") {
-                HStack(spacing: OnePlusLinearMetrics.appletActionGap) {
-                    OnePlusStepperField("Preset minutes", value: $presetMinutes, in: 1...10_080, unit: "min")
+            .samScrollIndicators()
+            SamLinearAppletRow("New preset", detail: "Save up to eight durations.", systemImage: "plus.circle") {
+                HStack(spacing: SamLinearMetrics.appletActionGap) {
+                    SamStepperField("Preset minutes", value: $presetMinutes, in: 1...10_080, unit: "min")
                     Button("Add") {
                         service.setPresets(service.configuration.presets + [TimeInterval(presetMinutes * 60)])
                     }
@@ -227,11 +227,11 @@ struct AwakeSettingsView: View {
     }
 
     private var process: some View {
-        VStack(alignment: .leading, spacing: OnePlusLinearMetrics.appletCaptionBelow) {
-            OnePlusLinearAppletSection("Attach to a process") {
-                OnePlusLinearAppletRow("Process ID", detail: processHelp, systemImage: "number") {
-                    HStack(spacing: OnePlusLinearMetrics.appletActionGap) {
-                        OnePlusLinearTextField("Process ID", text: $processID, onSubmit: attach)
+        VStack(alignment: .leading, spacing: SamLinearMetrics.appletCaptionBelow) {
+            SamLinearAppletSection("Attach to a process") {
+                SamLinearAppletRow("Process ID", detail: processHelp, systemImage: "number") {
+                    HStack(spacing: SamLinearMetrics.appletActionGap) {
+                        SamLinearTextField("Process ID", text: $processID, onSubmit: attach)
                             .frame(width: AwakeLayout.processFieldWidth)
                         Button("Attach", action: attach).fixedSize()
                         if service.configuration.attachedProcessID != nil {
@@ -240,7 +240,7 @@ struct AwakeSettingsView: View {
                     }
                 }
             }
-            if let processError { OnePlusBanner(processError, tone: .error) }
+            if let processError { SamBanner(processError, tone: .error) }
         }
     }
 

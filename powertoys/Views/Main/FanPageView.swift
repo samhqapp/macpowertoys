@@ -1,4 +1,4 @@
-import OnePlusUI
+import SamUI
 import SwiftUI
 
 /// The Fan page: the picked fan curve as one large chart. Drag a point to move it,
@@ -30,11 +30,11 @@ struct FanPageView: View {
     private var nowChip: String? { service.display.cpuCelsius.map { "\(service.display.inputName) \($0) °C · \(service.display.rpm)" } }
 
     var body: some View {
-        OnePlusLinearEditorialBody {
-            OnePlusLinearToolHeader(Self.title, detail: "Set how fast the fans spin as the CPU heats up.") { size in
+        SamLinearEditorialBody {
+            SamLinearToolHeader(Self.title, detail: "Set how fast the fans spin as the CPU heats up.") { size in
                 FanPageIcon(size: size)
             } actions: { EmptyView() }
-            OnePlusLinearAppletSection(pickName) {
+            SamLinearAppletSection(pickName) {
                 VStack(spacing: 0) {
                     if let hold {
                         FanCurveEditor(curve: FanHold.displayCurve(target: hold), nowCelsius: nowCelsius, nowChip: nowChip,
@@ -42,7 +42,7 @@ struct FanPageView: View {
                         FanHintRow(text: holdCelsius == nil
                                    ? "\(preset.name) keeps the CPU near \(Int(hold)) °C · drag the line or type \(holdRange) to hold another"
                                    : "Holds \(Int(hold)) °C, give or take \(Int(FanHold.band)) °C · drag the line or type \(holdRange)") {
-                            OnePlusStepperField("Hold at", value: Binding(get: { Int(hold) }, set: { FanHold.save(Double($0)) }),
+                            SamStepperField("Hold at", value: Binding(get: { Int(hold) }, set: { FanHold.save(Double($0)) }),
                                                 in: Int(FanHold.range.lowerBound)...Int(FanHold.range.upperBound), unit: "°C")
                                 .fixedSize()
                         }
@@ -50,17 +50,17 @@ struct FanPageView: View {
                         FanCurveEditor(curve: curve, nowCelsius: nowCelsius, nowChip: nowChip) { $0.save() }.padding(.top, 12)
                         FanHintRow(text: "Drag points · double-click to edit · right-click to add or remove") {
                             Button("Reset Curve") { FanCurve.standard.save() }
-                                .buttonStyle(OnePlusLinearButtonStyle(.inlineDestructive)).focusEffectDisabled()
+                                .buttonStyle(SamLinearButtonStyle(.inlineDestructive)).focusEffectDisabled()
                                 .disabled(preset != .custom || curveData == nil)
                                 .help("Go back to the standard curve")
                         }
                     }
                 }
-                OnePlusLinearAppletRow("Now", value: nowText, systemImage: "thermometer.medium")
+                SamLinearAppletRow("Now", value: nowText, systemImage: "thermometer.medium")
             }
             FanPresetCards(preset: preset, hold: holdCelsius == nil ? nil : hold, custom: custom)
         } footer: { EmptyView() }
-        .transformEnvironment(\.onePlusLinearControlLook) { if $0 == nil { $0 = .quietRaised } }
+        .transformEnvironment(\.samLinearControlLook) { if $0 == nil { $0 = .quietRaised } }
         .onAppear { service.start(owner: Self.owner) }
         .onDisappear { service.stop(owner: Self.owner) }
         .accessibilityIdentifier("fan.page")
@@ -79,11 +79,11 @@ private struct FanHintRow<Trailing: View>: View {
 
     var body: some View {
         HStack {
-            Text(text).linearText(OnePlusLinearMetrics.caption, color: OnePlusLinearColor.tertiary)
+            Text(text).linearText(SamLinearMetrics.caption, color: SamLinearColor.tertiary)
             Spacer(minLength: 8)
             trailing
         }
-        .padding(.horizontal, OnePlusLinearMetrics.appletRowPadding)
+        .padding(.horizontal, SamLinearMetrics.appletRowPadding)
         .frame(minHeight: 20)
         .padding(.bottom, 10)
     }
@@ -117,21 +117,21 @@ private struct FanPresetCards: View {
                       pick: @escaping () -> Void) -> some View {
         Button(action: pick) {
             VStack(alignment: .leading, spacing: 6) {
-                FanMiniChart(shape: shape, tint: selected ? OnePlusLinearColor.accent : OnePlusLinearColor.secondary)
+                FanMiniChart(shape: shape, tint: selected ? SamLinearColor.accent : SamLinearColor.secondary)
                     .frame(height: 30)
                 Text(name)
-                    .linearText(OnePlusLinearMetrics.caption, weight: .medium,
-                                color: selected ? OnePlusLinearColor.ink : OnePlusLinearColor.secondary)
+                    .linearText(SamLinearMetrics.caption, weight: .medium,
+                                color: selected ? SamLinearColor.ink : SamLinearColor.secondary)
                     .lineLimit(1).fixedSize()
             }
             .padding(Self.gap)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(OnePlusLinearButtonStyle(.plain, radius: OnePlusLinearMetrics.appletGroupRadius))
-        .background(RoundedRectangle(cornerRadius: OnePlusLinearMetrics.appletGroupRadius).fill(OnePlusLinearColor.fillGroup))
-        .overlay(RoundedRectangle(cornerRadius: OnePlusLinearMetrics.appletGroupRadius)
-            .strokeBorder(selected ? OnePlusLinearColor.accent : OnePlusLinearColor.line, lineWidth: selected ? 1.5 : 1))
+        .buttonStyle(SamLinearButtonStyle(.plain, radius: SamLinearMetrics.appletGroupRadius))
+        .background(RoundedRectangle(cornerRadius: SamLinearMetrics.appletGroupRadius).fill(SamLinearColor.fillGroup))
+        .overlay(RoundedRectangle(cornerRadius: SamLinearMetrics.appletGroupRadius)
+            .strokeBorder(selected ? SamLinearColor.accent : SamLinearColor.line, lineWidth: selected ? 1.5 : 1))
         .focusEffectDisabled()
         .help(help)
         .accessibilityLabel(name)
@@ -199,17 +199,17 @@ private struct FanPlot {
 enum FanHeat {
     static func color(_ celsius: Double) -> Color {
         switch CPUHeat(celsius: celsius) {
-        case .normal: OnePlusLinearColor.temperatureCool
-        case .warm: OnePlusLinearColor.temperatureWarm
-        case .hot: OnePlusLinearColor.temperatureHot
-        case .veryHot: OnePlusLinearColor.temperatureVeryHot
-        case .nearLimit: OnePlusLinearColor.temperatureCritical
+        case .normal: SamLinearColor.temperatureCool
+        case .warm: SamLinearColor.temperatureWarm
+        case .hot: SamLinearColor.temperatureHot
+        case .veryHot: SamLinearColor.temperatureVeryHot
+        case .nearLimit: SamLinearColor.temperatureCritical
         }
     }
 
     static let gradient = LinearGradient(stops: [
-        .init(color: OnePlusLinearColor.temperatureCool, location: 0.1), .init(color: OnePlusLinearColor.temperatureWarm, location: 0.36),
-        .init(color: OnePlusLinearColor.temperatureHot, location: 0.54), .init(color: OnePlusLinearColor.temperatureVeryHot, location: 0.7),
+        .init(color: SamLinearColor.temperatureCool, location: 0.1), .init(color: SamLinearColor.temperatureWarm, location: 0.36),
+        .init(color: SamLinearColor.temperatureHot, location: 0.54), .init(color: SamLinearColor.temperatureVeryHot, location: 0.7),
     ], startPoint: .leading, endPoint: .trailing)
 }
 
@@ -251,12 +251,12 @@ private struct FanChip: View {
 
     var body: some View {
         Text(text)
-            .linearText(OnePlusLinearMetrics.caption, weight: .medium)
+            .linearText(SamLinearMetrics.caption, weight: .medium)
             .monospacedDigit()
             .padding(.horizontal, 7).frame(height: 20)
-            .background(RoundedRectangle(cornerRadius: OnePlusLinearMetrics.radius).fill(OnePlusLinearColor.button)
-                .shadow(color: OnePlusLinearColor.quietKnobShadow, radius: 3, y: 1))
-            .overlay(RoundedRectangle(cornerRadius: OnePlusLinearMetrics.radius).strokeBorder(OnePlusLinearColor.buttonRing, lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: SamLinearMetrics.radius).fill(SamLinearColor.button)
+                .shadow(color: SamLinearColor.quietKnobShadow, radius: 3, y: 1))
+            .overlay(RoundedRectangle(cornerRadius: SamLinearMetrics.radius).strokeBorder(SamLinearColor.buttonRing, lineWidth: 1))
             .fixedSize()
             .allowsHitTesting(false)
     }
@@ -275,12 +275,12 @@ private struct FanHoldBand: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            Rectangle().fill(OnePlusLinearColor.ink.opacity(0.07))
+            Rectangle().fill(SamLinearColor.ink.opacity(0.07))
                 .frame(width: plot.x(target + FanHold.band) - plot.x(target - FanHold.band), height: plot.rect.height)
                 .position(x: plot.x(target), y: plot.rect.midY)
             Path { $0.move(to: plot.point(target, 0)); $0.addLine(to: plot.point(target, 1)) }
-                .stroke(OnePlusLinearColor.ink.opacity(0.32), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
-            Text("Target \(Int(target)) °C").linearText(OnePlusLinearMetrics.caption, weight: .semibold)
+                .stroke(SamLinearColor.ink.opacity(0.32), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+            Text("Target \(Int(target)) °C").linearText(SamLinearMetrics.caption, weight: .semibold)
                 .fixedSize().frame(width: 0, alignment: .trailing)
                 .position(x: plot.x(target - FanHold.band) - 8, y: plot.rect.minY + 10)
         }
@@ -334,7 +334,7 @@ struct FanCurveEditor: View {
         let knobRects = knobs.map { CGRect(x: $0.x - knob / 2, y: $0.y - knob / 2, width: knob, height: knob) }
         let lockSize = FanLockedEnd.size
         let percentLabels = [0.0, 0.5, 1.0].map { speed in
-            CGRect(x: plot.minX + OnePlusLinearMetrics.appletRowPadding, y: plot.maxY - plot.height * speed - 15, width: 30, height: 14)
+            CGRect(x: plot.minX + SamLinearMetrics.appletRowPadding, y: plot.maxY - plot.height * speed - 15, width: 30, height: 14)
         }
         return knobRects + percentLabels + [
             CGRect(x: lock.x - lockSize / 2, y: lock.y - lockSize / 2, width: lockSize, height: lockSize),
@@ -420,7 +420,7 @@ struct FanCurveEditor: View {
             .coordinateSpace(name: Self.space)
             .popover(isPresented: editingBinding, attachmentAnchor: .rect(.rect(anchor(plot))), arrowEdge: .top) {
                 if let editing, curve.points.indices.contains(editing) {
-                    FanPointEditor(curve: curve, index: editing, save: save) { self.editing = nil }.onePlusOpaquePopover()
+                    FanPointEditor(curve: curve, index: editing, save: save) { self.editing = nil }.samOpaquePopover()
                 }
             }
         }
@@ -474,7 +474,7 @@ struct FanCurveEditor: View {
     private func knob(_ index: Int, plot: CGRect) -> some View {
         let point = shown.points[index]
         let active = dragging == index || hovered == index || editing == index || selected == index
-        return Circle().fill(OnePlusLinearColor.window)
+        return Circle().fill(SamLinearColor.window)
             .overlay(Circle().strokeBorder(FanHeat.color(point.celsius), lineWidth: 2.5))
             .frame(width: active ? Self.knob + 2 : Self.knob, height: active ? Self.knob + 2 : Self.knob)
             .frame(width: Self.hitTarget, height: Self.hitTarget)
@@ -505,7 +505,7 @@ struct FanCurveEditor: View {
 
     /// Hold's handle at the target, 50%: the same white knob as a curve point, drawn only; the chart takes the drag.
     private func holdKnob(at point: CGPoint) -> some View {
-        Circle().fill(OnePlusLinearColor.window)
+        Circle().fill(SamLinearColor.window)
             .overlay(Circle().strokeBorder(FanHeat.color(holdDraft ?? hold ?? 0), lineWidth: 2.5))
             .frame(width: holdDraft == nil ? Self.knob : Self.knob + 2, height: holdDraft == nil ? Self.knob : Self.knob + 2)
             .position(point)
@@ -583,10 +583,10 @@ private struct FanCurveGrid: View {
                     path.move(to: plot.point(FanPlot.domain.lowerBound, speed)); path.addLine(to: plot.point(FanPlot.domain.upperBound, speed))
                 }
             }
-            .stroke(OnePlusLinearColor.line, style: StrokeStyle(lineWidth: 1, dash: [1, 3]))
+            .stroke(SamLinearColor.line, style: StrokeStyle(lineWidth: 1, dash: [1, 3]))
             ForEach([0.0, 0.5, 1.0], id: \.self) { speed in
                 label("\(Int(speed * 100))%").frame(width: 0, alignment: .leading)
-                    .position(x: plot.rect.minX + OnePlusLinearMetrics.appletRowPadding, y: plot.y(speed) - 8)
+                    .position(x: plot.rect.minX + SamLinearMetrics.appletRowPadding, y: plot.y(speed) - 8)
             }
             ForEach(Self.celsiusLabels, id: \.self) { celsius in
                 label(celsius == Self.celsiusLabels.last ? "\(Int(celsius)) °C" : "\(Int(celsius))")
@@ -597,7 +597,7 @@ private struct FanCurveGrid: View {
     }
 
     private func label(_ text: String) -> some View {
-        Text(text).linearText(Self.labelSize, color: OnePlusLinearColor.tertiary).monospacedDigit().fixedSize()
+        Text(text).linearText(Self.labelSize, color: SamLinearColor.tertiary).monospacedDigit().fixedSize()
     }
 }
 
@@ -631,7 +631,7 @@ private struct FanLockedEnd: View {
         ZStack(alignment: .topLeading) {
             if showsCaption {
                 Text("Full speed from \(Int(FanCurve.lockedEnd.celsius)) °C")
-                    .linearText(OnePlusLinearMetrics.caption, color: OnePlusLinearColor.secondary)
+                    .linearText(SamLinearMetrics.caption, color: SamLinearColor.secondary)
                     .fixedSize()
                     .onGeometryChange(for: CGFloat.self, of: { $0.size.width }, action: measured)
                     .frame(width: 0, alignment: .trailing)
@@ -640,10 +640,10 @@ private struct FanLockedEnd: View {
             }
             Image(systemName: "lock.fill")
                 .font(.system(size: 8, weight: .bold))
-                .foregroundStyle(OnePlusLinearColor.window)
+                .foregroundStyle(SamLinearColor.window)
                 .frame(width: Self.size, height: Self.size)
-                .background(Circle().fill(OnePlusLinearColor.ink))
-                .shadow(color: OnePlusLinearColor.quietKnobShadow, radius: 1.5, y: 1)
+                .background(Circle().fill(SamLinearColor.ink))
+                .shadow(color: SamLinearColor.quietKnobShadow, radius: 1.5, y: 1)
                 .position(point)
                 .help("Locked: the fans always run at full speed from a \(Int(FanCurve.lockedEnd.celsius)) °C CPU average, and when one core stays at \(Int(FanInput.hotCelsius)) °C for \(Int(FanInput.hotSeconds)) s.")
         }
@@ -659,7 +659,7 @@ private struct FanCurveNow: View {
     static let size: CGFloat = 15
 
     var body: some View {
-        Circle().fill(color).overlay(Circle().strokeBorder(OnePlusLinearColor.window, lineWidth: 2.5))
+        Circle().fill(color).overlay(Circle().strokeBorder(SamLinearColor.window, lineWidth: 2.5))
             .shadow(color: color.opacity(0.5), radius: 4)
             .frame(width: Self.size, height: Self.size)
             .position(point)
@@ -691,13 +691,13 @@ private struct FanPointEditor: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: OnePlusLinearMetrics.sectionCaptionBelow) {
-            OnePlusLinearAppletGroup {
-                OnePlusLinearAppletRow("Temperature") {
-                    OnePlusStepperField("Temperature", value: binding(\.celsius, scale: 1), in: celsiusRange, unit: "°C")
+        VStack(alignment: .leading, spacing: SamLinearMetrics.sectionCaptionBelow) {
+            SamLinearAppletGroup {
+                SamLinearAppletRow("Temperature") {
+                    SamStepperField("Temperature", value: binding(\.celsius, scale: 1), in: celsiusRange, unit: "°C")
                 }
-                OnePlusLinearAppletRow("Speed") {
-                    OnePlusStepperField("Speed", value: binding(\.speed, scale: 100), in: speedRange, step: 5, unit: "%")
+                SamLinearAppletRow("Speed") {
+                    SamStepperField("Speed", value: binding(\.speed, scale: 100), in: speedRange, step: 5, unit: "%")
                 }
             }
             HStack {
@@ -708,18 +708,18 @@ private struct FanPointEditor: View {
                         save(FanCurve(points: points))
                         close()
                     }
-                    .buttonStyle(OnePlusLinearButtonStyle(.destructive))
+                    .buttonStyle(SamLinearButtonStyle(.destructive))
                 }
                 Spacer(minLength: 0)
-                Button("Done", action: close).buttonStyle(OnePlusLinearButtonStyle(.soft)).keyboardShortcut(.defaultAction)
+                Button("Done", action: close).buttonStyle(SamLinearButtonStyle(.soft)).keyboardShortcut(.defaultAction)
             }
         }
-        .padding(OnePlusLinearMetrics.panelRowInset + 2)
+        .padding(SamLinearMetrics.panelRowInset + 2)
         .frame(width: 300)
-        .background(OnePlusLinearColor.window)
-        .environment(\.onePlusLinearControlLook, .quietRaised)
-        .onePlusFocusPolicy()
-        .onePlusAppAppearance()
+        .background(SamLinearColor.window)
+        .environment(\.samLinearControlLook, .quietRaised)
+        .samFocusPolicy()
+        .samAppAppearance()
     }
 
     private func binding(_ key: WritableKeyPath<FanCurve.Point, Double>, scale: Double) -> Binding<Int> {

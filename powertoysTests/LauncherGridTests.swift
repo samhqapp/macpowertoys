@@ -1,26 +1,26 @@
 import AppKit
 import SwiftUI
 import XCTest
-import OnePlusUI
+import SamUI
 @testable import powertoys
 
 @MainActor
 final class LauncherGridTests: XCTestCase {
-    private static let paneWidth = OnePlusWindowCanvas.mainWindow.size.width - OnePlusWindowCanvas.mainWindow.sidebarWidth
+    private static let paneWidth = SamWindowCanvas.mainWindow.size.width - SamWindowCanvas.mainWindow.sidebarWidth
 
     func testMainWindowCentersItsTrafficLightsOnTheToolbar() {
-        XCTAssertEqual(OnePlusWindowCanvas.mainWindow.size, CGSize(width: 820, height: 660))
-        XCTAssertEqual(OnePlusWindowCanvas.mainWindow.centerline, OnePlusLinearMetrics.toolbar / 2)
+        XCTAssertEqual(SamWindowCanvas.mainWindow.size, CGSize(width: 820, height: 660))
+        XCTAssertEqual(SamWindowCanvas.mainWindow.centerline, SamLinearMetrics.toolbar / 2)
     }
 
     func testOverviewNamesAndSummariesFitTheirColumns() {
-        let fixed = OnePlusLinearMetrics.toolIcon + OnePlusLinearMetrics.toolNameWidth + OnePlusLinearMetrics.starSlot
-            + OnePlusLinearMetrics.switchSize.width + Self.chevronWidth + 5 * OnePlusLinearMetrics.toolRowGap
-        let summaryWidth = Self.paneWidth - 2 * OnePlusLinearMetrics.gutter - 2 * OnePlusLinearMetrics.toolRowPadding - fixed
+        let fixed = SamLinearMetrics.toolIcon + SamLinearMetrics.toolNameWidth + SamLinearMetrics.starSlot
+            + SamLinearMetrics.switchSize.width + Self.chevronWidth + 5 * SamLinearMetrics.toolRowGap
+        let summaryWidth = Self.paneWidth - 2 * SamLinearMetrics.gutter - 2 * SamLinearMetrics.toolRowPadding - fixed
         for tool in ToolRegistry.builtInTools {
             XCTAssertFalse(tool.summary.isEmpty, tool.id)
             XCTAssertLessThanOrEqual(Self.width(tool.summary, weight: .regular), summaryWidth, tool.id)
-            XCTAssertLessThanOrEqual(Self.width(tool.name, weight: .medium), OnePlusLinearMetrics.toolNameWidth, tool.id)
+            XCTAssertLessThanOrEqual(Self.width(tool.name, weight: .medium), SamLinearMetrics.toolNameWidth, tool.id)
         }
     }
 
@@ -55,7 +55,7 @@ final class LauncherGridTests: XCTestCase {
         var favorite = false
         let host = Self.host(MainToolRowSample(tool: tool, favorite: Binding(get: { favorite }, set: { favorite = $0 })) {
             opened += 1
-        }, size: CGSize(width: Self.paneWidth - 2 * OnePlusLinearMetrics.gutter, height: OnePlusLinearMetrics.toolRow))
+        }, size: CGSize(width: Self.paneWidth - 2 * SamLinearMetrics.gutter, height: SamLinearMetrics.toolRow))
         XCTAssertEqual(try XCTUnwrap(Self.element(in: host, label: "Open Color Picker")).accessibilityPerformPress?(), true)
         XCTAssertEqual(opened, 1)
         // The row reads name, state, summary, and shortcut; its star is a "Favorite" toggle inside it.
@@ -69,12 +69,12 @@ final class LauncherGridTests: XCTestCase {
         var frames: [[ClosedRange<CGFloat>]] = []
         for filter in [MainCatalogFilter.all, .favorites] {
             let bitmap = try Self.render(ToolbarSample(filter: filter),
-                                         size: CGSize(width: Self.paneWidth, height: OnePlusLinearMetrics.toolbar), scheme: .dark)
+                                         size: CGSize(width: Self.paneWidth, height: SamLinearMetrics.toolbar), scheme: .dark)
             let scale = CGFloat(bitmap.pixelsWide) / Self.paneWidth
             let accent = Self.accentColumns(bitmap)
             XCTAssertFalse(accent.isEmpty, "\(filter)")
             if filter == .favorites {
-                XCTAssertEqual(CGFloat(accent.upperBound + 1) / scale, Self.paneWidth - OnePlusLinearMetrics.gutter, accuracy: 1)
+                XCTAssertEqual(CGFloat(accent.upperBound + 1) / scale, Self.paneWidth - SamLinearMetrics.gutter, accuracy: 1)
             }
             frames.append(Self.labelClusters(bitmap, from: Int(Self.paneWidth * scale / 2)).map {
                 CGFloat($0.lowerBound) / scale...CGFloat($0.upperBound + 1) / scale
@@ -87,7 +87,7 @@ final class LauncherGridTests: XCTestCase {
             XCTAssertEqual(before.upperBound, after.upperBound, accuracy: 1)
         }
         let last = try XCTUnwrap(frames[1].last)
-        XCTAssertEqual(last.upperBound, Self.paneWidth - OnePlusLinearMetrics.gutter - OnePlusLinearMetrics.tabPadding,
+        XCTAssertEqual(last.upperBound, Self.paneWidth - SamLinearMetrics.gutter - SamLinearMetrics.tabPadding,
                        accuracy: 1.5)
     }
 
@@ -97,7 +97,7 @@ final class LauncherGridTests: XCTestCase {
         try FileManager.default.createDirectory(at: captures, withIntermediateDirectories: true)
         for page in ["all-tools", "ruler", "settings"] {
             for scheme in [ColorScheme.dark, .light] {
-                let bitmap = try Self.render(MainWindowSample(page: page), size: OnePlusWindowCanvas.mainWindow.size, scheme: scheme)
+                let bitmap = try Self.render(MainWindowSample(page: page), size: SamWindowCanvas.mainWindow.size, scheme: scheme)
                 let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
                 let name = "mainwin-\(page)-\(scheme == .dark ? "dark" : "light").png"
                 try data.write(to: captures.appendingPathComponent(name))
@@ -119,8 +119,8 @@ final class LauncherGridTests: XCTestCase {
 
     private static func width(_ text: String, weight: NSFont.Weight) -> CGFloat {
         NSAttributedString(string: text, attributes: [
-            .font: NSFont.systemFont(ofSize: OnePlusLinearMetrics.body, weight: weight),
-            .kern: OnePlusLinearMetrics.bodyTracking
+            .font: NSFont.systemFont(ofSize: SamLinearMetrics.body, weight: weight),
+            .kern: SamLinearMetrics.bodyTracking
         ]).size().width
     }
 
@@ -218,10 +218,10 @@ private struct ToolbarSample: View {
     @State var filter: MainCatalogFilter
 
     var body: some View {
-        OnePlusLinearPaneToolbar(title: "All tools", canGoBack: true, canGoForward: false, back: {}, forward: {}) {
+        SamLinearPaneToolbar(title: "All tools", canGoBack: true, canGoForward: false, back: {}, forward: {}) {
             MainCatalogTabs(filter: $filter)
         }
-        .background(OnePlusLinearColor.window)
+        .background(SamLinearColor.window)
     }
 }
 
@@ -235,10 +235,10 @@ private struct MainWindowSample: View {
             ToolSidebarView(selectedTool: .constant(page), searchText: .constant(""))
         } content: {
             VStack(spacing: 0) {
-                OnePlusLinearPaneToolbar(title: title, canGoBack: true, canGoForward: false, back: {}, forward: {}) {
+                SamLinearPaneToolbar(title: title, canGoBack: true, canGoForward: false, back: {}, forward: {}) {
                     switch page {
                     case "all-tools": MainCatalogTabs(filter: $filter)
-                    case "settings": OnePlusLinearTextTabs(tabs: MainSettingsView.tabs, selection: $settingsTab)
+                    case "settings": SamLinearTextTabs(tabs: MainSettingsView.tabs, selection: $settingsTab)
                     default: EmptyView()
                     }
                 }

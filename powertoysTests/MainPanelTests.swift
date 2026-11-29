@@ -1,5 +1,5 @@
 import AppKit
-import OnePlusUI
+import SamUI
 import SwiftUI
 import XCTest
 @testable import powertoys
@@ -92,13 +92,13 @@ final class MainPanelTests: XCTestCase {
         for (battery, gpu, height) in [(true, true, 266.0), (false, true, 266), (true, false, 266), (false, false, 203)] {
             let layout = MainPanelBentoLayout(hasBattery: battery, hasGPU: gpu)
             XCTAssertEqual(layout.height, height, "battery \(battery), gpu \(gpu)")
-            XCTAssertEqual(layout.cpuChart - OnePlusLinearMetrics.tallChart, layout.cpu - style.tallTile)
-            XCTAssertEqual(layout.networkChart - OnePlusLinearMetrics.chart, layout.network - style.tile)
+            XCTAssertEqual(layout.cpuChart - SamLinearMetrics.tallChart, layout.cpu - style.tallTile)
+            XCTAssertEqual(layout.networkChart - SamLinearMetrics.chart, layout.network - style.tile)
             var readings = Self.reference
             readings.hasBattery = battery
             readings.hasGPU = gpu
             let bento = NSHostingView(rootView: MainPanelBento(readings: readings).frame(width: TrayPopoverLayout.bodyWidth)
-                .environment(\.onePlusLinearPanelStyle, style))
+                .environment(\.samLinearPanelStyle, style))
             XCTAssertEqual(bento.fittingSize.height, height, accuracy: 0.5, "battery \(battery), gpu \(gpu)")
         }
         XCTAssertTrue(FanControlPresentation(snapshot: FanSnapshot(fans: [], profile: nil, canControl: false)).hasNoFans)
@@ -108,11 +108,11 @@ final class MainPanelTests: XCTestCase {
     @MainActor
     func testHomeHasItsNaturalHeightAndTheBodyScrollsOnlyAtTheCeiling() {
         let content = NSHostingView(rootView: Self.homeContent().frame(width: TrayPopoverLayout.bodyWidth)
-            .environment(\.onePlusLinearPanelStyle, TrayPopoverLayout.style))
+            .environment(\.samLinearPanelStyle, TrayPopoverLayout.style))
         // Bento, Fan and Awake group, process header and group, actions, 10 pt apart.
         XCTAssertEqual(content.fittingSize.height, 266 + 10 + 72 + 10 + 24 + 158 + 10 + 32, accuracy: 0.5)
         let panel = NSHostingView(rootView: Self.panel(maximumHeight: 2_000))
-        XCTAssertEqual(panel.fittingSize.width, OnePlusLinearMetrics.panelWidth, accuracy: 0.5)
+        XCTAssertEqual(panel.fittingSize.width, SamLinearMetrics.panelWidth, accuracy: 0.5)
         XCTAssertEqual(panel.fittingSize.height, 582 + TrayPopoverLayout.chromeHeight, accuracy: 0.5)
         let capped = NSHostingView(rootView: Self.panel(maximumHeight: 300))
         XCTAssertEqual(capped.fittingSize.height, 300 + TrayPopoverLayout.chromeHeight, accuracy: 0.5)
@@ -179,7 +179,7 @@ final class MainPanelTests: XCTestCase {
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             try capture(AnyView(Self.panel(maximumHeight: 2_000)), appearance: appearance,
                         to: directory.appendingPathComponent("home-\(name).png"))
-            try capture(AnyView(TrayPopoverView().environment(\.onePlusMenuMaximumHeight, 2_000)), appearance: appearance,
+            try capture(AnyView(TrayPopoverView().environment(\.samMenuMaximumHeight, 2_000)), appearance: appearance,
                         to: directory.appendingPathComponent("input-devices-\(name).png"))
         }
     }
@@ -220,12 +220,12 @@ final class MainPanelTests: XCTestCase {
                                         cpu: "3.2", memory: "2.1 GB"),
             ],
             actions: [
-                OnePlusLinearAction("Pick Color", systemImage: ToolGlyph.colorPicker.symbol) {},
-                OnePlusLinearAction("Extract Text", systemImage: ToolGlyph.textExtractor.symbol) {},
-                OnePlusLinearAction("Ruler", systemImage: ToolGlyph.ruler.symbol) {},
+                SamLinearAction("Pick Color", systemImage: ToolGlyph.colorPicker.symbol) {},
+                SamLinearAction("Extract Text", systemImage: ToolGlyph.textExtractor.symbol) {},
+                SamLinearAction("Ruler", systemImage: ToolGlyph.ruler.symbol) {},
             ]
         ) {
-            OnePlusLinearList(style: .panel) {
+            SamLinearList(style: .panel) {
                 MainPanelFanRow(status: "3,472 RPM", selection: .constant(.auto), isChoiceEnabled: { _ in true }) { EmptyView() }
                 MainPanelAwakeRow(isOn: .constant(true), status: "Indefinite")
             }
@@ -242,12 +242,12 @@ final class MainPanelTests: XCTestCase {
 
     @MainActor
     private func home(visible: Bool) -> some View {
-        TrayHomeView(toolIDs: ["awake"]).frame(width: TrayPopoverLayout.bodyWidth).environment(\.onePlusIsVisible, visible)
+        TrayHomeView(toolIDs: ["awake"]).frame(width: TrayPopoverLayout.bodyWidth).environment(\.samIsVisible, visible)
     }
 
     @MainActor
     private func offscreenWindow(_ view: NSView, height: CGFloat, appearance: NSAppearance.Name? = nil) -> NSWindow {
-        let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: OnePlusLinearMetrics.panelWidth, height: height),
+        let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: SamLinearMetrics.panelWidth, height: height),
                               styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         if let appearance { window.appearance = NSAppearance(named: appearance) }

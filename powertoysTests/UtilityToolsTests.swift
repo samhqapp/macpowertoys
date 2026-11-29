@@ -317,7 +317,7 @@ final class UtilityToolsTests: XCTestCase {
 
     func testEmbeddedSettingsLeavePageLayoutToTheirHost() throws {
         let source = try toolSettingsContentSource()
-        for forbidden in ["OnePlusPage(", "ScrollView", ".padding(", "Spacer(", "maxHeight:"] {
+        for forbidden in ["SamPage(", "ScrollView", ".padding(", "Spacer(", "maxHeight:"] {
             XCTAssertFalse(source.contains(forbidden), forbidden)
         }
         for content in ["RcloneSettingsView()", "AwakeSettingsView()",

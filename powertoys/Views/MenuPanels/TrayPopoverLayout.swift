@@ -1,15 +1,15 @@
-import OnePlusUI
+import SamUI
 import SwiftUI
 
 enum TrayPopoverLayout {
     /// The combined panel's surface style.
-    static let style = OnePlusLinearPanelStyle.fillSteps
-    static let width = OnePlusLinearMetrics.panelWidth
-    static let bodyWidth = OnePlusLinearMetrics.panelWidth - 2 * style.bodyInset
+    static let style = SamLinearPanelStyle.fillSteps
+    static let width = SamLinearMetrics.panelWidth
+    static let bodyWidth = SamLinearMetrics.panelWidth - 2 * style.bodyInset
     static let minimumBodyHeight: CGFloat = 54
     /// The v15 panel chrome around the body: the top bar plus the body top and bottom padding.
-    static let chromeHeight = style.bodyTopUnderBar + OnePlusLinearMetrics.panelBodyBottom + style.bar
-    static let heightFraction = OnePlusMenuMetrics.heightFraction
+    static let chromeHeight = style.bodyTopUnderBar + SamLinearMetrics.panelBodyBottom + style.bar
+    static let heightFraction = SamMenuMetrics.heightFraction
     static let homeToolIDs = ["color-picker", "text-extractor", "awake", "ruler"]
     static let defaultComplexTabs: [TrayTab] = [
         .cloudSync, .inputDevices,

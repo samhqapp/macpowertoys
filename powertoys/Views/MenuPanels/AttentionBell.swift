@@ -1,4 +1,4 @@
-import OnePlusUI
+import SamUI
 import SwiftUI
 
 /// One thing that needs the owner, with the click that fixes it.
@@ -38,7 +38,7 @@ struct AttentionItem: Identifiable {
 /// popover with one plain line and a Fix key per item.
 struct AttentionBell: View {
     @State private var isOpen = false
-    // shortcut: dot size and inset live here, not in OnePlusUI; move them there when a second badge appears.
+    // shortcut: dot size and inset live here, not in SamUI; move them there when a second badge appears.
     private static let dotSize: CGFloat = 7
     private static let dotInset: CGFloat = 4
     static let listWidth: CGFloat = 312
@@ -50,14 +50,14 @@ struct AttentionBell: View {
 
     var body: some View {
         let items = AttentionItem.current + (Self.diagnosticSample ? [Self.sampleItem] : [])
-        OnePlusLinearIconButton(systemImage: "bell",
+        SamLinearIconButton(systemImage: "bell",
                                 help: items.isEmpty ? "Nothing needs attention" : "\(items.count) need attention",
-                                size: OnePlusLinearMetrics.iconTab) {
+                                size: SamLinearMetrics.iconTab) {
             isOpen.toggle()
         }
         .overlay(alignment: .topTrailing) {
             if !items.isEmpty {
-                Circle().fill(OnePlusLinearColor.destructiveText).frame(width: Self.dotSize, height: Self.dotSize)
+                Circle().fill(SamLinearColor.destructiveText).frame(width: Self.dotSize, height: Self.dotSize)
                     .offset(x: -Self.dotInset, y: Self.dotInset)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -65,7 +65,7 @@ struct AttentionBell: View {
         }
         .accessibilityIdentifier("panel.attention")
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
-            AttentionList(items: items) { isOpen = false }.onePlusFocusPolicy().onePlusOpaquePopover()
+            AttentionList(items: items) { isOpen = false }.samFocusPolicy().samOpaquePopover()
         }
         .onReceive(NotificationCenter.default.publisher(for: Self.openNotification)) { _ in isOpen = true }
         .onChange(of: isOpen) { if !isOpen { Self.diagnosticSample = false } }
@@ -77,21 +77,21 @@ private struct AttentionList: View {
     let close: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: OnePlusLinearMetrics.appletRowGap) {
+        VStack(alignment: .leading, spacing: SamLinearMetrics.appletRowGap) {
             Text(items.isEmpty ? "Nothing needs your attention." : "Needs attention")
-                .linearText(OnePlusLinearMetrics.caption, weight: .semibold, color: OnePlusLinearColor.secondary)
+                .linearText(SamLinearMetrics.caption, weight: .semibold, color: SamLinearColor.secondary)
             ForEach(items) { item in
-                OnePlusLinearBanner(.warning, title: item.title, message: item.line) {
+                SamLinearBanner(.warning, title: item.title, message: item.line) {
                     Button("Fix") {
                         close()
                         item.fix()
                     }
-                    .buttonStyle(OnePlusLinearKeyButtonStyle.compact)
+                    .buttonStyle(SamLinearKeyButtonStyle.compact)
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(OnePlusLinearMetrics.appletRowPadding)
+        .padding(SamLinearMetrics.appletRowPadding)
         .frame(width: AttentionBell.listWidth)
     }
 }

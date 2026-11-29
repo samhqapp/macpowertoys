@@ -1,5 +1,5 @@
 import AppKit
-import OnePlusUI
+import SamUI
 import SwiftUI
 import XCTest
 @testable import powertoys
@@ -27,7 +27,7 @@ final class WindowAccessorTests: XCTestCase {
         XCTAssertTrue(window.styleMask.contains(.resizable), "The canvas modifier owns fixed chrome.")
         XCTAssertEqual(window.contentSizeWrites, 0, "The accessor must not fight SwiftUI sizing.")
         // Native chrome layout, centerlines, and resize policy are exercised by
-        // OnePlusChromeTests in the package that now owns that behavior.
+        // SamChromeTests in the package that now owns that behavior.
     }
 
     func testWorkspaceSizeLookupUsesEveryRegisteredCanvas() throws {
@@ -42,11 +42,11 @@ final class WindowAccessorTests: XCTestCase {
             "text-extractor": NSSize(width: 480, height: 270),
         ]
         for (identifier, size) in expected {
-            XCTAssertEqual(try XCTUnwrap(OnePlusWindowCanvas.appTool(identifier)?.size), size, identifier)
+            XCTAssertEqual(try XCTUnwrap(SamWindowCanvas.appTool(identifier)?.size), size, identifier)
         }
-        XCTAssertNil(OnePlusWindowCanvas.appTool("unknown"))
+        XCTAssertNil(SamWindowCanvas.appTool("unknown"))
         for identifier in ["main", "rclone", "logs", "input-devices", "mac-tweaks"] {
-            XCTAssertEqual(OnePlusWindowCanvas.appTool(identifier)?.centerline, OnePlusLinearMetrics.sidebarTop / 2, identifier)
+            XCTAssertEqual(SamWindowCanvas.appTool(identifier)?.centerline, SamLinearMetrics.sidebarTop / 2, identifier)
         }
     }
 
@@ -54,12 +54,12 @@ final class WindowAccessorTests: XCTestCase {
         for id in ["main", "input-devices"] {
             let host = NSHostingView(rootView: MacPowerToysApp.windowContent(id: id))
             host.layoutSubtreeIfNeeded()
-            XCTAssertEqual(host.fittingSize, try XCTUnwrap(OnePlusWindowCanvas.appTool(id)).size, id)
+            XCTAssertEqual(host.fittingSize, try XCTUnwrap(SamWindowCanvas.appTool(id)).size, id)
         }
     }
 
     func testLauncherRestoresPositionOnlySoAnOldSavedSizeCannotReturn() {
-        for id in ToolActionRouter.windowIDs where OnePlusWindowCanvas.appTool(id) != nil {
+        for id in ToolActionRouter.windowIDs where SamWindowCanvas.appTool(id) != nil {
             XCTAssertTrue(WindowStateManager.restoresPositionOnly(id), id)
         }
         XCTAssertFalse(WindowStateManager.restoresPositionOnly("unknown"))

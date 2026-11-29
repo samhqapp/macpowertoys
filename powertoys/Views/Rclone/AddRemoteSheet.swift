@@ -1,5 +1,5 @@
 import SwiftUI
-import OnePlusUI
+import SamUI
 
 struct AddRemoteSheet: View {
     @Environment(RcloneJobManager.self) private var manager
@@ -65,7 +65,7 @@ struct AddRemoteSheet: View {
     }
 
     var body: some View {
-        OnePlusLinearSheet("Add Remote", width: .medium, close: close) {
+        SamLinearSheet("Add Remote", width: .medium, close: close) {
             Group {
                 switch manager.authState {
                 case .idle:
@@ -80,19 +80,19 @@ struct AddRemoteSheet: View {
                     failedView(message: message)
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: OnePlusLinearSpace.page * 18, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, minHeight: SamLinearSpace.page * 18, maxHeight: .infinity)
         } footer: {
             if case .idle = manager.authState, let provider = selectedProvider {
                 Button(connectButtonTitle) {
                     let supplied = parameters.filter { !$0.value.isEmpty }
                     manager.beginAddRemote(named: name, provider: provider, parameters: supplied)
                 }
-                .buttonStyle(OnePlusLinearButtonStyle(.push))
+                .buttonStyle(SamLinearButtonStyle(.push))
                 .keyboardShortcut(.defaultAction)
                 .disabled(!canConnect)
             }
             Button(closeButtonTitle, action: close)
-                .buttonStyle(OnePlusLinearButtonStyle(.push))
+                .buttonStyle(SamLinearButtonStyle(.push))
                 .keyboardShortcut(.cancelAction)
         }
         .task {
@@ -122,9 +122,9 @@ struct AddRemoteSheet: View {
             centeredProgress("Loading rclone connectors…")
         } else if let error = manager.providerLoadError {
             VStack(spacing: 12) {
-                Text(error).linearText(color: OnePlusLinearColor.secondary)
+                Text(error).linearText(color: SamLinearColor.secondary)
                 Button("Retry") { Task { await manager.loadProviders() } }
-                    .buttonStyle(OnePlusLinearButtonStyle(.soft))
+                    .buttonStyle(SamLinearButtonStyle(.soft))
             }
             .padding(20)
         } else {
@@ -143,7 +143,7 @@ struct AddRemoteSheet: View {
                     }
 
                     fieldTitle("REMOTE NAME")
-                    OnePlusLinearTextField("Remote name", text: $name)
+                    SamLinearTextField("Remote name", text: $name)
 
                     if !visibleOptions.isEmpty {
                         fieldTitle("CONNECTION OPTIONS")
@@ -153,7 +153,7 @@ struct AddRemoteSheet: View {
                     }
 
                     if hasAdditionalOptions {
-                        OnePlusLinearAppletGroup {
+                        SamLinearAppletGroup {
                             RSyncSwitchRow(authenticationModes.isEmpty ? "Show advanced options" : "Show provider options", isOn: $showAdvanced)
                         }
                     }
@@ -167,9 +167,9 @@ struct AddRemoteSheet: View {
     private var authenticationSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             fieldTitle("SIGN IN")
-            OnePlusLinearSelect(choices: authenticationModes.map { ($0, $0.title) },
+            SamLinearSelect(choices: authenticationModes.map { ($0, $0.title) },
                                 selection: $selectedAuthenticationMode, accessibilityLabel: "Sign-in method",
-                                width: OnePlusLinearControlWidth.wide)
+                                width: SamLinearControlWidth.wide)
                 .help(selectedAuthenticationMode.detail)
         }
     }
@@ -190,25 +190,25 @@ struct AddRemoteSheet: View {
 
             if option.type == "bool" {
                 Toggle("Enabled", isOn: boolBinding(option))
-                    .toggleStyle(OnePlusLinearSwitchStyle())
+                    .toggleStyle(SamLinearSwitchStyle())
                     .labelsHidden()
             } else if option.usesExclusivePicker {
-                OnePlusLinearSelect(
+                SamLinearSelect(
                     choices: exclusiveChoices(for: option),
                     selection: valueBinding(option),
                     accessibilityLabel: option.label,
-                    width: OnePlusLinearControlWidth.wide
+                    width: SamLinearControlWidth.wide
                 )
             } else if option.isPassword {
-                OnePlusLinearTextField(option.defaultValue.isEmpty ? option.label : option.defaultValue,
+                SamLinearTextField(option.defaultValue.isEmpty ? option.label : option.defaultValue,
                                        text: valueBinding(option), secure: true)
             } else {
-                OnePlusLinearTextField(option.label, text: valueBinding(option))
+                SamLinearTextField(option.label, text: valueBinding(option))
             }
 
             if !option.help.isEmpty {
                 Image(systemName: "info.circle")
-                    .foregroundStyle(OnePlusLinearColor.secondary)
+                    .foregroundStyle(SamLinearColor.secondary)
                     .help(option.help)
                     .accessibilityLabel(option.help)
             }
@@ -234,24 +234,24 @@ struct AddRemoteSheet: View {
             Text(prompt.option.label)
                 .linearText(weight: .semibold)
             Text(prompt.option.help)
-                .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+                .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             if prompt.option.type == "bool" {
                 Toggle("Enabled", isOn: promptBoolBinding(prompt.option))
-                    .toggleStyle(OnePlusLinearSwitchStyle())
+                    .toggleStyle(SamLinearSwitchStyle())
                     .labelsHidden()
             } else if prompt.option.usesExclusivePicker {
-                OnePlusLinearSelect(
+                SamLinearSelect(
                     choices: exclusiveChoices(for: prompt.option),
                     selection: $promptAnswer,
                     accessibilityLabel: prompt.option.label,
-                    width: OnePlusLinearControlWidth.wide
+                    width: SamLinearControlWidth.wide
                 )
             } else if prompt.option.isPassword {
-                OnePlusLinearTextField(prompt.option.defaultValue, text: $promptAnswer, secure: true)
+                SamLinearTextField(prompt.option.defaultValue, text: $promptAnswer, secure: true)
             } else {
-                OnePlusLinearTextField(prompt.option.defaultValue, text: $promptAnswer)
+                SamLinearTextField(prompt.option.defaultValue, text: $promptAnswer)
             }
 
             HStack {
@@ -261,7 +261,7 @@ struct AddRemoteSheet: View {
                     manager.answerConfigurationPrompt(answer)
                     promptAnswer = ""
                 }
-                .buttonStyle(OnePlusLinearButtonStyle(.soft))
+                .buttonStyle(SamLinearButtonStyle(.soft))
                 .keyboardShortcut(.defaultAction)
                 .disabled(prompt.option.required && promptAnswer.isEmpty && prompt.option.defaultValue.isEmpty)
             }
@@ -297,11 +297,11 @@ struct AddRemoteSheet: View {
             Text("Waiting for connector setup…")
                 .linearText()
             Text("If a browser opened, finish signing in as ‘\(remoteName)’. This window updates automatically.")
-                .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+                .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Cancel") { manager.cancelAuth() }
-                .buttonStyle(OnePlusLinearButtonStyle(.soft))
+                .buttonStyle(SamLinearButtonStyle(.soft))
                 .padding(.top, 4)
         }
         .padding(20)
@@ -310,15 +310,15 @@ struct AddRemoteSheet: View {
     private func succeededView(remoteName: String) -> some View {
         VStack(spacing: 12) {
             Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: OnePlusLinearEditorialMetrics.title, weight: .semibold))
-                .foregroundStyle(OnePlusLinearColor.success)
+                .font(.system(size: SamLinearEditorialMetrics.title, weight: .semibold))
+                .foregroundStyle(SamLinearColor.success)
             Text("\(remoteName) connected").linearText(weight: .semibold)
-            Text("You can start transferring to it right away.").linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+            Text("You can start transferring to it right away.").linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
             Button("Done") {
                 manager.acknowledgeAuthResult()
                 dismiss()
             }
-            .buttonStyle(OnePlusLinearButtonStyle(.soft))
+            .buttonStyle(SamLinearButtonStyle(.soft))
             .keyboardShortcut(.defaultAction)
             .padding(.top, 4)
         }
@@ -328,15 +328,15 @@ struct AddRemoteSheet: View {
     private func failedView(message: String) -> some View {
         VStack(spacing: 12) {
             Image(systemName: "exclamationmark.triangle")
-                .font(.system(size: OnePlusLinearEditorialMetrics.title, weight: .semibold))
-                .foregroundStyle(OnePlusLinearColor.warning)
+                .font(.system(size: SamLinearEditorialMetrics.title, weight: .semibold))
+                .foregroundStyle(SamLinearColor.warning)
             Text(message)
-                .linearText(color: OnePlusLinearColor.secondary)
+                .linearText(color: SamLinearColor.secondary)
                 .multilineTextAlignment(.center)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Try Again") { manager.acknowledgeAuthResult() }
-                .buttonStyle(OnePlusLinearButtonStyle(.soft))
+                .buttonStyle(SamLinearButtonStyle(.soft))
                 .padding(.top, 4)
         }
         .padding(20)
@@ -362,13 +362,13 @@ struct AddRemoteSheet: View {
     }
 
     private func fieldTitle(_ title: String) -> some View {
-        Text(title).linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+        Text(title).linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
     }
 
     private func centeredProgress(_ title: String) -> some View {
         VStack(spacing: 10) {
             ProgressView()
-            Text(title).linearText(color: OnePlusLinearColor.secondary)
+            Text(title).linearText(color: SamLinearColor.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -397,7 +397,7 @@ private struct ProviderDropdown: View {
         GeometryReader { geometry in
             trigger(width: geometry.size.width)
                 .popover(isPresented: $isPresented, arrowEdge: .top) {
-                    providerList(width: geometry.size.width).onePlusFocusPolicy().onePlusOpaquePopover()
+                    providerList(width: geometry.size.width).samFocusPolicy().samOpaquePopover()
                 }
         }
         .frame(height: Self.controlHeight)
@@ -405,10 +405,10 @@ private struct ProviderDropdown: View {
 
     private func trigger(width: CGFloat) -> some View {
         Button { isPresented.toggle() } label: {
-            OnePlusMenuLabel(title: selectedName, width: width, expanded: isPresented)
+            SamMenuLabel(title: selectedName, width: width, expanded: isPresented)
         }
         .buttonStyle(.plain)
-        .focusEffectDisabled(!OnePlusFocusPolicy.shared.showsFocus)
+        .focusEffectDisabled(!SamFocusPolicy.shared.showsFocus)
         .help(selectedName)
         .accessibilityLabel("Connector")
         .accessibilityValue(selectedName)
@@ -425,7 +425,7 @@ private struct ProviderDropdown: View {
                     LazyVStack(spacing: 0) {
                         if providers.isEmpty {
                             Text("No connectors found")
-                                .linearText(color: OnePlusLinearColor.secondary)
+                                .linearText(color: SamLinearColor.secondary)
                                 .frame(maxWidth: .infinity, minHeight: Self.rowHeight)
                         } else {
                             ForEach(providers) { provider in
@@ -443,7 +443,7 @@ private struct ProviderDropdown: View {
             .frame(height: listHeight)
         }
         .frame(width: width)
-        .background(OnePlusLinearColor.fillGroup)
+        .background(SamLinearColor.fillGroup)
     }
 
     private func providerRow(_ provider: RcloneProvider) -> some View {
@@ -453,7 +453,7 @@ private struct ProviderDropdown: View {
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: "checkmark")
-                    .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+                    .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
                     .opacity(selection == provider.id ? 1 : 0)
                     .frame(width: 12)
                 Text(provider.displayName)
@@ -468,7 +468,7 @@ private struct ProviderDropdown: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .focusEffectDisabled(!OnePlusFocusPolicy.shared.showsFocus)
+        .focusEffectDisabled(!SamFocusPolicy.shared.showsFocus)
         .accessibilityLabel(provider.displayName)
     }
 

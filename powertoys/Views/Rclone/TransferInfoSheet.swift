@@ -4,7 +4,7 @@
 //
 
 import SwiftUI
-import OnePlusUI
+import SamUI
 
 struct TransferInfoSheet: View {
     private let job: TransferJob?
@@ -16,7 +16,7 @@ struct TransferInfoSheet: View {
     @State private var showTransferPlanInfo = false
 
     /// The tab row's own inset, so each tab's groups line up under the tabs.
-    private static let gutter = OnePlusLinearSpace.section
+    private static let gutter = SamLinearSpace.section
 
     init(details: TransferDetails) {
         self.recordDetails = details
@@ -59,8 +59,8 @@ struct TransferInfoSheet: View {
     }
 
     var body: some View {
-        OnePlusLinearSheet("Transfer Info", width: .large, close: { dismiss() }) {
-            OnePlusLinearAppletTabRow(tabs: infoTabs, selection: $selectedTab) { EmptyView() }
+        SamLinearSheet("Transfer Info", width: .large, close: { dismiss() }) {
+            SamLinearAppletTabRow(tabs: infoTabs, selection: $selectedTab) { EmptyView() }
             Group {
                 switch visibleTab {
                 case .overview:
@@ -76,19 +76,19 @@ struct TransferInfoSheet: View {
                     settingsContent
                 }
             }
-            .frame(minHeight: OnePlusLinearSpace.page * 18)
+            .frame(minHeight: SamLinearSpace.page * 18)
         } footer: {
             Button("Done") { dismiss() }
                 .keyboardShortcut(.defaultAction)
-                .buttonStyle(OnePlusLinearButtonStyle(.push))
+                .buttonStyle(SamLinearButtonStyle(.push))
         }
     }
 
-    private var infoTabs: [OnePlusTab<InfoTab>] {
-        var tabs = [OnePlusTab<InfoTab>(.overview, "Overview"), OnePlusTab<InfoTab>(.files, "Files")]
+    private var infoTabs: [SamTab<InfoTab>] {
+        var tabs = [SamTab<InfoTab>(.overview, "Overview"), SamTab<InfoTab>(.files, "Files")]
         if job != nil {
-            tabs.append(OnePlusTab<InfoTab>(.changes, "Changes"))
-            tabs.append(OnePlusTab<InfoTab>(.settings, "Settings"))
+            tabs.append(SamTab<InfoTab>(.changes, "Changes"))
+            tabs.append(SamTab<InfoTab>(.settings, "Settings"))
         }
         return tabs
     }
@@ -97,7 +97,7 @@ struct TransferInfoSheet: View {
 
     private var overviewContent: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: OnePlusLinearMetrics.appletSectionGap) {
+            VStack(alignment: .leading, spacing: SamLinearMetrics.appletSectionGap) {
                 section("Route") { routeRows }
                 section("Result") { resultRows }
                 section("Timing") { timingRows }
@@ -114,24 +114,24 @@ struct TransferInfoSheet: View {
 
     private var settingsContent: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: OnePlusLinearMetrics.appletSectionGap) {
+            VStack(alignment: .leading, spacing: SamLinearMetrics.appletSectionGap) {
                 if let job {
-                    OnePlusLinearAppletSection("Performance") {
+                    SamLinearAppletSection("Performance") {
                         StepperField(label: "Parallel file transfers", value: settingBinding(job, \.transfersOverride), range: 0...64, format: .number)
                             .help("0 inherits the remote or global setting.")
                         StepperField(label: "Checkers", value: settingBinding(job, \.checkersOverride), range: 0...128, format: .number)
                             .help("Parallel comparisons while scanning for changes.")
-                        OnePlusLinearAppletRow("Transfer order") {
-                            OnePlusLinearSelect(
+                        SamLinearAppletRow("Transfer order") {
+                            SamLinearSelect(
                                 choices: TransferOrder.allCases.map { ($0, $0.displayName) },
                                 selection: settingBinding(job, \.transferOrder),
                                 accessibilityLabel: "Transfer order",
-                                width: OnePlusLinearControlWidth.regular
+                                width: SamLinearControlWidth.regular
                             )
                         }
                     }
 
-                    OnePlusLinearAppletSection("Comparison") {
+                    SamLinearAppletSection("Comparison") {
                         RSyncSwitchRow("Only update older files",
                                        detail: "Skip files whose copy on the destination is newer.",
                                        isOn: settingBinding(job, \.updateOlderOnly))
@@ -165,11 +165,11 @@ struct TransferInfoSheet: View {
     }
 
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
-        OnePlusLinearAppletSection(title) {
+        SamLinearAppletSection(title) {
             VStack(alignment: .leading, spacing: 10) {
                 content()
             }
-            .padding(OnePlusLinearMetrics.appletRowPadding)
+            .padding(SamLinearMetrics.appletRowPadding)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -177,7 +177,7 @@ struct TransferInfoSheet: View {
     private func row(_ label: String, value: String) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Text(label)
-                .linearText(color: OnePlusLinearColor.secondary)
+                .linearText(color: SamLinearColor.secondary)
             Spacer(minLength: 12)
             Text(value)
                 .linearText()
@@ -189,11 +189,11 @@ struct TransferInfoSheet: View {
     private func monoRow(_ label: String, value: String) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Text(label)
-                .linearText(color: OnePlusLinearColor.secondary)
+                .linearText(color: SamLinearColor.secondary)
             Spacer(minLength: 12)
             Text(value)
-                .font(.system(size: OnePlusLinearMetrics.control, design: .monospaced))
-                .foregroundStyle(OnePlusLinearColor.secondary)
+                .font(.system(size: SamLinearMetrics.control, design: .monospaced))
+                .foregroundStyle(SamLinearColor.secondary)
                 .multilineTextAlignment(.trailing)
                 .textSelection(.enabled)
         }
@@ -208,7 +208,7 @@ struct TransferInfoSheet: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
             Image(systemName: "arrow.right")
-                .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.muted)
+                .linearText(SamLinearMetrics.control, color: SamLinearColor.muted)
             Text(details.destinationDisplay)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -225,13 +225,13 @@ struct TransferInfoSheet: View {
     private var resultRows: some View {
         HStack(alignment: .firstTextBaseline) {
             Text("State")
-                .linearText(color: OnePlusLinearColor.secondary)
+                .linearText(color: SamLinearColor.secondary)
             Spacer(minLength: 12)
             HStack(spacing: 4) {
                 Image(systemName: details.state.icon)
-                    .font(.system(size: OnePlusLinearMetrics.control))
+                    .font(.system(size: SamLinearMetrics.control))
                 Text(details.state.displayName)
-                    .font(.system(size: OnePlusLinearMetrics.body))
+                    .font(.system(size: SamLinearMetrics.body))
             }
             .foregroundStyle(details.state.tint)
         }
@@ -248,23 +248,23 @@ struct TransferInfoSheet: View {
             HStack {
                 HStack(spacing: 2) {
                     Text("Transfer plan")
-                        .linearText(color: OnePlusLinearColor.secondary)
+                        .linearText(color: SamLinearColor.secondary)
 
                     Button {
                         showTransferPlanInfo.toggle()
                     } label: {
                         Image(systemName: "info.circle")
-                            .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+                            .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
                     }
-                    .buttonStyle(OnePlusLinearButtonStyle())
+                    .buttonStyle(SamLinearButtonStyle())
                     .accessibilityLabel("About transfer plan")
                     .help("About the transfer plan")
                     .popover(isPresented: $showTransferPlanInfo) {
                         Text("Runs an rclone dry comparison. The total only grows when new work is found.")
-                            .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+                            .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
                             .frame(width: 220, alignment: .leading)
                             .padding(12)
-                            .onePlusFocusPolicy().onePlusOpaquePopover()
+                            .samFocusPolicy().samOpaquePopover()
                     }
                 }
                 Spacer(minLength: 12)
@@ -273,18 +273,18 @@ struct TransferInfoSheet: View {
                         ProgressView()
                             .controlSize(.small)
                         Text("Comparing")
-                            .linearText(color: OnePlusLinearColor.secondary)
+                            .linearText(color: SamLinearColor.secondary)
                     }
                     .fixedSize()
                 } else {
                     Button("Recalculate") { manager.recalculate(job) }
-                        .buttonStyle(OnePlusLinearButtonStyle(.soft))
+                        .buttonStyle(SamLinearButtonStyle(.soft))
                         .disabled(!manager.daemonIsHealthy)
                 }
             }
             if let error = job.recalculationError {
                 Text(error)
-                    .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.destructiveText)
+                    .linearText(SamLinearMetrics.control, color: SamLinearColor.destructiveText)
                     .textSelection(.enabled)
             }
         }
@@ -295,7 +295,7 @@ struct TransferInfoSheet: View {
 
         if let message = details.errorMessage {
             Text(message)
-                .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.destructiveText)
+                .linearText(SamLinearMetrics.control, color: SamLinearColor.destructiveText)
                 .textSelection(.enabled)
         }
 
@@ -313,12 +313,12 @@ struct TransferInfoSheet: View {
     private var ignoreRuleRows: some View {
         if details.excludePatterns.isEmpty {
             Text("None")
-                .linearText(color: OnePlusLinearColor.muted)
+                .linearText(color: SamLinearColor.muted)
         } else {
             ForEach(details.excludePatterns, id: \.self) { pattern in
                 Text(pattern)
-                    .font(.system(size: OnePlusLinearMetrics.control, design: .monospaced))
-                    .foregroundStyle(OnePlusLinearColor.secondary)
+                    .font(.system(size: SamLinearMetrics.control, design: .monospaced))
+                    .foregroundStyle(SamLinearColor.secondary)
                     .textSelection(.enabled)
             }
         }
@@ -345,7 +345,7 @@ private struct TransferChangesTab: View {
                 }
                 Spacer()
                 Text("\(entries.count) / 100")
-                    .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.muted)
+                    .linearText(SamLinearMetrics.control, color: SamLinearColor.muted)
                     .monospacedDigit()
             }
 
@@ -382,24 +382,24 @@ private struct TransferChangesTab: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(entry.relativePath)
-                    .font(.system(size: OnePlusLinearMetrics.control, design: .monospaced))
-                    .foregroundStyle(OnePlusLinearColor.secondary)
+                    .font(.system(size: SamLinearMetrics.control, design: .monospaced))
+                    .foregroundStyle(SamLinearColor.secondary)
                     .lineLimit(2)
                     .textSelection(.enabled)
                 Text("\(entry.kind.displayName) · \(entry.operation.displayName) · \(entry.sourceDisplay)")
-                    .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+                    .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
                     .lineLimit(1)
             }
 
             Spacer(minLength: 12)
 
             Text(entry.timestamp.formatted(date: .abbreviated, time: .shortened))
-                .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.muted)
+                .linearText(SamLinearMetrics.control, color: SamLinearColor.muted)
                 .multilineTextAlignment(.trailing)
                 .fixedSize(horizontal: true, vertical: false)
         }
         .padding(10)
-        .background(OnePlusLinearColor.barTrack)
+        .background(SamLinearColor.barTrack)
         .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 

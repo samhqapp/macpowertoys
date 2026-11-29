@@ -1,5 +1,5 @@
 import SwiftUI
-import OnePlusUI
+import SamUI
 
 /// Enablement goes through `SettingsManager`, which starts and stops the tool's services. A tool that is still
 /// starting or stopping ignores new changes.
@@ -19,10 +19,10 @@ struct MainToolEnableSwitch: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text("Enabled").linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+            Text("Enabled").linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
                 .accessibilityHidden(true)
             Toggle("Enable \(tool.name)", isOn: MainToolEnablement.binding(for: tool.id, settings: settings))
-                .toggleStyle(OnePlusLinearSwitchStyle()).labelsHidden()
+                .toggleStyle(SamLinearSwitchStyle()).labelsHidden()
                 .disabled(settings.isToolTransitioning(tool.id))
                 .accessibilityIdentifier("tool.\(tool.id).enabled")
         }
@@ -33,7 +33,7 @@ struct MainOpenToolButton: View {
     let toolID: String?
     var toolName: String? = nil
     var title = "Open"
-    var style = OnePlusLinearButtonStyle.Kind.raised
+    var style = SamLinearButtonStyle.Kind.raised
     @State private var settings = SettingsManager.shared
 
     var body: some View {
@@ -42,7 +42,7 @@ struct MainOpenToolButton: View {
             guard let toolID else { return }
             ToolActionRouter.shared.open(toolID: toolID)
         }
-        .buttonStyle(OnePlusLinearButtonStyle(style))
+        .buttonStyle(SamLinearButtonStyle(style))
         .disabled(toolID == nil || !settings.isToolEnabled(toolID ?? "") || settings.isToolTransitioning(toolID ?? ""))
         .accessibilityIdentifier("tool.\(toolID ?? "none").launch")
         .accessibilityLabel("Open \(resolvedToolName)")
@@ -75,7 +75,7 @@ struct MainLaunchTile: View {
     var body: some View {
         let active = Self.action(for: tool.id).flatMap { shortcuts.isEnabled($0) && shortcuts.shortcut(for: $0).isSet ? $0 : nil }
         let isAwake = tool.id == "awake"
-        OnePlusLinearLaunchTile(shortcut: isAwake ? Self.activeShortcut(for: tool.id, in: shortcuts) : active.map { shortcuts.shortcut(for: $0).display },
+        SamLinearLaunchTile(shortcut: isAwake ? Self.activeShortcut(for: tool.id, in: shortcuts) : active.map { shortcuts.shortcut(for: $0).display },
                                 caption: isAwake ? "Show in menu bar"
                                     : active.map { $0 == .portman ? "Open \(tool.name)" : $0.title } ?? "Open \(tool.name)",
                                 name: tool.name) {

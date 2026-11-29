@@ -1,5 +1,5 @@
 import AppKit
-import OnePlusUI
+import SamUI
 import Observation
 
 nonisolated enum ProcessSortColumn: String, CaseIterable, Hashable, Sendable {
@@ -166,7 +166,7 @@ final class SystemMonitorProcessIcons {
         guard !Task.isCancelled else { return }
         loaded.formUnion(missing)
         for (path, image) in prepared {
-            images[path] = NSImage(cgImage: image, size: NSSize(width: OnePlusMetrics.navIcon, height: OnePlusMetrics.navIcon))
+            images[path] = NSImage(cgImage: image, size: NSSize(width: SamMetrics.navIcon, height: SamMetrics.navIcon))
         }
     }
 }

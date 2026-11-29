@@ -1,5 +1,5 @@
 import SwiftUI
-import OnePlusUI
+import SamUI
 
 nonisolated enum ToolGlyph: String, CaseIterable {
     case cloudSync = "rclone"
@@ -59,7 +59,7 @@ struct ToolGlyphImage: View {
 
     var body: some View {
         if let image = glyph?.assetImage {
-            image.onePlusAssetGlyph(size: size)
+            image.samAssetGlyph(size: size)
         } else {
             Image(systemName: glyph?.symbol ?? fallback).font(.system(size: size, weight: .regular))
         }

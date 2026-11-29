@@ -57,32 +57,32 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  oneplus-ui:
+  sam-ui:
     runs-on: xcode-27
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
-          repository: samhqapp/oneplus-ui
+          repository: samhqapp/sam-ui
           ref: 1.0.1
-          path: tmp/oneplus-ui
+          path: tmp/sam-ui
       - name: Test the component package and build its showcase
         run: |
-          swift test --package-path tmp/oneplus-ui --jobs 2
-          swift build --package-path tmp/oneplus-ui --product OnePlusUIShowcase --jobs 2
+          swift test --package-path tmp/sam-ui --jobs 2
+          swift build --package-path tmp/sam-ui --product SamUIShowcase --jobs 2
       - name: Capture the component showcase in the hosted Mac
         run: |
-          showcase="$(swift build --package-path tmp/oneplus-ui --show-bin-path)/OnePlusUIShowcase"
+          showcase="$(swift build --package-path tmp/sam-ui --show-bin-path)/SamUIShowcase"
           "$showcase" &
           showcase_pid=$!
           trap 'kill "$showcase_pid" 2>/dev/null || true' EXIT
           sleep 5
-          screencapture -x "$RUNNER_TEMP/oneplus-ui-showcase.png"
+          screencapture -x "$RUNNER_TEMP/sam-ui-showcase.png"
       - name: Save the component showcase
         uses: actions/upload-artifact@v4
         with:
-          name: oneplus-ui-showcase
-          path: ${{ runner.temp }}/oneplus-ui-showcase.png
+          name: sam-ui-showcase
+          path: ${{ runner.temp }}/sam-ui-showcase.png
           if-no-files-found: error
 
   portman-ui:

@@ -8,7 +8,7 @@ import SwiftUI
 import Combine
 import QuickLook
 import UniformTypeIdentifiers
-import OnePlusUI
+import SamUI
 
 nonisolated enum RemoteFolderName {
     static func error(for value: String) -> String? {
@@ -116,14 +116,14 @@ struct RemoteBrowserView: View {
         let cancel = { newFolderName = ""; isShowingNewFolder = false }
         let canCreate = RemoteFolderName.error(for: newFolderName) == nil
         let create = { guard canCreate else { return }; createFolder(); isShowingNewFolder = false }
-        return OnePlusSheet("New Folder", width: .small, close: cancel) {
-            VStack(alignment: .leading, spacing: OnePlusMetrics.actionSpacing) {
-                OnePlusLinearTextField("Folder name", text: $newFolderName, autofocus: true, onSubmit: create)
-                Text(newFolderMessage).linearText(OnePlusLinearMetrics.caption, color: OnePlusLinearColor.secondary)
+        return SamSheet("New Folder", width: .small, close: cancel) {
+            VStack(alignment: .leading, spacing: SamMetrics.actionSpacing) {
+                SamLinearTextField("Folder name", text: $newFolderName, autofocus: true, onSubmit: create)
+                Text(newFolderMessage).linearText(SamLinearMetrics.caption, color: SamLinearColor.secondary)
             }
         } footer: {
-            Button("Cancel", action: cancel).buttonStyle(OnePlusLinearButtonStyle(.push))
-            Button("Create", action: create).buttonStyle(OnePlusLinearButtonStyle(.pushProminent))
+            Button("Cancel", action: cancel).buttonStyle(SamLinearButtonStyle(.push))
+            Button("Create", action: create).buttonStyle(SamLinearButtonStyle(.pushProminent))
                 .keyboardShortcut(.defaultAction).disabled(!canCreate)
         }
         .focusEffectDisabled()
@@ -135,11 +135,11 @@ struct RemoteBrowserView: View {
     @ViewBuilder
     private var actions: some View {
         LinearCaption(entries.count == 1 ? "1 item" : "\(entries.count) items")
-        OnePlusLinearIconButton(systemImage: "arrow.clockwise", help: "Refresh", size: OnePlusLinearMetrics.toolbarButton) {
+        SamLinearIconButton(systemImage: "arrow.clockwise", help: "Refresh", size: SamLinearMetrics.toolbarButton) {
             Task { await load() }
         }
         .disabled(isBusy || manager.client == nil)
-        OnePlusMenuButton("More remote actions", variant: .borderedIcon, items: [
+        SamMenuButton("More remote actions", variant: .borderedIcon, items: [
             .item(.init("Remote Settings…") { isShowingSettings = true }),
             .item(.init("Clean Up by Ignore Rules…") { isShowingCleanup = true })
         ])
@@ -148,10 +148,10 @@ struct RemoteBrowserView: View {
             folderCreationError = nil
             isShowingNewFolder = true
         }
-        .buttonStyle(OnePlusLinearButtonStyle(.soft))
+        .buttonStyle(SamLinearButtonStyle(.soft))
         .disabled(isBusy || manager.client == nil)
         Button("Upload") { chooseUpload() }
-            .buttonStyle(OnePlusLinearButtonStyle(.soft))
+            .buttonStyle(SamLinearButtonStyle(.soft))
             .disabled(isBusy || manager.client == nil)
             .help("Drag files and folders from Finder. Save or export Mail and Photos items as local files first.")
     }
@@ -162,15 +162,15 @@ struct RemoteBrowserView: View {
                 breadcrumbButton(isCurrent: pathComponents.isEmpty, destination: "") {
                     HStack(spacing: 5) {
                         Image(systemName: remote.icon)
-                            .font(.system(size: OnePlusLinearMetrics.caption))
+                            .font(.system(size: SamLinearMetrics.caption))
                         Text(remote.name)
                     }
                 }
 
                 ForEach(pathComponents.indices, id: \.self) { index in
                     Image(systemName: "chevron.right")
-                        .font(.system(size: OnePlusLinearMetrics.caption))
-                        .foregroundStyle(OnePlusLinearColor.muted)
+                        .font(.system(size: SamLinearMetrics.caption))
+                        .foregroundStyle(SamLinearColor.muted)
 
                     let isCurrent = index == pathComponents.count - 1
                     breadcrumbButton(
@@ -195,8 +195,8 @@ struct RemoteBrowserView: View {
             navigate(to: destination)
         } label: {
             label()
-                .font(.system(size: OnePlusLinearMetrics.body, weight: isCurrent ? .medium : .regular))
-                .foregroundStyle(isCurrent ? OnePlusLinearColor.ink : OnePlusLinearColor.secondary)
+                .font(.system(size: SamLinearMetrics.body, weight: isCurrent ? .medium : .regular))
+                .foregroundStyle(isCurrent ? SamLinearColor.ink : SamLinearColor.secondary)
                 .lineLimit(1)
                 .contentShape(Rectangle())
         }
@@ -207,9 +207,9 @@ struct RemoteBrowserView: View {
     // MARK: Content
 
     private var contentArea: some View {
-        VStack(spacing: OnePlusLinearMetrics.sectionGap) {
+        VStack(spacing: SamLinearMetrics.sectionGap) {
             if let folderCreationError {
-                OnePlusLinearBanner(.error, title: folderCreationError) {
+                SamLinearBanner(.error, title: folderCreationError) {
                     Button("Dismiss") { self.folderCreationError = nil }
                 }
             }
@@ -219,7 +219,7 @@ struct RemoteBrowserView: View {
             } trailing: {
                 actions
             }
-            OnePlusLinearList {
+            SamLinearList {
                 ZStack {
                     if isLoading {
                         ProgressView()
@@ -227,7 +227,7 @@ struct RemoteBrowserView: View {
                     } else if let errorMessage {
                         errorState(errorMessage)
                     } else if entries.isEmpty {
-                        OnePlusLinearEmptyState("Empty folder", systemImage: "folder")
+                        SamLinearEmptyState("Empty folder", systemImage: "folder")
                     } else {
                         entryList
                     }
@@ -253,17 +253,17 @@ struct RemoteBrowserView: View {
         .overlay(alignment: .bottom) { statusFeedback }
     }
 
-    private var entryList: OnePlusNativeTable {
-        let rows: [OnePlusTableItem] = visibleEntries.map {
-            OnePlusTableItem(id: $0.id, cells: [$0.entry.name, $0.size, $0.modified], symbol: $0.entry.icon)
+    private var entryList: SamNativeTable {
+        let rows: [SamTableItem] = visibleEntries.map {
+            SamTableItem(id: $0.id, cells: [$0.entry.name, $0.size, $0.modified], symbol: $0.entry.icon)
         }
         let onOpen: ((Set<String>) -> Void)? = selectedEntry == nil || isBusy || manager.client == nil ? nil : { openSelection($0) }
         let onPreview: ((Set<String>) -> Void)? = canQuickLook ? { quickLookSelection($0) } : nil
-        return OnePlusNativeTable(
+        return SamNativeTable(
             columns: [
-                OnePlusGridColumn("Name", width: 240, textColor: OnePlusLinearColor.ink),
-                OnePlusGridColumn("Size", width: 92, trailing: true, textRole: .mono),
-                OnePlusGridColumn("Modified", width: 116, trailing: true, textRole: .mono)
+                SamGridColumn("Name", width: 240, textColor: SamLinearColor.ink),
+                SamGridColumn("Size", width: 92, trailing: true, textRole: .mono),
+                SamGridColumn("Modified", width: 116, trailing: true, textRole: .mono)
             ],
             rows: rows,
             selection: $selection,
@@ -305,43 +305,43 @@ struct RemoteBrowserView: View {
         NSPasteboard.general.setString(paths.joined(separator: "\n"), forType: .string)
     }
 
-    private func entryActions(_ ids: Set<String>) -> [OnePlusTableAction] {
+    private func entryActions(_ ids: Set<String>) -> [SamTableAction] {
         guard !ids.isEmpty else { return [] }
-        var actions: [OnePlusTableAction] = []
+        var actions: [SamTableAction] = []
         if ids.count == 1, let entry = entries.first(where: { ids.contains($0.path) }) {
-            actions.append(OnePlusTableAction(entry.isDir ? "Open" : "Quick Look", enabled: !isBusy && manager.client != nil) {
+            actions.append(SamTableAction(entry.isDir ? "Open" : "Quick Look", enabled: !isBusy && manager.client != nil) {
                 open(entry)
             })
         }
-        actions.append(OnePlusTableAction(ids.count == 1 ? "Copy Path" : "Copy Paths", enabled: !isBusy) { copyPaths(ids) })
+        actions.append(SamTableAction(ids.count == 1 ? "Copy Path" : "Copy Paths", enabled: !isBusy) { copyPaths(ids) })
         return actions
     }
 
     private func errorState(_ message: String) -> some View {
-        OnePlusLinearEmptyState(message, systemImage: "exclamationmark.triangle") {
+        SamLinearEmptyState(message, systemImage: "exclamationmark.triangle") {
             Button("Retry") { Task { await load() } }
-                .buttonStyle(OnePlusLinearButtonStyle(.soft))
+                .buttonStyle(SamLinearButtonStyle(.soft))
         }
     }
 
     // MARK: Drop feedback
 
     private var dropOverlay: some View {
-        RoundedRectangle(cornerRadius: OnePlusLinearMetrics.appletGroupRadius)
-            .fill(OnePlusLinearColor.fillRowHover)
+        RoundedRectangle(cornerRadius: SamLinearMetrics.appletGroupRadius)
+            .fill(SamLinearColor.fillRowHover)
             .overlay(
-                RoundedRectangle(cornerRadius: OnePlusLinearMetrics.appletGroupRadius)
-                    .strokeBorder(OnePlusLinearColor.lineStrong, style: StrokeStyle(lineWidth: 1, dash: [6, 4]))
+                RoundedRectangle(cornerRadius: SamLinearMetrics.appletGroupRadius)
+                    .strokeBorder(SamLinearColor.lineStrong, style: StrokeStyle(lineWidth: 1, dash: [6, 4]))
             )
             .overlay(
-                VStack(spacing: OnePlusLinearSpace.row) {
+                VStack(spacing: SamLinearSpace.row) {
                     Image(systemName: "arrow.down.circle")
-                        .foregroundStyle(OnePlusLinearColor.ink)
+                        .foregroundStyle(SamLinearColor.ink)
                     Text("Drop Finder files or folders to upload to \(remote.name):\(path)")
                         .linearText(weight: .semibold)
                 }
             )
-            .padding(OnePlusLinearMetrics.appletRowGap)
+            .padding(SamLinearMetrics.appletRowGap)
             .allowsHitTesting(false)
     }
 
@@ -349,10 +349,10 @@ struct RemoteBrowserView: View {
     private var statusFeedback: some View {
         VStack(spacing: 0) {
             if let fetchingPreviewName {
-                OnePlusToast("Fetching \(fetchingPreviewName)…", systemImage: "arrow.down.circle")
+                SamToast("Fetching \(fetchingPreviewName)…", systemImage: "arrow.down.circle")
             }
             if queuedUploadCount > 0 {
-                OnePlusToast(queuedUploadCount == 1
+                SamToast(queuedUploadCount == 1
                     ? "Transfer queued. View it in Transfers."
                     : "\(queuedUploadCount) transfers queued. View them in Transfers.")
             }

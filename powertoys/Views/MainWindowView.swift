@@ -1,5 +1,5 @@
 import SwiftUI
-import OnePlusUI
+import SamUI
 
 struct MainWindowView: View {
     var body: some View {

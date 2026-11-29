@@ -1,5 +1,5 @@
 import AppKit
-import OnePlusUI
+import SamUI
 import XCTest
 @testable import powertoys
 
@@ -23,7 +23,7 @@ final class ToolGlyphTests: XCTestCase {
         }
         // Tool glyphs use the shared status tokens; the main icon is a 16 pt canvas with 13.6 pt ink (DESIGN.md).
         let images = try ToolGlyph.allCases.map {
-            (try XCTUnwrap(StatusItemIcon.symbol($0.symbol)), OnePlusMenuMetrics.statusIconSize, OnePlusMenuMetrics.statusIconInkSize)
+            (try XCTUnwrap(StatusItemIcon.symbol($0.symbol)), SamMenuMetrics.statusIconSize, SamMenuMetrics.statusIconInkSize)
         } + [(StatusItemIcon.main, CGFloat(16), CGFloat(13.6))]
         for (image, side, ink) in images {
             XCTAssertTrue(image.isTemplate)

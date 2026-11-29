@@ -1,5 +1,5 @@
 import AppKit
-import OnePlusUI
+import SamUI
 import SwiftData
 import SwiftUI
 
@@ -53,7 +53,7 @@ struct ActivityView: View {
     @State private var ascending = false
     @State private var details: TransferDetails?
     @State private var showDetails = false
-    @State private var rows: [OnePlusTableItem] = []
+    @State private var rows: [SamTableItem] = []
     @State private var aggregateBytes: Int64 = 0
     @State private var projectionTask: Task<Void, Never>?
 
@@ -64,25 +64,25 @@ struct ActivityView: View {
     var body: some View {
         RSyncFixedPane {
             RSyncPageToolbar {
-                OnePlusLinearSearchField("Search activity", text: $search, focusTrigger: searchFocus, style: .applet)
+                SamLinearSearchField("Search activity", text: $search, focusTrigger: searchFocus, style: .applet)
                     .frame(width: RSyncPaneMetrics.searchWidth)
             } trailing: {
                 LinearCaption("\(records.count) transfers · \(RcloneFormat.bytes(aggregateBytes)) moved")
             }
             if records.isEmpty {
-                OnePlusLinearEmptyState("No activity yet", systemImage: "clock.arrow.circlepath")
+                SamLinearEmptyState("No activity yet", systemImage: "clock.arrow.circlepath")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                OnePlusLinearList {
-                    OnePlusNativeTable(
+                SamLinearList {
+                    SamNativeTable(
                         columns: [
-                            OnePlusGridColumn("Time", width: 176, textRole: .mono),
-                            OnePlusGridColumn("Operation", width: 100),
-                            OnePlusGridColumn("Source", width: 188, textRole: .mono, textColor: OnePlusLinearColor.ink),
-                            OnePlusGridColumn("Destination", width: 200, textRole: .mono),
-                            OnePlusGridColumn("Size", width: 88, trailing: true),
-                            OnePlusGridColumn("Duration", width: 88, trailing: true),
-                            OnePlusGridColumn("Result", width: 96)
+                            SamGridColumn("Time", width: 176, textRole: .mono),
+                            SamGridColumn("Operation", width: 100),
+                            SamGridColumn("Source", width: 188, textRole: .mono, textColor: SamLinearColor.ink),
+                            SamGridColumn("Destination", width: 200, textRole: .mono),
+                            SamGridColumn("Size", width: 88, trailing: true),
+                            SamGridColumn("Duration", width: 88, trailing: true),
+                            SamGridColumn("Result", width: 96)
                         ],
                         rows: rows,
                         selection: $selection,
@@ -125,7 +125,7 @@ struct ActivityView: View {
                 Self.prepare(snapshots, search: search, sortColumn: sortColumn, ascending: ascending)
             }.value
             guard !Task.isCancelled else { return }
-            rows = prepared.rows.map { OnePlusTableItem(id: $0.id, cells: $0.cells, symbol: $0.symbol) }
+            rows = prepared.rows.map { SamTableItem(id: $0.id, cells: $0.cells, symbol: $0.symbol) }
             aggregateBytes = prepared.totalBytes
         }
     }
@@ -193,18 +193,18 @@ struct ActivityView: View {
         showDetails = true
     }
 
-    private func actions(_ ids: Set<String>) -> [OnePlusTableAction] {
+    private func actions(_ ids: Set<String>) -> [SamTableAction] {
         guard let id = ids.first, let record = record(for: id) else { return [] }
         return [
-            OnePlusTableAction("Transfer Info…") {
+            SamTableAction("Transfer Info…") {
                 details = TransferDetails(record: record)
                 showDetails = true
             },
-            OnePlusTableAction("Copy Row") {
+            SamTableAction("Copy Row") {
                 copy("\(record.operation.displayName) · \(record.sourceDisplay) → \(record.destinationDisplay) · \(record.state.displayName)")
             },
-            OnePlusTableAction("Copy Source") { copy(record.sourceDisplay) },
-            OnePlusTableAction("Copy Destination") { copy(record.destinationDisplay) }
+            SamTableAction("Copy Source") { copy(record.sourceDisplay) },
+            SamTableAction("Copy Destination") { copy(record.destinationDisplay) }
         ]
     }
 

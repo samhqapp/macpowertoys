@@ -1,4 +1,4 @@
-import OnePlusUI
+import SamUI
 import SwiftUI
 
 enum InputControlState {
@@ -31,7 +31,7 @@ enum InputControlState {
         }
     }
 
-    var status: OnePlusStatus.State {
+    var status: SamStatus.State {
         switch self {
         case .disabled, .passthrough: .offline
         case .permissionNeeded, .unavailable: .warning
@@ -44,7 +44,7 @@ struct InputStateLabel: View {
     let state: InputControlState
 
     var body: some View {
-        OnePlusStatus(state.title, state: state.status)
+        SamStatus(state.title, state: state.status)
     }
 }
 
@@ -73,8 +73,8 @@ struct InputDeviceCard: View {
     @ViewBuilder
     var body: some View {
         if device == nil {
-            OnePlusLinearAppletGroup {
-                OnePlusLinearAppletRow("No \(kind.rawValue.lowercased()) detected") { EmptyView() }
+            SamLinearAppletGroup {
+                SamLinearAppletRow("No \(kind.rawValue.lowercased()) detected") { EmptyView() }
             }
         } else {
             deviceContent
@@ -82,12 +82,12 @@ struct InputDeviceCard: View {
     }
 
     private var deviceContent: some View {
-        OnePlusLinearAppletSection(device?.name ?? kind.rawValue) {
-            OnePlusLinearAppletRow("Control") { InputStateLabel(state: state) }
+        SamLinearAppletSection(device?.name ?? kind.rawValue) {
+            SamLinearAppletRow("Control") { InputStateLabel(state: state) }
             ForEach(rows, id: \.label) { row in
-                OnePlusLinearAppletRow(row.label, value: row.value)
+                SamLinearAppletRow(row.label, value: row.value)
             }
-            OnePlusLinearAppletRow("Scroll profile", value: profile.enabled ? "Enabled" : "Off")
+            SamLinearAppletRow("Scroll profile", value: profile.enabled ? "Enabled" : "Off")
         }
     }
 
@@ -158,11 +158,11 @@ struct InputKeyboardCard: View {
     @State private var details = InputKeyboardDetails(keyRepeat: nil, standardFunctionKeys: nil)
 
     var body: some View {
-        OnePlusLinearAppletSection("Keyboard") {
-            OnePlusLinearAppletRow("Control") { OnePlusStatus("System managed", state: .online) }
-            OnePlusLinearAppletRow("Connection", value: "Managed by macOS")
-            OnePlusLinearAppletRow("Key repeat", value: details.keyRepeat)
-            OnePlusLinearAppletRow("Function keys", value: details.functionKeys)
+        SamLinearAppletSection("Keyboard") {
+            SamLinearAppletRow("Control") { SamStatus("System managed", state: .online) }
+            SamLinearAppletRow("Connection", value: "Managed by macOS")
+            SamLinearAppletRow("Key repeat", value: details.keyRepeat)
+            SamLinearAppletRow("Function keys", value: details.functionKeys)
         }
         .task {
             let loaded = await Task.detached(priority: .utility) {
@@ -182,18 +182,18 @@ struct InputScrollProfileCard: View {
     var body: some View { linearContent }
 
     private var linearContent: some View {
-        OnePlusLinearAppletSection(title) {
-            OnePlusLinearAppletRow("Use this profile", detail: deviceDetail, systemImage: "power") {
-                Toggle("Use \(title.lowercased()) profile", isOn: $profile.enabled).toggleStyle(OnePlusLinearSwitchStyle())
+        SamLinearAppletSection(title) {
+            SamLinearAppletRow("Use this profile", detail: deviceDetail, systemImage: "power") {
+                Toggle("Use \(title.lowercased()) profile", isOn: $profile.enabled).toggleStyle(SamLinearSwitchStyle())
             }
             .help("Apply this profile to \(title.lowercased()) scroll events.")
-            OnePlusLinearAppletRow("Direction", systemImage: "arrow.up.arrow.down") {
-                OnePlusLinearSegmented(choices: [(false, "System"), (true, "Reversed")], selection: $profile.reverseVertical,
+            SamLinearAppletRow("Direction", systemImage: "arrow.up.arrow.down") {
+                SamLinearSegmented(choices: [(false, "System"), (true, "Reversed")], selection: $profile.reverseVertical,
                                        accessibilityLabel: "\(title) scroll direction", sizing: .fitted)
             }
             .help("Keep the macOS scroll direction or reverse it.")
             .disabled(!profile.enabled)
-            OnePlusLinearAppletSliderRow("Scroll speed", value: $profile.speed, in: 0.35...3, step: 0.05,
+            SamLinearAppletSliderRow("Scroll speed", value: $profile.speed, in: 0.35...3, step: 0.05,
                                          systemImage: "speedometer") {
                 $0.formatted(.number.precision(.fractionLength(2)))
             }
@@ -212,8 +212,8 @@ struct InputScrollProfileCard: View {
 
     private func linearSwitch(_ label: String, _ accessibilityLabel: String, _ isOn: Binding<Bool>, glyph: String, help: String,
                               enabled: Bool) -> some View {
-        OnePlusLinearAppletRow(label, systemImage: glyph) {
-            Toggle(accessibilityLabel, isOn: isOn).toggleStyle(OnePlusLinearSwitchStyle())
+        SamLinearAppletRow(label, systemImage: glyph) {
+            Toggle(accessibilityLabel, isOn: isOn).toggleStyle(SamLinearSwitchStyle())
         }
         .help(help)
         .disabled(!enabled)

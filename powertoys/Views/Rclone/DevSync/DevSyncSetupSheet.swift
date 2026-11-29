@@ -5,7 +5,7 @@
 
 import AppKit
 import SwiftUI
-import OnePlusUI
+import SamUI
 
 enum DevSetupStep: Int, CaseIterable, Identifiable {
     case roots
@@ -212,7 +212,7 @@ struct DevSyncSetupSheet: View {
     @State private var model: DevSyncSetupModel?
 
     var body: some View {
-        OnePlusLinearSheet("Dev Sync Setup", width: .medium, close: { dismiss() }) {
+        SamLinearSheet("Dev Sync Setup", width: .medium, close: { dismiss() }) {
             if let model {
                 VStack(alignment: .leading, spacing: 16) {
                     stepLabel(model)
@@ -223,18 +223,18 @@ struct DevSyncSetupSheet: View {
                         DevSyncSetupStepContent(model: model)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .onePlusScrollIndicators()
+                    .samScrollIndicators()
                     .frame(maxHeight: .infinity)
                 }
-                .frame(height: OnePlusLinearSpace.page * 16)
+                .frame(height: SamLinearSpace.page * 16)
             }
         } footer: {
             if let model {
                 Button("Back") { model.back() }
-                    .buttonStyle(OnePlusLinearButtonStyle(.push))
+                    .buttonStyle(SamLinearButtonStyle(.push))
                     .disabled(model.step == .roots || model.isWorking)
                 Button("Cancel") { dismiss() }
-                    .buttonStyle(OnePlusLinearButtonStyle(.push))
+                    .buttonStyle(SamLinearButtonStyle(.push))
                     .keyboardShortcut(.cancelAction)
                 Button(model.primaryActionTitle) {
                     Task {
@@ -245,7 +245,7 @@ struct DevSyncSetupSheet: View {
                     }
                 }
                 .keyboardShortcut(.defaultAction)
-                .buttonStyle(OnePlusLinearButtonStyle(.push))
+                .buttonStyle(SamLinearButtonStyle(.push))
                 .disabled(!model.canContinue)
             }
         }
@@ -291,16 +291,16 @@ private struct DevSyncSetupRootsStep: View {
     @Bindable var model: DevSyncSetupModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: OnePlusLinearMetrics.appletSectionGap) {
-            OnePlusLinearAppletGroup {
-                OnePlusLinearAppletRow("Pair name") {
-                    OnePlusLinearTextField("Pair name", text: $model.draft.displayName)
-                        .frame(width: OnePlusLinearControlWidth.wide)
+        VStack(alignment: .leading, spacing: SamLinearMetrics.appletSectionGap) {
+            SamLinearAppletGroup {
+                SamLinearAppletRow("Pair name") {
+                    SamLinearTextField("Pair name", text: $model.draft.displayName)
+                        .frame(width: SamLinearControlWidth.wide)
                 }
-                OnePlusLinearAppletRow("Mode", detail: model.draft.mode.summary) {
-                    OnePlusLinearSelect(choices: DevSyncMode.allCases.map { ($0, $0.displayName) },
+                SamLinearAppletRow("Mode", detail: model.draft.mode.summary) {
+                    SamLinearSelect(choices: DevSyncMode.allCases.map { ($0, $0.displayName) },
                                         selection: $model.draft.mode, accessibilityLabel: "Mode",
-                                        width: OnePlusLinearControlWidth.wide)
+                                        width: SamLinearControlWidth.wide)
                 }
                 rootRow(title: "Internal root", url: model.draft.internalURL) { model.draft.internalURL = $0 }
                 rootRow(title: "External root", url: model.draft.externalURL) { model.draft.externalURL = $0 }
@@ -323,13 +323,13 @@ private struct DevSyncSetupRootsStep: View {
     }
 
     private func rootRow(title: String, url: URL?, set: @escaping (URL) -> Void) -> some View {
-        OnePlusLinearAppletRow(title) {
+        SamLinearAppletRow(title) {
             LinearCaption(url?.path ?? "No folder selected", monospaced: url != nil)
             Button("Choose…") {
                 guard let chosen = DevSyncSetupSheet.chooseDirectory() else { return }
                 set(chosen)
             }
-            .buttonStyle(OnePlusLinearButtonStyle(.soft))
+            .buttonStyle(SamLinearButtonStyle(.soft))
             .accessibilityLabel("Choose \(title)")
         }
     }
@@ -376,7 +376,7 @@ private struct DevSyncSetupCompatibilityStep: View {
             }
             ForEach(model.compatibilityNotes, id: \.self) { note in
                 Label(note, systemImage: "info.circle")
-                    .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+                    .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
             }
             if capabilities.fidelity == .blocked {
                 DevSyncIssueStrip(message: "This pair cannot sync until both drives support the required file features.")
@@ -403,7 +403,7 @@ private struct DevSyncSetupCompatibilityStep: View {
                 DevSyncValueRow(label: "Time precision", value: "\(volume.modifyWindowSeconds)s")
             } else {
                 Text("Not probed")
-                    .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.muted)
+                    .linearText(SamLinearMetrics.control, color: SamLinearColor.muted)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -418,12 +418,12 @@ private struct DevSyncSetupProjectsStep: View {
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 16) {
             Image(systemName: "info.circle")
-                .foregroundStyle(OnePlusLinearColor.secondary)
+                .foregroundStyle(SamLinearColor.secondary)
                 .help("Everything under the internal root syncs. Repositories sync as units; other files and folders sync as one unit. The skip list excludes caches, dependencies, build outputs and tmp. Git-tracked files still sync.")
                 .accessibilityLabel("About project discovery")
             if model.groups.isEmpty {
                 Text(model.isWorking ? "Looking for repositories…" : "No repositories found in these roots.")
-                    .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+                    .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
             }
             ForEach(model.groups) { group in
                 LazyVStack(alignment: .leading, spacing: 8) {
@@ -452,16 +452,16 @@ private struct DevSyncSetupProjectItemRow: View {
 
                 if item.includedBytes + item.excludedBytes > 0 {
                     Text("\(RcloneFormat.bytes(item.includedBytes)) included · \(RcloneFormat.bytes(item.excludedBytes)) excluded")
-                        .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+                        .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
                 }
 
                 Text(item.residency?.displayName ?? item.candidateKind?.displayName ?? item.kind.displayName)
-                    .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+                    .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
             }
 
             Text(item.relativePath.isEmpty ? "loose files and folders outside repositories" : item.relativePath)
-                .font(.system(size: OnePlusLinearMetrics.control, design: .monospaced))
-                .foregroundStyle(OnePlusLinearColor.secondary)
+                .font(.system(size: SamLinearMetrics.control, design: .monospaced))
+                .foregroundStyle(SamLinearColor.secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .textSelection(.enabled)
@@ -469,24 +469,24 @@ private struct DevSyncSetupProjectItemRow: View {
 
             ForEach(item.warnings, id: \.self) { warning in
                 Label(warning.displayName, systemImage: "exclamationmark.triangle.fill")
-                    .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.warning)
+                    .linearText(SamLinearMetrics.control, color: SamLinearColor.warning)
             }
 
             if let target = item.adoptableLinkTarget {
-                HStack(spacing: OnePlusLinearMetrics.appletRowGap) {
+                HStack(spacing: SamLinearMetrics.appletRowGap) {
                     LinearCaption("Adopt link to \(target)")
                     Toggle("Adopt link to \(target)", isOn: Binding(
                         get: { model.isAdoptingLink(item) },
                         set: { model.setAdoptingLink($0, for: item) }
                     ))
                     .labelsHidden()
-                    .toggleStyle(OnePlusLinearSwitchStyle())
+                    .toggleStyle(SamLinearSwitchStyle())
                 }
             }
         }
-        .padding(OnePlusLinearSpace.section)
+        .padding(SamLinearSpace.section)
         .linearGroupRowHover()
-        .overlay(alignment: .bottom) { OnePlusLinearColor.lineSoft.frame(height: 1) }
+        .overlay(alignment: .bottom) { SamLinearColor.lineSoft.frame(height: 1) }
     }
 }
 
@@ -505,14 +505,14 @@ private struct DevSyncSetupPreviewStep: View {
                 }
                 ForEach(preview.warnings, id: \.self) { warning in
                     Label(warning, systemImage: "exclamationmark.triangle.fill")
-                        .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.warning)
+                        .linearText(SamLinearMetrics.control, color: SamLinearColor.warning)
                 }
                 if !preview.scanComplete {
                     DevSyncIssueStrip(message: "Some folders could not be read. Deletions stay disabled until a complete scan succeeds.")
                 }
             } else {
                 Text("Building the preview…")
-                    .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+                    .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
             }
         }
     }
@@ -558,8 +558,8 @@ private struct DevSyncSetupPreviewStep: View {
             DevSyncSectionHeader(title: "Sensitive files included")
             ForEach(paths.prefix(20), id: \.self) { path in
                 Text(path)
-                    .font(.system(size: OnePlusLinearMetrics.control, design: .monospaced))
-                    .foregroundStyle(OnePlusLinearColor.secondary)
+                    .font(.system(size: SamLinearMetrics.control, design: .monospaced))
+                    .foregroundStyle(SamLinearColor.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .textSelection(.enabled)
@@ -575,15 +575,15 @@ struct DevSyncIssueStrip: View {
     let message: String
 
     var body: some View {
-        OnePlusLinearBanner(.warning, title: message) { EmptyView() }
+        SamLinearBanner(.warning, title: message) { EmptyView() }
     }
 }
 
 private extension View {
     /// A padded block of value rows in one filled group.
     func devSyncGroup() -> some View {
-        OnePlusLinearAppletGroup {
-            self.padding(OnePlusLinearMetrics.appletRowPadding).frame(maxWidth: .infinity, alignment: .leading)
+        SamLinearAppletGroup {
+            self.padding(SamLinearMetrics.appletRowPadding).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }

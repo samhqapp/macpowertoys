@@ -1,5 +1,5 @@
 import SwiftUI
-import OnePlusUI
+import SamUI
 
 struct HomeView: View {
     @Environment(\.appearsActive) private var appearsActive
@@ -28,17 +28,17 @@ struct HomeView: View {
                             searchFocusTrigger: searchFocusTrigger)
         } content: {
             VStack(spacing: 0) {
-                OnePlusLinearPaneToolbar(title: pageTitle, canGoBack: !history.back.isEmpty,
+                SamLinearPaneToolbar(title: pageTitle, canGoBack: !history.back.isEmpty,
                                          canGoForward: !history.forward.isEmpty, back: goBack, forward: goForward) {
                     toolbarTabs
                 }
                 .accessibilityIdentifier("main.toolbar")
-                OnePlusLinearPageSwitch(selectedTool) { content }
+                SamLinearPageSwitch(selectedTool) { content }
             }
         }
-        .onePlusLinearMotion(.spring)
+        .samLinearMotion(.spring)
         .modifier(MainPageStorage(save: saveSelectedPage))
-        .onePlusLiveUpdates()
+        .samLiveUpdates()
         .onChange(of: storedPage) { _, page in selectedPage = page }
         .background { keyboardActions }
         .focusedSceneValue(\.appOpenSettings, { openPage("settings") })
@@ -103,7 +103,7 @@ struct HomeView: View {
             // One identity per tool: a reused pane keeps the last tool's scroll offset and tab key.
             ToolAboutView(toolId: toolID).id(toolID)
         default:
-            OnePlusEmptyState("Select a tool", systemImage: "wrench.adjustable",
+            SamEmptyState("Select a tool", systemImage: "wrench.adjustable",
                               caption: "Choose a tool from the sidebar.")
         }
     }
@@ -112,7 +112,7 @@ struct HomeView: View {
         switch selectedTool {
         case "all-tools": MainCatalogTabs(filter: $filter)
         case "settings":
-            OnePlusLinearTextTabs(tabs: MainSettingsView.tabs, selection: settingsTab)
+            SamLinearTextTabs(tabs: MainSettingsView.tabs, selection: settingsTab)
                 .accessibilityLabel("Settings page")
         case let id?:
             if let tool = ToolRegistry.tool(for: id) { MainToolEnableSwitch(tool: tool) }
@@ -191,7 +191,7 @@ struct HomeView: View {
 }
 
 private struct MainPageStorage: ViewModifier {
-    @Environment(\.onePlusIsVisible) private var isVisible
+    @Environment(\.samIsVisible) private var isVisible
     let save: () -> Void
 
     func body(content: Content) -> some View {

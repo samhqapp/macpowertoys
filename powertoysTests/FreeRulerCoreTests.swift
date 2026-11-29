@@ -2,7 +2,7 @@ import AppKit
 import Carbon.HIToolbox
 import SwiftUI
 import XCTest
-import OnePlusUI
+import SamUI
 @testable import powertoys
 
 @MainActor
@@ -1020,7 +1020,7 @@ final class FreeRulerCoreTests: XCTestCase {
         XCTAssertEqual(controlsView.selectedVerticalLength, 2.75 * NSScreen.defaultDpi, accuracy: 0.0001)
     }
 
-    func testRulerSettingsControlsUseOnePlusSectionsAndAlignedRows() throws {
+    func testRulerSettingsControlsUseSamSectionsAndAlignedRows() throws {
         let controlsView = RulerSettingsControlsView(frame: NSRect(x: 0, y: 0, width: 388, height: 386))
         controlsView.configureForRulerSettings()
 

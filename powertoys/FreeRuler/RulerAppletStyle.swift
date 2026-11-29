@@ -1,34 +1,34 @@
 import AppKit
 import SwiftUI
-import OnePlusUI
+import SamUI
 
-/// The OnePlusUI applet tokens as AppKit colors for the native Ruler windows.
+/// The SamUI applet tokens as AppKit colors for the native Ruler windows.
 enum RulerAppletColor {
-    static let window = NSColor(OnePlusLinearColor.appletWindow)
-    static let group = NSColor(OnePlusLinearColor.appletGroup)
-    static let line = NSColor(OnePlusLinearColor.appletLine)
-    static let ink = NSColor(OnePlusLinearColor.ink)
-    static let secondary = NSColor(OnePlusLinearColor.appletSecondary)
-    static let muted = NSColor(OnePlusLinearColor.appletMuted)
-    static let softButton = NSColor(OnePlusLinearColor.softButton)
-    static let softButtonHover = NSColor(OnePlusLinearColor.softButtonHover)
-    static let softButtonPressed = NSColor(OnePlusLinearColor.softButtonPressed)
-    static let destructiveText = NSColor(OnePlusLinearColor.destructiveText)
-    static let destructivePressedText = NSColor(OnePlusLinearColor.destructivePressedText)
+    static let window = NSColor(SamLinearColor.appletWindow)
+    static let group = NSColor(SamLinearColor.appletGroup)
+    static let line = NSColor(SamLinearColor.appletLine)
+    static let ink = NSColor(SamLinearColor.ink)
+    static let secondary = NSColor(SamLinearColor.appletSecondary)
+    static let muted = NSColor(SamLinearColor.appletMuted)
+    static let softButton = NSColor(SamLinearColor.softButton)
+    static let softButtonHover = NSColor(SamLinearColor.softButtonHover)
+    static let softButtonPressed = NSColor(SamLinearColor.softButtonPressed)
+    static let destructiveText = NSColor(SamLinearColor.destructiveText)
+    static let destructivePressedText = NSColor(SamLinearColor.destructivePressedText)
 }
 
 enum RulerAppletMetrics {
     static let windowSize = NSSize(width: 420, height: 500)
-    static let titleArea = OnePlusLinearMetrics.appletTitlebar
-    static let centerline = OnePlusMetrics.appletCenterline
+    static let titleArea = SamLinearMetrics.appletTitlebar
+    static let centerline = SamMetrics.appletCenterline
     static let titleAfterZoom: CGFloat = 14
-    static let gutter = OnePlusLinearMetrics.appletGutter
-    static let row = OnePlusLinearMetrics.appletRow
-    static let rowPadding = OnePlusLinearMetrics.appletRowPadding
-    static let groupRadius = OnePlusLinearMetrics.appletGroupRadius
-    static let buttonRadius = OnePlusLinearMetrics.radius
-    static let caption = OnePlusLinearMetrics.appletCaption
-    static let body = OnePlusLinearMetrics.body
+    static let gutter = SamLinearMetrics.appletGutter
+    static let row = SamLinearMetrics.appletRow
+    static let rowPadding = SamLinearMetrics.appletRowPadding
+    static let groupRadius = SamLinearMetrics.appletGroupRadius
+    static let buttonRadius = SamLinearMetrics.radius
+    static let caption = SamLinearMetrics.appletCaption
+    static let body = SamLinearMetrics.body
 }
 
 /// The one place that styles the Ruler applet bodies. Switch, slider, segmented, and stepper drawing are the
@@ -36,7 +36,7 @@ enum RulerAppletMetrics {
 @MainActor
 enum RulerAppletStyle {
     static func apply(to root: NSView) {
-        OnePlusNativeForm.style(root)
+        SamNativeForm.style(root)
         styleText(in: root)
     }
 
@@ -55,7 +55,7 @@ enum RulerAppletStyle {
             label.font = .systemFont(ofSize: RulerAppletMetrics.body)
             label.textColor = RulerAppletColor.ink
             label.lineBreakMode = .byTruncatingTail
-        case let toggle as OnePlusNativeSwitchButton:
+        case let toggle as SamNativeSwitchButton:
             toggle.font = .systemFont(ofSize: RulerAppletMetrics.body)
             toggle.clipsToBounds = false
         case let slider as NSSlider:
@@ -148,7 +148,7 @@ final class RulerAppletWindowView: NSView {
                                    height: RulerAppletMetrics.windowSize.height), display: false)
         }
         guard chrome == nil else { return }
-        let host = NSHostingView(rootView: OnePlusFixedWindowChrome(
+        let host = NSHostingView(rootView: SamFixedWindowChrome(
             contentSize: RulerAppletMetrics.windowSize,
             centerline: RulerAppletMetrics.centerline,
             onZoomTrailingX: { [weak self] zoomTrailing in
@@ -206,12 +206,12 @@ final class RulerAppletButton: NSButton {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let alpha = isEnabled ? 1 : OnePlusMetrics.disabledOpacity
+        let alpha = isEnabled ? 1 : SamMetrics.disabledOpacity
         let shape = NSBezierPath(roundedRect: bounds, xRadius: RulerAppletMetrics.buttonRadius,
                                  yRadius: RulerAppletMetrics.buttonRadius)
         fillColor.withAlphaComponent(fillColor.alphaComponent * alpha).setFill()
         shape.fill()
-        if window?.firstResponder === self, OnePlusFocusPolicy.shared.showsFocus {
+        if window?.firstResponder === self, SamFocusPolicy.shared.showsFocus {
             RulerQuietRaised.drawFocus(bounds, radius: RulerAppletMetrics.buttonRadius)
         }
         let paragraph = NSMutableParagraphStyle()

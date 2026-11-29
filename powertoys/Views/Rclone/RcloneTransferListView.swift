@@ -1,4 +1,4 @@
-import OnePlusUI
+import SamUI
 import SwiftUI
 
 struct RcloneTransferListView: View {
@@ -17,35 +17,35 @@ struct RcloneTransferListView: View {
         let jobs = manager.filteredJobs
         RSyncFixedPane {
             if let message = manager.errorBanner {
-                OnePlusLinearBanner(.error, title: message) {
+                SamLinearBanner(.error, title: message) {
                     Button("Dismiss") { manager.errorBanner = nil }
                 }
             }
 
             if jobs.isEmpty {
                 if RcloneTransferPresentation.showsNewTransferAction(for: manager.filter) {
-                    OnePlusLinearEmptyState(emptyTitle, systemImage: "tray", message: emptyCaption) {
+                    SamLinearEmptyState(emptyTitle, systemImage: "tray", message: emptyCaption) {
                         Button("New Transfer") { manager.isPresentingNewTransfer = true }
-                            .buttonStyle(OnePlusLinearButtonStyle(.soft))
+                            .buttonStyle(SamLinearButtonStyle(.soft))
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    OnePlusLinearEmptyState(emptyTitle, systemImage: "tray", message: emptyCaption)
+                    SamLinearEmptyState(emptyTitle, systemImage: "tray", message: emptyCaption)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             } else {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: OnePlusLinearEditorialMetrics.blockGap) {
+                    VStack(alignment: .leading, spacing: SamLinearEditorialMetrics.blockGap) {
                         if RcloneTransferPresentation.showsNewTransferAction(for: manager.filter) {
                             CloudSyncTiles(active: manager.activeJobs)
-                                .environment(\.onePlusLinearPanelStyle, .fillSteps)
+                                .environment(\.samLinearPanelStyle, .fillSteps)
                         }
-                        OnePlusLinearList {
+                        SamLinearList {
                             ForEach(jobs) { TransferJobRow(job: $0) }
                         }
                     }
                 }
-                .onePlusScrollIndicators()
+                .samScrollIndicators()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -117,13 +117,13 @@ struct RcloneTransferActions: View {
         LinearCaption(subtitle)
         if manager.jobs.contains(where: { $0.state.isTerminal }) {
             Button("Clear finished") { manager.clearFinished() }
-                .buttonStyle(OnePlusLinearButtonStyle(.soft))
+                .buttonStyle(SamLinearButtonStyle(.soft))
         }
         if manager.isGloballyPaused || !manager.activeJobs.isEmpty {
             Button(manager.isGloballyPaused ? "Resume all" : "Pause all") {
                 manager.isGloballyPaused ? manager.resumeAll() : manager.pauseAll()
             }
-            .buttonStyle(OnePlusLinearButtonStyle(.soft))
+            .buttonStyle(SamLinearButtonStyle(.soft))
         }
     }
 }

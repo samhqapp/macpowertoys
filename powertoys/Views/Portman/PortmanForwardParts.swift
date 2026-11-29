@@ -1,4 +1,4 @@
-import OnePlusUI
+import SamUI
 import SwiftUI
 
 /// The Portman Forward tab parts (DESIGN.md "Portman"): every control is a 28 pt raised-keys control, every
@@ -11,7 +11,7 @@ enum PortmanForwardMetrics {
     static let rowHeight: CGFloat = 40
     /// The job switch card (owner pick "5 then 1", 2026-11-23): the one filled key and the full-row switch.
     static let jobKey: CGFloat = 108
-    static let fullRow: CGFloat = TrayPopoverLayout.bodyWidth - 2 * OnePlusLinearMetrics.panelRowInset
+    static let fullRow: CGFloat = TrayPopoverLayout.bodyWidth - 2 * SamLinearMetrics.panelRowInset
     static let captionPad: CGFloat = 2
     static let emptyCaptionBottom: CGFloat = 6
     /// Host card parts (owner picks 2026-11-21, DESIGN.md "Portman").
@@ -33,7 +33,7 @@ enum PortmanForwardMetrics {
 extension View {
     /// The Forward tab controls: the panel's soft-key family (sunken wells, raised keys), all 28 pt, radius 7.
     func portmanForwardLook() -> some View {
-        environment(\.onePlusLinearControlLook, .raisedKeys).onePlusLinearMotion(.quiet)
+        environment(\.samLinearControlLook, .raisedKeys).samLinearMotion(.quiet)
     }
 }
 
@@ -44,7 +44,7 @@ struct PortmanForwardKey: View {
     init(_ title: String, action: @escaping () -> Void) { self.title = title; self.action = action }
     var body: some View {
         Button(action: action) { Text(title).lineLimit(1).frame(width: PortmanForwardMetrics.keyLabel) }
-            .buttonStyle(OnePlusLinearButtonStyle(.soft))
+            .buttonStyle(SamLinearButtonStyle(.soft))
     }
 }
 
@@ -53,8 +53,8 @@ struct PortmanForwardRow<Content: View>: View {
     private let content: Content
     init(@ViewBuilder content: () -> Content) { self.content = content() }
     var body: some View {
-        HStack(spacing: OnePlusLinearMetrics.rowGap) { content }
-            .padding(.horizontal, OnePlusLinearMetrics.panelRowInset)
+        HStack(spacing: SamLinearMetrics.rowGap) { content }
+            .padding(.horizontal, SamLinearMetrics.panelRowInset)
             .frame(minHeight: PortmanForwardMetrics.rowHeight)
     }
 }
@@ -64,7 +64,7 @@ struct PortmanForwardStatus: View {
     private let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
-        Text(text).linearText(OnePlusLinearMetrics.control, weight: .medium, color: OnePlusLinearColor.secondary)
+        Text(text).linearText(SamLinearMetrics.control, weight: .medium, color: SamLinearColor.secondary)
             .lineLimit(1).truncationMode(.middle)
             .frame(maxWidth: .infinity, alignment: .leading)
             .help(text)
@@ -100,7 +100,7 @@ struct PortmanJobPicker: View {
     @Binding var mode: PortmanHostMode
     var body: some View {
         PortmanForwardRow {
-            OnePlusLinearSegmented(choices: PortmanHostMode.allCases.map { ($0, $0.switchTitle) }, selection: $mode,
+            SamLinearSegmented(choices: PortmanHostMode.allCases.map { ($0, $0.switchTitle) }, selection: $mode,
                                    accessibilityLabel: "What to do with this server", width: PortmanForwardMetrics.fullRow)
         }
     }
@@ -111,10 +111,10 @@ struct PortmanForwardCaption: View {
     private let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
-        Text(text).linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.appletSecondary)
+        Text(text).linearText(SamLinearMetrics.control, color: SamLinearColor.appletSecondary)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, OnePlusLinearMetrics.panelRowInset)
+            .padding(.horizontal, SamLinearMetrics.panelRowInset)
             .padding(.vertical, PortmanForwardMetrics.captionPad)
     }
 }
@@ -133,13 +133,13 @@ struct PortmanJobSwitch: View {
     let cancel: () -> Void
 
     var body: some View {
-        OnePlusLinearList(style: .panel) {
+        SamLinearList(style: .panel) {
             PortmanForwardRow {
-                OnePlusLinearTextField("Server or user@IP", text: $host, onSubmit: run)
+                SamLinearTextField("Server or user@IP", text: $host, onSubmit: run)
                     .accessibilityLabel("SSH alias or username at IP address")
                     .help(host.isEmpty ? "SSH alias or username at IP address" : host)
                 if !aliases.isEmpty {
-                    OnePlusLinearSelect(
+                    SamLinearSelect(
                         choices: aliases.map { ($0, $0) },
                         // A picker that fills the field: it always reads "SSH hosts", so the chosen name shows once, uncut.
                         selection: Binding(get: { "" }, set: { host = $0 }),
@@ -151,13 +151,13 @@ struct PortmanJobSwitch: View {
             }
             PortmanJobPicker(mode: $mode)
             PortmanForwardRow {
-                OnePlusLinearTextField("Port, or leave empty", text: $port, onSubmit: run)
+                SamLinearTextField("Port, or leave empty", text: $port, onSubmit: run)
                     .accessibilityLabel("Remote port to forward")
                     .disabled(mode == .monitor)
                 Button(action: scanning ? cancel : run) {
                     Text(title).lineLimit(1).frame(width: PortmanForwardMetrics.jobKey)
                 }
-                .buttonStyle(OnePlusLinearButtonStyle(.filled))
+                .buttonStyle(SamLinearButtonStyle(.filled))
                 .disabled(host.isEmpty && !scanning)
             }
         }
@@ -183,17 +183,17 @@ struct PortmanForwardEmpty: View {
     let add: () -> Void
 
     var body: some View {
-        OnePlusLinearList(style: .panel) {
-            OnePlusLinearEmptyState("Use a server's ports on this Mac", systemImage: "arrow.left.arrow.right",
+        SamLinearList(style: .panel) {
+            SamLinearEmptyState("Use a server's ports on this Mac", systemImage: "arrow.left.arrow.right",
                                     message: "Open a remote port as localhost, or watch the server's CPU and memory.") {
-                Button("Add a server", action: add).buttonStyle(OnePlusLinearButtonStyle(.filled))
+                Button("Add a server", action: add).buttonStyle(SamLinearButtonStyle(.filled))
             }
             if !aliases.isEmpty {
                 Text("Found \(aliases.count) \(aliases.count == 1 ? "server" : "servers") in ~/.ssh/config: \(aliases.joined(separator: ", ")).")
-                    .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.appletSecondary)
+                    .linearText(SamLinearMetrics.control, color: SamLinearColor.appletSecondary)
                     .lineLimit(2).truncationMode(.tail).multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
-                    .padding(.horizontal, OnePlusLinearMetrics.panelRowInset)
+                    .padding(.horizontal, SamLinearMetrics.panelRowInset)
                     .padding(.bottom, PortmanForwardMetrics.emptyCaptionBottom)
             }
         }
@@ -208,11 +208,11 @@ struct PortmanAddServerHeader: View {
 
     var body: some View {
         PortmanForwardRow {
-            OnePlusLinearIconButton(systemImage: "chevron.left", help: "Back", action: back)
+            SamLinearIconButton(systemImage: "chevron.left", help: "Back", action: back)
             Text(title).linearText(weight: .medium).lineLimit(1).truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text(step == .pick ? "Step 1 of 2" : "Step 2 of 2")
-                .linearText(OnePlusLinearMetrics.caption, color: OnePlusLinearColor.panelMuted)
+                .linearText(SamLinearMetrics.caption, color: SamLinearColor.panelMuted)
         }
     }
 }
@@ -225,22 +225,22 @@ struct PortmanAddServerPick: View {
     @State private var other = ""
 
     var body: some View {
-        OnePlusLinearList(style: .panel) {
+        SamLinearList(style: .panel) {
             PortmanAddServerHeader(title: "Add a server", step: .pick, back: back)
             PortmanForwardCaption(hosts.isEmpty ? "Type user@IP, or a Host from ~/.ssh/config."
                                                 : "Pick one from ~/.ssh/config, or type user@IP.")
             ForEach(hosts, id: \.alias) { host in
                 Button { pick(host.alias) } label: {
-                    HStack(spacing: OnePlusLinearMetrics.rowGap) {
-                        OnePlusLinearHostIcon(online: nil)
+                    HStack(spacing: SamLinearMetrics.rowGap) {
+                        SamLinearHostIcon(online: nil)
                         Text(host.alias).linearText().lineLimit(1)
-                        Text(host.hostName).linearText(OnePlusLinearMetrics.caption, color: OnePlusLinearColor.panelMuted)
+                        Text(host.hostName).linearText(SamLinearMetrics.caption, color: SamLinearColor.panelMuted)
                             .lineLimit(1).truncationMode(.middle)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(OnePlusLinearColor.panelMuted)
+                            .foregroundStyle(SamLinearColor.panelMuted)
                     }
-                    .padding(.horizontal, OnePlusLinearMetrics.panelRowInset)
+                    .padding(.horizontal, SamLinearMetrics.panelRowInset)
                     .frame(minHeight: PortmanForwardMetrics.rowHeight)
                     .contentShape(Rectangle())
                 }
@@ -248,7 +248,7 @@ struct PortmanAddServerPick: View {
                 .accessibilityLabel(host.alias)
             }
             PortmanForwardRow {
-                OnePlusLinearTextField("Other: user@IP", text: $other, onSubmit: next)
+                SamLinearTextField("Other: user@IP", text: $other, onSubmit: next)
                     .accessibilityLabel("Other server, user at IP address")
                 PortmanForwardKey("Next", action: next).disabled(!PortmanSSHHost.isValid(other.trimmingCharacters(in: .whitespaces)))
             }
@@ -269,8 +269,8 @@ struct PortmanAddServerError: View {
 
     var body: some View {
         PortmanForwardRow {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(OnePlusLinearColor.destructiveText)
-            Text("Could not connect: \(message)").linearText(OnePlusLinearMetrics.control, weight: .medium)
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(SamLinearColor.destructiveText)
+            Text("Could not connect: \(message)").linearText(SamLinearMetrics.control, weight: .medium)
                 .lineLimit(1).truncationMode(.tail).textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .help(message)
@@ -289,9 +289,9 @@ struct PortmanAddServerStatus: View {
     let connected: Bool
     var body: some View {
         PortmanForwardRow {
-            if connected { Image(systemName: "checkmark.circle.fill").foregroundStyle(OnePlusColor.ok) }
-            Text(text).linearText(OnePlusLinearMetrics.control, weight: .medium,
-                                  color: connected ? OnePlusLinearColor.ink : OnePlusLinearColor.secondary)
+            if connected { Image(systemName: "checkmark.circle.fill").foregroundStyle(SamColor.ok) }
+            Text(text).linearText(SamLinearMetrics.control, weight: .medium,
+                                  color: connected ? SamLinearColor.ink : SamLinearColor.secondary)
                 .lineLimit(1).truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -319,7 +319,7 @@ struct PortmanHostCard: View {
     let actions: PortmanHostCardActions
 
     var body: some View {
-        OnePlusLinearList(style: .panel) {
+        SamLinearList(style: .panel) {
             PortmanHostCardRow(group: group, model: model, expanded: expanded, actions: actions)
                 .overlay(alignment: .bottomLeading) { if !group.children.isEmpty || showsStats { guide(from: .icon) } }
             if showsStats {
@@ -327,8 +327,8 @@ struct PortmanHostCard: View {
                     .overlay(alignment: .leading) { guide(from: .top) }
             }
             PortmanReorderStack(items: group.children, movable: group.saved ? group.host.forwards.count : 0,
-                                lineInsets: EdgeInsets(top: 0, leading: OnePlusLinearMetrics.treeChildInset,
-                                                       bottom: 0, trailing: OnePlusLinearMetrics.panelRowInset),
+                                lineInsets: EdgeInsets(top: 0, leading: SamLinearMetrics.treeChildInset,
+                                                       bottom: 0, trailing: SamLinearMetrics.panelRowInset),
                                 name: { "localhost:\(String($0.spec.localPort))" }, move: actions.move) { child, _ in
                 PortmanForwardChildRow(destination: group.host.destination, child: child, actions: actions)
             } slot: { index in
@@ -344,15 +344,15 @@ struct PortmanHostCard: View {
     /// The tree line: under the host icon it runs from the icon's bottom; in a forward row it ends at the row's
     /// center on the last row, with a tick to the badge.
     private func guide(from start: GuideStart, last: Bool = false, tick: Bool = false) -> some View {
-        let x = OnePlusLinearMetrics.panelRowInset + OnePlusLinearMetrics.hostIcon / 2 - 0.5
+        let x = SamLinearMetrics.panelRowInset + SamLinearMetrics.hostIcon / 2 - 0.5
         return GeometryReader { proxy in
             let height = proxy.size.height
-            let top = start == .icon ? (height + OnePlusLinearMetrics.hostIcon) / 2 + 1 : 0
+            let top = start == .icon ? (height + SamLinearMetrics.hostIcon) / 2 + 1 : 0
             let bottom = last ? height / 2 + 0.5 : height
             ZStack(alignment: .topLeading) {
-                OnePlusLinearColor.lineStrong.frame(width: 1, height: max(0, bottom - top)).offset(x: x, y: top)
+                SamLinearColor.lineStrong.frame(width: 1, height: max(0, bottom - top)).offset(x: x, y: top)
                 if tick {
-                    OnePlusLinearColor.lineStrong.frame(width: OnePlusLinearMetrics.guideTick, height: 1)
+                    SamLinearColor.lineStrong.frame(width: SamLinearMetrics.guideTick, height: 1)
                         .offset(x: x, y: height / 2 - 0.5)
                 }
             }
@@ -371,29 +371,29 @@ private struct PortmanHostCardRow: View {
     @State private var hover = false
 
     var body: some View {
-        HStack(spacing: OnePlusLinearMetrics.rowGap) {
+        HStack(spacing: SamLinearMetrics.rowGap) {
             Button(action: actions.toggleStats) { summary }
                 .buttonStyle(.plain).focusEffectDisabled().disabled(model.tiles.isEmpty)
                 .accessibilityLabel("\(group.host.destination), \(model.caption)")
                 .accessibilityHint(model.tiles.isEmpty ? "" : expanded ? "Hides the charts" : "Shows the charts")
             if group.children.contains(where: { PortmanForwardHealth($0.tunnel).isDown }) {
-                OnePlusLinearIconButton(systemImage: "arrow.clockwise", help: "Reconnect all forwards",
-                                        size: OnePlusLinearMetrics.panelAccessory) { actions.retry(nil) }
+                SamLinearIconButton(systemImage: "arrow.clockwise", help: "Reconnect all forwards",
+                                        size: SamLinearMetrics.panelAccessory) { actions.retry(nil) }
             }
         }
-        .padding(.horizontal, OnePlusLinearMetrics.panelRowInset)
-        .frame(height: OnePlusLinearMetrics.panelTwoLineRow)
+        .padding(.horizontal, SamLinearMetrics.panelRowInset)
+        .frame(height: SamLinearMetrics.panelTwoLineRow)
         .linearRowHover($hover, sample: .rest, enabled: !model.tiles.isEmpty, panelStyle: .fillSteps)
         .help(help)
     }
 
     private var summary: some View {
-        HStack(spacing: OnePlusLinearMetrics.rowGap) {
-            OnePlusLinearHostIcon(online: model.online)
+        HStack(spacing: SamLinearMetrics.rowGap) {
+            SamLinearHostIcon(online: model.online)
             VStack(alignment: .leading, spacing: 0) {
-                Text(group.host.destination).linearText(OnePlusLinearMetrics.control, weight: .semibold)
+                Text(group.host.destination).linearText(SamLinearMetrics.control, weight: .semibold)
                     .lineLimit(1).truncationMode(.middle)
-                Text(model.caption).linearText(OnePlusLinearMetrics.caption, color: OnePlusLinearColor.secondary)
+                Text(model.caption).linearText(SamLinearMetrics.caption, color: SamLinearColor.secondary)
                     .lineLimit(1).truncationMode(.tail)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -401,7 +401,7 @@ private struct PortmanHostCardRow: View {
             if !model.tiles.isEmpty {
                 Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
                     .rotationEffect(.degrees(expanded ? 90 : 0))
-                    .foregroundStyle(OnePlusLinearColor.tertiary)
+                    .foregroundStyle(SamLinearColor.tertiary)
                     .frame(width: PortmanForwardMetrics.chevron)
             }
         }
@@ -412,14 +412,14 @@ private struct PortmanHostCardRow: View {
         switch model.health {
         case .online, .stale:
             if !model.sparkline.isEmpty {
-                OnePlusSparkline(values: model.sparkline, color: OnePlusLinearColor.cpu)
+                SamSparkline(values: model.sparkline, color: SamLinearColor.cpu)
                     .frame(width: PortmanForwardMetrics.sparkline.width, height: PortmanForwardMetrics.sparkline.height)
             }
-            Text(model.memory ?? "").linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+            Text(model.memory ?? "").linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
                 .monospacedDigit().lineLimit(1)
                 .frame(width: PortmanForwardMetrics.memoryColumn, alignment: .trailing)
         case .offline(let label):
-            Text(label).linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.panelMuted).lineLimit(1).fixedSize()
+            Text(label).linearText(SamLinearMetrics.control, color: SamLinearColor.panelMuted).lineLimit(1).fixedSize()
         case .waiting, .unmonitored:
             EmptyView()
         }
@@ -437,24 +437,24 @@ private struct PortmanHostStats: View {
         LazyVGrid(columns: columns, spacing: PortmanForwardMetrics.tileGap) {
             ForEach(tiles, id: \.kind) { tile in
                 let look = Self.look(tile.kind)
-                OnePlusLinearInsetTile(look.title, systemImage: look.symbol, meta: tile.meta, value: tile.value, unit: tile.unit,
-                                       color: look.text, chart: OnePlusLinearChart(
-                                           [OnePlusLinearSeries(tile.series, color: look.color, filled: true)]
-                                               + (tile.secondary.isEmpty ? [] : [OnePlusLinearSeries(tile.secondary, color: OnePlusLinearColor.networkUp, filled: false)]),
-                                           range: tile.range, height: OnePlusLinearMetrics.insetTileChart))
+                SamLinearInsetTile(look.title, systemImage: look.symbol, meta: tile.meta, value: tile.value, unit: tile.unit,
+                                       color: look.text, chart: SamLinearChart(
+                                           [SamLinearSeries(tile.series, color: look.color, filled: true)]
+                                               + (tile.secondary.isEmpty ? [] : [SamLinearSeries(tile.secondary, color: SamLinearColor.networkUp, filled: false)]),
+                                           range: tile.range, height: SamLinearMetrics.insetTileChart))
             }
         }
-        .padding(.leading, OnePlusLinearMetrics.treeChildInset)
-        .padding(.trailing, OnePlusLinearMetrics.panelRowInset)
+        .padding(.leading, SamLinearMetrics.treeChildInset)
+        .padding(.trailing, SamLinearMetrics.panelRowInset)
         .padding(.top, PortmanForwardMetrics.statsTop).padding(.bottom, PortmanForwardMetrics.statsBottom)
     }
 
     private static func look(_ kind: PortmanHostCardModel.Kind) -> (title: String, symbol: String, color: Color, text: Color) {
         switch kind {
-        case .cpu: ("CPU", "cpu", OnePlusLinearColor.cpu, OnePlusLinearColor.cpuText)
-        case .memory: ("Memory", "memorychip", OnePlusLinearColor.memory, OnePlusLinearColor.memory)
-        case .disk: ("Disk", "internaldrive", OnePlusLinearColor.disk, OnePlusLinearColor.disk)
-        case .network: ("Network", "network", OnePlusLinearColor.networkDown, OnePlusLinearColor.networkDown)
+        case .cpu: ("CPU", "cpu", SamLinearColor.cpu, SamLinearColor.cpuText)
+        case .memory: ("Memory", "memorychip", SamLinearColor.memory, SamLinearColor.memory)
+        case .disk: ("Disk", "internaldrive", SamLinearColor.disk, SamLinearColor.disk)
+        case .network: ("Network", "network", SamLinearColor.networkDown, SamLinearColor.networkDown)
         }
     }
 }
@@ -469,35 +469,35 @@ private struct PortmanForwardChildRow: View {
     var body: some View {
         let health = PortmanForwardHealth(child.tunnel)
         let spec = child.spec
-        HStack(spacing: OnePlusLinearMetrics.rowGap) {
+        HStack(spacing: SamLinearMetrics.rowGap) {
             PortmanPortChip(port: spec.localPort)
                 .frame(width: PortmanForwardMetrics.badgeColumn, alignment: .leading)
             HStack(spacing: 6) {
-                Text("localhost:\(String(spec.localPort))").linearText(OnePlusLinearMetrics.control)
+                Text("localhost:\(String(spec.localPort))").linearText(SamLinearMetrics.control)
                 if spec.remotePort != spec.localPort {
-                    Text("→ :\(String(spec.remotePort))").linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.panelMuted)
+                    Text("→ :\(String(spec.remotePort))").linearText(SamLinearMetrics.control, color: SamLinearColor.panelMuted)
                         .monospacedDigit()
                 }
             }
             .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             Text(health.label)
-                .linearText(OnePlusLinearMetrics.control, color: health.isFailed ? OnePlusLinearColor.destructiveText : OnePlusLinearColor.secondary)
+                .linearText(SamLinearMetrics.control, color: health.isFailed ? SamLinearColor.destructiveText : SamLinearColor.secondary)
                 .lineLimit(1).fixedSize()
             switch health {
             case .forwarding:
-                OnePlusLinearIconButton(systemImage: "link", help: "Open localhost:\(String(spec.localPort))",
-                                        size: OnePlusLinearMetrics.panelAccessory) { actions.open(spec.localPort) }
+                SamLinearIconButton(systemImage: "link", help: "Open localhost:\(String(spec.localPort))",
+                                        size: SamLinearMetrics.panelAccessory) { actions.open(spec.localPort) }
             case .connecting:
-                OnePlusLinearIconButton(systemImage: "link", help: "Open localhost:\(String(spec.localPort))",
-                                        size: OnePlusLinearMetrics.panelAccessory, busy: "Connecting") {}
+                SamLinearIconButton(systemImage: "link", help: "Open localhost:\(String(spec.localPort))",
+                                        size: SamLinearMetrics.panelAccessory, busy: "Connecting") {}
             case .stopped, .failed:
-                OnePlusLinearIconButton(systemImage: "arrow.clockwise", help: "Forward again",
-                                        size: OnePlusLinearMetrics.panelAccessory) { actions.retry(child) }
+                SamLinearIconButton(systemImage: "arrow.clockwise", help: "Forward again",
+                                        size: SamLinearMetrics.panelAccessory) { actions.retry(child) }
             }
         }
-        .padding(.leading, OnePlusLinearMetrics.treeChildInset)
-        .padding(.trailing, OnePlusLinearMetrics.panelRowInset)
-        .frame(height: OnePlusLinearMetrics.treeChildRow)
+        .padding(.leading, SamLinearMetrics.treeChildInset)
+        .padding(.trailing, SamLinearMetrics.panelRowInset)
+        .frame(height: SamLinearMetrics.treeChildRow)
         .help("localhost:\(String(spec.localPort)) → \(destination):\(String(spec.remotePort)) · \(child.tunnel.flatMap(\.failureMessage) ?? health.label)")
         .contextMenu {
             if child.tunnel != nil { Button("Stop forwarding") { actions.stop(child) } }

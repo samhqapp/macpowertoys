@@ -1,4 +1,4 @@
-import OnePlusUI
+import SamUI
 import SwiftUI
 
 enum TrayTab: String, CaseIterable, Identifiable {
@@ -39,7 +39,7 @@ struct TrayPopoverView: View {
     private let diagnostic: Bool
     @AppStorage("tray.selectedTab.v2") private var selectedTabID = TrayTab.home.rawValue
     @AppStorage("tray.tabOrder.v2") private var storedTabOrder = ""
-    @Environment(\.onePlusMenuMaximumHeight) private var suppliedCeiling
+    @Environment(\.samMenuMaximumHeight) private var suppliedCeiling
     @State private var cloudJobs: [TransferJob]
     @State private var preparedHomeTools: [String] = []
     @State private var preparedTabs: [TrayTab] = [.home]
@@ -91,8 +91,8 @@ struct TrayPopoverView: View {
                        onMove: move, openSettings: openSettings, openApp: openApp) {
             MainPanelScrollBody { tabContent }
         }
-        .onePlusLiveUpdates()
-        .onePlusPanelTimings(panel: "main", tab: selectedTab.panelID)
+        .samLiveUpdates()
+        .samPanelTimings(panel: "main", tab: selectedTab.panelID)
         .focusedValue(\.appOpenSettings, openSettings)
         .onOpenToolPage(diagnostic ? "menu.main" : nil) { id in
             if let tab = TrayTab(panelID: id), tabs.contains(tab) { select(tab) }
@@ -127,8 +127,8 @@ struct TrayPopoverView: View {
 
     private func select(_ tab: TrayTab) {
         guard tab != selectedTab else { return }
-        if !OnePlusPanelTimings.shared.hasPending("main", tab: tab.panelID) {
-            OnePlusPanelTimings.shared.begin(panel: "main", operation: .tabSwitch, tab: tab.panelID)
+        if !SamPanelTimings.shared.hasPending("main", tab: tab.panelID) {
+            SamPanelTimings.shared.begin(panel: "main", operation: .tabSwitch, tab: tab.panelID)
         }
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
@@ -176,16 +176,16 @@ struct MainPanelFrame<Regions: View>: View {
     @ViewBuilder let regions: Regions
 
     var body: some View {
-        OnePlusLinearPanel(style: TrayPopoverLayout.style) {
-            OnePlusLinearPanelFooter(edge: .top) {
-                OnePlusLinearIconTabs(tabs: menuTabs, selection: $selection, onMove: onMove)
+        SamLinearPanel(style: TrayPopoverLayout.style) {
+            SamLinearPanelFooter(edge: .top) {
+                SamLinearIconTabs(tabs: menuTabs, selection: $selection, onMove: onMove)
             } trailing: {
                 AttentionBell()
-                OnePlusLinearIconTrack {
-                    OnePlusLinearIconButton(systemImage: "gearshape", help: "Open Settings",
-                                            size: OnePlusLinearMetrics.iconTab, action: openSettings)
-                    OnePlusLinearIconButton(systemImage: "arrow.up.right", help: "Open MacPowerToys",
-                                            size: OnePlusLinearMetrics.iconTab, action: openApp)
+                SamLinearIconTrack {
+                    SamLinearIconButton(systemImage: "gearshape", help: "Open Settings",
+                                            size: SamLinearMetrics.iconTab, action: openSettings)
+                    SamLinearIconButton(systemImage: "arrow.up.right", help: "Open MacPowerToys",
+                                            size: SamLinearMetrics.iconTab, action: openApp)
                         .accessibilityIdentifier("tray.open-app")
                 }
             }
@@ -193,16 +193,16 @@ struct MainPanelFrame<Regions: View>: View {
             MainPanelBodyLayout(maximumHeight: maximumHeight) { regions }
         }
         .fixedSize(horizontal: false, vertical: true)
-        .onePlusDensity(.compact)
-        .onePlusNeutralControls()
-        .onePlusFocusPolicy()
-        .onePlusAppAppearance()
+        .samDensity(.compact)
+        .samNeutralControls()
+        .samFocusPolicy()
+        .samAppAppearance()
         .transaction { $0.animation = nil }
     }
 
-    private var menuTabs: [OnePlusMenuTab<TrayTab>] {
+    private var menuTabs: [SamMenuTab<TrayTab>] {
         tabs.map { tab in
-            OnePlusMenuTab(tab, tab.title, systemImage: tab.symbol, image: ToolGlyph(rawValue: tab.rawValue)?.assetImage,
+            SamMenuTab(tab, tab.title, systemImage: tab.symbol, image: ToolGlyph(rawValue: tab.rawValue)?.assetImage,
                            accessibilityIdentifier: "tray.tab.\(tab.rawValue)")
         }
     }
@@ -217,7 +217,7 @@ struct MainPanelScrollBody<Content: View>: View {
             content.frame(width: TrayPopoverLayout.bodyWidth)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .onePlusScrollIndicators(axes: .vertical)
+        .samScrollIndicators(axes: .vertical)
         .layoutValue(key: MainPanelScrollingBody.self, value: true)
     }
 }
@@ -269,10 +269,10 @@ struct IndividualToolMenuPanel: View {
     }
 
     var body: some View {
-        OnePlusLinearMenuPanel {
-            HStack(spacing: OnePlusLinearMetrics.rowGap) {
+        SamLinearMenuPanel {
+            HStack(spacing: SamLinearMetrics.rowGap) {
                 if let logo = ToolRegistry.builtInTools.first(where: { $0.id == tool.id }) {
-                    ToolIconView(tool: logo, size: OnePlusLinearMetrics.navIcon).accessibilityHidden(true)
+                    ToolIconView(tool: logo, size: SamLinearMetrics.navIcon).accessibilityHidden(true)
                 }
                 Text(tool.title).linearText(weight: .semibold).lineLimit(1)
             }
@@ -280,11 +280,11 @@ struct IndividualToolMenuPanel: View {
             .accessibilityAddTraits(.isHeader)
         } trailing: {
             AttentionBell()
-            OnePlusLinearIconTrack {
-                OnePlusLinearIconButton(systemImage: "gearshape", help: "Open Settings", size: OnePlusLinearMetrics.iconTab) {
+            SamLinearIconTrack {
+                SamLinearIconButton(systemImage: "gearshape", help: "Open Settings", size: SamLinearMetrics.iconTab) {
                     ToolActionRouter.shared.openFromPanel(toolID: tool.id, page: "settings")
                 }
-                OnePlusLinearIconButton(systemImage: "arrow.up.right", help: "Open App", size: OnePlusLinearMetrics.iconTab) {
+                SamLinearIconButton(systemImage: "arrow.up.right", help: "Open App", size: SamLinearMetrics.iconTab) {
                     ToolActionRouter.shared.openFromPanel(toolID: tool.id)
                 }
                 .accessibilityIdentifier("tray.\(tool.id).open-app")
@@ -292,7 +292,7 @@ struct IndividualToolMenuPanel: View {
         } content: {
             content
         }
-        .onePlusPanelTimings(panel: tool.id, tab: tool.id)
+        .samPanelTimings(panel: tool.id, tab: tool.id)
         .focusedValue(\.appOpenSettings) {
             ToolActionRouter.shared.open(toolID: tool.id, page: "settings")
         }
@@ -315,7 +315,7 @@ struct IndividualToolMenuPanel: View {
     }
 
     private func quickAction(_ title: String, symbol: String, action: ToolActionID) -> some View {
-        OnePlusLinearActionBar([OnePlusLinearAction(title, systemImage: symbol) {
+        SamLinearActionBar([SamLinearAction(title, systemImage: symbol) {
             ToolActionRouter.shared.execute(ToolActionRequest(action: action))
         }])
     }

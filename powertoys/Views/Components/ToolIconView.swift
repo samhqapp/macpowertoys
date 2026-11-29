@@ -1,5 +1,5 @@
 import SwiftUI
-import OnePlusUI
+import SamUI
 
 struct ToolIconView: View {
     let tool: any Tool
@@ -32,8 +32,8 @@ struct ToolIconView: View {
             .rotationEffect(.degrees(tool.iconRotation))
             .scaledToFit()
             .padding(size * 0.22)
-            .foregroundStyle(OnePlusColor.ink)
-            .background(OnePlusColor.raised)
+            .foregroundStyle(SamColor.ink)
+            .background(SamColor.raised)
     }
 }
 

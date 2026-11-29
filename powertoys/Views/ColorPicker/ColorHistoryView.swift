@@ -1,19 +1,19 @@
 import SwiftUI
-import OnePlusUI
+import SamUI
 
 enum ColorPickerLayout {
-    static let windowWidth = OnePlusWindowCanvas.colorPicker.size.width
-    static let bodyHorizontalInset = OnePlusMetrics.appletGutter
-    static let historyBaseHeight = OnePlusWindowCanvas.colorPicker.size.height - OnePlusMetrics.appletTitlebar
-    static let maximumWindowHeight = OnePlusWindowCanvas.colorPicker.heightRange!.upperBound
-    static let historyRowHeight = OnePlusLinearMetrics.appletRow
+    static let windowWidth = SamWindowCanvas.colorPicker.size.width
+    static let bodyHorizontalInset = SamMetrics.appletGutter
+    static let historyBaseHeight = SamWindowCanvas.colorPicker.size.height - SamMetrics.appletTitlebar
+    static let maximumWindowHeight = SamWindowCanvas.colorPicker.heightRange!.upperBound
+    static let historyRowHeight = SamLinearMetrics.appletRow
     static let formatSelectWidth: CGFloat = 92
     /// Title area, tab row, and the toolbar (field plus its gaps) above the rows; the bottom gutter below them.
-    static let historyChrome = OnePlusLinearMetrics.appletTitlebar + OnePlusLinearMetrics.appletTabStrip
-        + 2 * OnePlusLinearMetrics.appletToolbarGap + OnePlusLinearMetrics.appletField + OnePlusLinearMetrics.appletBottom
+    static let historyChrome = SamLinearMetrics.appletTitlebar + SamLinearMetrics.appletTabStrip
+        + 2 * SamLinearMetrics.appletToolbarGap + SamLinearMetrics.appletField + SamLinearMetrics.appletBottom
 
     static func clamped(_ height: CGFloat) -> CGFloat {
-        let range = OnePlusWindowCanvas.colorPicker.heightRange!
+        let range = SamWindowCanvas.colorPicker.heightRange!
         return min(range.upperBound, max(range.lowerBound, height))
     }
 
@@ -22,10 +22,10 @@ enum ColorPickerLayout {
     }
 
     static func projectsHeight(projectCount: Int, isCreating: Bool) -> CGFloat {
-        let toolbar = 2 * OnePlusLinearMetrics.appletToolbarGap
-            + (isCreating ? OnePlusLinearMetrics.appletField : OnePlusLinearMetrics.appletButton)
-        return clamped(OnePlusLinearMetrics.appletTitlebar + OnePlusLinearMetrics.appletTabStrip + toolbar
-            + CGFloat(max(0, projectCount) + 1) * historyRowHeight + OnePlusLinearMetrics.appletBottom)
+        let toolbar = 2 * SamLinearMetrics.appletToolbarGap
+            + (isCreating ? SamLinearMetrics.appletField : SamLinearMetrics.appletButton)
+        return clamped(SamLinearMetrics.appletTitlebar + SamLinearMetrics.appletTabStrip + toolbar
+            + CGFloat(max(0, projectCount) + 1) * historyRowHeight + SamLinearMetrics.appletBottom)
     }
 }
 
@@ -128,20 +128,20 @@ struct ColorHistoryView: View {
     }
 
     var body: some View {
-        OnePlusLinearApplet("Color Picker", canvas: .colorPicker) {
-            OnePlusLinearAppletSettingsButton(isActive: false) {
+        SamLinearApplet("Color Picker", canvas: .colorPicker) {
+            SamLinearAppletSettingsButton(isActive: false) {
                 ToolActionRouter.shared.openMainPage(toolID: "color-picker")
             }
             .accessibilityIdentifier("color-picker.settings")
             Button { service.pick() } label: { Label("Pick Color", systemImage: "eyedropper") }
-                .buttonStyle(OnePlusLinearButtonStyle(.soft))
+                .buttonStyle(SamLinearButtonStyle(.soft))
                 .disabled(service.isPicking)
                 .help("Pick a color for \(selectedProjectName)")
                 .accessibilityIdentifier("color-picker.pick")
         } content: {
             VStack(spacing: 0) {
                 tabBar
-                OnePlusLinearContentSwitch(page) {
+                SamLinearContentSwitch(page) {
                     switch page {
                     case .history: history
                     case .projects: projects
@@ -150,8 +150,8 @@ struct ColorHistoryView: View {
                 .frame(maxHeight: .infinity, alignment: .top)
             }
         }
-        .onePlusLinearMotion(.quiet)
-        .onePlusNeutralControls()
+        .samLinearMotion(.quiet)
+        .samNeutralControls()
         .frame(height: windowHeight)
         .background {
             // On History the applet search field owns Command-F; elsewhere it opens History and focuses search.
@@ -193,10 +193,10 @@ struct ColorHistoryView: View {
     }
 
     private var tabBar: some View {
-        OnePlusLinearAppletTabRow(tabs: [OnePlusTab(.history, "History", count: sampleRows.count),
-                                         OnePlusTab(.projects, "Projects", count: service.projects.count)],
+        SamLinearAppletTabRow(tabs: [SamTab(.history, "History", count: sampleRows.count),
+                                         SamTab(.projects, "Projects", count: service.projects.count)],
                                   selection: $page) {
-            OnePlusLinearSelect(choices: [(UUID?.none, "Unfiled")] + service.projects.map { (Optional($0.id), $0.name) },
+            SamLinearSelect(choices: [(UUID?.none, "Unfiled")] + service.projects.map { (Optional($0.id), $0.name) },
                                 selection: Binding(get: { service.selectedProjectID }, set: { selectProject($0) }),
                                 accessibilityLabel: "Project", style: .text)
                 .help(selectedProjectName)
@@ -205,21 +205,21 @@ struct ColorHistoryView: View {
 
     private var history: some View {
         VStack(spacing: 0) {
-            OnePlusLinearAppletToolbar {
-                OnePlusLinearSearchField("Search colors", text: $search, accessibilityIdentifier: "color-picker.search",
+            SamLinearAppletToolbar {
+                SamLinearSearchField("Search colors", text: $search, accessibilityIdentifier: "color-picker.search",
                                          focusTrigger: focusSearch, style: .applet)
-                OnePlusLinearSelect(choices: ColorCopyFormat.allCases.map { ($0, $0.title) },
+                SamLinearSelect(choices: ColorCopyFormat.allCases.map { ($0, $0.title) },
                                     selection: $service.defaultFormat, accessibilityLabel: "Copy format",
                                     width: ColorPickerLayout.formatSelectWidth)
                     .accessibilityIdentifier("color-picker.format")
             }
             if sampleRows.isEmpty {
-                OnePlusLinearEmptyState(search.isEmpty ? "Pick a color for \(selectedProjectName)" : "No matching colors",
+                SamLinearEmptyState(search.isEmpty ? "Pick a color for \(selectedProjectName)" : "No matching colors",
                                         systemImage: search.isEmpty ? "eyedropper" : "magnifyingglass")
                     .frame(maxHeight: .infinity)
             } else {
                 ScrollView {
-                    OnePlusLinearAppletGroup {
+                    SamLinearAppletGroup {
                         ForEach(sampleRows) { row in
                             ColorSampleRow(
                                 row: row,
@@ -230,47 +230,47 @@ struct ColorHistoryView: View {
                             )
                         }
                     }
-                    .padding(.horizontal, OnePlusLinearMetrics.appletGutter)
-                    .padding(.bottom, OnePlusLinearMetrics.appletBottom)
+                    .padding(.horizontal, SamLinearMetrics.appletGutter)
+                    .padding(.bottom, SamLinearMetrics.appletBottom)
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .onePlusScrollIndicators()
+                .samScrollIndicators()
             }
         }
     }
 
     private var projects: some View {
         VStack(alignment: .leading, spacing: 0) {
-            OnePlusLinearAppletToolbar {
+            SamLinearAppletToolbar {
                 if isCreatingProject {
                     newProjectField
                 } else {
                     Button { isCreatingProject = true } label: { Label("New Project", systemImage: "plus") }
-                        .buttonStyle(OnePlusLinearButtonStyle(.soft))
+                        .buttonStyle(SamLinearButtonStyle(.soft))
                     Spacer(minLength: 0)
                 }
             }
             ScrollView {
-                OnePlusLinearAppletGroup {
+                SamLinearAppletGroup {
                     projectRow(id: nil, name: "Unfiled", project: nil)
                     ForEach(service.projects) { project in
                         projectRow(id: project.id, name: project.name, project: project)
                     }
                 }
-                .padding(.horizontal, OnePlusLinearMetrics.appletGutter)
-                .padding(.bottom, OnePlusLinearMetrics.appletBottom)
+                .padding(.horizontal, SamLinearMetrics.appletGutter)
+                .padding(.bottom, SamLinearMetrics.appletBottom)
             }
             .scrollBounceBehavior(.basedOnSize)
-            .onePlusScrollIndicators()
+            .samScrollIndicators()
         }
     }
 
     @ViewBuilder private var newProjectField: some View {
-        OnePlusLinearTextField("Project name", text: $newProjectName, onSubmit: createProject)
+        SamLinearTextField("Project name", text: $newProjectName, onSubmit: createProject)
         Button("Create", action: createProject)
-            .buttonStyle(OnePlusLinearButtonStyle(.soft))
+            .buttonStyle(SamLinearButtonStyle(.soft))
             .disabled(!service.canCreateProject(named: newProjectName))
-        OnePlusLinearIconButton(systemImage: "xmark", help: "Cancel new project", size: OnePlusLinearMetrics.appletButton) {
+        SamLinearIconButton(systemImage: "xmark", help: "Cancel new project", size: SamLinearMetrics.appletButton) {
             isCreatingProject = false; newProjectName = ""
         }
     }
@@ -285,16 +285,16 @@ struct ColorHistoryView: View {
     private func projectRow(id: UUID?, name: String, project: ColorProject?) -> some View {
         let count = id.map { projectCounts[$0, default: 0] } ?? unfiledCount
         let selected = service.selectedProjectID == id
-        var actions: [OnePlusLinearAction] = []
+        var actions: [SamLinearAction] = []
         if let project, count > 0 {
-            actions.append(OnePlusLinearAction("Export \(name) as CSS", systemImage: "square.and.arrow.up", id: "export",
+            actions.append(SamLinearAction("Export \(name) as CSS", systemImage: "square.and.arrow.up", id: "export",
                                                action: { exportProject(project) }))
         }
-        return OnePlusLinearAppletListRow(name, metadata: count.formatted(), actions: actions) {
+        return SamLinearAppletListRow(name, metadata: count.formatted(), actions: actions) {
             Image(systemName: selected ? "checkmark" : "folder")
-                .font(.system(size: OnePlusLinearMetrics.body))
-                .foregroundStyle(selected ? OnePlusLinearColor.ink : OnePlusLinearColor.appletSecondary)
-                .frame(width: OnePlusLinearMetrics.appletSwatch)
+                .font(.system(size: SamLinearMetrics.body))
+                .foregroundStyle(selected ? SamLinearColor.ink : SamLinearColor.appletSecondary)
+                .frame(width: SamLinearMetrics.appletSwatch)
         }
         .contentShape(Rectangle())
         .onTapGesture { selectProject(id) }
@@ -326,34 +326,34 @@ struct ColorPickerSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: OnePlusLinearMetrics.appletSectionGap) {
-                OnePlusLinearAppletSection("Global shortcut") {
-                    OnePlusLinearAppletRow("Enable shortcut", systemImage: "power") {
+            VStack(alignment: .leading, spacing: SamLinearMetrics.appletSectionGap) {
+                SamLinearAppletSection("Global shortcut") {
+                    SamLinearAppletRow("Enable shortcut", systemImage: "power") {
                         Toggle("Enable Pick Color shortcut", isOn: Binding(
                             get: { shortcuts.isEnabled(.colorPicker) }, set: { shortcuts.setEnabled($0, for: .colorPicker) }
-                        )).toggleStyle(OnePlusLinearSwitchStyle())
+                        )).toggleStyle(SamLinearSwitchStyle())
                     }
-                    OnePlusLinearAppletRow("Keyboard shortcut", detail: "Works in every app.", systemImage: "keyboard") {
+                    SamLinearAppletRow("Keyboard shortcut", detail: "Works in every app.", systemImage: "keyboard") {
                         ShortcutRecorderField(action: .colorPicker).disabled(!shortcuts.isEnabled(.colorPicker))
                     }
                 }
                 ShortcutPermissionNotice(action: .colorPicker)
-                    .padding(.horizontal, OnePlusLinearMetrics.appletRowPadding)
-                OnePlusLinearAppletSection("Saved colors") {
-                    OnePlusLinearAppletRow("Copy format", systemImage: "doc.on.doc") {
-                        OnePlusLinearSelect(choices: ColorCopyFormat.allCases.map { ($0, $0.title) },
+                    .padding(.horizontal, SamLinearMetrics.appletRowPadding)
+                SamLinearAppletSection("Saved colors") {
+                    SamLinearAppletRow("Copy format", systemImage: "doc.on.doc") {
+                        SamLinearSelect(choices: ColorCopyFormat.allCases.map { ($0, $0.title) },
                                             selection: $service.defaultFormat, accessibilityLabel: "Copy format",
                                             width: ColorPickerLayout.formatSelectWidth)
                     }
                 }
             }
             Button("Clear All Saved Colors", role: .destructive) { isConfirmingClearAll = true }
-                .buttonStyle(OnePlusLinearButtonStyle(.resetBlock))
+                .buttonStyle(SamLinearButtonStyle(.resetBlock))
                 .disabled(service.history.isEmpty).help("Clear every saved color. Projects are kept.")
                 .accessibilityIdentifier("color-picker.clear-all")
-                .padding(.top, OnePlusLinearMetrics.appletFooterGap)
+                .padding(.top, SamLinearMetrics.appletFooterGap)
         }
-        .transformEnvironment(\.onePlusLinearControlLook) { if $0 == nil { $0 = .quietRaised } }
+        .transformEnvironment(\.samLinearControlLook) { if $0 == nil { $0 = .quietRaised } }
         .confirmationDialog("Clear all picked colors?", isPresented: $isConfirmingClearAll) {
             Button("Clear all", role: .destructive) { service.clearAll(undoManager: undoManager) }
             Button("Cancel", role: .cancel) {}
@@ -372,45 +372,45 @@ private struct ColorSampleRow: View {
     @State private var confirmingDelete = false
     @State private var hovering = false
 
-    // shortcut: built from applet tokens because OnePlusLinearAppletListRow 1.2.1 takes a plain String title and
-    // fixed icon actions (no selectable value, no menu action); move back to it when OnePlusUI adds both.
+    // shortcut: built from applet tokens because SamLinearAppletListRow 1.2.1 takes a plain String title and
+    // fixed icon actions (no selectable value, no menu action); move back to it when SamUI adds both.
     var body: some View {
         let sample = row.sample
         HStack(spacing: 0) {
-            OnePlusLinearSwatch(Color(nsColor: sample.color))
-                .padding(.trailing, OnePlusLinearMetrics.appletRowGap)
+            SamLinearSwatch(Color(nsColor: sample.color))
+                .padding(.trailing, SamLinearMetrics.appletRowGap)
             Text(row.value)
-                .font(.system(size: OnePlusLinearMetrics.body, design: .monospaced))
-                .foregroundStyle(OnePlusLinearColor.ink)
+                .font(.system(size: SamLinearMetrics.body, design: .monospaced))
+                .foregroundStyle(SamLinearColor.ink)
                 .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text(row.timestamp)
-                .linearText(color: OnePlusLinearColor.appletMuted)
+                .linearText(color: SamLinearColor.appletMuted)
                 .lineLimit(1).fixedSize()
-                .padding(.leading, OnePlusLinearMetrics.appletRowGap)
+                .padding(.leading, SamLinearMetrics.appletRowGap)
             HStack(spacing: 2) {
-                OnePlusLinearIconButton(systemImage: "doc.on.doc", help: "Copy \(defaultFormat.title)",
-                                        size: OnePlusLinearMetrics.appletRowAction) { copy(sample, defaultFormat) }
-                OnePlusMenuButton("Copy color as", systemImage: "chevron.down", variant: .borderedIcon) {
+                SamLinearIconButton(systemImage: "doc.on.doc", help: "Copy \(defaultFormat.title)",
+                                        size: SamLinearMetrics.appletRowAction) { copy(sample, defaultFormat) }
+                SamMenuButton("Copy color as", systemImage: "chevron.down", variant: .borderedIcon) {
                     ColorCopyFormat.allCases.map { format in
-                        .item(OnePlusPopupMenuItem(format.title) { copy(sample, format) })
+                        .item(SamPopupMenuItem(format.title) { copy(sample, format) })
                     }
                 }
-                .environment(\.onePlusDensity, .compact)
-                OnePlusLinearIconButton(systemImage: sample.isPinned ? "pin.fill" : "pin",
+                .environment(\.samDensity, .compact)
+                SamLinearIconButton(systemImage: sample.isPinned ? "pin.fill" : "pin",
                                         help: sample.isPinned ? "Unpin color" : "Pin color",
-                                        size: OnePlusLinearMetrics.appletRowAction) { togglePin(sample.id) }
-                OnePlusLinearIconButton(systemImage: "trash", help: "Delete color",
-                                        size: OnePlusLinearMetrics.appletRowAction) { confirmingDelete = true }
+                                        size: SamLinearMetrics.appletRowAction) { togglePin(sample.id) }
+                SamLinearIconButton(systemImage: "trash", help: "Delete color",
+                                        size: SamLinearMetrics.appletRowAction) { confirmingDelete = true }
             }
-            .padding(.leading, OnePlusLinearMetrics.appletRowActionsGap)
+            .padding(.leading, SamLinearMetrics.appletRowActionsGap)
         }
-        .padding(.leading, OnePlusLinearMetrics.appletRowPadding)
-        .padding(.trailing, OnePlusLinearMetrics.appletRowActionsTrailing)
-        .frame(height: OnePlusLinearMetrics.appletRow)
-        .background(hovering ? OnePlusLinearColor.hover : .clear)
+        .padding(.leading, SamLinearMetrics.appletRowPadding)
+        .padding(.trailing, SamLinearMetrics.appletRowActionsTrailing)
+        .frame(height: SamLinearMetrics.appletRow)
+        .background(hovering ? SamLinearColor.hover : .clear)
         .contentShape(Rectangle())
-        .onePlusHover($hovering)
+        .samHover($hovering)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(row.accessibilityValue)
         .focusable()

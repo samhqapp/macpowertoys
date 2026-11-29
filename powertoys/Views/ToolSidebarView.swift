@@ -1,5 +1,5 @@
 import SwiftUI
-import OnePlusUI
+import SamUI
 
 struct ToolSidebarView: View {
     @Binding var selectedTool: String?
@@ -9,19 +9,19 @@ struct ToolSidebarView: View {
     @State private var groups: [MainToolGroup] = []
 
     var body: some View {
-        OnePlusLinearSidebar {
-            OnePlusLinearSearchField(text: $searchText, accessibilityIdentifier: "main.sidebar.search",
+        SamLinearSidebar {
+            SamLinearSearchField(text: $searchText, accessibilityIdentifier: "main.sidebar.search",
                                      focusTrigger: searchFocusTrigger)
         } navigation: {
-            OnePlusLinearNavRow("All tools", glyph: Image(SidebarGlyph.allTools), selected: selectedTool == "all-tools") {
+            SamLinearNavRow("All tools", glyph: Image(SidebarGlyph.allTools), selected: selectedTool == "all-tools") {
                 selectedTool = "all-tools"
             }
             .accessibilityIdentifier("main.sidebar.all-tools")
             ForEach(groups) { group in
-                OnePlusLinearNavCaption(group.category.rawValue)
+                SamLinearNavCaption(group.category.rawValue)
                 // Fan is the first item in System.
                 if group.category == .system, searchText.isEmpty || FanPageView.title.localizedCaseInsensitiveContains(searchText) {
-                    OnePlusLinearNavRow(FanPageView.title, glyph: Image(SidebarGlyph.fan),
+                    SamLinearNavRow(FanPageView.title, glyph: Image(SidebarGlyph.fan),
                                         selected: selectedTool == FanPageView.pageID) {
                         selectedTool = FanPageView.pageID
                     }
@@ -30,16 +30,16 @@ struct ToolSidebarView: View {
                 ForEach(group.tools, id: \.id) { toolRow($0) }
             }
         } bottom: {
-            OnePlusLinearNavRow(AppsBySamView.title, glyph: Image(systemName: SidebarGlyph.appsBySam), symbol: true,
+            SamLinearNavRow(AppsBySamView.title, glyph: Image(systemName: SidebarGlyph.appsBySam), symbol: true,
                                 selected: selectedTool == AppsBySamView.pageID) {
                 selectedTool = AppsBySamView.pageID
             }
             .accessibilityIdentifier("main.sidebar.apps-by-sam")
-            OnePlusLinearNavRow("Settings", glyph: Image(systemName: "gearshape"), symbol: true, selected: selectedTool == "settings", shortcut: "⌘,") {
+            SamLinearNavRow("Settings", glyph: Image(systemName: "gearshape"), symbol: true, selected: selectedTool == "settings", shortcut: "⌘,") {
                 selectedTool = "settings"
             }
             .accessibilityIdentifier("main.sidebar.settings")
-            OnePlusLinearNavRow("Exit", glyph: Image(systemName: "power"), symbol: true, shortcut: "⌘Q") { NSApp.terminate(nil) }
+            SamLinearNavRow("Exit", glyph: Image(systemName: "power"), symbol: true, shortcut: "⌘Q") { NSApp.terminate(nil) }
                 .accessibilityIdentifier("main.sidebar.exit")
         }
         .linearSidebarTitle(AppIdentity.displayName)
@@ -50,20 +50,20 @@ struct ToolSidebarView: View {
     private func toolRow(_ tool: any Tool) -> some View {
         Group {
             if tool.id == "open-with" {
-                OnePlusLinearNavRow(tool.name, glyph: Image(systemName: tool.icon), symbol: true,
+                SamLinearNavRow(tool.name, glyph: Image(systemName: tool.icon), symbol: true,
                                     selected: selectedTool == tool.id, dimmed: !settings.isToolEnabled(tool.id)) { selectedTool = tool.id }
             } else if let glyph = SidebarGlyph.glyph(for: tool.id) {
-                OnePlusLinearNavRow(tool.name, glyph: glyph, selected: selectedTool == tool.id,
+                SamLinearNavRow(tool.name, glyph: glyph, selected: selectedTool == tool.id,
                                     dimmed: !settings.isToolEnabled(tool.id)) { selectedTool = tool.id }
             } else {
-                OnePlusLinearNavRow(tool.name, image: MainToolIcon.image(for: tool), selected: selectedTool == tool.id,
+                SamLinearNavRow(tool.name, image: MainToolIcon.image(for: tool), selected: selectedTool == tool.id,
                                     dimmed: !settings.isToolEnabled(tool.id)) { selectedTool = tool.id }
             }
         }
         .overlay(alignment: .trailing) {
             if ProPackage.tools.contains(where: { $0.id == tool.id }) {
-                Text("Pro").linearText(OnePlusLinearMetrics.caption, color: OnePlusLinearColor.muted)
-                    .padding(.trailing, OnePlusLinearMetrics.navPadding)
+                Text("Pro").linearText(SamLinearMetrics.caption, color: SamLinearColor.muted)
+                    .padding(.trailing, SamLinearMetrics.navPadding)
                     .allowsHitTesting(false)
             }
         }

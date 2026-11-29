@@ -3,7 +3,7 @@ import ApplicationServices
 import Carbon.HIToolbox
 import Foundation
 import Observation
-import OnePlusUI
+import SamUI
 import os
 
 enum GlobalShortcutKey: String, CaseIterable, Identifiable {
@@ -493,7 +493,7 @@ final class GlobalShortcutManager {
             }
             registrationStatus[.mainPanel] = .registered
             if DiagnosticsMenuPanels.shared.mainWindow?.isVisible != true {
-                OnePlusPanelTimings.shared.begin(panel: "main", input: "shortcut")
+                SamPanelTimings.shared.begin(panel: "main", input: "shortcut")
             }
             button.performClick(nil)
             return

@@ -1,4 +1,4 @@
-import OnePlusUI
+import SamUI
 import SwiftUI
 import XCTest
 @testable import powertoys
@@ -94,25 +94,25 @@ final class TrayPopoverLayoutTests: XCTestCase {
     func testTrayUsesSharedMenuPanelWithReorderableTabs() throws {
         let source = try sourceFile("Views/MenuPanels")
 
-        XCTAssertEqual(TrayPopoverLayout.width, OnePlusLinearMetrics.panelWidth)
-        XCTAssertTrue(source.contains("OnePlusLinearPanel(style: TrayPopoverLayout.style) {"))
-        XCTAssertTrue(source.contains("OnePlusLinearPanelFooter"))
-        XCTAssertTrue(source.contains("OnePlusLinearIconTabs(tabs: menuTabs"))
-        XCTAssertTrue(source.contains("OnePlusLinearIconButton(systemImage: \"gearshape\""))
+        XCTAssertEqual(TrayPopoverLayout.width, SamLinearMetrics.panelWidth)
+        XCTAssertTrue(source.contains("SamLinearPanel(style: TrayPopoverLayout.style) {"))
+        XCTAssertTrue(source.contains("SamLinearPanelFooter"))
+        XCTAssertTrue(source.contains("SamLinearIconTabs(tabs: menuTabs"))
+        XCTAssertTrue(source.contains("SamLinearIconButton(systemImage: \"gearshape\""))
         XCTAssertTrue(source.contains("\"tray.open-app\""))
         XCTAssertEqual(TrayTab.home.symbol, "square.grid.2x2")
         XCTAssertEqual(TrayTab.cloudSync.symbol, ToolGlyph.cloudSync.symbol)
-        XCTAssertTrue(source.contains("OnePlusLinearDisclosureRow"))
+        XCTAssertTrue(source.contains("SamLinearDisclosureRow"))
         XCTAssertFalse(source.contains("TrayToolHeader"))
-        XCTAssertTrue(source.contains("OnePlusLinearActionBar"))
-        XCTAssertTrue(source.contains("OnePlusLinearControlRow(\"Awake\""))
+        XCTAssertTrue(source.contains("SamLinearActionBar"))
+        XCTAssertTrue(source.contains("SamLinearControlRow(\"Awake\""))
         XCTAssertFalse(source.contains("TrayTabStrip"))
         XCTAssertFalse(source.contains("LogsTrayView"))
         XCTAssertFalse(source.contains("ToolSettingsContent"))
         XCTAssertFalse(source.contains("ToolIconColor.major"))
         XCTAssertFalse(source.contains("accessibilityReduceTransparency"))
         // Only the first-open reveal animates, through the shared motion tokens (DESIGN.md "Panel motion").
-        XCTAssertTrue(source.components(separatedBy: "withAnimation(").dropFirst().allSatisfy { $0.hasPrefix("OnePlusMotion.") })
+        XCTAssertTrue(source.components(separatedBy: "withAnimation(").dropFirst().allSatisfy { $0.hasPrefix("SamMotion.") })
     }
 
     func testTrayCorrectionPassKeepsGroupsAlignedAndErrorsOnDemand() throws {
@@ -127,7 +127,7 @@ final class TrayPopoverLayoutTests: XCTestCase {
         let input = try sourceFile("Views/InputDevices/InputDevicesSettingsView.swift")
         let launcher = try sourceFile("Views/AllToolsGridView.swift")
 
-        XCTAssertTrue(input.contains("OnePlusLinearAppletRow"))
+        XCTAssertTrue(input.contains("SamLinearAppletRow"))
         XCTAssertFalse(input.contains(".frame(width: 160, alignment: .trailing)"))
         XCTAssertFalse(input.contains(".frame(maxWidth: .infinity, alignment: .trailing)"))
         XCTAssertFalse(launcher.contains(".buttonStyle(UtilityInteractionButtonStyle(cornerRadius: 8))"))

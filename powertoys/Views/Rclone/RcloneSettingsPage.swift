@@ -1,9 +1,9 @@
-import OnePlusUI
+import SamUI
 import SwiftUI
 
 struct RcloneSettingsPage: View {
     var body: some View {
-        OnePlusLinearEditorialBody { RcloneSettingsView() }
+        SamLinearEditorialBody { RcloneSettingsView() }
             .accessibilityIdentifier("rclone.settings")
     }
 }

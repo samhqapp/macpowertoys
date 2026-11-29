@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 import XCTest
-import OnePlusUI
+import SamUI
 @testable import powertoys
 
 @MainActor
@@ -123,7 +123,7 @@ final class ColorPickerTests: XCTestCase {
 
         let searchField = try XCTUnwrap(searchField(in: hostingView))
         XCTAssertEqual(searchField.controlSize, .regular)
-        XCTAssertLessThanOrEqual(searchField.frame.height, OnePlusMetrics.controlHeight)
+        XCTAssertLessThanOrEqual(searchField.frame.height, SamMetrics.controlHeight)
         XCTAssertEqual(searchField.accessibilityIdentifier(), "color-picker.search")
     }
 

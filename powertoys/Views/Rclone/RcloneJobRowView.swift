@@ -1,4 +1,4 @@
-import OnePlusUI
+import SamUI
 import SwiftUI
 
 struct TransferJobRow: View {
@@ -10,31 +10,31 @@ struct TransferJobRow: View {
     private var hasFiles: Bool { !job.stats.transferring.isEmpty }
     private var stateColor: Color {
         switch job.state {
-        case .completed: OnePlusLinearColor.success
-        case .retrying, .paused: OnePlusLinearColor.warning
-        case .failed: OnePlusLinearColor.destructiveText
-        case .cancelled: OnePlusLinearColor.muted
-        default: OnePlusLinearColor.cpu
+        case .completed: SamLinearColor.success
+        case .retrying, .paused: SamLinearColor.warning
+        case .failed: SamLinearColor.destructiveText
+        case .cancelled: SamLinearColor.muted
+        default: SamLinearColor.cpu
         }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: OnePlusLinearSpace.row) {
+        VStack(alignment: .leading, spacing: SamLinearSpace.row) {
             identityRow
-            OnePlusLinearUsageBar(job.progressFraction, color: stateColor)
-                .frame(height: OnePlusLinearMetrics.usageBar)
+            SamLinearUsageBar(job.progressFraction, color: stateColor)
+                .frame(height: SamLinearMetrics.usageBar)
                 .accessibilityLabel("Transfer progress")
 
             if let message = job.errorMessage {
                 Label(message, systemImage: "exclamationmark.triangle.fill")
-                    .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.destructiveText)
+                    .linearText(SamLinearMetrics.control, color: SamLinearColor.destructiveText)
                     .textSelection(.enabled)
             }
 
             if job.isExpanded { fileDetails }
         }
-        .padding(.horizontal, OnePlusLinearMetrics.appletRowPadding)
-        .padding(.vertical, OnePlusLinearSpace.group)
+        .padding(.horizontal, SamLinearMetrics.appletRowPadding)
+        .padding(.vertical, SamLinearSpace.group)
         .linearGroupRowHover()
         .contextMenu { contextMenu }
         .sheet(isPresented: $showInfo) { TransferInfoSheet(job: job) }
@@ -42,24 +42,24 @@ struct TransferJobRow: View {
     }
 
     private var identityRow: some View {
-        HStack(spacing: OnePlusLinearSpace.group) {
+        HStack(spacing: SamLinearSpace.group) {
             Image(systemName: job.operation.icon)
-                .font(.system(size: OnePlusLinearEditorialMetrics.rowGlyphSize))
-                .foregroundStyle(OnePlusLinearColor.secondary)
-                .frame(width: OnePlusLinearEditorialMetrics.rowGlyph)
+                .font(.system(size: SamLinearEditorialMetrics.rowGlyphSize))
+                .foregroundStyle(SamLinearColor.secondary)
+                .frame(width: SamLinearEditorialMetrics.rowGlyph)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: OnePlusLinearSpace.hair) {
-                pathChip(job.sourceDisplay, color: OnePlusLinearColor.ink)
-                pathChip(job.destinationDisplay, color: OnePlusLinearColor.secondary)
+            VStack(alignment: .leading, spacing: SamLinearSpace.hair) {
+                pathChip(job.sourceDisplay, color: SamLinearColor.ink)
+                pathChip(job.destinationDisplay, color: SamLinearColor.secondary)
             }
-            Spacer(minLength: OnePlusLinearSpace.small)
+            Spacer(minLength: SamLinearSpace.small)
             // Left of the size text, so the size, status, and key columns stay at one x in every row.
             if job.kind == .file { priorityMenu }
             Text("\(RcloneFormat.bytes(job.progressBytes)) / \(RcloneFormat.bytes(job.effectiveTotalBytes))\(job.isSizing ? "~" : "") · \(job.progressFiles)/\(job.effectiveTotalFiles) files")
-                .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary).monospacedDigit().lineLimit(1)
+                .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary).monospacedDigit().lineLimit(1)
             statusColumn
             actionButtons
-                .frame(width: Self.keySlot * 3 + OnePlusLinearSpace.tight * 2, alignment: .trailing)
+                .frame(width: Self.keySlot * 3 + SamLinearSpace.tight * 2, alignment: .trailing)
             disclosureButton
                 .opacity(hasFiles || job.isExpanded ? 1 : 0)
                 .disabled(!(hasFiles || job.isExpanded))
@@ -67,20 +67,20 @@ struct TransferJobRow: View {
         }
     }
 
-    private static let keySlot = OnePlusLinearMetrics.toolbarButton
+    private static let keySlot = SamLinearMetrics.toolbarButton
 
     /// Fixed-width status column (state, then speed while running), so every row's text lines up.
     private var statusColumn: some View {
-        HStack(spacing: OnePlusLinearSpace.small) {
+        HStack(spacing: SamLinearSpace.small) {
             if job.state == .retrying { retryHint } else { stateBadge }
             Spacer(minLength: 0)
             if job.state == .running, job.stats.speed > 0 {
                 Text(RcloneFormat.speed(job.stats.speed))
-                    .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
+                    .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
                     .monospacedDigit().lineLimit(1)
             }
         }
-        .frame(width: OnePlusLinearControlWidth.wide)
+        .frame(width: SamLinearControlWidth.wide)
     }
 
     private func pathChip(_ value: String, color: Color) -> some View {
@@ -92,13 +92,13 @@ struct TransferJobRow: View {
     }
 
     private var stateBadge: some View {
-        HStack(spacing: OnePlusLinearSpace.tight) {
+        HStack(spacing: SamLinearSpace.tight) {
             Image(systemName: job.state.icon).accessibilityHidden(true)
             Text(job.state == .running ? RcloneFormat.knownETA(job.displayEta).map { "ETA \($0)" } ?? job.state.displayName
                                        : job.state.displayName)
                 .monospacedDigit()
         }
-        .font(.system(size: OnePlusLinearMetrics.control, weight: .medium))
+        .font(.system(size: SamLinearMetrics.control, weight: .medium))
         .foregroundStyle(stateColor)
         .help("Attempt \(job.attempt)/\(job.maxRetries)")
         .fixedSize()
@@ -109,27 +109,27 @@ struct TransferJobRow: View {
         if let nextRetryAt = job.nextRetryAt {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 Text("Retrying in \(max(0, Int(nextRetryAt.timeIntervalSince(context.date).rounded())))s")
-                    .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.warning).monospacedDigit()
+                    .linearText(SamLinearMetrics.control, color: SamLinearColor.warning).monospacedDigit()
             }
         } else {
-            Text("Retrying…").linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.warning)
+            Text("Retrying…").linearText(SamLinearMetrics.control, color: SamLinearColor.warning)
         }
     }
 
     private var priorityMenu: some View {
-        OnePlusLinearSelect(
+        SamLinearSelect(
             choices: TransferPriority.allCases.reversed().map { ($0, $0.displayName) },
             selection: Binding(
                 get: { job.priority },
                 set: { manager.setPriority($0, for: job) }
             ),
             accessibilityLabel: "File priority",
-            width: OnePlusLinearControlWidth.regular
+            width: SamLinearControlWidth.regular
         )
     }
 
     private var actionButtons: some View {
-        HStack(spacing: OnePlusLinearSpace.tight) {
+        HStack(spacing: SamLinearSpace.tight) {
             if job.canPause { iconButton("pause", "Pause") { manager.pause(job) } }
             if job.canResume { iconButton("play", "Resume") { manager.resume(job) } }
             if job.canRetry { iconButton("arrow.clockwise", "Retry") { manager.retry(job) } }
@@ -140,14 +140,14 @@ struct TransferJobRow: View {
     }
 
     private func iconButton(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
-        OnePlusLinearIconButton(systemImage: symbol, help: label, size: OnePlusLinearMetrics.toolbarButton, action: action)
+        SamLinearIconButton(systemImage: symbol, help: label, size: SamLinearMetrics.toolbarButton, action: action)
     }
 
     private var disclosureButton: some View {
-        OnePlusLinearIconButton(
+        SamLinearIconButton(
             systemImage: job.isExpanded ? "chevron.down" : "chevron.right",
             help: job.isExpanded ? "Hide files" : "Show files",
-            size: OnePlusLinearMetrics.toolbarButton
+            size: SamLinearMetrics.toolbarButton
         ) {
             manager.setExpanded(!job.isExpanded, for: job)
         }
@@ -155,11 +155,11 @@ struct TransferJobRow: View {
 
     private var fileDetails: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
-            OnePlusLinearColor.lineSoft.frame(height: 1)
+            SamLinearColor.lineSoft.frame(height: 1)
             if job.stats.transferring.isEmpty {
                 Text("No files transferring")
-                    .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary)
-                    .padding(.top, OnePlusLinearSpace.row)
+                    .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
+                    .padding(.top, SamLinearSpace.row)
             } else {
                 ForEach(job.stats.transferring) { file in
                     TransferFileProgressRow(file: file) { global in
@@ -207,28 +207,28 @@ private struct TransferFileProgressRow: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: OnePlusLinearSpace.row) {
+            HStack(spacing: SamLinearSpace.row) {
                 Text(file.name)
-                    .font(.system(size: OnePlusLinearMetrics.control, design: .monospaced))
-                    .foregroundStyle(OnePlusLinearColor.ink)
+                    .font(.system(size: SamLinearMetrics.control, design: .monospaced))
+                    .foregroundStyle(SamLinearColor.ink)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(RcloneFormat.bytes(file.size))
-                    .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary).monospacedDigit()
-                OnePlusLinearUsageBar(file.fraction, color: OnePlusLinearColor.cpu)
-                    .frame(width: OnePlusLinearSpace.page * 3, height: OnePlusLinearMetrics.usageBar)
-                Text("\(file.percentage)%").linearText(OnePlusLinearMetrics.control).monospacedDigit()
+                    .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary).monospacedDigit()
+                SamLinearUsageBar(file.fraction, color: SamLinearColor.cpu)
+                    .frame(width: SamLinearSpace.page * 3, height: SamLinearMetrics.usageBar)
+                Text("\(file.percentage)%").linearText(SamLinearMetrics.control).monospacedDigit()
                 Text(RcloneFormat.speed(file.speed))
-                    .linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.secondary).monospacedDigit()
-                OnePlusMenuButton("Ignore this file", systemImage: "nosign", variant: .borderedIcon, items: [
+                    .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary).monospacedDigit()
+                SamMenuButton("Ignore this file", systemImage: "nosign", variant: .borderedIcon, items: [
                     .item(.init("Ignore This Time") { ignore(false) }),
                     .item(.init("Ignore and Add to Ignore List") { ignore(true) })
                 ])
             }
-            .frame(minHeight: OnePlusTable.rowHeight(.regular))
-            OnePlusLinearColor.lineSoft.frame(height: 1)
+            .frame(minHeight: SamTable.rowHeight(.regular))
+            SamLinearColor.lineSoft.frame(height: 1)
         }
     }
 }

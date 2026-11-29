@@ -1,5 +1,5 @@
 import AppKit
-import OnePlusUI
+import SamUI
 import SwiftUI
 import XCTest
 @testable import powertoys
@@ -13,7 +13,7 @@ final class FocusEffectTests: XCTestCase {
         window.isReleasedWhenClosed = false
         let field = NSTextField(frame: NSRect(x: 10, y: 10, width: 280, height: 28))
         window.contentView?.addSubview(field)
-        OnePlusFocusPolicy.shared.configure(window)
+        SamFocusPolicy.shared.configure(window)
         defer { window.close(); window.contentView = nil }
         XCTAssertTrue(window.makeFirstResponder(field))
         let editor = try XCTUnwrap(field.currentEditor())
@@ -25,7 +25,7 @@ final class FocusEffectTests: XCTestCase {
 
     @MainActor
     func testSharedRootTurnsOffFocusEffect() {
-        OnePlusFocusPolicy.shared.refresh()
+        SamFocusPolicy.shared.refresh()
         let expected = false
         var focusEffectEnabled: Bool?
         let host = NSHostingView(rootView: FocusEffectProbe { focusEffectEnabled = $0 }

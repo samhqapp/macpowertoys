@@ -1,11 +1,11 @@
 import Darwin
 import AppKit
 import SwiftUI
-import OnePlusUI
+import SamUI
 import XCTest
 @testable import powertoys
 
-/// The value fields of `OnePlusStepperField`s; each field's placeholder is the stepper's title.
+/// The value fields of `SamStepperField`s; each field's placeholder is the stepper's title.
 @MainActor
 private func stepperFields(in view: NSView) -> [NSTextField] {
     let own = (view as? NSTextField).flatMap { $0.isEditable && $0.placeholderString != nil ? [$0] : nil } ?? []
@@ -91,18 +91,18 @@ final class PortmanTests: XCTestCase {
 
     @MainActor
     func testEveryPortmanPageMeasuresItsBodyBeforeNativePresentation() {
-        let ceiling = (NSScreen.main?.visibleFrame.height ?? 800) * OnePlusMenuMetrics.heightFraction
+        let ceiling = (NSScreen.main?.visibleFrame.height ?? 800) * SamMenuMetrics.heightFraction
         // The controller presents at sizeThatFits, so that measure must already be the settled height.
         for page in PortmanPanelView.Page.allCases {
             let hosting = NSHostingController(rootView: PortmanPanelView(initialPage: page)
-                .environment(\.onePlusMenuMaximumHeight, ceiling))
-            let size = hosting.sizeThatFits(in: NSSize(width: OnePlusMenuMetrics.width, height: ceiling))
-            XCTAssertEqual(size.width, OnePlusMenuMetrics.width, accuracy: 0.5)
-            XCTAssertGreaterThan(size.height, OnePlusMenuMetrics.topBar + OnePlusMetrics.cardHeader)
+                .environment(\.samMenuMaximumHeight, ceiling))
+            let size = hosting.sizeThatFits(in: NSSize(width: SamMenuMetrics.width, height: ceiling))
+            XCTAssertEqual(size.width, SamMenuMetrics.width, accuracy: 0.5)
+            XCTAssertGreaterThan(size.height, SamMenuMetrics.topBar + SamMetrics.cardHeader)
             XCTAssertLessThanOrEqual(size.height, ceiling + 0.5)
             hosting.view.setFrameSize(size)
             hosting.view.layoutSubtreeIfNeeded()
-            let settled = hosting.sizeThatFits(in: NSSize(width: OnePlusMenuMetrics.width, height: ceiling))
+            let settled = hosting.sizeThatFits(in: NSSize(width: SamMenuMetrics.width, height: ceiling))
             XCTAssertEqual(settled.height, size.height, accuracy: 0.5, "Height changed after layout for \(page)")
         }
     }
@@ -419,7 +419,7 @@ final class PortmanTests: XCTestCase {
         for (query, label) in [("First port", "First scan port"), ("Last port", "Last scan port"),
                                ("Idle for", "Idle hours"), ("Running for", "Running days")] {
             let host = NSHostingView(rootView: PortmanSettingsView(search: query, state: state))
-            host.frame = NSRect(x: 0, y: 0, width: OnePlusMenuMetrics.bodyWidth, height: 300)
+            host.frame = NSRect(x: 0, y: 0, width: SamMenuMetrics.bodyWidth, height: 300)
             host.layoutSubtreeIfNeeded()
             XCTAssertEqual(stepperFields(in: host).map(\.placeholderString), [label], query)
         }
@@ -438,9 +438,9 @@ final class PortmanTests: XCTestCase {
             }
             return frame
         }
-        for (density, width) in [(OnePlusDensity.regular, CGFloat(976)), (.compact, OnePlusMenuMetrics.bodyWidth)] {
+        for (density, width) in [(SamDensity.regular, CGFloat(976)), (.compact, SamMenuMetrics.bodyWidth)] {
             let host = NSHostingController(rootView: PortmanSettingsView(state: state)
-                .environment(\.onePlusDensity, density))
+                .environment(\.samDensity, density))
             let size = host.sizeThatFits(in: NSSize(width: width, height: 2_000))
             host.view.setFrameSize(NSSize(width: width, height: size.height))
             host.view.layoutSubtreeIfNeeded()

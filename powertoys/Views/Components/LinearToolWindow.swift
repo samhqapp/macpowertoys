@@ -1,17 +1,17 @@
-import OnePlusUI
+import SamUI
 import SwiftUI
 
-extension OnePlusWindowCanvas {
+extension SamWindowCanvas {
     /// The v15 form of a sidebar tool window: the same size, the Linear sidebar, and the lights on the 44 pt toolbar centerline.
-    // shortcut: `isApplet` is the only 1.2.1 way to center the lights on C = 22; use a v15 canvas flag when OnePlusUI adds one.
-    var linear: Self { Self(width: size.width, height: size.height, sidebarWidth: OnePlusLinearMetrics.sidebarWidth, density: density, isApplet: true) }
+    // shortcut: `isApplet` is the only 1.2.1 way to center the lights on C = 22; use a v15 canvas flag when SamUI adds one.
+    var linear: Self { Self(width: size.width, height: size.height, sidebarWidth: SamLinearMetrics.sidebarWidth, density: density, isApplet: true) }
 }
 
 /// A v15 sidebar tool window: the Linear sidebar and one pane on the window surface, no texture,
 /// the Quiet Raised control look, and Quiet motion. `editorial` gives the pane and its sheets the main-window
 /// language instead: editorial groups and tables, and raised keys.
 struct LinearToolWindow<Sidebar: View, Content: View>: View {
-    let canvas: OnePlusWindowCanvas
+    let canvas: SamWindowCanvas
     var editorial = false
     @ViewBuilder let sidebar: Sidebar
     @ViewBuilder let content: Content
@@ -21,16 +21,16 @@ struct LinearToolWindow<Sidebar: View, Content: View>: View {
             if !DemoMode.hidesToolSidebar { sidebar.frame(maxHeight: .infinity).clipped() }
             pane.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).clipped()
         }
-        .background(OnePlusLinearColor.window)
+        .background(SamLinearColor.window)
         .ignoresSafeArea()
-        .onePlusFixedCanvas(canvas.linear)
-        .onePlusNeutralControls()
-        .environment(\.onePlusLinearControlLook, editorial ? .raisedKeys : .quietRaised)
-        .onePlusLinearMotion(.quiet)
+        .samFixedCanvas(canvas.linear)
+        .samNeutralControls()
+        .environment(\.samLinearControlLook, editorial ? .raisedKeys : .quietRaised)
+        .samLinearMotion(.quiet)
     }
 
     @ViewBuilder private var pane: some View {
-        if editorial { content.onePlusLinearEditorialPage() } else { content }
+        if editorial { content.samLinearEditorialPage() } else { content }
     }
 }
 
@@ -44,7 +44,7 @@ struct LinearToolPane<Page: Hashable, Trailing: View, Content: View>: View {
     @State private var back: [Page] = []
     @State private var forward: [Page] = []
     @State private var traversing = false
-    @Environment(\.onePlusZoomTrailingX) private var zoomTrailingX
+    @Environment(\.samZoomTrailingX) private var zoomTrailingX
 
     init(page: Binding<Page>, title: String, @ViewBuilder trailing: () -> Trailing, @ViewBuilder content: () -> Content) {
         _page = page; self.title = title; self.trailing = trailing(); self.content = content()
@@ -52,13 +52,13 @@ struct LinearToolPane<Page: Hashable, Trailing: View, Content: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            OnePlusLinearPaneToolbar(title: title, canGoBack: !back.isEmpty, canGoForward: !forward.isEmpty,
+            SamLinearPaneToolbar(title: title, canGoBack: !back.isEmpty, canGoForward: !forward.isEmpty,
                                      back: goBack, forward: goForward) {
-                HStack(spacing: OnePlusLinearMetrics.appletActionGap) { trailing }
+                HStack(spacing: SamLinearMetrics.appletActionGap) { trailing }
             }
             .padding(.leading, DemoMode.hidesToolSidebar
-                     ? zoomTrailingX + OnePlusMetrics.sidebarTitleGapAfterZoom - OnePlusLinearMetrics.toolbarLeading : 0)
-            .background(alignment: .bottom) { if DemoMode.hidesToolSidebar { OnePlusLinearColor.line.frame(height: 1) } }
+                     ? zoomTrailingX + SamMetrics.sidebarTitleGapAfterZoom - SamLinearMetrics.toolbarLeading : 0)
+            .background(alignment: .bottom) { if DemoMode.hidesToolSidebar { SamLinearColor.line.frame(height: 1) } }
             content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .onChange(of: page) { old, _ in
@@ -87,7 +87,7 @@ struct LinearToolPane<Page: Hashable, Trailing: View, Content: View>: View {
 extension View {
     /// The window name beside the traffic lights: on their centerline, 14 pt after the zoom button.
     func linearSidebarTitle(_ title: String) -> some View {
-        overlay(alignment: .topLeading) { OnePlusSidebarTitle(title, height: OnePlusLinearMetrics.sidebarTop) }
+        overlay(alignment: .topLeading) { SamSidebarTitle(title, height: SamLinearMetrics.sidebarTop) }
     }
 }
 
@@ -104,9 +104,9 @@ struct LinearCaption: View {
 
     @ViewBuilder private var label: some View {
         if monospaced {
-            Text(text).font(.system(size: OnePlusLinearMetrics.control, design: .monospaced)).foregroundStyle(OnePlusLinearColor.muted)
+            Text(text).font(.system(size: SamLinearMetrics.control, design: .monospaced)).foregroundStyle(SamLinearColor.muted)
         } else {
-            Text(text).linearText(OnePlusLinearMetrics.control, color: OnePlusLinearColor.muted)
+            Text(text).linearText(SamLinearMetrics.control, color: SamLinearColor.muted)
         }
     }
 }
@@ -117,8 +117,8 @@ struct LinearPaneFooter<Content: View>: View {
 
     var body: some View {
         content
-            .padding(.horizontal, OnePlusLinearMetrics.gutter)
-            .padding(.top, OnePlusLinearMetrics.sectionGap / 2)
-            .padding(.bottom, OnePlusLinearMetrics.gutter)
+            .padding(.horizontal, SamLinearMetrics.gutter)
+            .padding(.top, SamLinearMetrics.sectionGap / 2)
+            .padding(.bottom, SamLinearMetrics.gutter)
     }
 }

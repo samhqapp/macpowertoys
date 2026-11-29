@@ -1,4 +1,4 @@
-import OnePlusUI
+import SamUI
 import SwiftUI
 
 struct MacTweaksNotice: Equatable {
@@ -21,7 +21,7 @@ struct MacTweaksPanel<Content: View>: View {
     }
 
     var body: some View {
-        OnePlusLinearAppletSection(title) { content }
+        SamLinearAppletSection(title) { content }
             .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 }
@@ -79,11 +79,11 @@ struct MacTweaksPreferenceRow: View {
     }
 
     var body: some View {
-        OnePlusLinearAppletRow(field.label, systemImage: itemID.hasPrefix("dialogs.") ? "doc.badge.ellipsis" : "macwindow") {
-            HStack(spacing: OnePlusLinearMetrics.appletActionGap) {
+        SamLinearAppletRow(field.label, systemImage: itemID.hasPrefix("dialogs.") ? "doc.badge.ellipsis" : "macwindow") {
+            HStack(spacing: SamLinearMetrics.appletActionGap) {
                 if let resetAction {
-                    OnePlusLinearIconButton(systemImage: "arrow.counterclockwise", help: "Reset \(field.label)",
-                                            size: OnePlusLinearMetrics.toolbarButton, action: resetAction)
+                    SamLinearIconButton(systemImage: "arrow.counterclockwise", help: "Reset \(field.label)",
+                                            size: SamLinearMetrics.toolbarButton, action: resetAction)
                 }
                 MacTweaksChoiceControl(field: field, selection: selection, controlWidth: controlWidth, isEnabled: canWrite, onSelection: apply)
             }
@@ -121,11 +121,11 @@ private struct MacTweaksChoiceControl: View {
     var body: some View {
         Group {
             if selection == -3 {
-                Text("Loading…").onePlusText(.caption).frame(width: controlWidth, alignment: .trailing)
+                Text("Loading…").samText(.caption).frame(width: controlWidth, alignment: .trailing)
             } else if field.choices.count > 20 {
                 MacTweaksTimingField(field: field, selection: selection, onSelection: onSelection)
                     .frame(width: controlWidth)
-                    .opacity(isEnabled ? 1 : OnePlusMetrics.disabledOpacity)
+                    .opacity(isEnabled ? 1 : SamMetrics.disabledOpacity)
             } else if field.choices.count == 2 && selection != -2 {
                 MacTweaksSegmentedControl(field: field, selection: selection, controlWidth: controlWidth, onSelection: onSelection)
             } else {
@@ -147,7 +147,7 @@ private struct MacTweaksSegmentedControl: View {
     }
 
     var body: some View {
-        OnePlusLinearSegmented(
+        SamLinearSegmented(
             choices: choices,
             selection: Binding(get: { selection }, set: onSelection),
             accessibilityLabel: field.label,
@@ -165,7 +165,7 @@ private struct MacTweaksMenuControl: View {
     let onSelection: (Int) -> Void
 
     var body: some View {
-        OnePlusLinearSelect(
+        SamLinearSelect(
             choices: (selection == -2 ? [(-2, "Custom value")] : [])
                 + [(-1, defaultLabel)] + field.choices.indices.map { ($0, field.choices[$0].label) },
             selection: Binding(get: { selection }, set: { if $0 >= -1 { onSelection($0) } }),
@@ -207,13 +207,13 @@ private struct MacTweaksTimingField: View {
     private func step(_ delta: Int) { hundredths.wrappedValue = min(max(hundredths.wrappedValue + delta, 0), 300) }
 
     var body: some View {
-        OnePlusLinearStepper(field.label, canDecrement: hundredths.wrappedValue > 0, canIncrement: hundredths.wrappedValue < 300,
+        SamLinearStepper(field.label, canDecrement: hundredths.wrappedValue > 0, canIncrement: hundredths.wrappedValue < 300,
                              decrement: { step(-5) }, increment: { step(5) }) {
             HStack(spacing: 3) {
                 Text(selection == -2 ? "Custom value" : selectedValue.map { String(format: "%.2f", $0) }
                      ?? "Default (\(field.defaultLabel ?? String(format: "%.2f", defaultValue)))")
                     .linearText().monospacedDigit().lineLimit(1)
-                Text("s").linearText(color: OnePlusLinearColor.secondary)
+                Text("s").linearText(color: SamLinearColor.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
@@ -235,7 +235,7 @@ private struct MacTweaksTimingField: View {
 
 struct MacTweaksRowDivider: View {
     var body: some View {
-        Rectangle().fill(OnePlusColor.lineSoft).frame(height: 1).padding(.leading, OnePlusMetrics.cardPadding)
+        Rectangle().fill(SamColor.lineSoft).frame(height: 1).padding(.leading, SamMetrics.cardPadding)
     }
 }
 
@@ -248,15 +248,15 @@ enum MacTweaksPreferenceValue {
 }
 
 enum MacTweaksPalette {
-    static let window = OnePlusColor.window
-    static let sidebar = OnePlusColor.sidebar
-    static let panel = OnePlusColor.panel
-    static let panelRaised = OnePlusColor.raised
-    static let line = OnePlusColor.line
-    static let text = OnePlusColor.ink
-    static let secondary = OnePlusColor.secondary
-    static let muted = OnePlusColor.muted
-    static let accent = OnePlusColor.accent
+    static let window = SamColor.window
+    static let sidebar = SamColor.sidebar
+    static let panel = SamColor.panel
+    static let panelRaised = SamColor.raised
+    static let line = SamColor.line
+    static let text = SamColor.ink
+    static let secondary = SamColor.secondary
+    static let muted = SamColor.muted
+    static let accent = SamColor.accent
 }
 
 enum MacTweaksGlyphName: Hashable {

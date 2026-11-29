@@ -1,5 +1,5 @@
 import SwiftUI
-import OnePlusUI
+import SamUI
 
 /// The host owns the page, scrolling, and gutters. Each tool supplies only cards.
 struct ToolSettingsContent: View {
@@ -19,7 +19,7 @@ struct ToolSettingsContent: View {
         case "logs": LogsSettingsView()
         default:
             if let settings = ProPackage.settingsView(for: toolID) { settings }
-            else { OnePlusEmptyState("No settings available", systemImage: "slider.horizontal.3") }
+            else { SamEmptyState("No settings available", systemImage: "slider.horizontal.3") }
         }
     }
 }
@@ -32,49 +32,49 @@ struct RulerLauncherSettingsView: View {
 
     var body: some View {
         let _ = revision
-        VStack(alignment: .leading, spacing: OnePlusLinearEditorialMetrics.blockGap) {
-            OnePlusLinearAppletSection("Defaults for new rulers") {
-                OnePlusLinearAppletRow("Unit", systemImage: "ruler") {
-                    OnePlusLinearSegmented(choices: [(Unit.pixels, "px"), (.millimeters, "mm"), (.inches, "in")],
+        VStack(alignment: .leading, spacing: SamLinearEditorialMetrics.blockGap) {
+            SamLinearAppletSection("Defaults for new rulers") {
+                SamLinearAppletRow("Unit", systemImage: "ruler") {
+                    SamLinearSegmented(choices: [(Unit.pixels, "px"), (.millimeters, "mm"), (.inches, "in")],
                                            selection: binding(\.unit), accessibilityLabel: "Unit")
                 }
-                OnePlusLinearAppletRow("Dimensions", systemImage: "arrow.up.left.and.arrow.down.right") {
+                SamLinearAppletRow("Dimensions", systemImage: "arrow.up.left.and.arrow.down.right") {
                     HStack(spacing: 6) {
-                        OnePlusStepperField("Width", value: length(horizontal: true), in: 1...10000)
-                        Text("×").linearText(color: OnePlusLinearColor.muted)
-                        OnePlusStepperField("Height", value: length(horizontal: false), in: 1...10000)
+                        SamStepperField("Width", value: length(horizontal: true), in: 1...10000)
+                        Text("×").linearText(color: SamLinearColor.muted)
+                        SamStepperField("Height", value: length(horizontal: false), in: 1...10000)
                     }
                 }
-                OnePlusLinearAppletRow("Ruler color", systemImage: "paintpalette") { OnePlusLinearColorWell("Ruler color", color: binding(\.rulerColor)) }
-                OnePlusLinearAppletSliderRow("Foreground opacity", value: percent(\.foregroundOpacity), in: 0.05...1, systemImage: "circle.lefthalf.filled")
-                OnePlusLinearAppletSliderRow("Background opacity", value: percent(\.backgroundOpacity), in: 0.05...1, systemImage: "square.lefthalf.filled")
-                OnePlusLinearAppletSliderRow("Border opacity", value: percent(\.borderOpacity), systemImage: "square.dashed")
+                SamLinearAppletRow("Ruler color", systemImage: "paintpalette") { SamLinearColorWell("Ruler color", color: binding(\.rulerColor)) }
+                SamLinearAppletSliderRow("Foreground opacity", value: percent(\.foregroundOpacity), in: 0.05...1, systemImage: "circle.lefthalf.filled")
+                SamLinearAppletSliderRow("Background opacity", value: percent(\.backgroundOpacity), in: 0.05...1, systemImage: "square.lefthalf.filled")
+                SamLinearAppletSliderRow("Border opacity", value: percent(\.borderOpacity), systemImage: "square.dashed")
             }
-            OnePlusLinearAppletSection("Behavior") {
+            SamLinearAppletSection("Behavior") {
                 toggleRow("Float ruler above other applications", \.floatRulers, glyph: "square.stack.3d.up")
                 toggleRow("Show ruler shadow", \.rulerShadow, glyph: "shadow")
                 toggleRow("Move both wings together", \.groupRulers, glyph: "link")
             }
-            OnePlusLinearAppletGroup {
-                OnePlusLinearAppletRow("Settings for the active rulers", detail: "Each ruler keeps its own color, size, and opacity.",
+            SamLinearAppletGroup {
+                SamLinearAppletRow("Settings for the active rulers", detail: "Each ruler keeps its own color, size, and opacity.",
                                        systemImage: "rectangle.on.rectangle") {
                     Button("Open Ruler Settings") {
                         ToolActionRouter.shared.execute(ToolActionRequest(action: .rulerSettings))
                     }
-                    .buttonStyle(OnePlusLinearButtonStyle(.raised))
+                    .buttonStyle(SamLinearButtonStyle(.raised))
                 }
             }
             Button("Reset to Factory Defaults", role: .destructive) { prefs.resetRulerDefaultsToFactoryDefaults() }
-                .buttonStyle(OnePlusLinearButtonStyle(.resetBlock))
+                .buttonStyle(SamLinearButtonStyle(.resetBlock))
         }
-        .transformEnvironment(\.onePlusLinearControlLook) { if $0 == nil { $0 = .quietRaised } }
+        .transformEnvironment(\.samLinearControlLook) { if $0 == nil { $0 = .quietRaised } }
         .disabled(!settings.isToolEnabled("ruler") || settings.isToolTransitioning("ruler"))
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in revision &+= 1 }
     }
 
     private func toggleRow(_ label: String, _ key: ReferenceWritableKeyPath<Prefs, Bool>, glyph: String) -> some View {
-        OnePlusLinearAppletRow(label, systemImage: glyph) {
-            Toggle(label, isOn: binding(key)).toggleStyle(OnePlusLinearSwitchStyle()).labelsHidden()
+        SamLinearAppletRow(label, systemImage: glyph) {
+            Toggle(label, isOn: binding(key)).toggleStyle(SamLinearSwitchStyle()).labelsHidden()
         }
     }
 
