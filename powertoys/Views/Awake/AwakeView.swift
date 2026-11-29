@@ -106,7 +106,7 @@ private struct AwakeStatusRow: View {
                         .disabled(service.configuration.mode == .passive)
                 }
                 .padding(.horizontal, OnePlusLinearMetrics.appletRowPadding)
-                .frame(minHeight: OnePlusLinearMetrics.appletRow)
+                .linearRowHeight()
             }
             if let error = service.assertionError { OnePlusBanner(error, tone: .error) }
         }
@@ -210,7 +210,7 @@ struct AwakeSettingsView: View {
                     }
                 }
                 .padding(.horizontal, OnePlusLinearMetrics.appletRowPadding)
-                .frame(minHeight: OnePlusLinearMetrics.appletRow)
+                .linearRowHeight()
             }
             .onePlusScrollIndicators()
             OnePlusLinearAppletRow("New preset", detail: "Save up to eight durations.", systemImage: "plus.circle") {
