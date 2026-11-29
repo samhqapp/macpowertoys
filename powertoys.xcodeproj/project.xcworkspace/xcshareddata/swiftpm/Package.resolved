@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/samhqapp/oneplus-ui.git",
       "state" : {
-        "revision" : "c84cb96e958f1f2b6e28ba8aead485695c81455a",
-        "version" : "1.9.16"
+        "revision" : "949065d0689a869ea9160d6590dd93af3dc217af",
+        "version" : "1.9.17"
       }
     },
     {
