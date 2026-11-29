@@ -45,12 +45,20 @@ PRO_AGENT := $(abspath ../macpowertoys-pro/Agent)
 PRO ?= $(if $(wildcard $(PRO_SOURCES)),1,0)
 release: PRO = 0
 
+PRO_INFO_PLIST := $(abspath $(DERIVED_DATA))/OpenWith-Info.plist
+
 pro-sources:
 	@if [ "$(PRO)" = 1 ]; then rsync -a --delete "$(PRO_SOURCES)/" "$(CURDIR)/powertoys/Pro/"; \
 	else rm -rf "$(CURDIR)/powertoys/Pro"; fi
 
+pro-info:
+	@mkdir -p "$(DERIVED_DATA)"
+	@plutil -insert CFBundleURLTypes.1 -json '{"CFBundleURLName":"Web links","CFBundleTypeRole":"Viewer","CFBundleURLSchemes":["http","https"]}' -o "$(PRO_INFO_PLIST)" powertoys/Info.plist
+	@plutil -insert CFBundleDocumentTypes -json '[{"CFBundleTypeName":"HTML document","CFBundleTypeRole":"Viewer","LSItemContentTypes":["public.html"],"LSHandlerRank":"Alternate"}]' "$(PRO_INFO_PLIST)"
+
 build: pro-sources
-	$(XCODEBUILD) -scheme $(SCHEME) -configuration Release $(SIGNING) $(if $(filter 1,$(PRO)),MPT_PRO_CONDITION=MPT_PRO) build
+	$(if $(filter 1,$(PRO)),$(MAKE) pro-info)
+	$(XCODEBUILD) -scheme $(SCHEME) -configuration Release $(SIGNING) $(if $(filter 1,$(PRO)),MPT_PRO_CONDITION=MPT_PRO MPT_HOST_INFO_PLIST="$(PRO_INFO_PLIST)") build
 	@if [ "$(PRO)" = 1 ]; then zsh "$(PRO_AGENT)/embed.zsh" "$(DERIVED_DATA)/Build/Products/Release/MacPowerToys.app" \
 		"$(CURDIR)/$(PROJECT)/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" "$(DERIVED_DATA)/ProAgent"; fi
 
@@ -157,4 +165,4 @@ release: release-preflight build verify-app notarize-app
 		--url "https://github.com/samhqapp/macpowertoys/releases/download/v$$VERSION/MacPowerToys-$$VERSION.dmg" \
 		macpowertoys "$$VERSION" $(BUILD_NUMBER) macpowertoys
 
-.PHONY: pro-sources build build-for-testing test demo raycast-assets raycast raycast-install install install-preflight verify-app notarize-app release release-preflight
+.PHONY: pro-sources pro-info build build-for-testing test demo raycast-assets raycast raycast-install install install-preflight verify-app notarize-app release release-preflight

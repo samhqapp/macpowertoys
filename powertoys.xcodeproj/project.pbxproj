@@ -623,7 +623,8 @@
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = powertoys/Info.plist;
+				MPT_HOST_INFO_PLIST = powertoys/Info.plist;
+				INFOPLIST_FILE = "$(MPT_HOST_INFO_PLIST)";
 				INFOPLIST_KEY_CFBundleDisplayName = "MacPowerToys$(MPT_DEMO_NAME_SUFFIX)";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
@@ -660,7 +661,8 @@
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = powertoys/Info.plist;
+				MPT_HOST_INFO_PLIST = powertoys/Info.plist;
+				INFOPLIST_FILE = "$(MPT_HOST_INFO_PLIST)";
 				INFOPLIST_KEY_CFBundleDisplayName = "MacPowerToys$(MPT_DEMO_NAME_SUFFIX)";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
