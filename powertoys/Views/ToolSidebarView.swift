@@ -49,7 +49,10 @@ struct ToolSidebarView: View {
 
     private func toolRow(_ tool: any Tool) -> some View {
         Group {
-            if let glyph = SidebarGlyph.glyph(for: tool.id) {
+            if tool.id == "open-with" {
+                OnePlusLinearNavRow(tool.name, glyph: Image(systemName: tool.icon), symbol: true,
+                                    selected: selectedTool == tool.id, dimmed: !settings.isToolEnabled(tool.id)) { selectedTool = tool.id }
+            } else if let glyph = SidebarGlyph.glyph(for: tool.id) {
                 OnePlusLinearNavRow(tool.name, glyph: glyph, selected: selectedTool == tool.id,
                                     dimmed: !settings.isToolEnabled(tool.id)) { selectedTool = tool.id }
             } else {

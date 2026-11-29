@@ -22,6 +22,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var currentDockIconAppearanceName: NSAppearance.Name?
     private var dockIconAppearanceObservation: NSKeyValueObservation?
     private var didFinishLaunching = false
+    private var receivedLaunchLink = false
+    private var webHandoff: Task<Void, Never>?
     private var didStartApplication = false
     private var applicationStartup: (@MainActor () async -> Void)?
     private var ownsInstance = true
@@ -198,7 +200,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         didFinishLaunching = true
         startApplicationIfReady()
-        if !AppRuntime.isUITesting && !CommandLine.arguments.contains("--open") {
+        if !receivedLaunchLink && !AppRuntime.isUITesting && !CommandLine.arguments.contains("--open") {
             beginLaunchMainWindow(userInfo: notification.userInfo, isActive: NSApp.isActive)
         }
     }
@@ -483,9 +485,40 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     func application(_ application: NSApplication, open urls: [URL]) {
         cancelAutomaticMainWindow()
+        if !didFinishLaunching { receivedLaunchLink = true }
+        let source = Self.sourceBundleID(from: NSAppleEventManager.shared().currentAppleEvent)
+        let modifiers = NSEvent.modifierFlags.intersection(.deviceIndependentFlagsMask)
         for url in urls {
-            MacPowerToysApp.handleIncomingURL(url)
+            let scheme = url.scheme?.lowercased()
+            let localHTML = url.isFileURL && ["html", "htm"].contains(url.pathExtension.lowercased())
+            guard scheme == "http" || scheme == "https" || localHTML else {
+                MacPowerToysApp.handleIncomingURL(url)
+                continue
+            }
+            guard !DemoMode.blocks("open-with") else { continue }
+            let previous = webHandoff
+            webHandoff = Task { @MainActor in
+                await previous?.value
+                await ProPackage.openWebURL(url, sourceBundleID: source, modifiers: modifiers)
+            }
         }
+    }
+
+    private static func sourceBundleID(from event: NSAppleEventDescriptor?) -> String? {
+        guard let event,
+              (event.eventClass == kInternetEventClass && event.eventID == kAEGetURL) ||
+              (event.eventClass == kCoreEventClass && event.eventID == kAEOpenDocuments) else { return nil }
+        if let address = event.attributeDescriptor(forKeyword: keyOriginalAddressAttr) {
+            if address.descriptorType == typeApplicationBundleID,
+               let id = String(data: address.data, encoding: .utf8), !id.isEmpty { return id }
+            if let data = address.coerce(toDescriptorType: typeKernelProcessID)?.data,
+               data.count == MemoryLayout<pid_t>.size {
+                let pid = data.withUnsafeBytes { $0.loadUnaligned(as: pid_t.self) }
+                if let id = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier { return id }
+            }
+        }
+        guard let pid = event.attributeDescriptor(forKeyword: keySenderPIDAttr)?.int32Value, pid > 0 else { return nil }
+        return NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -517,6 +550,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         NSApplication.pendingQuitEvent = nil
         terminationTask = Task { @MainActor in
             do {
+                await webHandoff?.value
                 try await AppInitializer.shared.shutdown(systemQuit: systemQuit)
                 prepareFreeRulerForTermination()
                 AwakeService.shared.shutdown()

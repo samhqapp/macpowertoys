@@ -6,6 +6,9 @@ import SwiftUI
 enum ProPackage {
     static let tools: [any Tool] = []
     static func start() {}
+    static func openWebURL(_ url: URL, sourceBundleID: String?, modifiers: NSEvent.ModifierFlags) async {
+        await OpenWithBrowsers.openFallback(url)
+    }
     static func setEnabled(_ enabled: Bool, toolID: String) {}
     static func settingsView(for toolID: String) -> AnyView? { nil }
     static func marketplaceCard() -> AnyView? { nil }
