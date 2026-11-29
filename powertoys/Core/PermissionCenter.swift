@@ -97,6 +97,9 @@ final class PermissionCenter {
     /// Login Items: the page plus the SamPermissions guide panel beside System Settings.
     func openLoginItems() { SamPermissions.shared.guide(.loginItems, from: Self.clickFrame) }
 
+    /// Full Disk Access: lets Open With read browser profile names that macOS keeps behind app data protection.
+    func openFullDiskAccess() { SamPermissions.shared.guide(.permission(.fullDiskAccess), from: Self.clickFrame) }
+
     /// The click that pressed the button, in screen coordinates, so the panel flies out of the button.
     private static var clickFrame: CGRect? {
         guard let event = NSApp.currentEvent, let window = event.window,
