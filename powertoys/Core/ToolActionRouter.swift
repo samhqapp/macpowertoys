@@ -161,7 +161,12 @@ final class ToolActionRouter {
         case .ruler:
             execute(ToolActionRequest(action: .rulerOpen, activateApp: activateApp))
         case .mainPage(let page):
-            open(toolID: "main", page: page, activateApp: activateApp)
+            let toolID = page.hasPrefix("tool/") ? String(page.dropFirst(5)) : page
+            if ProPackage.openWindow(toolID: toolID, activate: activateApp) {
+                dismissMainWindowAfterToolOpen()
+            } else {
+                open(toolID: "main", page: page, activateApp: activateApp)
+            }
         case .portmanPanel:
             PortmanMenuController.shared.show(activateApp: activateApp)
             dismissMainWindowAfterToolOpen()
