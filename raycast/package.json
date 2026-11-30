@@ -79,16 +79,16 @@
     },
     {
       "name": "open-with",
-      "title": "Open With Rules",
+      "title": "Open With",
       "description": "Open the Open With link rules (MacPowerToys Pro)",
-      "icon": "extension-icon.png",
+      "icon": "open-with.png",
       "mode": "no-view"
     },
     {
       "name": "notes",
       "title": "Notes",
       "description": "Open Notes settings (MacPowerToys Pro)",
-      "icon": "extension-icon.png",
+      "icon": "notes.png",
       "mode": "no-view"
     }
   ],

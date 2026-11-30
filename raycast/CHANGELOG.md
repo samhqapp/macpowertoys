@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- Added Open With Rules and Notes commands. Without MacPowerToys Pro they show
+- Added Open With and Notes commands. Without MacPowerToys Pro they show
   "needs MacPowerToys Pro".
+- Every command shows its tool's own logo; RSync UI has its dark theme logo.
 - Color Picker now starts picking and Text Extractor starts a region capture,
   with no window. Ruler opens only the ruler.
 - Removed the Partition Manager, System Cleaner, and NetToys launchers. These

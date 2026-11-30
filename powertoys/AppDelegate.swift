@@ -127,7 +127,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         "color-picker": "ColorPickerLogo",
         "text-extractor": "TextExtractorLogo",
         "input-devices": "InputDevicesLogoA",
-        "mac-tweaks": "MacTweaksLogo"
+        "mac-tweaks": "MacTweaksLogo",
+        // Pro art (OpenWithArt.xcassets); a free build has no Open With window.
+        "open-with": "OpenWithLogo"
     ]
 
     func applicationWillFinishLaunching(_ notification: Notification) {
