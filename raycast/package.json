@@ -76,6 +76,20 @@
       "description": "Open Portman in the menu bar",
       "icon": "portman.png",
       "mode": "no-view"
+    },
+    {
+      "name": "open-with",
+      "title": "Open With Rules",
+      "description": "Open the Open With link rules (MacPowerToys Pro)",
+      "icon": "extension-icon.png",
+      "mode": "no-view"
+    },
+    {
+      "name": "notes",
+      "title": "Notes",
+      "description": "Open Notes settings (MacPowerToys Pro)",
+      "icon": "extension-icon.png",
+      "mode": "no-view"
     }
   ],
   "dependencies": {

@@ -22,6 +22,9 @@ service.
 | Screen            | Ruler, Color Picker, Text Extractor |
 | System            | Awake, Input Devices, Event Viewer  |
 | Files and network | RSync UI, Portman                   |
+| Pro               | Open With Rules, Notes              |
+
+The Pro commands need a MacPowerToys build with Pro; without it they say so.
 
 ## Local installation
 

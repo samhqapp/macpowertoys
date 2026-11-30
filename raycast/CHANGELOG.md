@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added Open With Rules and Notes commands. Without MacPowerToys Pro they show
+  "needs MacPowerToys Pro".
 - Color Picker now starts picking and Text Extractor starts a region capture,
   with no window. Ruler opens only the ruler.
 - Removed the Partition Manager, System Cleaner, and NetToys launchers. These
