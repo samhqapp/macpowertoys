@@ -1,11 +1,17 @@
 import AppKit
+import UniformTypeIdentifiers
 
 @MainActor
 enum OpenWithBrowsers {
     static let schemes = ["http", "https"]
+    static let mailSchemes = ["mailto"]
     private static let fallbackKey = "openWith.fallbackBrowser"
+    private static let mailFallbackKey = "openWith.mailFallback"
+    private static let htmlFallbackKey = "openWith.htmlFallback"
     private static let previousKey = "openWith.previousBrowsers"
     private static let safari = "com.apple.Safari"
+    private static let mail = "com.apple.mail"
+    private static let mailProbe = URL(string: "mailto:someone@example.com")!
 
     private static func isExternal(_ id: String) -> Bool {
         let id = id.lowercased()
@@ -15,6 +21,9 @@ enum OpenWithBrowsers {
         }
     }
 
+    static func isMail(_ url: URL) -> Bool { url.scheme?.lowercased() == "mailto" }
+    static func isHTMLFile(_ url: URL) -> Bool { url.isFileURL && ["html", "htm"].contains(url.pathExtension.lowercased()) }
+
     static func applicationURL(for id: String) -> URL? {
         guard isExternal(id), let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id),
               let actual = Bundle(url: url)?.bundleIdentifier, isExternal(actual),
@@ -23,13 +32,12 @@ enum OpenWithBrowsers {
     }
 
     static func handlerID(for scheme: String) -> String? {
-        guard let url = URL(string: "\(scheme)://example.com"),
+        guard let url = URL(string: scheme == "mailto" ? "mailto:someone@example.com" : "\(scheme)://example.com"),
               let app = NSWorkspace.shared.urlForApplication(toOpen: url) else { return nil }
         return Bundle(url: app)?.bundleIdentifier
     }
 
-    static var installedBrowsers: [URL] {
-        guard let url = URL(string: "https://example.com") else { return [] }
+    private static func externalApps(toOpen url: URL) -> [URL] {
         var seen = Set<String>()
         return NSWorkspace.shared.urlsForApplications(toOpen: url).filter {
             guard let id = Bundle(url: $0)?.bundleIdentifier else { return false }
@@ -37,71 +45,119 @@ enum OpenWithBrowsers {
         }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
     }
 
+    static var installedBrowsers: [URL] { URL(string: "https://example.com").map(externalApps) ?? [] }
+    static var installedMailApps: [URL] { externalApps(toOpen: mailProbe) }
+
+    private static var previous: [String: String] {
+        UserDefaults.standard.dictionary(forKey: previousKey) as? [String: String] ?? [:]
+    }
+
     static var fallbackID: String {
         get {
             if let saved = UserDefaults.standard.string(forKey: fallbackKey), isExternal(saved) { return saved }
-            let previous = UserDefaults.standard.dictionary(forKey: previousKey) as? [String: String]
-            return [handlerID(for: "https"), handlerID(for: "http"), previous?["https"], previous?["http"]]
+            return [handlerID(for: "https"), handlerID(for: "http"), previous["https"], previous["http"]]
                 .compactMap { $0 }.first(where: isExternal) ?? safari
         }
         set { if isExternal(newValue) { UserDefaults.standard.set(newValue, forKey: fallbackKey) } }
     }
 
+    /// The mail app for mail links no rule takes: the saved pick, else the app that had mail links before.
+    static var mailFallbackID: String {
+        get {
+            if let saved = UserDefaults.standard.string(forKey: mailFallbackKey), isExternal(saved) { return saved }
+            return previousMailID ?? mail
+        }
+        set { if isExternal(newValue) { UserDefaults.standard.set(newValue, forKey: mailFallbackKey) } }
+    }
+
+    /// The browser for HTML files no rule takes: the saved pick, else the web fallback browser.
+    static var htmlFallbackID: String {
+        get {
+            if let saved = UserDefaults.standard.string(forKey: htmlFallbackKey), isExternal(saved) { return saved }
+            return fallbackID
+        }
+        set { if isExternal(newValue) { UserDefaults.standard.set(newValue, forKey: htmlFallbackKey) } }
+    }
+
     /// The browser that had web links before MacPowerToys took them; Restore gives links back to it.
     static var previousID: String? {
-        let previous = UserDefaults.standard.dictionary(forKey: previousKey) as? [String: String]
-        return [previous?["https"], previous?["http"]].compactMap { $0 }.first(where: { applicationURL(for: $0) != nil })
+        [previous["https"], previous["http"]].compactMap { $0 }.first(where: { applicationURL(for: $0) != nil })
     }
 
-    static func openFallback(_ url: URL) async {
+    /// The mail app that had mail links before MacPowerToys took them, else the one that has them now.
+    static var previousMailID: String? {
+        [previous["mailto"], handlerID(for: "mailto")].compactMap { $0 }.first(where: { applicationURL(for: $0) != nil })
+    }
+
+    /// The app that opens HTML files now, when it is not MacPowerToys.
+    static var htmlHandlerID: String? {
+        NSWorkspace.shared.urlForApplication(toOpen: .html).flatMap { Bundle(url: $0)?.bundleIdentifier }
+            .flatMap { applicationURL(for: $0) != nil ? $0 : nil }
+    }
+
+    /// Opens a link no rule took and returns the app that got it. `ruled` is false when the rules did not run (Open
+    /// With off, paused, or mail links or HTML files switched off): mail and HTML files then go back to the app that
+    /// had them before. After the rules ran, they go to their own saved fallback.
+    @discardableResult
+    static func openFallback(_ url: URL, ruled: Bool = false) async -> String? {
         var tried = Set<String>()
-        func open(_ id: String) async -> Bool {
-            guard tried.insert(id.lowercased()).inserted, let target = applicationURL(for: id) else { return false }
+        func open(_ id: String?) async -> String? {
+            guard let id, tried.insert(id.lowercased()).inserted, let target = applicationURL(for: id) else { return nil }
             do {
                 _ = try await NSWorkspace.shared.open([url], withApplicationAt: target, configuration: .init())
-                return true
-            } catch { return false }
+                return id
+            } catch { return nil }
         }
-        if await open(fallbackID) { return }
-        if await open(safari) { return }
-        for target in installedBrowsers {
-            if let id = Bundle(url: target)?.bundleIdentifier, await open(id) { return }
+        var first: [String?]
+        if isMail(url) {
+            first = ruled ? [mailFallbackID, previousMailID, mail] : [previousMailID, mailFallbackID, mail]
+            first += installedMailApps.map { Bundle(url: $0)?.bundleIdentifier }
+        } else if isHTMLFile(url) {
+            first = ruled ? [htmlFallbackID, htmlHandlerID] : [htmlHandlerID, htmlFallbackID]
+        } else {
+            first = []
         }
-        LogManager.shared.error("No available browser accepted the link.", source: "Open With")
+        for id in first + [fallbackID, safari] + installedBrowsers.map({ Bundle(url: $0)?.bundleIdentifier }) {
+            if let opened = await open(id) { return opened }
+        }
+        LogManager.shared.error("No available app accepted the link.", source: "Open With")
+        return nil
     }
 
-    static func setAsDefaultBrowser() async throws {
+    /// Makes MacPowerToys the default for `schemes` (web links, or `mailSchemes`), after saving the apps that had them.
+    static func setAsDefault(schemes: [String] = schemes) async throws {
         let defaults = UserDefaults.standard
-        var previous = defaults.dictionary(forKey: previousKey) as? [String: String] ?? [:]
+        var previous = previous
         // macOS may change both schemes in response to the first request.
         for scheme in schemes {
             guard let id = handlerID(for: scheme) else {
-                throw failure("The current \(scheme.uppercased()) browser could not be identified.")
+                throw failure("The current \(scheme) app could not be identified.")
             }
             if id == AppIdentity.bundleIdentifier { continue }
-            guard isExternal(id) else { throw failure("Choose an external browser in System Settings first.") }
+            guard isExternal(id) else { throw failure("Choose another app in System Settings first.") }
             previous[scheme] = id
         }
         defaults.set(previous, forKey: previousKey)
-        defaults.set(fallbackID, forKey: fallbackKey)
+        if schemes == mailSchemes { mailFallbackID = mailFallbackID } else { defaults.set(fallbackID, forKey: fallbackKey) }
         for scheme in schemes where handlerID(for: scheme) != AppIdentity.bundleIdentifier {
             try await NSWorkspace.shared.setDefaultApplication(at: Bundle.main.bundleURL, toOpenURLsWithScheme: scheme)
         }
         guard schemes.allSatisfy({ handlerID(for: $0) == AppIdentity.bundleIdentifier }) else {
-            throw failure("macOS did not assign both web schemes. Use Repair to try again.")
+            throw failure("macOS did not assign every link type. Use Repair to try again.")
         }
     }
 
-    /// Gives each scheme MacPowerToys holds back to the browser it had before, else to the fallback browser.
-    static func restorePreviousDefault() async throws {
-        let previous = UserDefaults.standard.dictionary(forKey: previousKey) as? [String: String] ?? [:]
+    /// Gives each of `schemes` MacPowerToys holds back to the app it had before, else to that kind's fallback.
+    static func restorePreviousDefault(schemes: [String] = schemes) async throws {
+        let mailKind = schemes == mailSchemes
         var desired: [String: String] = [:]
         for scheme in schemes {
             let current = handlerID(for: scheme)
             if current == AppIdentity.bundleIdentifier {
-                let id = previous[scheme].flatMap { applicationURL(for: $0) != nil ? $0 : nil } ?? previousID ?? fallbackID
+                let kindFallback = mailKind ? mailFallbackID : previousID ?? fallbackID
+                let id = previous[scheme].flatMap { applicationURL(for: $0) != nil ? $0 : nil } ?? kindFallback
                 guard isExternal(id), applicationURL(for: id) != nil else {
-                    throw failure("No other browser is installed to take \(scheme) links.")
+                    throw failure("No other app is installed to take \(scheme) links.")
                 }
                 desired[scheme] = id
             } else {
@@ -110,13 +166,15 @@ enum OpenWithBrowsers {
         }
         for scheme in schemes {
             guard let id = desired[scheme], handlerID(for: scheme) != id else { continue }
-            guard let target = applicationURL(for: id) else { throw failure("The previous browser is unavailable.") }
+            guard let target = applicationURL(for: id) else { throw failure("The previous app is unavailable.") }
             try await NSWorkspace.shared.setDefaultApplication(at: target, toOpenURLsWithScheme: scheme)
         }
         guard schemes.allSatisfy({ handlerID(for: $0) == desired[$0] }) else {
-            throw failure("macOS did not restore both web schemes. Check the default browser in System Settings.")
+            throw failure("macOS did not restore every link type. Check the default apps in System Settings.")
         }
-        UserDefaults.standard.removeObject(forKey: previousKey)
+        var kept = previous
+        for scheme in schemes { kept[scheme] = nil }
+        UserDefaults.standard.set(kept, forKey: previousKey)
     }
 
     private static func failure(_ message: String) -> NSError {
