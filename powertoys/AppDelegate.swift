@@ -494,7 +494,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         for url in urls {
             let scheme = url.scheme?.lowercased()
             let localHTML = url.isFileURL && ["html", "htm"].contains(url.pathExtension.lowercased())
-            guard scheme == "http" || scheme == "https" || localHTML else {
+            guard scheme == "http" || scheme == "https" || scheme == "mailto" || localHTML else {
                 MacPowerToysApp.handleIncomingURL(url)
                 continue
             }

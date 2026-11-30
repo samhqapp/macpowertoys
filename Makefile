@@ -54,6 +54,7 @@ pro-sources:
 pro-info:
 	@mkdir -p "$(DERIVED_DATA)"
 	@plutil -insert CFBundleURLTypes.1 -json '{"CFBundleURLName":"Web links","CFBundleTypeRole":"Viewer","CFBundleURLSchemes":["http","https"]}' -o "$(PRO_INFO_PLIST)" powertoys/Info.plist
+	@plutil -insert CFBundleURLTypes.2 -json '{"CFBundleURLName":"Mail links","CFBundleTypeRole":"Viewer","CFBundleURLSchemes":["mailto"]}' "$(PRO_INFO_PLIST)"
 	@plutil -insert CFBundleDocumentTypes -json '[{"CFBundleTypeName":"HTML document","CFBundleTypeRole":"Viewer","LSItemContentTypes":["public.html"],"LSHandlerRank":"Alternate"}]' "$(PRO_INFO_PLIST)"
 
 build: pro-sources
