@@ -24,6 +24,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var didFinishLaunching = false
     private var receivedLaunchLink = false
     private var webHandoff: Task<Void, Never>?
+    private var pendingWebLinks = 0
     private var didStartApplication = false
     private var applicationStartup: (@MainActor () async -> Void)?
     private var ownsInstance = true
@@ -47,7 +48,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     private static let nativeSceneToolIDs: Set<String> = [
         "main", "rclone", "logs", "color-picker",
-        "text-extractor", "input-devices", "mac-tweaks",
+        "text-extractor", "input-devices", "mac-tweaks", "open-with",
     ]
 
     @MainActor
@@ -497,9 +498,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
             guard !DemoMode.blocks("open-with") else { continue }
             let previous = webHandoff
+            pendingWebLinks += 1
             webHandoff = Task { @MainActor in
                 await previous?.value
                 await ProPackage.openWebURL(url, sourceBundleID: source, modifiers: modifiers)
+                pendingWebLinks -= 1
             }
         }
     }
@@ -550,7 +553,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         NSApplication.pendingQuitEvent = nil
         terminationTask = Task { @MainActor in
             do {
-                await webHandoff?.value
+                await finishWebLinks()
                 try await AppInitializer.shared.shutdown(systemQuit: systemQuit)
                 prepareFreeRulerForTermination()
                 AwakeService.shared.shutdown()
@@ -576,6 +579,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         return .terminateLater
+    }
+
+    /// Waiting links open in the fallback browser and an open chooser closes; quit goes on after 2 s at most,
+    /// so a stuck browser launch never holds up quit or logout.
+    private func finishWebLinks() async {
+        guard pendingWebLinks > 0 else { return }
+        ProPackage.prepareForQuit()
+        let deadline = ContinuousClock.now + .seconds(2)
+        while pendingWebLinks > 0 && ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
     }
 
     private var pendingQuitRefusal: String?
