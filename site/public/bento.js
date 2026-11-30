@@ -3,7 +3,7 @@
 document.addEventListener('DOMContentLoaded', function () {
   var IC = 'assets/tools/', CAP = 'assets/captures/';
   var TOOLS = {
-    fan: ['Fan', 'fan.webp', 'Curves that keep your Mac quiet.', 'fan'],
+    fan: ['Fan', 'fan.webp', 'Quiet fan curves, for a Mac with fans.', 'fan'],
     portman: ['Portman', 'portman.webp', 'Dev servers and SSH ports, one list.', 'portman'],
     rsync: ['RSync UI', 'rsync.webp', 'Cloud copies that pause and resume.', 'rsync'],
     tweaks: ['Mac Tweaks', 'mac-tweaks.webp', 'Hidden macOS settings, one switch away.', 'mac-tweaks'],

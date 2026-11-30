@@ -342,6 +342,14 @@ nonisolated final class SMCSession: FanKeyStore {
 nonisolated enum NativeFanReader {
     static var hasExpectedLayout: Bool { SMCSession.hasExpectedLayout }
 
+    /// True on a Mac built without fans (MacBook Air): `FNum` is 0, or missing with no `F0Ac`. One SMC read, no root.
+    /// False when the SMC does not open, so an unknown Mac keeps its fan controls.
+    static func hasNoFans() -> Bool {
+        guard let smc = SMCSession() else { return false }
+        if let count = smc.number("FNum") { return count == 0 }
+        return smc.number("F0Ac") == nil
+    }
+
     static func snapshot() -> FanSnapshot? {
         guard let smc = SMCSession() else { return nil }
         let count = smc.number("FNum").flatMap {

@@ -103,6 +103,30 @@ final class FanControlTests: XCTestCase {
         XCTAssertEqual(store.values["Ftst"], 0)
     }
 
+    /// A Mac without fans knows it before the first frame, never reads fans, and never writes or prompts.
+    @MainActor
+    func testNoFanMacShowsTemperatureFromTheStartAndNeverWrites() async throws {
+        let applied = Mutex<[FanPreset]>([])
+        let fanReads = Mutex(0)
+        let service = FanControlService(readSnapshot: {
+            fanReads.withLock { $0 += 1 }
+            return FanSnapshot(fans: [], profile: nil, canControl: false)
+        }, readTemperature: { FanTemperatures(cpu: 46, gpu: 41, hottest: 58) },
+           applyPreset: { preset, completion in applied.withLock { $0.append(preset) }; completion(nil) }, hasNoFans: true)
+        XCTAssertTrue(service.display.hasNoFans, "The first frame already knows there are no fans.")
+        service.start(owner: "no-fans")
+        defer { service.stop(owner: "no-fans") }
+        await service.refresh()
+        for preset in FanPreset.allCases { service.select(preset) }
+        service.retry()
+        await service.selectFromLink(.max)
+        for _ in 0..<40 where service.display.temperatures == nil { try await Task.sleep(for: .milliseconds(25)) }
+        XCTAssertEqual(service.display.temperatureLine, "CPU avg 46 °C · warm")
+        XCTAssertFalse(service.isChanging)
+        XCTAssertEqual(applied.withLock { $0 }, [])
+        XCTAssertEqual(fanReads.withLock { $0 }, 0)
+    }
+
     @MainActor
     func testPendingManualCommandIsQueuedBeforeExitAuto() async throws {
         let requests = Mutex<[(FanPreset, @Sendable (String?) -> Void)]>([])
