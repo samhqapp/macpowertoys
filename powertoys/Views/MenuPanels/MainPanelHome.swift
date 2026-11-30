@@ -438,17 +438,19 @@ struct MainPanelBento: View {
     }
 }
 
-/// One card with the Fan row and the Awake row. A Mac without fans shows only Awake; with neither, no card.
+/// One card with the Fan row and the Awake row. A Mac without fans shows a Temperature row in the Fan row's place,
+/// decided at launch, so the first frame already has it.
 private struct MainPanelControlCard: View {
     let showsAwake: Bool
 
     var body: some View {
-        let showsFan = !FanControlService.shared.display.hasNoFans
-        if showsFan || showsAwake {
-            SamLinearList(style: .panel) {
-                if showsFan { FanControlView(owner: TrayHomeView.owner) }
-                if showsAwake { MainPanelAwakeControl() }
+        SamLinearList(style: .panel) {
+            if FanControlService.shared.hasNoFans {
+                FanTemperatureRow(owner: TrayHomeView.owner)
+            } else {
+                FanControlView(owner: TrayHomeView.owner)
             }
+            if showsAwake { MainPanelAwakeControl() }
         }
     }
 }

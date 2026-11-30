@@ -30,6 +30,34 @@ struct FanPageView: View {
     private var nowChip: String? { service.display.cpuCelsius.map { "\(service.display.inputName) \($0) °C · \(service.display.rpm)" } }
 
     var body: some View {
+        Group {
+            if service.hasNoFans { temperatureBody } else { fanBody }
+        }
+        .transformEnvironment(\.samLinearControlLook) { if $0 == nil { $0 = .quietRaised } }
+        .onAppear { service.start(owner: Self.owner) }
+        .onDisappear { service.stop(owner: Self.owner) }
+        .accessibilityIdentifier("fan.page")
+    }
+
+    /// A Mac without fans (MacBook Air): one note, then the live CPU and GPU averages and the hottest core.
+    private var temperatureBody: some View {
+        let temperatures = service.display.temperatures
+        return SamLinearEditorialBody {
+            SamLinearToolHeader(Self.title, detail: "This Mac has no fans. Here is how warm the chip runs.") { size in
+                FanPageIcon(size: size)
+            } actions: { EmptyView() }
+            SamLinearBanner(.info, title: "This Mac has no fans",
+                            message: "It cools itself without fans. When it gets very hot, macOS slows the chip a little.") { EmptyView() }
+            SamLinearAppletSection("Temperature") {
+                SamLinearAppletRow("CPU average", value: FanControlPresentation.reading(temperatures?.cpu), systemImage: "cpu")
+                SamLinearAppletRow("GPU average", value: FanControlPresentation.reading(temperatures?.gpu), systemImage: "display")
+                SamLinearAppletRow("Hottest core", value: FanControlPresentation.reading(temperatures?.hottest, heat: false),
+                                   systemImage: "thermometer.medium")
+            }
+        } footer: { EmptyView() }
+    }
+
+    private var fanBody: some View {
         SamLinearEditorialBody {
             SamLinearToolHeader(Self.title, detail: "Set how fast the fans spin as the CPU heats up.") { size in
                 FanPageIcon(size: size)
@@ -60,10 +88,6 @@ struct FanPageView: View {
             }
             FanPresetCards(preset: preset, hold: holdCelsius == nil ? nil : hold, custom: custom)
         } footer: { EmptyView() }
-        .transformEnvironment(\.samLinearControlLook) { if $0 == nil { $0 = .quietRaised } }
-        .onAppear { service.start(owner: Self.owner) }
-        .onDisappear { service.stop(owner: Self.owner) }
-        .accessibilityIdentifier("fan.page")
     }
 
     private var nowText: String {

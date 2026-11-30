@@ -102,6 +102,33 @@ struct FanControlView: View {
 
 }
 
+/// The Fan row's place on a Mac without fans: "Temperature" left, the CPU average right, since there are no buttons.
+struct FanTemperatureRow: View {
+    let owner: String
+
+    @State private var service = FanControlService.shared
+    @Environment(\.samIsVisible) private var isVisible
+
+    var body: some View {
+        MainPanelTemperatureRow(reading: service.display.temperatureLine)
+            .onChange(of: isVisible, initial: true) {
+                if isVisible { service.start(owner: owner) } else { service.stop(owner: owner) }
+            }
+            .onDisappear { service.stop(owner: owner) }
+    }
+}
+
+struct MainPanelTemperatureRow: View {
+    let reading: String
+
+    var body: some View {
+        SamLinearControlRow("Temperature", systemImage: "thermometer.medium", titleWidth: nil) {
+            Text(reading).linearText(SamLinearMetrics.caption, color: SamLinearColor.panelMuted).lineLimit(1).monospacedDigit()
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// The Fan row: RPM, the CPU thermometer, and the Auto, Curve, Max control. Curve follows the Fan page pick.
 /// Only a click on a choice changes `selection`.
 struct MainPanelFanRow<Setup: View>: View {

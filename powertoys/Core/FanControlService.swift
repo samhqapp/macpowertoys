@@ -184,12 +184,18 @@ nonisolated struct FanControlPresentation: Equatable, Sendable {
     var hasError = false
     var cpuCelsius: Int?
     var inputName = FanInput.cpuName
+    /// The 20 s CPU and GPU die averages and the hottest core, for the no-fan Temperature page and row.
+    var temperatures: FanTemperatures?
 
     init(snapshot: FanSnapshot? = nil, selectedPreset: FanPreset? = nil, errorMessage: String? = nil,
          canRestoreAutomatic: Bool = false, canInstallHelper: Bool = false, isUnsupportedBuild: Bool = false,
-         isChanging: Bool = false, hasCompletedRead: Bool = false, cpuCelsius: Double? = nil, inputName: String = FanInput.cpuName) {
+         isChanging: Bool = false, hasCompletedRead: Bool = false, cpuCelsius: Double? = nil, inputName: String = FanInput.cpuName,
+         temperatures: FanTemperatures? = nil) {
         self.cpuCelsius = cpuCelsius.map { Int($0.rounded()) }
         self.inputName = inputName
+        self.temperatures = temperatures.map {
+            FanTemperatures(cpu: $0.cpu?.rounded(), gpu: $0.gpu?.rounded(), hottest: $0.hottest?.rounded())
+        }
         rpm = snapshot?.averageRPM.map { $0.formatted() + " RPM" } ?? "— RPM"
         let utilization = snapshot?.utilization.map { "\($0)%" } ?? "—%"
         status = "\(rpm) · \(utilization)"
@@ -206,6 +212,19 @@ nonisolated struct FanControlPresentation: Equatable, Sendable {
         detail = Self.detail(snapshot: snapshot, selectedPreset: selectedPreset, errorMessage: errorMessage,
                              canControl: canControl, canRestoreAutomatic: canRestoreAutomatic,
                              isUnsupportedBuild: isUnsupportedBuild, activePreset: activePreset)
+    }
+
+    /// One reading for the no-fan rows, such as "46 °C · normal", or "—" before the first read.
+    static func reading(_ celsius: Double?, heat: Bool = true) -> String {
+        guard let celsius else { return "—" }
+        let whole = Int(celsius.rounded())
+        return heat ? "\(whole) °C · \(CPUHeat(celsius: celsius).word)" : "\(whole) °C"
+    }
+
+    /// The menu-panel Temperature row on a Mac without fans, such as "CPU avg 46 °C · normal".
+    var temperatureLine: String {
+        guard let cpu = temperatures?.cpu else { return "\(FanInput.cpuName) —" }
+        return "\(FanInput.cpuName) \(Self.reading(cpu))"
     }
 
     static func canSelect(_ preset: FanPreset, canControl: Bool, canRestoreAutomatic: Bool, isChanging: Bool) -> Bool {
@@ -275,6 +294,9 @@ final class FanControlService {
     /// The Fan input, the higher of the CPU and GPU die averages over 20 s (`FanInput`), and its name.
     private(set) var cpuCelsius: Double? { didSet { scheduleDisplay() } }
     private(set) var inputName = FanInput.cpuName
+    private(set) var temperatures: FanTemperatures? { didSet { scheduleDisplay() } }
+    /// Decided once at launch from `FNum`, before the first frame: a Mac without fans never reads, writes, or prompts.
+    let hasNoFans: Bool
     @ObservationIgnored private var input = FanInput()
     @ObservationIgnored private var lastTemperatureRead: ContinuousClock.Instant?
     private(set) var display = FanControlPresentation()
@@ -306,7 +328,7 @@ final class FanControlService {
                   applyPreset: DemoFanState.apply)
         Self.current = self
         #else
-        self.init(readSnapshot: FanCommand.read, readTemperature: CPUTemperatureSensor.read)
+        self.init(readSnapshot: FanCommand.read, readTemperature: CPUTemperatureSensor.read, hasNoFans: NativeFanReader.hasNoFans())
         Self.current = self
         if let moved = FanCurve.migrateToAverageScale() { LogManager.shared.info(moved, source: "Fan") }
         if let moved = FanCurvePreset.migrateRetired() { LogManager.shared.info(moved, source: "Fan") }
@@ -327,7 +349,7 @@ final class FanControlService {
     func restoreSavedPreset(afterWake: Bool = false) async {
         if DemoMode.blocks("fan.restore-saved") { return }
         let saved = Self.savedPreset
-        guard saved != .auto, !isRestoringOnExit, !isChanging else { return }
+        guard saved != .auto, !hasNoFans, !isRestoringOnExit, !isChanging else { return }
         let owner = "saved-preset"
         start(owner: owner)
         defer { stop(owner: owner) }
@@ -364,6 +386,10 @@ final class FanControlService {
     /// installs the helper, so it never shows a password prompt.
     func selectFromLink(_ preset: FanPreset) async {
         if DemoMode.blocks("fan.select-link") { return }
+        guard !hasNoFans else {
+            LogManager.shared.warning("Fan link \(preset.rawValue) skipped: this Mac has no fans.", source: "Fan")
+            return
+        }
         let owner = "deep-link"
         start(owner: owner)
         defer { stop(owner: owner) }
@@ -385,10 +411,16 @@ final class FanControlService {
 
     init(readSnapshot: @escaping @Sendable () -> FanSnapshot?,
          readTemperature: @escaping @Sendable () -> FanTemperatures? = { nil },
-         applyPreset: @escaping @Sendable (FanPreset, @escaping @Sendable (String?) -> Void) -> Void = FanCommand.apply) {
+         applyPreset: @escaping @Sendable (FanPreset, @escaping @Sendable (String?) -> Void) -> Void = FanCommand.apply,
+         hasNoFans: Bool = false) {
         self.readSnapshot = readSnapshot
         self.readTemperature = readTemperature
         self.applyPreset = applyPreset
+        self.hasNoFans = hasNoFans
+        if hasNoFans {
+            snapshot = FanSnapshot(fans: [], profile: nil, canControl: false)
+            display = FanControlPresentation(snapshot: snapshot)
+        }
     }
 
     var pollOwnerCount: Int { pollTask == nil ? 0 : 1 }
@@ -426,6 +458,7 @@ final class FanControlService {
         displayTask?.cancel()
         displayTask = nil
         cpuCelsius = nil
+        temperatures = nil
         input = FanInput()
         lastTemperatureRead = nil
     }
@@ -434,7 +467,10 @@ final class FanControlService {
         let currentRevision = revision
         let readSnapshot = readSnapshot
         let readTemperature = readTemperature
-        let (result, celsius) = await Task.detached(priority: .utility) { (readSnapshot(), readTemperature()) }.value
+        let readsFans = !hasNoFans
+        let (result, celsius) = await Task.detached(priority: .utility) {
+            (readsFans ? readSnapshot() : nil, readTemperature())
+        }.value
         guard currentRevision == revision, !owners.isEmpty, !isRestoringOnExit else { return }
         hasCompletedRead = true
         if let reading = celsius {
@@ -443,7 +479,9 @@ final class FanControlService {
             lastTemperatureRead = now
             inputName = input.driving?.name ?? FanInput.cpuName
             cpuCelsius = input.driving?.celsius
+            temperatures = FanTemperatures(cpu: input.cpu, gpu: input.gpu, hottest: reading.hottest)
         }
+        guard readsFans else { return }
         if let result {
             // A helper that is missing or older still allows a choice: the first write installs it.
             let helper = FanHelperService.shared
@@ -461,7 +499,7 @@ final class FanControlService {
 
     func select(_ preset: FanPreset) {
         if DemoMode.blocks("fan.select") { return }
-        guard !isRestoringOnExit else { return }
+        guard !hasNoFans, !isRestoringOnExit else { return }
         guard FanControlPresentation.canSelect(preset, canControl: canControl,
                                               canRestoreAutomatic: canRestoreAutomatic, isChanging: isChanging) else { return }
         lastRequested = preset
@@ -559,11 +597,13 @@ final class FanControlService {
             let hasCompletedRead = hasCompletedRead
             let cpuCelsius = cpuCelsius
             let inputName = inputName
+            let temperatures = temperatures
             let next = await Task.detached(priority: .utility) {
                 FanControlPresentation(snapshot: snapshot, selectedPreset: selectedPreset, errorMessage: errorMessage,
                                        canRestoreAutomatic: canRestoreAutomatic, canInstallHelper: canInstallHelper,
                                        isUnsupportedBuild: isUnsupportedBuild, isChanging: isChanging,
-                                       hasCompletedRead: hasCompletedRead, cpuCelsius: cpuCelsius, inputName: inputName)
+                                       hasCompletedRead: hasCompletedRead, cpuCelsius: cpuCelsius, inputName: inputName,
+                                       temperatures: temperatures)
             }.value
             guard !Task.isCancelled, !owners.isEmpty else { return }
             displayTask = nil

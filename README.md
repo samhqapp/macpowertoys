@@ -42,7 +42,7 @@ MacPowerToys gives you small tools that macOS does not have, all in one menu bar
 
 | | Tool | What it does |
 |:--:|---|---|
-| <img src="site/public/assets/tools/fan.webp" width="28" alt=""> | **Fan** | Pick Quiet, Balanced, or Cool, draw your own curve, or run the fans at full speed. |
+| <img src="site/public/assets/tools/fan.webp" width="28" alt=""> | **Fan** | Pick Quiet, Balanced, or Cool, draw your own curve, or run the fans at full speed. Needs a Mac with fans; a MacBook Air has none, so it shows temperatures only. |
 | <img src="site/public/assets/tools/ruler.webp" width="28" alt=""> | **Ruler** | Measure anything on screen in pixels, millimeters, or inches. |
 | <img src="site/public/assets/tools/awake.webp" width="28" alt=""> | **Awake** | Keep the Mac awake for a time, until a time, or while an app runs. |
 | <img src="site/public/assets/tools/color-picker.webp" width="28" alt=""> | **Color Picker** | Pick any pixel, copy it in nine formats, and keep colors in projects. |
