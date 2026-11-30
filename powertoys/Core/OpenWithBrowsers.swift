@@ -92,14 +92,16 @@ enum OpenWithBrowsers {
         }
     }
 
+    /// Gives each scheme MacPowerToys holds back to the browser it had before, else to the fallback browser.
     static func restorePreviousDefault() async throws {
         let previous = UserDefaults.standard.dictionary(forKey: previousKey) as? [String: String] ?? [:]
         var desired: [String: String] = [:]
         for scheme in schemes {
             let current = handlerID(for: scheme)
             if current == AppIdentity.bundleIdentifier {
-                guard let id = previous[scheme], applicationURL(for: id) != nil else {
-                    throw failure("The previous \(scheme.uppercased()) browser is unavailable.")
+                let id = previous[scheme].flatMap { applicationURL(for: $0) != nil ? $0 : nil } ?? previousID ?? fallbackID
+                guard isExternal(id), applicationURL(for: id) != nil else {
+                    throw failure("No other browser is installed to take \(scheme) links.")
                 }
                 desired[scheme] = id
             } else {

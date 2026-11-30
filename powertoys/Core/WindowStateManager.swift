@@ -140,7 +140,8 @@ final class WindowStateManager {
         "text-extractor",
         "input-devices",
         "portman",
-        "mac-tweaks"
+        "mac-tweaks",
+        "open-with"
     ]
 
     nonisolated static func storageIdentifier(for identifier: String) -> String? {
