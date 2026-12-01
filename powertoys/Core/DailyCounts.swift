@@ -16,7 +16,15 @@ enum DailyCounts {
     private static let crashes = CrashReporter(core)
 
     /// Pings when due and checks every hour; sends nothing while the switch is off.
-    static func start() { usage.start() }
+    static func start() {
+        usage.countActivations()
+        #if MPT_PRO && MPT_PRO_LICENSE && canImport(AppLicense)
+        // Usage calls this from its utility queue. The license check is main-actor isolated.
+        usage.start(pro: { DispatchQueue.main.sync { ProLicense.bought } })
+        #else
+        usage.start()
+        #endif
+    }
 
     /// After a crash, the next launch asks; a report is sent only when the person presses Send.
     @MainActor static func askAboutCrashes() {
