@@ -9,6 +9,7 @@ nonisolated enum ToolGlyph: String, CaseIterable {
     case inputDevices = "input-devices"
     case portman
     case macTweaks = "mac-tweaks"
+    case openWith = "open-with"
 
     var symbol: String {
         switch self {
@@ -21,6 +22,7 @@ nonisolated enum ToolGlyph: String, CaseIterable {
         case .inputDevices: "computermouse"
         case .portman: "PortmanStatusGlyph"
         case .macTweaks: "MacTweaksGlyph"
+        case .openWith: "arrow.triangle.branch"
         }
     }
 

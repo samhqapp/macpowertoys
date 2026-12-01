@@ -61,7 +61,8 @@ final class ToolOpenRoutingTests: XCTestCase {
 
     func testPanelArrowOpensTheSelectedTool() {
         let tabs: [TrayTab: ToolActionRouter.OpenTarget] = [
-            .home: .window("main"), .cloudSync: .window("rclone"), .inputDevices: .window("input-devices")
+            .home: .window("main"), .cloudSync: .window("rclone"), .inputDevices: .window("input-devices"),
+            .openWith: .marketplace("open-with")
         ]
         for tab in TrayTab.allCases {
             XCTAssertEqual(ToolActionRouter.panelOpenTarget(for: tab.openToolID, isEnabled: enabled), tabs[tab], tab.id)

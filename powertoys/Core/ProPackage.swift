@@ -14,6 +14,8 @@ enum ProPackage {
     @MainActor static func openWindow(toolID: String, activate: Bool) -> Bool { false }
     @MainActor static func prepareForQuit() {}
     static func settingsView(for toolID: String) -> AnyView? { nil }
+    /// A Pro tool's menu panel tab body.
+    static func trayView(for toolID: String) -> AnyView? { nil }
     static func marketplaceCard() -> AnyView? { nil }
 }
 #endif
