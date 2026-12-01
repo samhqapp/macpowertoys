@@ -1,13 +1,13 @@
 {
-  "originHash" : "4a3c3def5a813cb34f17e802b68c7d3e6949d99cfadb6734edc76a4b690be63d",
+  "originHash" : "c37ddbcb3ca346a1c0f750379ba661f3e0c10d560e55f682e78601ad5c1aa3dd",
   "pins" : [
     {
       "identity" : "indiecrumb-swift",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/samhqapp/indiecrumb-swift",
       "state" : {
-        "revision" : "7c17daa42c0038328009304c3e70dbde493af5f3",
-        "version" : "0.3.4"
+        "revision" : "7d2ed8be53387b22be33098f369b1d60e3402b48",
+        "version" : "0.3.6"
       }
     },
     {
