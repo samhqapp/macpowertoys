@@ -157,6 +157,13 @@ release: release-preflight build verify-app notarize-app
 	xcrun stapler staple "$$DMG"; \
 	xcrun stapler validate "$$DMG"; \
 	spctl -a -vv -t open --context context:primary-signature "$$DMG"; \
+	DSYM="$(INSTALL_APP).dSYM"; KEYS="$$HOME/Desktop/dev/cloud/keys/samhq/ic-import-keys.json"; \
+	if [ -d "$$DSYM" ] && { [ -n "$${IC_SECRET_KEY:-}" ] || [ -r "$$KEYS" ]; }; then \
+		KEY="$${IC_SECRET_KEY:-$$(jq -er '.macpowertoys // empty' "$$KEYS" 2>/dev/null)}" && \
+			[ -n "$$KEY" ] && \
+			INDIECRUMB_SECRET_KEY="$$KEY" timeout -k 5s 60s zsh "$(CURDIR)/../samhq_backend/scripts/upload-symbols.zsh" "$$DSYM" 2>/dev/null || \
+			echo "warning: symbol upload failed (continuing release)"; \
+	fi; \
 	cd "$(RELEASE_DIR)" && shasum -a 256 "MacPowerToys-$$VERSION.dmg" | tee "MacPowerToys-$$VERSION.dmg.sha256"; \
 	printf '{"version":"%s","notarized":true}\n' "$$VERSION" > release.json; \
 	BACKEND="$(CURDIR)/../samhq_backend"; test -f "$$BACKEND/releases.json" || exit 0; \
