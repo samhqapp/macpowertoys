@@ -5,6 +5,8 @@ enum TrayTab: String, CaseIterable, Identifiable {
     case home
     case cloudSync = "rclone"
     case inputDevices = "input-devices"
+    /// Pro only: the tab shows when the Pro build registers Open With and it is on.
+    case openWith = "open-with"
 
     var id: String { rawValue }
 
@@ -13,6 +15,7 @@ enum TrayTab: String, CaseIterable, Identifiable {
         case .home: "Home"
         case .cloudSync: "RSync UI"
         case .inputDevices: "Input Devices"
+        case .openWith: "Open With"
         }
     }
 
@@ -114,6 +117,8 @@ struct TrayPopoverView: View {
             CloudSyncTrayView(jobs: $cloudJobs)
         case .inputDevices:
             InputDevicesTrayView()
+        case .openWith:
+            ProPackage.trayView(for: TrayTab.openWith.rawValue)
         }
     }
 
