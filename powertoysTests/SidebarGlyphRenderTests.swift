@@ -49,7 +49,8 @@ final class SidebarGlyphRenderTests: XCTestCase {
 
     func testRenderSidebarIconOptionsAndContactSheet() throws {
         let directory = ProcessInfo.processInfo.environment["GLYPH_RENDER_DIR"]
-            ?? "/Volumes/External1TB/data/_custom/orca/workspaces/powertoys/v15-glyphs-r1"
+            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("tmp/v15-glyphs-r1").path
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
         let groups = MainCatalog.groups(ToolRegistry.builtInTools)
         XCTAssertEqual(groups.flatMap(\.tools).compactMap { SidebarGlyph.assetName(for: $0.id) }.count, 9)
