@@ -26,7 +26,8 @@ final class RulerAppletRenderTests: XCTestCase {
         }
 
         let directory = ProcessInfo.processInfo.environment["RULER_RENDER_DIR"]
-            ?? "/Volumes/External1TB/data/_custom/orca/workspaces/powertoys/v15-ruler"
+            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("tmp/v15-ruler").path
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
         for (name, window) in windows {
             for (mode, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
