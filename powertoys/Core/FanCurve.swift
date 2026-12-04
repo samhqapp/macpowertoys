@@ -244,8 +244,8 @@ nonisolated struct FanHold: Equatable, Sendable {
 
 /// What Cool follows: the CPU die average and the GPU die
 /// average, each over a 20 s average, so one busy core never spins the fans up. Each goes through the curve and the
-/// higher request wins. The hottest single core only guards the chip: 10 s in a row at 90 °C or more forces full
-/// speed until it reads below 85 °C.
+/// higher request wins. A picked `FanSensor` replaces both with its own 20 s average while it reads. The hottest
+/// single core only guards the chip: 10 s in a row at 90 °C or more forces full speed until it reads below 85 °C.
 nonisolated struct FanInput: Equatable, Sendable {
     static let timeConstant = 20.0
     static let hotCelsius = 90.0
@@ -256,14 +256,20 @@ nonisolated struct FanInput: Equatable, Sendable {
 
     private(set) var cpu: Double?
     private(set) var gpu: Double?
+    /// The picked sensor and its own 20 s average. With Automatic, or while the picked sensor reads nothing, it is nil
+    /// and the CPU and GPU averages drive the fans as before.
+    private(set) var sensor = FanSensor.automatic
+    private(set) var chosen: Double?
     private(set) var hotFor = 0.0
     private(set) var forcesFull = false
 
-    /// Adds one read, `elapsed` seconds after the last one. The first read starts each average.
-    mutating func update(_ reading: FanTemperatures, elapsed: Double = 1) {
+    /// Adds one read, `elapsed` seconds after the last one. The first read starts each average; a new sensor starts its own.
+    mutating func update(_ reading: FanTemperatures, sensor: FanSensor = .automatic, elapsed: Double = 1) {
         let share = 1 - exp(-elapsed / Self.timeConstant)
         cpu = Self.blend(cpu, reading.cpu, share)
         gpu = Self.blend(gpu, reading.gpu, share)
+        if sensor != self.sensor { self.sensor = sensor; chosen = nil }
+        chosen = sensor == .automatic ? nil : reading.celsius(sensor).map { Self.blend(chosen, $0, share) ?? $0 }
         guard let hottest = reading.hottest else { return }
         hotFor = hottest >= Self.hotCelsius ? hotFor + elapsed : 0
         if hotFor >= Self.hotSeconds { forcesFull = true } else if hottest < Self.releaseCelsius { forcesFull = false }
@@ -276,7 +282,8 @@ nonisolated struct FanInput: Equatable, Sendable {
 
     /// The average that asks for more speed, with its name, such as ("CPU avg", 62).
     var driving: (name: String, celsius: Double)? {
-        switch (cpu, gpu) {
+        if let chosen { return (sensor.name, chosen) }
+        return switch (cpu, gpu) {
         case let (cpu?, gpu?): gpu > cpu ? (Self.gpuName, gpu) : (Self.cpuName, cpu)
         case let (cpu?, nil): (Self.cpuName, cpu)
         case let (nil, gpu?): (Self.gpuName, gpu)
@@ -286,6 +293,8 @@ nonisolated struct FanInput: Equatable, Sendable {
 
     /// The fan speed (0-1) the curve asks for: the higher of the two requests, or full speed while the safety holds.
     func speed(_ curve: FanCurve) -> Double {
-        forcesFull ? 1 : max(cpu.map(curve.speed(at:)) ?? 0, gpu.map(curve.speed(at:)) ?? 0)
+        if forcesFull { return 1 }
+        if let chosen { return curve.speed(at: chosen) }
+        return max(cpu.map(curve.speed(at:)) ?? 0, gpu.map(curve.speed(at:)) ?? 0)
     }
 }

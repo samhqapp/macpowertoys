@@ -42,7 +42,7 @@ final class FanHoldInteractionTests: XCTestCase {
     /// 600 pt wide over 30-90 °C: 10 pt a degree, so 62 °C sits at x 320 and 48 °C at x 180.
     func testDraggingTheHoldChartSetsFortyEight() {
         var saved: [Double] = []
-        _ = show(FanCurveEditor(curve: FanHold.displayCurve(target: 62), nowCelsius: nil, nowChip: nil, hold: 62,
+        _ = show(FanCurveEditor(curve: FanHold.displayCurve(target: 62), nowCelsius: nil, readout: nil, hold: 62,
                                 setHold: { saved.append($0) }) { _ in },
                  size: CGSize(width: 600, height: FanCurveEditor.height))
         send(.leftMouseDown, CGPoint(x: 320, y: 120))
@@ -87,7 +87,8 @@ final class FanHoldInteractionTests: XCTestCase {
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             for (mode, hold) in [("cool", Optional(FanHold.coolTarget)), ("balanced", FanHold.balancedTarget), ("hold", 55)] {
                 let view = VStack(spacing: 12) {
-                    FanCurveEditor(curve: FanHold.displayCurve(target: hold ?? 62), nowCelsius: 51, nowChip: "CPU avg 51 °C · 2,840 RPM",
+                    FanCurveEditor(curve: FanHold.displayCurve(target: hold ?? 62), nowCelsius: 51,
+                                   readout: FanReadout(sensor: "CPU average", celsius: 51, detail: "2,840 RPM · 34%"),
                                    hold: hold, setHold: { _ in }) { _ in }
                 }
                 .padding(20).background(SamLinearColor.window)

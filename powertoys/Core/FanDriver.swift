@@ -6,7 +6,8 @@ import Foundation
 /// Both manual presets start from the fans' current speed and move the target once per second. Max climbs at most
 /// 1500 RPM a second. Curve follows `FanInput`, the CPU and GPU die averages over 20 s, along the saved `FanCurve`
 /// (by default Mn at a 50 °C average or less, Mx at 80 °C or more); the higher request wins, and 10 s with the hottest
-/// core at 90 °C or more forces full speed. It rises at most 300 RPM and falls at most 150 RPM a second. When a Keep
+/// core at 90 °C or more forces full speed. It rises at most 300 RPM (1500 RPM toward full speed) and falls at most
+/// 150 RPM a second. A picked `FanSensor` replaces the two averages. When a Keep
 /// target is saved (`FanHold`) or the Cool pick is on (48 °C), it holds that average with a PI loop instead of the curve.
 ///
 /// SMC reads lag a write by up to about 0.7 s, so every check reads keys written at least one tick earlier.
@@ -59,9 +60,10 @@ nonisolated enum FanDriver {
         startTimer(preset, fans: fans)
     }
 
-    /// One tick of Curve: the speed (0-1) `FanInput` asks for, reached in limited steps.
+    /// One tick of Curve: the speed (0-1) `FanInput` asks for, reached in limited steps. A full-speed request (the
+    /// locked end or the safety) climbs at Max's rate: at 300 RPM a second a hot start took 15 s to reach full speed.
     static func coolTarget(speed: Double, previous: Double?, minimum: Double, maximum: Double) -> Double {
-        step(toward: (minimum + (maximum - minimum) * speed).rounded(), from: previous ?? minimum, rise: coolRise,
+        step(toward: (minimum + (maximum - minimum) * speed).rounded(), from: previous ?? minimum, rise: speed >= 1 ? maxRise : coolRise,
              fall: coolFall, minimum: minimum, maximum: maximum)
     }
 
@@ -194,7 +196,7 @@ nonisolated enum FanDriver {
         let reading = CPUTemperatureSensor.read(smc)
         guard reading.cpu != nil else { throw FanError("No CPU temperature sensor was found.") }
         var next = input ?? FanInput()
-        next.update(reading, elapsed: tick)
+        next.update(reading, sensor: FanSensor.saved(), elapsed: tick)
         if next.forcesFull != (input?.forcesFull ?? false) {
             log(next.forcesFull ? "Fan: one core held \(Int(FanInput.hotCelsius)) °C for \(Int(FanInput.hotSeconds)) s, full speed"
                                 : "Fan: hottest core under \(Int(FanInput.releaseCelsius)) °C, back to the curve")

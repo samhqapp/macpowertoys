@@ -184,18 +184,27 @@ nonisolated struct FanControlPresentation: Equatable, Sendable {
     var hasError = false
     var cpuCelsius: Int?
     var inputName = FanInput.cpuName
-    /// The 20 s CPU and GPU die averages and the hottest core, for the no-fan Temperature page and row.
+    /// The 20 s CPU and GPU die averages and the hottest core, for the no-fan Temperature page and row. `others` holds
+    /// each extra sensor's last raw read.
     var temperatures: FanTemperatures?
+    /// The picked sensor, and the last minute of each sensor's raw reads (one every 5 s) for the menu's trend lines.
+    var sensor = FanSensor.automatic
+    var history: [FanSensor: [Double]] = [:]
+    /// The RPM at the chart's 0% and 100%, and where the fans run on that scale now.
+    var rpmRange: ClosedRange<Double>?
+    var curvePercent: Int?
 
     init(snapshot: FanSnapshot? = nil, selectedPreset: FanPreset? = nil, errorMessage: String? = nil,
          canRestoreAutomatic: Bool = false, canInstallHelper: Bool = false, isUnsupportedBuild: Bool = false,
          isChanging: Bool = false, hasCompletedRead: Bool = false, cpuCelsius: Double? = nil, inputName: String = FanInput.cpuName,
-         temperatures: FanTemperatures? = nil) {
+         temperatures: FanTemperatures? = nil, sensor: FanSensor = .automatic, history: [FanSensor: [Double]] = [:]) {
         self.cpuCelsius = cpuCelsius.map { Int($0.rounded()) }
         self.inputName = inputName
-        self.temperatures = temperatures.map {
-            FanTemperatures(cpu: $0.cpu?.rounded(), gpu: $0.gpu?.rounded(), hottest: $0.hottest?.rounded())
-        }
+        self.temperatures = temperatures?.rounded
+        self.sensor = sensor
+        self.history = history
+        rpmRange = snapshot?.rpmRange
+        curvePercent = snapshot?.curvePercent
         rpm = snapshot?.averageRPM.map { $0.formatted() + " RPM" } ?? "— RPM"
         let utilization = snapshot?.utilization.map { "\($0)%" } ?? "—%"
         status = "\(rpm) · \(utilization)"
@@ -295,6 +304,10 @@ final class FanControlService {
     private(set) var cpuCelsius: Double? { didSet { scheduleDisplay() } }
     private(set) var inputName = FanInput.cpuName
     private(set) var temperatures: FanTemperatures? { didSet { scheduleDisplay() } }
+    private(set) var sensor = FanSensor.saved() { didSet { scheduleDisplay() } }
+    /// The last minute of each sensor's reads, kept only while a page or panel shows the Fan.
+    private(set) var history: [FanSensor: [Double]] = [:]
+    nonisolated static let historyLength = 12
     /// Decided once at launch from `FNum`, before the first frame: a Mac without fans never reads, writes, or prompts.
     let hasNoFans: Bool
     @ObservationIgnored private var input = FanInput()
@@ -459,8 +472,18 @@ final class FanControlService {
         displayTask = nil
         cpuCelsius = nil
         temperatures = nil
+        history = [:]
         input = FanInput()
         lastTemperatureRead = nil
+    }
+
+    /// Saves what the fans follow. The driver reads it on its next tick; the page's reading switches now.
+    func select(sensor: FanSensor) {
+        sensor.save()
+        self.sensor = sensor
+        if let last = temperatures { input.update(last, sensor: sensor, elapsed: 0) }
+        inputName = input.driving?.name ?? FanInput.cpuName
+        cpuCelsius = input.driving?.celsius
     }
 
     func refresh() async {
@@ -475,11 +498,16 @@ final class FanControlService {
         hasCompletedRead = true
         if let reading = celsius {
             let now = ContinuousClock.now
-            input.update(reading, elapsed: lastTemperatureRead.map { (now - $0) / .seconds(1) } ?? 1)
+            input.update(reading, sensor: sensor, elapsed: lastTemperatureRead.map { (now - $0) / .seconds(1) } ?? 1)
             lastTemperatureRead = now
+            for sensor in FanSensor.allCases {
+                guard let celsius = reading.celsius(sensor) else { continue }
+                history[sensor, default: []].append(celsius)
+                history[sensor]?.removeFirst(max((history[sensor]?.count ?? 0) - Self.historyLength, 0))
+            }
             inputName = input.driving?.name ?? FanInput.cpuName
             cpuCelsius = input.driving?.celsius
-            temperatures = FanTemperatures(cpu: input.cpu, gpu: input.gpu, hottest: reading.hottest)
+            temperatures = FanTemperatures(cpu: input.cpu, gpu: input.gpu, hottest: reading.hottest, others: reading.others)
         }
         guard readsFans else { return }
         if let result {
@@ -598,12 +626,14 @@ final class FanControlService {
             let cpuCelsius = cpuCelsius
             let inputName = inputName
             let temperatures = temperatures
+            let sensor = sensor
+            let history = history
             let next = await Task.detached(priority: .utility) {
                 FanControlPresentation(snapshot: snapshot, selectedPreset: selectedPreset, errorMessage: errorMessage,
                                        canRestoreAutomatic: canRestoreAutomatic, canInstallHelper: canInstallHelper,
                                        isUnsupportedBuild: isUnsupportedBuild, isChanging: isChanging,
                                        hasCompletedRead: hasCompletedRead, cpuCelsius: cpuCelsius, inputName: inputName,
-                                       temperatures: temperatures)
+                                       temperatures: temperatures, sensor: sensor, history: history)
             }.value
             guard !Task.isCancelled, !owners.isEmpty else { return }
             displayTask = nil
