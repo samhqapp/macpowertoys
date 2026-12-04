@@ -155,46 +155,6 @@ private func configureResetRulerColorButtonAppearance(_ button: NSButton, identi
     button.setAccessibilityLabel(resetRulerColorLabel)
 }
 
-func rulerDimensionValue(fromPixelLength pixelLength: CGFloat, unit: Unit, screen: NSScreen?) -> CGFloat {
-    switch unit {
-    case .pixels:
-        return pixelLength
-    case .millimeters:
-        return pixelLength / (screen?.dpmm.width ?? NSScreen.defaultDpmm)
-    case .inches:
-        return pixelLength / (screen?.dpi.width ?? NSScreen.defaultDpi)
-    }
-}
-
-func rulerPixelLength(fromDimensionValue dimensionValue: CGFloat, unit: Unit, screen: NSScreen?) -> CGFloat {
-    let pixelLength: CGFloat
-    switch unit {
-    case .pixels:
-        pixelLength = dimensionValue
-    case .millimeters:
-        pixelLength = dimensionValue * (screen?.dpmm.width ?? NSScreen.defaultDpmm)
-    case .inches:
-        pixelLength = dimensionValue * (screen?.dpi.width ?? NSScreen.defaultDpi)
-    }
-
-    return pixelLength.rounded()
-}
-
-private func rulerDimensionString(
-    fromPixelLength pixelLength: CGFloat, unit: Unit, screen: NSScreen?, locale: Locale
-) -> String {
-    let value = rulerDimensionValue(fromPixelLength: pixelLength, unit: unit, screen: screen)
-
-    switch unit {
-    case .pixels:
-        return "\(Int(value.rounded()))"
-    case .millimeters:
-        return String(format: "%.1f", locale: locale, value)
-    case .inches:
-        return String(format: "%.3f", locale: locale, value)
-    }
-}
-
 protocol RulerSettingsControlsViewDelegate: AnyObject {
     func rulerSettingsControlsDidChangeUnit(_ controlsView: RulerSettingsControlsView)
     func rulerSettingsControlsDidChangeDimensions(_ controlsView: RulerSettingsControlsView)
