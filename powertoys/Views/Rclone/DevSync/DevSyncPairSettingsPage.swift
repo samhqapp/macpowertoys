@@ -218,9 +218,3 @@ private struct DevSyncPowerSection: View {
         }
     }
 }
-
-#Preview {
-    let manager = DevSyncPreviewFixture.manager()
-    return DevSyncPairSettingsPage(pair: manager.pairs[0], manager: manager)
-        .frame(width: 760, height: 720)
-}
