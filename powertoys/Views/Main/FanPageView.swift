@@ -43,6 +43,7 @@ struct FanPageView: View {
     private var display: FanControlPresentation { service.display }
     private var nowCelsius: Double? { display.cpuCelsius.map(Double.init) }
     private static let sensorMenuWidth: CGFloat = 300
+    private static let moreSensorsSection = "More sensors"
 
     /// The chart's big reading: the followed sensor, its °C, and the fans' RPM with their place on the chart's 0-100%.
     private var readout: FanReadout? {
@@ -202,15 +203,18 @@ struct FanPageView: View {
     }
 
     /// Every sensor this Mac reads, with its reading and last minute. A sensor with no reading is left out, not grayed
-    /// (owner, 2026-12-05), unless it is the current pick.
+    /// (owner, 2026-12-05), unless it is the current pick. Main rows come first, then every other sensor in one
+    /// "More sensors" section at the end (owner pick, 2026-12-05).
     private func sensorSelect(_ selection: FanSensor, label: String, pick: @escaping (FanSensor) -> Void) -> some View {
         let temperatures = display.temperatures
-        return SamLinearSelect(choices: display.sensors.compactMap { sensor in
+        let ordered = display.sensors.filter(\.isMain) + display.sensors.filter { !$0.isMain }
+        return SamLinearSelect(choices: ordered.compactMap { sensor in
             let celsius = temperatures?.celsius(sensor)
             guard sensor == .automatic || sensor == selection || celsius != nil else { return nil }
             return SamLinearSelectChoice(sensor, sensor.name, systemImage: sensor.symbol, detail: sensor.detail,
                                          reading: celsius.map { "\(Int($0)) °C" }, trend: display.history[sensor],
-                                         trendColor: celsius.map { FanHeat.color($0).opacity(0.85) }, section: sensor.section)
+                                         trendColor: celsius.map { FanHeat.color($0).opacity(0.85) },
+                                         section: sensor.isMain ? sensor.section : Self.moreSensorsSection)
         }, selection: Binding(get: { selection }, set: pick), accessibilityLabel: label, menuWidth: Self.sensorMenuWidth)
     }
 }
