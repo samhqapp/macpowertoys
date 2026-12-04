@@ -4,8 +4,8 @@ import Foundation
 /// of the live GPU dies (`Tg*`), and the hottest single CPU die. Power-gated dies and stuck keys read -4, 0, or 40,
 /// and some keys hold constants below 20, so only other readings in 20-110 °C count.
 /// `others` holds the summary sensors the Fan page can follow: the P-core and E-core averages, the SSD, the battery,
-/// and the Wi-Fi module (the hottest of each group's keys). `keys` holds every named single key that read live
-/// (`FanSensorCatalog`), such as "TB1T": 32.5.
+/// and the Wi-Fi module (the hottest of each group's keys). `keys` holds every single temperature key that read live,
+/// named or not (`FanSensorCatalog`), such as "TB1T": 32.5.
 nonisolated struct FanTemperatures: Equatable, Sendable {
     var cpu: Double?
     var gpu: Double?
@@ -35,7 +35,7 @@ nonisolated struct FanTemperatures: Equatable, Sendable {
                                               (.ssd, values("TH0").max()), (.battery, values("TB").max()),
                                               (.wifi, values("TW0P").max())]
         for case let (sensor, celsius?) in others { result.others[sensor] = celsius }
-        result.keys = keys.filter { FanSensorCatalog.isNamed($0.key) && FanSensorCatalog.isLive($0.value) }
+        result.keys = keys.filter { FanSensorCatalog.isTemperatureKey($0.key) && FanSensorCatalog.isLive($0.value) }
         return result
     }
 
@@ -207,7 +207,6 @@ nonisolated enum CPUTemperatureSensor {
     static let diagnosticKey = "MPTDiagnosticCPUCelsius"
     /// The CPU and GPU dies every tick reads for the averages and the hottest-core safety.
     private static let diePrefixes = ["Tp", "Te", "Tg"]
-    private static let summaryPrefixes = ["TH0", "TB", "TW0P"]
     private static let lock = NSLock()
     nonisolated(unsafe) private static var keys: [String]?
 
@@ -219,13 +218,12 @@ nonisolated enum CPUTemperatureSensor {
         return keys ?? []
     }
 
-    /// `all` reads every named key for the Fan page's menu (about 170 keys here). The 1 s fan tick reads only the dies
-    /// and what `sensor` needs (about 135 keys), so a long menu costs nothing while the page is closed.
-    static func read(_ smc: SMCSession, sensor: FanSensor = .automatic, all: Bool = false) -> FanTemperatures {
-        let wanted = all ? diePrefixes + summaryPrefixes : diePrefixes + sensor.tickPrefixes
-        let names = temperatureKeys(smc).filter { key in
-            (all && FanSensorCatalog.isNamed(key)) || wanted.contains { key.hasPrefix($0) }
-        }
+    /// `all` reads every temperature key for the Fan page's menu (about 330 keys here). The 1 s fan tick reads only
+    /// the dies and what `sensor` needs (about 135 keys), so a long menu costs nothing while the page is closed.
+    static func read(_ smc: SMCSession, sensor: FanSensor = .automatic, also other: FanSensor? = nil,
+                     all: Bool = false) -> FanTemperatures {
+        let wanted = diePrefixes + sensor.tickPrefixes + (other?.tickPrefixes ?? [])
+        let names = all ? temperatureKeys(smc) : temperatureKeys(smc).filter { key in wanted.contains { key.hasPrefix($0) } }
         let readings = Dictionary(uniqueKeysWithValues: names.compactMap { key in smc.number(key).map { (key, $0) } })
         if all { FanSensorCatalog.record(readings) }
         return .reading(readings)

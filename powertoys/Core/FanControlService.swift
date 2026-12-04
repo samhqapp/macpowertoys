@@ -313,6 +313,8 @@ final class FanControlService {
     nonisolated static let historyLength = 12
     /// Decided once at launch from `FNum`, before the first frame: a Mac without fans never reads, writes, or prompts.
     let hasNoFans: Bool
+    /// Each fan's own RPM range, fan 0 first, read once at launch so the Fixed sliders draw on the first frame.
+    let fanRanges: [ClosedRange<Double>]
     @ObservationIgnored private var input = FanInput()
     @ObservationIgnored private var lastTemperatureRead: ContinuousClock.Instant?
     private(set) var display = FanControlPresentation()
@@ -328,6 +330,7 @@ final class FanControlService {
     private var lastRequested: FanPreset?
     private var hasPendingManualCommand = false
     private var isRestoringOnExit = false
+    private var boostReturn: FanPreset?
     private var commandRevision = 0
     private var revision = 0
 
@@ -344,7 +347,8 @@ final class FanControlService {
                   applyPreset: DemoFanState.apply)
         Self.current = self
         #else
-        self.init(readSnapshot: FanCommand.read, readTemperature: CPUTemperatureSensor.read, hasNoFans: NativeFanReader.hasNoFans())
+        self.init(readSnapshot: FanCommand.read, readTemperature: CPUTemperatureSensor.read, hasNoFans: NativeFanReader.hasNoFans(),
+                  fanRanges: NativeFanReader.fanRanges())
         Self.current = self
         if let moved = FanCurve.migrateToAverageScale() { LogManager.shared.info(moved, source: "Fan") }
         if let moved = FanCurvePreset.migrateRetired() { LogManager.shared.info(moved, source: "Fan") }
@@ -428,11 +432,12 @@ final class FanControlService {
     init(readSnapshot: @escaping @Sendable () -> FanSnapshot?,
          readTemperature: @escaping @Sendable () -> FanTemperatures? = { nil },
          applyPreset: @escaping @Sendable (FanPreset, @escaping @Sendable (String?) -> Void) -> Void = FanCommand.apply,
-         hasNoFans: Bool = false) {
+         hasNoFans: Bool = false, fanRanges: [ClosedRange<Double>] = []) {
         self.readSnapshot = readSnapshot
         self.readTemperature = readTemperature
         self.applyPreset = applyPreset
         self.hasNoFans = hasNoFans
+        self.fanRanges = fanRanges
         if hasNoFans {
             snapshot = FanSnapshot(fans: [], profile: nil, canControl: false)
             display = FanControlPresentation(snapshot: snapshot)
@@ -530,9 +535,30 @@ final class FanControlService {
         if !ownsManualControl, !hasPendingManualCommand { selectedPreset = snapshot?.detectedPreset }
     }
 
+    /// The heat alert's "Switch fans to Max": Max without saving it, so `endBoost` and the next launch go back to the
+    /// saved mode. Returns false when the fans cannot change now.
+    func startBoost() -> Bool {
+        guard boostReturn == nil, !hasNoFans, !isRestoringOnExit, FanHelperService.shared.isEnabled,
+              Self.savedPreset != .max else { return false }
+        boostReturn = Self.savedPreset
+        send(.max)
+        return true
+    }
+
+    /// Ends a boost: back to the saved mode, unless someone picked another mode since.
+    func endBoost() {
+        guard let back = boostReturn else { return }
+        boostReturn = nil
+        guard !isRestoringOnExit, selectedPreset == .max else { return }
+        send(back)
+    }
+
+    var isBoosting: Bool { boostReturn != nil }
+
     func select(_ preset: FanPreset) {
         if DemoMode.blocks("fan.select") { return }
         guard !hasNoFans, !isRestoringOnExit else { return }
+        boostReturn = nil
         guard FanControlPresentation.canSelect(preset, canControl: canControl,
                                               canRestoreAutomatic: canRestoreAutomatic, isChanging: isChanging) else { return }
         lastRequested = preset
