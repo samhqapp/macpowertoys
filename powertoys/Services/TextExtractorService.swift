@@ -120,10 +120,6 @@ final class TextExtractorService {
         if PermissionCenter.canCaptureScreen { prepareShareableContent() }
     }
 
-    func reset() {
-        if let selector { selector.cancel() } else { state = .idle }
-    }
-
     func record(_ text: String, createdAt: Date = Date()) {
         let extraction = TextExtraction(text: text, createdAt: createdAt)
         history.insert(extraction, at: 0)

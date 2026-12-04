@@ -115,7 +115,7 @@ class HorizontalRule: RuleView {
 
     }
 
-    override func drawMouseTick(at mouseLoc: NSPoint) {
+    func drawMouseTick(at mouseLoc: NSPoint) {
         guard let window = window else { return }
 
         let windowPoint = window.convertPoint(fromScreen: mouseLoc)

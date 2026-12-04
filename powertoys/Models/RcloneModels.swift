@@ -38,14 +38,6 @@ enum RcloneOperation: String, Codable, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    var summary: String {
-        switch self {
-        case .copy: return "Copy new or changed files to the destination. Nothing is deleted."
-        case .sync: return "Make the destination identical to the source. Extra files at the destination are deleted."
-        case .move: return "Move files to the destination, removing them from the source."
-        }
-    }
-
     var isDestructive: Bool {
         self == .sync || self == .move
     }
@@ -241,15 +233,6 @@ enum TransferPriority: Int, Codable, CaseIterable, Sendable {
         }
     }
 
-    var icon: String {
-        switch self {
-        case .background: return "1.circle"
-        case .low: return "2.circle"
-        case .normal: return "3.circle"
-        case .high: return "4.circle"
-        case .urgent: return "5.circle.fill"
-        }
-    }
 }
 
 struct FileProgress: Identifiable, Sendable, Hashable {
@@ -303,8 +286,6 @@ struct RetryPolicy: Sendable, Equatable {
     var maxRetries: Int
     var backoffSeconds: Double
     var backoffMultiplier: Double
-
-    static let `default` = RetryPolicy(maxRetries: 3, backoffSeconds: 5, backoffMultiplier: 2)
 
     func delay(forAttempt attempt: Int) -> Double {
         backoffSeconds * pow(backoffMultiplier, Double(max(0, attempt)))

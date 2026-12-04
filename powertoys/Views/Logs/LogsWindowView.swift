@@ -817,5 +817,3 @@ struct LogsSettingsView: View {
         }
     }
 }
-
-#Preview { LogsWindowView() }

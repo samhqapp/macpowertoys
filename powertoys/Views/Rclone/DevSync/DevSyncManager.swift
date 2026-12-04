@@ -396,17 +396,4 @@ enum DevSyncPreviewFixture {
             capabilities: [seed.pair.id: DevPairCapabilities()]
         )
     }
-
-    static func manager() -> DevSyncManager {
-        let seed = seed()
-        let manager = DevSyncManager(engine: engine(seed))
-        manager.apply(.pairs([seed.pair]))
-        manager.apply(.status(seed.status))
-        manager.apply(.projects(pairID: seed.pair.id, seed.projects))
-        manager.apply(.conflicts(pairID: seed.pair.id, seed.conflicts))
-        manager.apply(.links(pairID: seed.pair.id, seed.links))
-        manager.apply(.capabilities(pairID: seed.pair.id, DevPairCapabilities()))
-        manager.driftPaths[seed.driftProjectID] = ["build/output.bin"]
-        return manager
-    }
 }

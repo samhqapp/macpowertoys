@@ -177,7 +177,3 @@ struct InputDevicesWindowView: View {
         )
     }
 }
-
-#Preview {
-    InputDevicesWindowView()
-}

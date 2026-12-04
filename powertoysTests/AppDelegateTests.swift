@@ -2,6 +2,7 @@ import XCTest
 import Carbon.HIToolbox
 import Combine
 import SwiftUI
+import SamUI
 @testable import powertoys
 
 @MainActor
@@ -164,10 +165,10 @@ final class AppDelegateTests: XCTestCase {
         window.contentView = content
 
         XCTAssertTrue(window.makeFirstResponder(probe))
-        AppDelegate.dismissKeyboardFocus(in: window, at: NSPoint(x: 70, y: 70))
+        SamFocusPolicy.dismissPointerFocus(in: window, at: NSPoint(x: 70, y: 70))
         XCTAssertTrue(window.firstResponder === probe)
 
-        AppDelegate.dismissKeyboardFocus(in: window, at: NSPoint(x: 210, y: 25))
+        SamFocusPolicy.dismissPointerFocus(in: window, at: NSPoint(x: 210, y: 25))
         XCTAssertFalse(window.firstResponder === probe)
     }
 
@@ -616,46 +617,6 @@ final class AppDelegateTests: XCTestCase {
 
         XCTAssertNil(AppDelegate.current)
         XCTAssertTrue(monitorHandler(event) === event)
-    }
-
-    @MainActor
-    func testDoubleClickCancelsDelayedSingleClick() async throws {
-        let coordinator = StatusItemClickCoordinator(delay: 0.01)
-        var singleClicks = 0
-        var doubleClicks = 0
-
-        coordinator.handle(
-            clickCount: 1,
-            singleClick: { singleClicks += 1 },
-            doubleClick: { doubleClicks += 1 }
-        )
-        coordinator.handle(
-            clickCount: 2,
-            singleClick: { singleClicks += 1 },
-            doubleClick: { doubleClicks += 1 }
-        )
-
-        try await Task.sleep(nanoseconds: 50_000_000)
-
-        XCTAssertEqual(singleClicks, 0)
-        XCTAssertEqual(doubleClicks, 1)
-    }
-
-    @MainActor
-    func testSingleClickRunsAfterDelay() async throws {
-        let coordinator = StatusItemClickCoordinator(delay: 0.01)
-        var singleClicks = 0
-        let delivered = expectation(description: "Single click dispatched")
-
-        coordinator.handle(
-            clickCount: 1,
-            singleClick: { singleClicks += 1; delivered.fulfill() },
-            doubleClick: {}
-        )
-
-        await fulfillment(of: [delivered], timeout: 1)
-
-        XCTAssertEqual(singleClicks, 1)
     }
 }
 

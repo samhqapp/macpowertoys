@@ -88,19 +88,6 @@ enum AppIdentity {
     nonisolated static let legacyBundleIdentifier = "com.surajmandal.powertoys"
     nonisolated private static let defaultsMigrationKey = "app.identityMigratedFromPowerToys"
 
-    static var isLegacyAppRunning: Bool {
-        hasLegacyApp(in: NSWorkspace.shared.runningApplications.map(\.bundleIdentifier))
-    }
-
-    nonisolated static func hasLegacyApp(in bundleIdentifiers: [String?]) -> Bool {
-        bundleIdentifiers.contains(legacyBundleIdentifier)
-    }
-
-    nonisolated static func migrateLegacyData() {
-        _ = AppDataLocation.directory
-        migrateLegacyPreferences()
-    }
-
     nonisolated static func migrateLegacyPreferences() {
         let defaults = UserDefaults.standard
         guard !DemoMode.isActive, !defaults.bool(forKey: defaultsMigrationKey) else { return }

@@ -221,15 +221,3 @@ struct DevSyncProjectRow: View {
         }
     }
 }
-
-#Preview {
-    let manager = DevSyncPreviewFixture.manager()
-    let pair = manager.pairs[0]
-    return VStack(spacing: 10) {
-        ForEach(manager.projects(for: pair.id)) { project in
-            DevSyncProjectRow(pair: pair, project: project, manager: manager)
-        }
-    }
-    .padding(20)
-    .frame(width: 760)
-}
