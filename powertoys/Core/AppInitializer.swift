@@ -108,7 +108,7 @@ final class AppInitializer {
         let hasContinuousJobs = await RcloneJobManager.hasPersistedContinuousJobs()
         guard !Task.isCancelled else { return }
         let shouldStartRclone = UserDefaults.standard.bool(forKey: "tool.rclone.startAtLaunch") || hasContinuousJobs
-        if shouldStartRclone && SettingsManager.shared.isToolEnabled("rclone") {
+        if shouldStartRclone && SettingsManager.shared.isToolEnabled("rclone") && ProPackage.allows("rclone") {
             await openStorage()
             guard !Task.isCancelled, !isShuttingDown, modelStore.container != nil else { return }
             await RcloneJobManager.shared.start()
