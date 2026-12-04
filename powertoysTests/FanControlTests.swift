@@ -386,17 +386,20 @@ final class FanControlTests: XCTestCase {
         XCTAssertNil(NativeFanReader.encodeNumber(1.5, type: "ui8 "))
     }
 
+    /// One point at 50 °C: a straight line to the locked end, so expected speeds are easy to read.
+    private static let straight = FanCurve(points: [.init(celsius: 50, speed: 0)])
+
     func testCoolRampsBetweenFanMinimumAndMaximumWithSmoothSteps() {
         let target = { (celsius: Double, previous: Double?) in
-            FanDriver.coolTarget(speed: FanCurve.standard.speed(at: celsius), previous: previous, minimum: 1_350, maximum: 5_777)
+            FanDriver.coolTarget(speed: Self.straight.speed(at: celsius), previous: previous, minimum: 1_350, maximum: 5_777)
         }
         XCTAssertEqual(target(40, nil), 1_350)
         XCTAssertEqual(target(50, 1_350), 1_350, "A 50 °C average and below stays at the fan minimum")
         XCTAssertEqual(target(65, 3_500), 3_564, "Halfway between 50 and 80 °C is half the range")
         XCTAssertEqual(target(85, 5_700), 5_777)
-        XCTAssertEqual(target(79, 1_350), 1_650, "Rises at most 300 RPM per tick")
+        XCTAssertEqual(target(79, 1_350), 1_450, "Rises at most 100 RPM per tick")
         XCTAssertEqual(target(80, 1_350), 2_850, "A full-speed request climbs at Max's 1500 RPM per tick")
-        XCTAssertEqual(target(40, 5_777), 5_627, "Falls at most 150 RPM per tick")
+        XCTAssertEqual(target(40, 5_777), 5_727, "Falls at most 50 RPM per tick")
         XCTAssertEqual(target(40, 1_400), 1_350)
         XCTAssertEqual(FanDriver.step(toward: 5_777, from: 1_350, rise: FanDriver.maxRise, fall: FanDriver.maxRise,
                                       minimum: 1_350, maximum: 5_777), 2_850, "Max climbs 1500 RPM per tick")
@@ -479,25 +482,24 @@ final class FanControlTests: XCTestCase {
             XCTAssertGreaterThan(curve.speed(at: 75), 0.25, "\(preset.name) is well up before the locked end")
         }
         let quiet = try XCTUnwrap(FanCurvePreset.quiet.curve)
-        XCTAssertGreaterThan(quiet.speed(at: 55), 0, "Quiet starts the fans early")
-        XCTAssertLessThan(quiet.speed(at: 70), 0.5, "Quiet stays under half speed at 70 °C")
+        XCTAssertEqual(quiet.speed(at: 62), 0, "Quiet rests at the minimum through normal work")
+        XCTAssertLessThan(quiet.speed(at: 70), 0.2, "Quiet stays low at 70 °C")
     }
 
-    func testCoolHoldsFortyEightAndRetiredPicksMove() throws {
+    func testPresetsAreCurvesAndRetiredPicksMove() throws {
         XCTAssertEqual(FanCurvePreset.allCases, [.quiet, .balanced, .cool, .custom], "Silent and Steady are gone")
         let name = "FanPresetTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
 
-        XCTAssertNil(FanHold.activeTarget(defaults), "A curve pick holds nothing")
-        FanCurvePreset.cool.pick(defaults)
-        XCTAssertEqual(FanHold.activeTarget(defaults), 48, "Cool holds a 48 °C average, the value the chart shows")
+        for preset in FanCurvePreset.allCases {
+            preset.pick(defaults)
+            XCTAssertNil(FanHold.activeTarget(defaults), "\(preset.name) is a curve, not a Hold")
+        }
         FanCurvePreset.balanced.pick(defaults)
-        XCTAssertEqual(FanHold.activeTarget(defaults), 58, "Balanced holds a 58 °C average on the same scale")
-        FanCurvePreset.cool.pick(defaults)
-        XCTAssertNil(FanHold.savedTarget(defaults), "Cool is its own pick, not a saved Hold")
+        XCTAssertEqual(FanCurve.load(defaults), FanCurve.standard, "A saved Balanced pick gets the new curve")
         FanHold.save(55, defaults)
-        XCTAssertEqual(FanHold.activeTarget(defaults), 55, "A Hold the user sets wins over Cool")
+        XCTAssertEqual(FanHold.activeTarget(defaults), 55, "A Hold the user sets drives the fans")
 
         FanHold.save(48, defaults)
         XCTAssertEqual(FanHold.savedTarget(defaults), 48, "Hold accepts 48 °C")
@@ -595,10 +597,10 @@ final class FanControlTests: XCTestCase {
         let (speed, integral) = (hold.speed, hold.integral)
         var generator = SystemRandomNumberGenerator()
         for _ in 0..<1_000 {
-            XCTAssertEqual(hold.next(celsius: .random(in: 63...67, using: &generator)), speed, "Inside ±2 °C the fans hold")
+            XCTAssertEqual(hold.next(celsius: .random(in: 62...68, using: &generator)), speed, "Inside ±3 °C the fans hold")
         }
         XCTAssertEqual(hold.integral, integral, "Inside the band nothing is learned")
-        XCTAssertGreaterThan(hold.next(celsius: 67.5), speed, "Over the band it corrects")
+        XCTAssertGreaterThan(hold.next(celsius: 68.5), speed, "Over the band it corrects")
     }
 
     func testKeepSettlesOnASimpleHeatModel() {
@@ -622,7 +624,7 @@ final class FanControlTests: XCTestCase {
         XCTAssertEqual(curve.points.map(\.speed), [0.6, 0.6], "Speed never falls")
         XCTAssertEqual(FanCurve(points: [.init(celsius: 82, speed: 0.5)]), .standard, "No point left falls back to Cool")
         XCTAssertEqual(FanDriver.coolTarget(speed: curve.speed(at: 77.5), previous: 5_777, minimum: 1_350, maximum: 5_777),
-                       5_627, "An edited curve still falls at most 150 RPM per tick")
+                       5_727, "An edited curve still falls at most 50 RPM per tick")
         XCTAssertFalse(FanCurve.standard.isEdited)
     }
 
@@ -636,7 +638,7 @@ final class FanControlTests: XCTestCase {
         XCTAssertTrue((0.4...1).contains(curve.speed(at: 78)), "Rises from the last point to the locked end")
         XCTAssertEqual(curve.speed(at: 80), 1, "Full speed from an 80 °C average whatever the curve says")
         XCTAssertEqual(curve.speed(at: 100), 1)
-        XCTAssertEqual(FanCurve.standard.speed(at: 65), 0.5, accuracy: 0.0001, "Two points stay a straight line")
+        XCTAssertEqual(Self.straight.speed(at: 65), 0.5, accuracy: 0.0001, "Two points stay a straight line")
     }
 
     func testFanCommandBoundsProcessOutputWithoutHardwareAccess() {
