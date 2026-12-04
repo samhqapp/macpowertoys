@@ -12,6 +12,12 @@ struct FanPageView: View {
     @AppStorage(FanCurve.storageKey) private var curveData: Data?
     @AppStorage(FanCurvePreset.storageKey) private var presetName: String?
     @AppStorage(FanHold.storageKey) private var holdCelsius: Double?
+    @AppStorage(FanFixed.storageKey) private var fixedText: String?
+    @AppStorage(FanFixed.sameKey) private var fixedSame = true
+    @AppStorage(FanAlert.sensorKey) private var alertSensorName: String?
+    @AppStorage(FanAlert.celsiusKey) private var alertCelsius = FanAlert.defaultCelsius
+    @AppStorage(FanAlert.boostKey) private var alertBoost = true
+    @AppStorage(FanMonitor.menuBarKey) private var showsMenuBar = false
     @State private var howToOpen = false
 
     static let manual = [ToolManualSection(title: title, steps: [
@@ -20,6 +26,9 @@ struct FanPageView: View {
         SamLinearChecklistStep("plus.circle", "Right-click the line to add or remove a point."),
         SamLinearChecklistStep("thermometer.medium", "On Hold, drag the line or type 40-70 °C to pick the heat the fans keep."),
         SamLinearChecklistStep("cpu", "Under the chart, pick what the fans react to: Automatic, an average, any CPU or GPU core, a proximity sensor, the NAND, the battery, the palm rest, or the airflow. Type a name or an SMC key such as TC0P to search."),
+        SamLinearChecklistStep("fan", "Drag a fan's slider to run it at one fixed speed. Pick a preset to go back."),
+        SamLinearChecklistStep("bell", "Under Alerts, pick a sensor and a heat. You get one notification when it gets there."),
+        SamLinearChecklistStep("menubar.rectangle", "Turn on Show in the menu bar to see the temperature beside a fan icon."),
     ], notes: [
         "When the hottest core stays at 90 °C for 10 seconds, the fans run at full speed.",
         "Quit puts the fans back on Auto.",
@@ -80,7 +89,15 @@ struct FanPageView: View {
             } actions: { EmptyView() }
             SamLinearAppletGroup {
                 VStack(spacing: 0) {
-                    if let hold {
+                    if let fixed = FanFixed.parse(fixedText) {
+                        FanCurveEditor(curve: fixedCurve(fixed), nowCelsius: nowCelsius, readout: readout,
+                                       rpmRange: display.rpmRange) { _ in }
+                            .allowsHitTesting(false)
+                            .padding(.top, 12)
+                        FanCaptionRow(text: "Each fan holds its own speed. Full speed from \(Int(FanCurve.lockedEnd.celsius)) °C is fixed.") {
+                            EmptyView()
+                        }
+                    } else if let hold {
                         FanCurveEditor(curve: FanHold.displayCurve(target: hold), nowCelsius: nowCelsius, readout: readout,
                                        rpmRange: display.rpmRange, hold: hold, setHold: { FanHold.save($0) }) { _ in }
                             .padding(.top, 12)
@@ -100,14 +117,94 @@ struct FanPageView: View {
                         }
                     }
                 }
-                SamLinearAppletRow("Fans react to", systemImage: "thermometer.medium") { sensorSelect }
+                SamLinearAppletRow("Fans react to", systemImage: "thermometer.medium") {
+                    sensorSelect(display.sensor, label: "Fans react to") { service.select(sensor: $0) }
+                }
+                fixedRows
             }
-            FanPresetCards(preset: preset, hold: holdCelsius == nil ? nil : hold, custom: custom)
+            FanPresetCards(preset: preset, hold: holdCelsius == nil ? nil : hold, custom: custom, fixed: fixedText != nil)
+            SamLinearAppletSection("Alerts") {
+                SamLinearAppletRow("Sensor", systemImage: "thermometer.medium") {
+                    sensorSelect(alertSensorName.flatMap(FanSensor.init(rawValue:)) ?? FanAlert().sensor,
+                                 label: "Alert sensor") { alertSensorName = $0.rawValue }
+                }
+                SamLinearAppletRow("Alert at", systemImage: "bell") {
+                    SamStepperField("Alert at", value: $alertCelsius, in: FanAlert.range, unit: "°C").fixedSize()
+                }
+                SamLinearAppletRow("Switch fans to Max", detail: "Until it is \(Int(FanAlert.cooler)) °C cooler", systemImage: "wind") {
+                    Toggle("Switch fans to Max", isOn: $alertBoost).toggleStyle(SamLinearSwitchStyle())
+                }
+            }
+            SamLinearAppletGroup {
+                SamLinearAppletRow("Show in the menu bar", detail: "CPU temperature beside the fan icon", systemImage: "menubar.rectangle") {
+                    Toggle("Show in the menu bar", isOn: Binding(get: { showsMenuBar }, set: { FanMonitor.shared.setMenuBar($0) }))
+                        .toggleStyle(SamLinearSwitchStyle())
+                }
+            }
         } footer: { ToolHowToUse(manual: Self.manual, isExpanded: $howToOpen) }
     }
 
+    /// One slider per fan, each over its own F<n>Mn-F<n>Mx, then "Same speed for both". A drag turns Fixed on.
+    @ViewBuilder private var fixedRows: some View {
+        let ranges = service.fanRanges
+        ForEach(ranges.indices, id: \.self) { index in
+            SamLinearAppletSliderRow(Self.fanName(index, count: ranges.count), value: fixedBinding(index, ranges: ranges),
+                                     in: ranges[index], step: 10, systemImage: "fan") { "\(Int($0.rounded()))" }
+        }
+        if ranges.count > 1 {
+            let label = ranges.count == 2 ? "Same speed for both" : "Same speed for all"
+            SamLinearAppletRow(label, systemImage: "link") {
+                Toggle(label, isOn: Binding(get: { fixedSame }, set: { same in
+                    fixedSame = same
+                    if same, FanFixed.parse(fixedText) != nil { setFixed(0, rpm: fixedRPM(0, ranges: ranges), ranges: ranges) }
+                })).toggleStyle(SamLinearSwitchStyle())
+            }
+        }
+    }
+
+    static func fanName(_ index: Int, count: Int) -> String {
+        switch (count, index) {
+        case (1, _): "Fan"
+        case (2, 0): "Left fan"
+        case (2, _): "Right fan"
+        default: "Fan \(index + 1)"
+        }
+    }
+
+    /// The saved Fixed speed, else the fan's speed now, so a slider starts where the fan is.
+    private func fixedRPM(_ index: Int, ranges: [ClosedRange<Double>]) -> Double {
+        let range = ranges[index]
+        if let fixed = FanFixed.parse(fixedText) {
+            return FanFixed.target(fixed, fan: index, minimum: range.lowerBound, maximum: range.upperBound)
+        }
+        let now = service.snapshot?.fans.first { $0.index == index }?.actualRPM ?? range.lowerBound
+        return min(max(now, range.lowerBound), range.upperBound).rounded()
+    }
+
+    private func fixedBinding(_ index: Int, ranges: [ClosedRange<Double>]) -> Binding<Double> {
+        Binding(get: { fixedRPM(index, ranges: ranges) }, set: { setFixed(index, rpm: $0, ranges: ranges) })
+    }
+
+    private func setFixed(_ index: Int, rpm: Double, ranges: [ClosedRange<Double>]) {
+        let values = ranges.indices.map { fan in
+            fan == index || fixedSame ? min(max(rpm, ranges[fan].lowerBound), ranges[fan].upperBound) : fixedRPM(fan, ranges: ranges)
+        }
+        FanFixed.save(values)
+    }
+
+    /// Fixed's picture: flat at the fans' average place in their range, then the locked full-speed end.
+    private func fixedCurve(_ fixed: [Double]) -> FanCurve {
+        let ranges = service.fanRanges
+        let shares = ranges.indices.map { index in
+            (FanFixed.target(fixed, fan: index, minimum: ranges[index].lowerBound, maximum: ranges[index].upperBound)
+                - ranges[index].lowerBound) / (ranges[index].upperBound - ranges[index].lowerBound)
+        }
+        let share = shares.isEmpty ? 0 : shares.reduce(0, +) / Double(shares.count)
+        return FanCurve(points: [.init(celsius: FanCurve.userCeiling, speed: share)])
+    }
+
     /// Every sensor with its reading and last minute; a sensor this Mac does not read is grayed out.
-    private var sensorSelect: some View {
+    private func sensorSelect(_ selection: FanSensor, label: String, pick: @escaping (FanSensor) -> Void) -> some View {
         let temperatures = display.temperatures
         return SamLinearSelect(choices: display.sensors.map { sensor in
             let celsius = temperatures?.celsius(sensor)
@@ -115,8 +212,7 @@ struct FanPageView: View {
                                          reading: celsius.map { "\(Int($0)) °C" }, trend: display.history[sensor],
                                          trendColor: celsius.map { FanHeat.color($0).opacity(0.85) }, section: sensor.section,
                                          isEnabled: sensor == .automatic || celsius != nil)
-        }, selection: Binding(get: { display.sensor }, set: { service.select(sensor: $0) }),
-           accessibilityLabel: "Fans react to", menuWidth: Self.sensorMenuWidth)
+        }, selection: Binding(get: { selection }, set: pick), accessibilityLabel: label, menuWidth: Self.sensorMenuWidth)
     }
 }
 
@@ -161,19 +257,22 @@ private struct FanPresetCards: View {
     let preset: FanCurvePreset
     let hold: Double?
     let custom: FanCurve
+    /// Fixed speed is on, so no card is the active pick.
+    let fixed: Bool
     private static let gap: CGFloat = 8
 
     var body: some View {
+        let curvePick = hold == nil && !fixed
         HStack(spacing: Self.gap) {
-            card(FanCurvePreset.quiet.name, selected: hold == nil && preset == .quiet,
+            card(FanCurvePreset.quiet.name, selected: curvePick && preset == .quiet,
                  shape: .curve(FanCurvePreset.quiet.curve ?? custom)) { FanCurvePreset.quiet.pick() }
             ForEach([FanCurvePreset.balanced, .cool], id: \.self) { pick in
-                card(pick.name, selected: hold == nil && preset == pick, shape: .hold(pick.holdTarget ?? FanHold.defaultTarget),
+                card(pick.name, selected: curvePick && preset == pick, shape: .hold(pick.holdTarget ?? FanHold.defaultTarget),
                      help: "Keeps the CPU near \(Int(pick.holdTarget ?? 0)) °C") { pick.pick() }
             }
             let target = hold ?? FanHold.savedTarget() ?? FanHold.defaultTarget
             card("Hold \(Int(target)) °C", selected: hold != nil, shape: .hold(target)) { FanHold.save(target) }
-            card(FanCurvePreset.custom.name, selected: hold == nil && preset == .custom, shape: .curve(custom)) {
+            card(FanCurvePreset.custom.name, selected: curvePick && preset == .custom, shape: .curve(custom)) {
                 FanCurvePreset.custom.pick()
             }
         }
