@@ -821,7 +821,7 @@
 			repositoryURL = "https://github.com/samhqapp/sam-ui.git";
 			requirement = {
 				kind = exactVersion;
-				version = 2.4.9;
+				version = 2.4.10;
 			};
 		};
 		B30000000000000000000012 /* XCRemoteSwiftPackageReference "indiecrumb-swift" */ = {
