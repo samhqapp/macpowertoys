@@ -5,7 +5,6 @@ import SamUI
 enum MainPaneMetrics {
     static let headerIcon: CGFloat = 32
     static let headerPadding: CGFloat = 10
-    static let headerLineGap: CGFloat = 2
 }
 
 extension SamWindowCanvas {

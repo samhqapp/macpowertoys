@@ -22,7 +22,6 @@ enum RulerQuietRaised {
     static let on = NSColor(SamLinearColor.accent)
     static let pressed = NSColor(SamLinearColor.pressed)
     static let ink = NSColor(SamLinearColor.ink)
-    static let secondary = NSColor(SamLinearColor.appletSecondary)
     static let label = NSColor(SamLinearColor.secondary)
 
     /// The menu panel's control well, as `SamLinearSegmented` and `SamLinearStepper` draw it on a page:

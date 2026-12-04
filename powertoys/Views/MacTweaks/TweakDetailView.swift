@@ -242,14 +242,8 @@ enum MacTweaksPreferenceValue {
 }
 
 enum MacTweaksPalette {
-    static let window = SamColor.window
-    static let sidebar = SamColor.sidebar
-    static let panel = SamColor.panel
-    static let panelRaised = SamColor.raised
     static let line = SamColor.line
-    static let text = SamColor.ink
     static let secondary = SamColor.secondary
-    static let muted = SamColor.muted
     static let accent = SamColor.accent
 }
 

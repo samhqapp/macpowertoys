@@ -31,7 +31,6 @@ final class SleepTimerService {
     private let warn: () -> Void
     private let endKeepAwake: () -> Void
 
-    var isRunning: Bool { deadline != nil }
     var timerOwnerCount: Int { source == nil ? 0 : 1 }
 
     init(now: @escaping () -> Date, sleepNow: @escaping () -> Void,

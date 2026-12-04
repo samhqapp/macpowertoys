@@ -4,15 +4,6 @@ import Observation
 
 nonisolated enum ProcessSortColumn: String, CaseIterable, Hashable, Sendable {
     case name, cpu, memory, pid
-
-    var title: String {
-        switch self {
-        case .name: "Process"
-        case .cpu: "CPU"
-        case .memory: "Memory"
-        case .pid: "PID"
-        }
-    }
 }
 
 nonisolated enum SystemMonitorProcessSorting {

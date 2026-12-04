@@ -176,11 +176,6 @@ final class RcloneJobManager {
         return false
     }
 
-    var daemonPort: Int? {
-        if case .running(let port, _) = daemon.state { return port }
-        return nil
-    }
-
     var activeJobs: [TransferJob] { jobs.filter { $0.state.isActive } }
 
     var pollingOwnerCount: Int { pollTask == nil ? 0 : 1 }

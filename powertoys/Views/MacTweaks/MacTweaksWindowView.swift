@@ -10,11 +10,7 @@ enum MacTweaksLayout {
         width: windowSize.width,
         height: windowSize.height - UtilityLayout.hiddenTitlebarBottomSurplus
     )
-    static let sidebarWidth: CGFloat = 200
-    static let titlebarHeight = SamMetrics.titleRow
-    static let contentInset = SamMetrics.gutter
     static let panelGap = SamMetrics.cardGap
-    static let trafficLightVerticalOffset = SamMetrics.trafficLightVerticalOffset
 }
 
 private enum MacTweaksModifiedTableLayout {
