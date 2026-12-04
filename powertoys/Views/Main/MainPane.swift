@@ -1,7 +1,7 @@
 import SwiftUI
 import SamUI
 
-// shortcut: header geometry lives in the app until SamUI has a Linear page header row; move it there at the next tag.
+// shortcut: header geometry lives in the app because SamUI 2.4.7 has only SamLinearToolHeader (28 pt editorial icon); move it there when SamUI adds a 32 pt Linear page header row.
 enum MainPaneMetrics {
     static let headerIcon: CGFloat = 32
     static let headerPadding: CGFloat = 10
@@ -9,7 +9,7 @@ enum MainPaneMetrics {
 }
 
 extension SamWindowCanvas {
-    // shortcut: `isApplet` is the only 1.1.0 way to center the traffic lights on C = 22 for the 44 pt v15 toolbar; use a v15 canvas flag when SamUI adds one.
+    // shortcut: `isApplet` is the only SamUI 2.4.7 way to center the traffic lights on C = 22 for the 44 pt v15 toolbar; use a v15 canvas flag when SamUI adds one.
     static let mainWindow = Self(width: 820 + DemoMode.mainWindowExtraWidth, height: 660, sidebarWidth: SamLinearMetrics.sidebarWidth, isApplet: true)
 }
 

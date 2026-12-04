@@ -3,10 +3,9 @@ import Darwin
 
 /// The installed Task Manager a top-process row can open: Pro first, then Classic.
 nonisolated enum MainPanelTaskManager: String, CaseIterable {
-    // shortcut: Pro has no Xcode project yet, so its bundle id follows Classic's pattern; confirm it when Pro builds.
-    // shortcut: an installed Pro counts as paid; add the license check once Pro has licensing.
+    // shortcut: an installed Pro counts as paid (an unlicensed Pro shows its own license window); check its license here once AppLicense can read another app's license.
     case pro = "com.surajmandal.taskmanager.pro"
-    case classic = "com.surajmandal.taskmanager.classic"
+    case classic = "com.surajmandal.taskmanager.free"
 
     var menuTitle: String { self == .pro ? "Open in Task Manager Pro" : "Open in Task Manager Classic" }
 
