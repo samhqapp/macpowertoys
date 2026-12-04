@@ -9,6 +9,7 @@ import Foundation
 /// core at 90 °C or more forces full speed. It rises at most 300 RPM (1500 RPM toward full speed) and falls at most
 /// 150 RPM a second. A picked `FanSensor` replaces the two averages. When a Keep
 /// target is saved (`FanHold`) or the Cool pick is on (48 °C), it holds that average with a PI loop instead of the curve.
+/// A saved `FanFixed` speed wins over both: each fan moves to its own RPM at Max's rate, still full speed at the safety.
 ///
 /// SMC reads lag a write by up to about 0.7 s, so every check reads keys written at least one tick earlier.
 nonisolated enum FanDriver {
@@ -130,11 +131,19 @@ nonisolated enum FanDriver {
         let input: (celsius: Double, forced: Bool, speed: Double)? = if preset == .curve {
             try readInput(smc)
         } else { nil }
-        let holdSpeed = input.flatMap { keepSpeed($0.celsius, fans: fans) }
+        let fixed = input == nil ? nil : FanFixed.saved()
+        if fixed != nil { hold = nil }
+        let holdSpeed = fixed == nil ? input.flatMap { keepSpeed($0.celsius, fans: fans) } : nil
         for fan in fans {
             let previous = targets[fan.index] ?? fan.minimum
             let target = input.map { input in
-                holdSpeed.map { keepTarget(speed: $0, celsius: input.celsius, forced: input.forced, previous: previous,
+                if let fixed {
+                    let full = input.forced || input.celsius >= FanCurve.lockedEnd.celsius
+                    return step(toward: full ? fan.maximum : FanFixed.target(fixed, fan: fan.index, minimum: fan.minimum,
+                                                                              maximum: fan.maximum),
+                                from: previous, rise: maxRise, fall: maxRise, minimum: fan.minimum, maximum: fan.maximum)
+                }
+                return holdSpeed.map { keepTarget(speed: $0, celsius: input.celsius, forced: input.forced, previous: previous,
                                            minimum: fan.minimum, maximum: fan.maximum) }
                     ?? coolTarget(speed: input.speed, previous: previous, minimum: fan.minimum, maximum: fan.maximum)
             } ?? step(toward: fan.maximum, from: previous, rise: maxRise, fall: maxRise,
