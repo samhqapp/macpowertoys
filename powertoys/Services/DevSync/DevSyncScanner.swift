@@ -420,8 +420,8 @@ nonisolated enum DevSnapshotScanner {
         return FileSystemEntry(
             kind: kind,
             size: fileStatus.st_size >= 0 ? UInt64(fileStatus.st_size) : 0,
-            modificationTimeNanoseconds: Int64(fileStatus.st_mtimespec.tv_sec) * 1_000_000_000 + Int64(fileStatus.st_mtimespec.tv_nsec),
-            changeTimeNanoseconds: Int64(fileStatus.st_ctimespec.tv_sec) * 1_000_000_000 + Int64(fileStatus.st_ctimespec.tv_nsec),
+            modificationTimeNanoseconds: DevSyncRules.nanoseconds(fileStatus.st_mtimespec),
+            changeTimeNanoseconds: DevSyncRules.nanoseconds(fileStatus.st_ctimespec),
             mode: UInt16(fileStatus.st_mode & 0o7777),
             symlinkTarget: symlinkTarget,
             resourceIdentifier: resourceIdentifier

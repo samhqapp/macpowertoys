@@ -353,18 +353,14 @@ actor DevOperationRunner {
             throw DevOperationRunnerError.readOnlyVolume
         }
         let requiredBySide = Dictionary(grouping: plan.actions, by: \.destinationSide).mapValues {
-            $0.reduce(Int64(0)) { total, action in
-                let (sum, overflow) = total.addingReportingOverflow(max(0, action.preconditions.requiredFreeBytes))
-                return overflow ? Int64.max : sum
-            }
+            DevSyncRules.requiredBytes($0.map(\.preconditions.requiredFreeBytes))
         }
         for (side, required) in requiredBySide where required > 0 {
             let root = side == .internal ? context.internalRoot : context.externalRoot
             let measured = await Task.detached(priority: .utility) { DevSyncRoots.availableCapacity(at: root) }.value
             let probed = context.capabilitiesVolume(side)?.availableCapacity
-            let available = [measured, probed].compactMap { ($0 ?? 0) > 0 ? $0 : nil }.min() ?? 0
             let reserve = max(0, context.pair.configuration.safety.minimumFreeSpaceReserveBytes)
-            let usable = max(0, available - reserve)
+            let usable = DevSyncRules.usableBytes(measured: measured, probed: probed, reserve: reserve)
             guard required <= usable else {
                 throw DevOperationRunnerError.notEnoughSpace(required: required, available: usable, reserve: reserve)
             }

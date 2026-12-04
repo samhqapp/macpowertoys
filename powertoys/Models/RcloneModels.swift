@@ -471,10 +471,16 @@ final class TransferJob: Identifiable {
         guard stats.totalBytes > 0 else {
             return min(effectiveTotalBytes, resumeBaselineBytes)
         }
-        let plan = attemptPlannedBytes ?? stats.totalBytes
-        let remaining = max(0, stats.totalBytes - stats.bytes)
-        let completed = max(0, plan - min(plan, remaining))
+        let completed = completedAttemptBytes(inFlight: 0)
         return min(effectiveTotalBytes == 0 ? Int64.max : effectiveTotalBytes, resumeBaselineBytes + completed)
+    }
+
+    /// Bytes of this attempt's plan that rclone no longer has to copy. Before rclone reports totals, none.
+    private func completedAttemptBytes(inFlight: Int64) -> Int64 {
+        guard stats.totalBytes > 0 else { return 0 }
+        let plan = attemptPlannedBytes ?? stats.totalBytes
+        let remaining = max(0, stats.totalBytes - stats.bytes) + inFlight
+        return max(0, plan - min(plan, remaining))
     }
 
     var displayFiles: Int {
@@ -516,12 +522,7 @@ final class TransferJob: Identifiable {
 
     func commitAttemptProgress() {
         captureAttemptPlan(force: true)
-        let inFlightBytes = stats.transferring.reduce(0) { $0 + $1.bytes }
-        let plan = attemptPlannedBytes ?? stats.totalBytes
-        let remaining = max(0, stats.totalBytes - stats.bytes) + inFlightBytes
-        let committed = max(0, plan - min(plan, remaining))
-
-        resumeBaselineBytes += committed
+        resumeBaselineBytes += completedAttemptBytes(inFlight: stats.transferring.reduce(0) { $0 + $1.bytes })
         resumeBaselineFiles += completedAttemptFiles
         networkBaselineBytes += stats.bytes
         attemptPlannedBytes = nil
@@ -799,10 +800,7 @@ extension TransferJob {
         } else {
             state = .paused
             autoResumeOnLaunch = true
-            let inFlight = snapshot.inFlightBytes ?? 0
-            let plan = attemptPlannedBytes ?? snapshot.totalBytes
-            let remaining = max(0, snapshot.totalBytes - snapshot.bytes) + inFlight
-            resumeBaselineBytes += max(0, plan - min(plan, remaining))
+            resumeBaselineBytes += completedAttemptBytes(inFlight: snapshot.inFlightBytes ?? 0)
             resumeBaselineFiles += completedAttemptFiles
             networkBaselineBytes += snapshot.bytes
             attemptPlannedBytes = nil
