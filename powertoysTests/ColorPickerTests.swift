@@ -44,6 +44,20 @@ final class ColorPickerTests: XCTestCase {
         try await service.flushPersistence()
     }
 
+    // Quit once timed out waiting on a background save; every change must already be saved when quit starts.
+    func testEveryChangeIsSavedWithoutWaitingForQuit() {
+        let (service, defaults, suite) = makeService()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        for index in 0..<100 {
+            service.add(ColorSample(red: Double(index) / 100, green: 0.5, blue: 0.25, alpha: 1))
+        }
+
+        let restored = ColorPickerService(defaults: defaults)
+
+        XCTAssertEqual(restored.history.count, 100)
+        XCTAssertEqual(restored.history, service.history)
+    }
+
     func testProjectsAndSelectionPersist() async throws {
         let (service, defaults, suite) = makeService()
         defer { defaults.removePersistentDomain(forName: suite) }

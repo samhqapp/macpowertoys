@@ -60,7 +60,7 @@ final class LocalChangeHistory {
     func restore() async {
         guard !didRestore else { return }
         let url = storageURL
-        let task = restoreTask ?? Task.detached(priority: .utility) {
+        let task = restoreTask ?? Task.detached(priority: .userInitiated) {
             guard let data = try? Data(contentsOf: url),
                   let records = try? JSONDecoder().decode([LocalChangeRecord].self, from: data) else {
                 return [LocalChangeRecord]()
@@ -136,7 +136,7 @@ final class LocalChangeHistory {
         revision += 1
         let currentRevision = revision
         let writer = self.writer
-        try await Task.detached(priority: .utility) {
+        try await Task.detached(priority: .userInitiated) {
             let data = try JSONEncoder().encode(records)
             try await writer.write(data, revision: currentRevision, to: url)
         }.value
