@@ -100,6 +100,7 @@ final class AppInitializer {
         await MarketplaceManager.shared.restore()
         guard !Task.isCancelled else { return }
         SettingsSyncManager.shared.startIfEnabled()
+        Task { await LoginItemStatus.shared.refresh() }
         await FanHelperService.retireLegacyRegistrations()
         guard !Task.isCancelled else { return }
         Task { await FanControlService.shared.restoreSavedPreset() }
