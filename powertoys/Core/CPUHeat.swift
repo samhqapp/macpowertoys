@@ -3,13 +3,15 @@ import Foundation
 /// One read of the chip's die sensors: the average of the live CPU dies (`Tp*` P-cores, `Te*` E-cores), the average
 /// of the live GPU dies (`Tg*`), and the hottest single CPU die. Power-gated dies and stuck keys read -4, 0, or 40,
 /// and some keys hold constants below 20, so only other readings in 20-110 °C count.
-/// `others` holds the extra sensors the Fan page can follow: the P-core and E-core averages, the SSD, the battery,
-/// and the Wi-Fi module (the hottest of each group's keys).
+/// `others` holds the summary sensors the Fan page can follow: the P-core and E-core averages, the SSD, the battery,
+/// and the Wi-Fi module (the hottest of each group's keys). `keys` holds every named single key that read live
+/// (`FanSensorCatalog`), such as "TB1T": 32.5.
 nonisolated struct FanTemperatures: Equatable, Sendable {
     var cpu: Double?
     var gpu: Double?
     var hottest: Double?
     var others: [FanSensor: Double] = [:]
+    var keys: [String: Double] = [:]
 
     static let dropouts: Set<Double> = [-4, 0, 40]
 
@@ -33,6 +35,7 @@ nonisolated struct FanTemperatures: Equatable, Sendable {
                                               (.ssd, values("TH0").max()), (.battery, values("TB").max()),
                                               (.wifi, values("TW0P").max())]
         for case let (sensor, celsius?) in others { result.others[sensor] = celsius }
+        result.keys = keys.filter { FanSensorCatalog.isNamed($0.key) && FanSensorCatalog.isLive($0.value) }
         return result
     }
 
@@ -43,6 +46,7 @@ nonisolated struct FanTemperatures: Equatable, Sendable {
         case .cpuAverage: cpu
         case .gpuAverage: gpu
         case .hottestCore: hottest
+        case .key(let key): keys[key]
         default: others[sensor]
         }
     }
@@ -50,16 +54,49 @@ nonisolated struct FanTemperatures: Equatable, Sendable {
     /// Every value rounded to a whole degree, for the UI.
     var rounded: FanTemperatures {
         FanTemperatures(cpu: cpu?.rounded(), gpu: gpu?.rounded(), hottest: hottest?.rounded(),
-                        others: others.mapValues { $0.rounded() })
+                        others: others.mapValues { $0.rounded() }, keys: keys.mapValues { $0.rounded() })
     }
 }
 
 /// What the fans follow (owner, 2026-12-04, "Fans react to"). Automatic is the hotter of the CPU and GPU averages,
-/// as before. The hottest-core safety and the locked 80 °C end hold whatever is picked.
-nonisolated enum FanSensor: String, CaseIterable, Sendable {
+/// as before. `key` follows one SMC key, such as the palm rest or one GPU core (`FanSensorCatalog` names it).
+/// The hottest-core safety and the locked 80 °C end hold whatever is picked.
+nonisolated enum FanSensor: Hashable, Sendable {
     case automatic, cpuAverage, performanceCores, efficiencyCores, hottestCore, gpuAverage, ssd, battery, wifi
+    case key(String)
 
+    /// The summary sensors every Mac lists, in menu order.
+    static let summaries: [FanSensor] = [.automatic, .cpuAverage, .performanceCores, .efficiencyCores, .hottestCore,
+                                         .gpuAverage, .ssd, .battery, .wifi]
     static let storageKey = "fan.sensor"
+    private static let keyPrefix = "smc:"
+
+    var rawValue: String {
+        switch self {
+        case .automatic: "automatic"
+        case .cpuAverage: "cpuAverage"
+        case .performanceCores: "performanceCores"
+        case .efficiencyCores: "efficiencyCores"
+        case .hottestCore: "hottestCore"
+        case .gpuAverage: "gpuAverage"
+        case .ssd: "ssd"
+        case .battery: "battery"
+        case .wifi: "wifi"
+        case .key(let key): Self.keyPrefix + key
+        }
+    }
+
+    init?(rawValue: String) {
+        if rawValue.hasPrefix(Self.keyPrefix) {
+            let key = String(rawValue.dropFirst(Self.keyPrefix.count))
+            guard key.utf8.count == 4, key.hasPrefix("T") else { return nil }
+            self = .key(key)
+        } else if let summary = Self.summaries.first(where: { $0.rawValue == rawValue }) {
+            self = summary
+        } else {
+            return nil
+        }
+    }
 
     static func saved(_ defaults: UserDefaults = .standard) -> FanSensor {
         defaults.string(forKey: storageKey).flatMap(Self.init(rawValue:)) ?? .automatic
@@ -67,6 +104,21 @@ nonisolated enum FanSensor: String, CaseIterable, Sendable {
 
     func save(_ defaults: UserDefaults = .standard) {
         if self == .automatic { defaults.removeObject(forKey: Self.storageKey) } else { defaults.set(rawValue, forKey: Self.storageKey) }
+    }
+
+    /// The SMC key prefixes the 1 s fan tick must read for this pick, on top of the CPU and GPU dies.
+    var tickPrefixes: [String] {
+        switch self {
+        case .ssd: ["TH0"]
+        case .battery: ["TB"]
+        case .wifi: ["TW0P"]
+        case .key(let key): [key]
+        default: []
+        }
+    }
+
+    private var entry: FanSensorCatalog.Entry? {
+        if case .key(let key) = self { FanSensorCatalog.entry(key) } else { nil }
     }
 
     var name: String {
@@ -79,11 +131,20 @@ nonisolated enum FanSensor: String, CaseIterable, Sendable {
         case .gpuAverage: "GPU average"
         case .ssd: "SSD"
         case .battery: "Battery"
-        case .wifi: "Wi-Fi module"
+        case .wifi: "Airport Proximity"
+        case .key(let key): entry?.name ?? "Sensor \(key)"
         }
     }
 
-    var detail: String? { self == .automatic ? "Hotter of CPU and GPU" : nil }
+    /// The menu row's small text. A key row shows its SMC key, so search finds "TC0P" as well as "proximity".
+    var detail: String? {
+        switch self {
+        case .automatic: "Hotter of CPU and GPU"
+        case .wifi: "TW0P"
+        case .key(let key): key
+        default: nil
+        }
+    }
 
     var symbol: String {
         switch self {
@@ -96,6 +157,7 @@ nonisolated enum FanSensor: String, CaseIterable, Sendable {
         case .ssd: "internaldrive"
         case .battery: "battery.75percent"
         case .wifi: "wifi"
+        case .key: entry?.symbol ?? "thermometer.medium"
         }
     }
 
@@ -104,7 +166,10 @@ nonisolated enum FanSensor: String, CaseIterable, Sendable {
         case .automatic: nil
         case .cpuAverage, .performanceCores, .efficiencyCores, .hottestCore: "CPU"
         case .gpuAverage: "GPU"
-        case .ssd, .battery, .wifi: "Other"
+        case .ssd: "Storage"
+        case .battery: "Power"
+        case .wifi: "Other"
+        case .key: entry?.group ?? "Other"
         }
     }
 
@@ -119,31 +184,58 @@ nonisolated enum FanSensor: String, CaseIterable, Sendable {
         case .ssd: "the SSD"
         case .battery: "the battery"
         case .wifi: "the Wi-Fi module"
+        case .key: "the " + Self.sentenceCase(name)
+        }
+    }
+
+    /// "Palm Rest" becomes "palm rest" and "CPU Proximity" becomes "CPU proximity"; "NAND" keeps its capitals.
+    private static func sentenceCase(_ name: String) -> String {
+        name.split(separator: " ").map { word in word.dropFirst().contains(where: \.isLowercase) ? word.lowercased() : String(word) }
+            .joined(separator: " ")
+    }
+
+    /// The menu's rows: Automatic, then each group's summaries and named keys in `FanSensorCatalog.groups` order.
+    static func menu(keys: [String: FanSensorCatalog.Entry]) -> [FanSensor] {
+        let singles = keys.keys.sorted()
+        return [.automatic] + FanSensorCatalog.groups.flatMap { group in
+            summaries.filter { $0.section == group } + singles.filter { keys[$0]?.group == group }.map(FanSensor.key)
         }
     }
 }
 
 nonisolated enum CPUTemperatureSensor {
     static let diagnosticKey = "MPTDiagnosticCPUCelsius"
-    private static let prefixes = ["Tp", "Te", "Tg", "TH0", "TB", "TW0P"]
+    /// The CPU and GPU dies every tick reads for the averages and the hottest-core safety.
+    private static let diePrefixes = ["Tp", "Te", "Tg"]
+    private static let summaryPrefixes = ["TH0", "TB", "TW0P"]
     private static let lock = NSLock()
     nonisolated(unsafe) private static var keys: [String]?
 
-    static func read(_ smc: SMCSession) -> FanTemperatures {
+    /// Every temperature key this SMC lists as a float, found once per process.
+    private static func temperatureKeys(_ smc: SMCSession) -> [String] {
         lock.lock()
-        if keys == nil {
-            keys = smc.keyNames().filter { key in prefixes.contains { key.hasPrefix($0) } && smc.read(key)?.type == "flt " }
-        }
-        let names = keys ?? []
-        lock.unlock()
-        return .reading(Dictionary(uniqueKeysWithValues: names.compactMap { key in smc.number(key).map { (key, $0) } }))
+        defer { lock.unlock() }
+        if keys == nil { keys = smc.keyNames().filter { $0.hasPrefix("T") && smc.read($0)?.type == "flt " } }
+        return keys ?? []
     }
 
-    /// One raw reading for the UI. The `MPTDiagnosticCPUCelsius` default replaces the CPU average for screenshot checks.
+    /// `all` reads every named key for the Fan page's menu (about 170 keys here). The 1 s fan tick reads only the dies
+    /// and what `sensor` needs (about 135 keys), so a long menu costs nothing while the page is closed.
+    static func read(_ smc: SMCSession, sensor: FanSensor = .automatic, all: Bool = false) -> FanTemperatures {
+        let wanted = all ? diePrefixes + summaryPrefixes : diePrefixes + sensor.tickPrefixes
+        let names = temperatureKeys(smc).filter { key in
+            (all && FanSensorCatalog.isNamed(key)) || wanted.contains { key.hasPrefix($0) }
+        }
+        let readings = Dictionary(uniqueKeysWithValues: names.compactMap { key in smc.number(key).map { (key, $0) } })
+        if all { FanSensorCatalog.record(readings) }
+        return .reading(readings)
+    }
+
+    /// One full read for the UI. The `MPTDiagnosticCPUCelsius` default replaces the CPU average for screenshot checks.
     static func read() -> FanTemperatures? {
         let sample = UserDefaults.standard.double(forKey: diagnosticKey)
         if sample > 0 { return FanTemperatures(cpu: sample, gpu: nil, hottest: sample) }
-        return SMCSession().map { read($0) }
+        return SMCSession().map { read($0, all: true) }
     }
 }
 
@@ -177,3 +269,4 @@ nonisolated enum CPUHeat: Equatable, Sendable {
         "\(name) \(celsius) °C · \(Self(celsius: Double(celsius)).word)"
     }
 }
+
