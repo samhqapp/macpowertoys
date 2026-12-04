@@ -1,0 +1,1 @@
+../../../powertoys/Services/DevSync/DevSyncRules.swift

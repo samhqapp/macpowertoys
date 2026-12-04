@@ -181,7 +181,7 @@ nonisolated final class DevSyncService: DevSyncEngine, @unchecked Sendable {
         var warnings = catalog.probe.warnings
         let available = catalog.capabilities.externalVolume?.availableCapacity ?? 0
         let reserve = max(0, draft.configuration.safety.minimumFreeSpaceReserveBytes)
-        if summary.requiredFreeBytes > available - reserve {
+        if summary.requiredFreeBytes > DevSyncRules.usableBytes(measured: available, probed: nil, reserve: reserve) {
             let volumeName = catalog.capabilities.externalVolume?.volumeName ?? catalog.externalURL.lastPathComponent
             warnings.append("Not enough space on \(volumeName). Dev Sync keeps \(ByteCountFormatter.string(fromByteCount: reserve, countStyle: .file)) free.")
         }
