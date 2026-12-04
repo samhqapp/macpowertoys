@@ -599,7 +599,3 @@ extension DevSyncSetupSheet {
         return panel.runModal() == .OK ? panel.url : nil
     }
 }
-
-#Preview {
-    DevSyncSetupSheet(manager: DevSyncPreviewFixture.manager())
-}

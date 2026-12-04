@@ -142,9 +142,3 @@ private struct RcloneRemoteNavRow: View {
         .accessibilityIdentifier("rclone.remote.\(remote.name)")
     }
 }
-
-#Preview {
-    RcloneSidebarView(content: .constant(.transfers), showAddRemote: .constant(false))
-        .environment(RcloneJobManager())
-        .frame(height: SamWindowCanvas.rclone.size.height)
-}

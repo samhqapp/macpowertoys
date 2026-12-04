@@ -157,7 +157,3 @@ struct RcloneWindowView: View {
         }
     }
 }
-
-#Preview {
-    RcloneWindowView()
-}

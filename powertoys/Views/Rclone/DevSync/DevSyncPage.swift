@@ -459,11 +459,6 @@ struct DevSyncErrorBanner: View {
     }
 }
 
-#Preview {
-    DevSyncPage(manager: DevSyncPreviewFixture.manager())
-        .frame(width: 760, height: 720)
-}
-
 nonisolated struct DevSyncProjectsProjection: Sendable {
     let groups: [DevSyncProjectGrouping]
     let conflicts: [DevConflict]
