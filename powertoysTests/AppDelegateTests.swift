@@ -6,6 +6,11 @@ import SwiftUI
 
 @MainActor
 final class AppDelegateTests: XCTestCase {
+    func testTestHostSkipsCrashAlertAndUsageCounts() {
+        XCTAssertFalse(DailyCounts.runsInThisProcess,
+                       "A test host must not start IndieCrumb: guard DailyCounts with AppRuntime.isRunningTests, or its crash alert pops on the owner's screen.")
+    }
+
     func testNondefaultLaunchDoesNotOpenMainWindow() {
         XCTAssertTrue(AppDelegate.shouldOpenMainWindowAfterLaunch(userInfo: [
             NSApplication.launchIsDefaultUserInfoKey: true
