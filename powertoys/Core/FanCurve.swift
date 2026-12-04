@@ -127,6 +127,7 @@ nonisolated struct FanCurve: Codable, Equatable, Sendable {
     func save(_ defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: FanHold.storageKey)
         defaults.removeObject(forKey: FanCurvePreset.storageKey)
+        defaults.removeObject(forKey: FanFixed.storageKey)
         if isEdited, let data = try? JSONEncoder().encode(self) {
             defaults.set(data, forKey: Self.storageKey)
         } else {
@@ -174,6 +175,7 @@ nonisolated enum FanCurvePreset: String, CaseIterable, Sendable {
     /// Picks this curve and turns Keep off.
     func pick(_ defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: FanHold.storageKey)
+        defaults.removeObject(forKey: FanFixed.storageKey)
         if self == .custom { defaults.removeObject(forKey: Self.storageKey) } else { defaults.set(rawValue, forKey: Self.storageKey) }
     }
 }
@@ -238,7 +240,38 @@ nonisolated struct FanHold: Equatable, Sendable {
 
     /// Picks Keep; the saved curve stays as Custom but is not used while Keep is on.
     static func save(_ celsius: Double, _ defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: FanFixed.storageKey)
         defaults.set(clamped(celsius), forKey: storageKey)
+    }
+}
+
+/// Fixed speed (owner, 2026-12-05, "A slider per fan"): each fan holds one saved RPM, clamped to its own F<n>Mn-F<n>Mx.
+/// It runs in Curve mode and wins over every other pick; the hottest-core safety and the locked 80 °C end still force
+/// full speed. Saved as "3240,3240", fan 0 first. Picking a preset, Hold, or a curve turns it off.
+nonisolated enum FanFixed {
+    static let storageKey = "fan.fixedRPM"
+    static let sameKey = "fan.fixedSame"
+
+    static func parse(_ text: String?) -> [Double]? {
+        let values = text?.split(separator: ",").compactMap { Double($0) }.filter(\.isFinite) ?? []
+        return values.isEmpty ? nil : values
+    }
+
+    static func saved(_ defaults: UserDefaults = .standard) -> [Double]? { parse(defaults.string(forKey: storageKey)) }
+
+    static func save(_ rpm: [Double], _ defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: FanHold.storageKey)
+        defaults.removeObject(forKey: FanCurvePreset.storageKey)
+        defaults.set(rpm.map { String(Int($0.rounded())) }.joined(separator: ","), forKey: storageKey)
+    }
+
+    /// "Same speed for both", on until turned off.
+    static func same(_ defaults: UserDefaults = .standard) -> Bool { defaults.object(forKey: sameKey) as? Bool ?? true }
+
+    /// The RPM a fan is asked for: its saved value inside its own range, or its minimum when none is saved for it.
+    static func target(_ rpm: [Double], fan index: Int, minimum: Double, maximum: Double) -> Double {
+        let wanted = rpm.indices.contains(index) ? rpm[index] : minimum
+        return min(max(wanted.isFinite ? wanted : minimum, minimum), maximum).rounded()
     }
 }
 

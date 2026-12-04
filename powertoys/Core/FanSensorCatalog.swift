@@ -4,8 +4,9 @@ import Foundation
 /// the Asahi Linux SMC notes (TB0T battery, TCHP charger, Ts0P and Ts1P palm rest), the Linux macsmc device trees
 /// (TH0x NAND, TB0T battery hotspot), the key list in exelban/stats (MIT: Tp, Te, Tg cores, TaL and TaR airflow,
 /// TB1T and TB2T battery, Tm memory, TH0 SSD), and the Intel key names those sources share (TC0P CPU proximity).
-/// Macs Fan Control calls the TPD keys "Power Management Die". A key with no public meaning has no entry and stays
-/// hidden, so the menu never shows a made-up name. TW0P has no entry: the Airport Proximity summary row reads it.
+/// Macs Fan Control calls the TPD keys "Power Management Die". A live key with no public meaning shows in the last
+/// group, "Unlabeled", as "Sensor TD00" (owner, 2026-12-05), so the menu never shows a made-up name. TW0P has no
+/// entry: the Airport Proximity summary row reads it.
 nonisolated enum FanSensorCatalog {
     struct Entry: Equatable, Sendable {
         let name: String
@@ -13,8 +14,9 @@ nonisolated enum FanSensorCatalog {
         let symbol: String
     }
 
+    static let unlabeled = "Unlabeled"
     /// Menu order of the groups. Every entry uses one of these.
-    static let groups = ["CPU", "GPU", "Memory", "Power", "Storage", "Airflow and case", "Other"]
+    static let groups = ["CPU", "GPU", "Memory", "Power", "Storage", "Airflow and case", "Other", unlabeled]
 
     private struct Family {
         let prefix: String
@@ -76,8 +78,14 @@ nonisolated enum FanSensorCatalog {
         return families.first { key.hasPrefix($0.prefix) }
     }
 
-    /// True when the key has a name here. Only these keys are read for the menu.
+    /// True when the key has a name here.
     static func isNamed(_ key: String) -> Bool { exact[key] != nil || family(key) != nil }
+
+    /// A four-letter SMC temperature key, such as "TD00". Every live one gets a menu row.
+    static func isTemperatureKey(_ key: String) -> Bool { key.utf8.count == 4 && key.hasPrefix("T") }
+
+    /// The row an unnamed key gets: its SMC key as the name, so nothing is guessed.
+    static func unlabeledEntry(_ key: String) -> Entry { Entry(name: "Sensor \(key)", group: unlabeled, symbol: "thermometer.medium") }
 
     /// Power-gated and stuck keys read -4, 0, or 40, and constants and unused slots read under 10 (such as 1, 2, 9.1).
     static func isLive(_ celsius: Double) -> Bool {
@@ -92,8 +100,10 @@ nonisolated enum FanSensorCatalog {
         for key in liveKeys where result[key] == nil {
             if let entry = exact[key] {
                 result[key] = entry
-            } else if let family = family(key), members[family.prefix]?.contains(key) != true {
-                members[family.prefix, default: []].append(key)
+            } else if let family = family(key) {
+                if members[family.prefix]?.contains(key) != true { members[family.prefix, default: []].append(key) }
+            } else if isTemperatureKey(key) {
+                result[key] = unlabeledEntry(key)
             }
         }
         for family in families {
@@ -111,7 +121,7 @@ nonisolated enum FanSensorCatalog {
     /// keeps its name.
     @discardableResult
     static func record(_ readings: [String: Double]) -> [String: Entry] {
-        seen.update(readings.filter { isNamed($0.key) && isLive($0.value) }.map(\.key))
+        seen.update(readings.filter { isTemperatureKey($0.key) && isLive($0.value) }.map(\.key))
     }
 
     static func entry(_ key: String) -> Entry? { seen.current[key] }
