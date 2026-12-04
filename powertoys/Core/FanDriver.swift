@@ -4,11 +4,12 @@ import Foundation
 /// helper. Runs only on `FanCommand.controlQueue`.
 ///
 /// Both manual presets start from the fans' current speed and move the target once per second. Max climbs at most
-/// 1500 RPM a second. Curve follows `FanInput`, the CPU and GPU die averages over 20 s, along the saved `FanCurve`
-/// (by default Mn at a 50 °C average or less, Mx at 80 °C or more); the higher request wins, and 10 s with the hottest
-/// core at 90 °C or more forces full speed. It rises at most 300 RPM (1500 RPM toward full speed) and falls at most
-/// 150 RPM a second. A picked `FanSensor` replaces the two averages. When a Keep
-/// target is saved (`FanHold`) or the Cool pick is on (48 °C), it holds that average with a PI loop instead of the curve.
+/// 1500 RPM a second. Curve follows `FanInput`, the CPU and GPU die averages over 30 s, along the saved `FanCurve`
+/// (Balanced: Mn at a 58 °C average or less, Mx at 80 °C or more); the higher request wins, and 10 s with the hottest
+/// core at 90 °C or more forces full speed. `FanLevel` adds 3 °C of hysteresis and a 20 s hold before a drop. It
+/// rises at most 100 RPM (1500 RPM toward full speed) and falls at most 50 RPM a second (`FanSteps.swift`). A picked
+/// `FanSensor` replaces the two averages. When a Hold target is saved (`FanHold`), it holds that average with a PI
+/// loop instead of the curve.
 ///
 /// SMC reads lag a write by up to about 0.7 s, so every check reads keys written at least one tick earlier.
 nonisolated enum FanDriver {
@@ -23,14 +24,12 @@ nonisolated enum FanDriver {
     static let tick: TimeInterval = 1
     static let settle: TimeInterval = 1.5
     static let unlockDeadline: TimeInterval = 10
-    static let coolRise = 300.0
-    static let coolFall = 150.0
-    static let maxRise = 1_500.0
 
     nonisolated(unsafe) private static var link: HelperFanKeys?
     nonisolated(unsafe) private static var timer: DispatchSourceTimer?
     nonisolated(unsafe) private static var targets: [Int: Double] = [:]
     nonisolated(unsafe) private static var input: FanInput?
+    nonisolated(unsafe) private static var level = FanLevel()
     nonisolated(unsafe) private static var hold: FanHold?
     nonisolated(unsafe) private static var mismatches = 0
     nonisolated(unsafe) static var onManualLost: (@Sendable (String) -> Void)?
@@ -48,6 +47,7 @@ nonisolated enum FanDriver {
                 (fan.index, min(max(smc.number("F\(fan.index)Ac") ?? fan.minimum, fan.minimum), fan.maximum).rounded())
             })
             input = nil
+            level = FanLevel()
             hold = nil
             mismatches = 0
             try writeTargets(preset, fans: fans, keys: keys, smc: smc)
@@ -60,21 +60,6 @@ nonisolated enum FanDriver {
         startTimer(preset, fans: fans)
     }
 
-    /// One tick of Curve: the speed (0-1) `FanInput` asks for, reached in limited steps. A full-speed request (the
-    /// locked end or the safety) climbs at Max's rate: at 300 RPM a second a hot start took 15 s to reach full speed.
-    static func coolTarget(speed: Double, previous: Double?, minimum: Double, maximum: Double) -> Double {
-        step(toward: (minimum + (maximum - minimum) * speed).rounded(), from: previous ?? minimum, rise: speed >= 1 ? maxRise : coolRise,
-             fall: coolFall, minimum: minimum, maximum: maximum)
-    }
-
-    /// One tick of Keep for one fan: the controller's speed, with full speed at the locked end or while the
-    /// hottest-core safety holds, in Curve's steps.
-    static func keepTarget(speed: Double, celsius: Double, forced: Bool = false, previous: Double?, minimum: Double,
-                           maximum: Double) -> Double {
-        coolTarget(speed: forced || celsius >= FanCurve.lockedEnd.celsius ? 1 : speed, previous: previous,
-                   minimum: minimum, maximum: maximum)
-    }
-
     /// Advances the Keep controller once per tick, or returns nil when no Keep target is saved. It starts from the
     /// first fan's current speed and keeps its learned speed when only the target changes.
     private static func keepSpeed(_ celsius: Double, fans: [Fan]) -> Double? {
@@ -85,12 +70,6 @@ nonisolated enum FanDriver {
         }
         hold?.retarget(target)
         return hold?.next(celsius: celsius)
-    }
-
-    static func step(toward desired: Double, from previous: Double, rise: Double, fall: Double,
-                     minimum: Double, maximum: Double) -> Double {
-        let change = min(max(desired - previous, -fall), rise)
-        return min(max(previous + change, minimum), maximum).rounded()
     }
 
     private static func readFans(_ smc: SMCSession) throws -> [Fan] {
@@ -204,7 +183,7 @@ nonisolated enum FanDriver {
         }
         input = next
         guard let driving = next.driving else { throw FanError("No CPU temperature sensor was found.") }
-        return (driving.celsius, next.forcesFull, next.speed(FanCurve.load()))
+        return (driving.celsius, next.forcesFull, level.next(next, curve: FanCurve.load(), elapsed: tick))
     }
 
     private static func helperKeys() -> HelperFanKeys {
