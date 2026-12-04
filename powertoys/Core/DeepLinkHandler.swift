@@ -187,21 +187,6 @@ final class DeepLinkHandler {
         window.performClose(nil)
     }
 
-    nonisolated static func isSupportedScheme(_ scheme: String?) -> Bool {
-        scheme == "macpowertoys" || scheme == "powertoys"
-    }
-
-    nonisolated static func isResourceCountsDiagnosticsURL(_ url: URL) -> Bool {
-        url.scheme == "macpowertoys"
-            && url.host == "diagnostics"
-            && url.path == "/resource-counts"
-            && url.query == nil
-            && url.fragment == nil
-            && url.user == nil
-            && url.password == nil
-            && url.port == nil
-    }
-
     func handleCLIArguments(_ args: [String] = CommandLine.arguments) {
         LogManager.shared.debug("Processing CLI arguments: \(args)", source: "DeepLinkHandler")
 
