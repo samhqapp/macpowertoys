@@ -26,8 +26,8 @@ nonisolated enum DemoFanState {
     static func snapshot() -> FanSnapshot? {
         let rpm = lock.withLock { self.rpm }
         return FanSnapshot(fans: [
-            FanReading(index: 0, actualRPM: (rpm - 11).rounded(), maximumRPM: maximumRPM, mode: "manual"),
-            FanReading(index: 1, actualRPM: (rpm + 11).rounded(), maximumRPM: maximumRPM, mode: "manual"),
+            FanReading(index: 0, actualRPM: (rpm - 11).rounded(), maximumRPM: maximumRPM, mode: "manual", minimumRPM: minimumRPM),
+            FanReading(index: 1, actualRPM: (rpm + 11).rounded(), maximumRPM: maximumRPM, mode: "manual", minimumRPM: minimumRPM),
         ], profile: nil, canControl: true)
     }
 
