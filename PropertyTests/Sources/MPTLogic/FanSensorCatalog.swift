@@ -1,0 +1,1 @@
+../../../powertoys/Core/FanSensorCatalog.swift
