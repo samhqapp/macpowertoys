@@ -7,5 +7,3 @@ struct MainWindowView: View {
             .background(WindowAccessor(identifier: "main"))
     }
 }
-
-#Preview { MainWindowView() }

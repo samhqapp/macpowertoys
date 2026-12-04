@@ -249,15 +249,3 @@ struct DevSyncConflictCard: View {
         if let path = conflict.externalSafetyPath { manager.open(URL(fileURLWithPath: path)) }
     }
 }
-
-#Preview {
-    let manager = DevSyncPreviewFixture.manager()
-    let pair = manager.pairs[0]
-    return VStack(spacing: 10) {
-        ForEach(manager.unresolvedConflicts(for: pair.id)) { conflict in
-            DevSyncConflictCard(pair: pair, conflict: conflict, manager: manager)
-        }
-    }
-    .padding(20)
-    .frame(width: 760)
-}
