@@ -19,7 +19,7 @@ struct FanPageView: View {
         SamLinearChecklistStep("hand.draw", "On Custom, drag the points to set your own curve. Double-click a point to type exact values."),
         SamLinearChecklistStep("plus.circle", "Right-click the line to add or remove a point."),
         SamLinearChecklistStep("thermometer.medium", "On Hold, drag the line or type 40-70 °C to pick the heat the fans keep."),
-        SamLinearChecklistStep("cpu", "Under the chart, pick what the fans react to: Automatic, a CPU or GPU reading, the SSD, the battery, or Wi-Fi."),
+        SamLinearChecklistStep("cpu", "Under the chart, pick what the fans react to: Automatic, an average, any CPU or GPU core, a proximity sensor, the NAND, the battery, the palm rest, or the airflow. Type a name or an SMC key such as TC0P to search."),
     ], notes: [
         "When the hottest core stays at 90 °C for 10 seconds, the fans run at full speed.",
         "Quit puts the fans back on Auto.",
@@ -109,7 +109,7 @@ struct FanPageView: View {
     /// Every sensor with its reading and last minute; a sensor this Mac does not read is grayed out.
     private var sensorSelect: some View {
         let temperatures = display.temperatures
-        return SamLinearSelect(choices: FanSensor.allCases.map { sensor in
+        return SamLinearSelect(choices: display.sensors.map { sensor in
             let celsius = temperatures?.celsius(sensor)
             return SamLinearSelectChoice(sensor, sensor.name, systemImage: sensor.symbol, detail: sensor.detail,
                                          reading: celsius.map { "\(Int($0)) °C" }, trend: display.history[sensor],
