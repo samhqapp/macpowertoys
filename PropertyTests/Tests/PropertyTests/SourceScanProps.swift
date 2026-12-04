@@ -1,7 +1,7 @@
 import Foundation
 import XCTest
 
-/// Source scans for two bugs a compiler cannot see. Each scan has one known-bad and one known-good sample.
+/// Source scans for bugs a compiler cannot see. Each scan has one known-bad and one known-good sample.
 final class SourceScanProps: XCTestCase {
     private static let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent().deletingLastPathComponent()
@@ -38,6 +38,49 @@ final class SourceScanProps: XCTestCase {
             hits += Self.metalRendererUses(in: source).map { "\(file.lastPathComponent): \($0)" }
         }
         XCTAssertEqual(hits, [], "Draw charts with Path shapes and inner shadows with SamInnerShadowFill, never Canvas or .shadow(.inner).")
+    }
+
+    // MARK: The shared color panel is made only when someone opens it
+
+    /// Making `NSColorPanel.shared` loads every color picker: about 190 MB (130 MB graphics) for two seconds and
+    /// 45 MB after. Ruler made it on every first open (345 MB). Touch it only in a function that opens, shows, or
+    /// presents the panel, or after a `sharedColorPanelExists` check in the same function.
+    static func eagerColorPanelUses(in source: String) -> [String] {
+        var function = ""
+        var checked = false
+        var hits: [String] = []
+        for line in source.components(separatedBy: .newlines) {
+            let code = line.trimmingCharacters(in: .whitespaces)
+            guard !code.hasPrefix("//") else { continue }
+            if let name = code.range(of: #"\bfunc\s+\w+"#, options: .regularExpression) {
+                function = String(code[name]).lowercased()
+                checked = false
+            }
+            if code.contains("sharedColorPanelExists") { checked = true }
+            guard code.range(of: #"NSColorPanel\.shared\b"#, options: .regularExpression) != nil else { continue }
+            let opens = ["open", "show", "present"].contains { function.contains($0) }
+            if !opens && !checked { hits.append(code) }
+        }
+        return hits
+    }
+
+    func testColorPanelScanCatchesBadAndPassesGood() {
+        let bad = "func configure() {\n    let panel = NSColorPanel.shared\n}\nfunc subscribe() {\n    center.addObserver(forName: n, object: NSColorPanel.shared, queue: .main) { _ in }\n}"
+        XCTAssertEqual(Self.eagerColorPanelUses(in: bad).count, 2)
+        let good = "func configure() {\n    guard NSColorPanel.sharedColorPanelExists else { return }\n    let panel = NSColorPanel.shared\n}\nfunc openColorPanel() {\n    let panel = NSColorPanel.shared\n}"
+        XCTAssertEqual(Self.eagerColorPanelUses(in: good).count, 0)
+    }
+
+    func testColorPanelIsMadeOnlyWhenOpened() {
+        let folders = [Self.root.appendingPathComponent("powertoys"),
+                       Self.root.deletingLastPathComponent().appendingPathComponent("sam-ui/Sources/SamUI"),
+                       Self.root.deletingLastPathComponent().appendingPathComponent("macpowertoys-pro/Sources")]
+        var hits: [String] = []
+        for file in folders.flatMap(Self.swiftFiles(under:)) {
+            guard let source = try? String(contentsOf: file, encoding: .utf8) else { continue }
+            hits += Self.eagerColorPanelUses(in: source).map { "\(file.lastPathComponent): \($0)" }
+        }
+        XCTAssertEqual(hits, [], "Guard with NSColorPanel.sharedColorPanelExists, or observe with object: nil; make the panel only when opening it.")
     }
 
     // MARK: Install never deletes an app bundle inside /Applications
