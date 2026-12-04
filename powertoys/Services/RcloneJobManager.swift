@@ -263,7 +263,7 @@ final class RcloneJobManager {
     }
 
     func backgroundPreferenceDidChange(enabled: Bool) async {
-        if enabled, SettingsManager.shared.isToolEnabled("rclone") {
+        if enabled, SettingsManager.shared.isToolEnabled("rclone"), ProPackage.allows("rclone") {
             await start()
         } else {
             stopIfUnneededSoon()

@@ -1758,6 +1758,8 @@ final class PortmanMenuController: NSObject {
     }
 
     func show(initialPage: PortmanPanelView.Page? = nil, activateApp: Bool = true) {
+        // Locked (or trial not started): the Portman page in the main window holds the locked page and starts the trial.
+        guard ProPackage.allows("portman") else { return ToolActionRouter.shared.openMainPage(toolID: "portman", activateApp: activateApp) }
         start()
         showTask?.cancel()
         if popover.isShown {

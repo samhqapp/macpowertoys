@@ -106,8 +106,7 @@ struct MacPowerToysApp: App {
         case "rclone":
             SamWindowContent {
                 AppStorageContent {
-                    RcloneWindowView()
-                        .utilityMotionPolicy()
+                    ProPackage.gate("rclone", canvas: .rclone.linear, AnyView(RcloneWindowView().utilityMotionPolicy()))
                 }
                 .onToolWindowURL("rclone")
             }
