@@ -1,0 +1,21 @@
+// swift-tools-version: 6.2
+// Property tests for the app's pure logic, with no app host and no windows: `make props`.
+// Sources/MPTLogic holds symlinks to the real app files plus Stubs.swift for the app types they only name.
+import PackageDescription
+
+let appSettings: [SwiftSetting] = [
+    .defaultIsolation(MainActor.self),
+    .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+    .enableUpcomingFeature("InferIsolatedConformances"),
+    .enableUpcomingFeature("MemberImportVisibility"),
+]
+
+let package = Package(
+    name: "PropertyTests",
+    platforms: [.macOS("26.2")],
+    targets: [
+        .target(name: "MPTLogic", swiftSettings: appSettings),
+        .testTarget(name: "PropertyTests", dependencies: ["MPTLogic"], swiftSettings: appSettings),
+    ],
+    swiftLanguageModes: [.v5]
+)
