@@ -960,17 +960,7 @@ extension RcloneProvider {
 // MARK: - Formatting Helpers
 
 enum RcloneFormat {
-    static func bytes(_ value: Int64) -> String {
-        let units = ["B", "KB", "MB", "GB", "TB", "PB"]
-        var size = Double(value)
-        var unit = 0
-        while size >= 1_000 && unit < units.count - 1 {
-            size /= 1_000
-            unit += 1
-        }
-        if unit == 0 { return "\(value) B" }
-        return String(format: "%.1f %@", size, units[unit])
-    }
+    static func bytes(_ value: Int64) -> String { RcloneProjectionFormat.bytes(value) }
 
     static func speed(_ bytesPerSecond: Double) -> String {
         guard bytesPerSecond > 0 else { return "Not available" }

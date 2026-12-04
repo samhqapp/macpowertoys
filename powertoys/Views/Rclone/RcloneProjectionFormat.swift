@@ -5,7 +5,7 @@ nonisolated enum RcloneProjectionFormat {
         let units = ["B", "KB", "MB", "GB", "TB", "PB"]
         var size = Double(value)
         var unit = 0
-        while size >= 1_000 && unit < units.count - 1 {
+        while (size * 10).rounded() >= 10_000 && unit < units.count - 1 {
             size /= 1_000
             unit += 1
         }
