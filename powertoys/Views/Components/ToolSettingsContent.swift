@@ -8,14 +8,14 @@ struct ToolSettingsContent: View {
     @ViewBuilder
     var body: some View {
         switch toolID {
-        case "rclone": RcloneSettingsView()
+        case "rclone": ProPackage.gate(toolID, AnyView(RcloneSettingsView()))
         case "ruler": RulerLauncherSettingsView()
         case "awake": AwakeSettingsView()
         case "color-picker": ColorPickerSettingsView()
         case "text-extractor": TextExtractorSettingsView()
         case "mac-tweaks": MacTweaksSettingsContent()
         case "input-devices": InputDevicesSettingsContent()
-        case "portman": PortmanSettingsView()
+        case "portman": ProPackage.gate(toolID, AnyView(PortmanSettingsView()))
         case "logs": LogsSettingsView()
         default:
             if let settings = ProPackage.settingsView(for: toolID) { settings }

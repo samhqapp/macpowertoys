@@ -37,13 +37,12 @@ NOTARY_HINT := Read the log with notarytool log <id> and the key in $(ASC_ENV).
 NOTARY_ZIP := $(DERIVED_DATA)/MacPowerToys-notarize.zip
 
 # MacPowerToys Pro: with the private ../macpowertoys-pro checkout here, its sources are copied into the ignored
-# powertoys/Pro folder and MPT_PRO turns on the hook in Core/ProPackage.swift. A public clone builds the free app.
-# A release stays free until Pro has its license gate (spec/notes-request-list.md); PRO=1 forces it in.
+# powertoys/Pro folder and MPT_PRO turns on the hook in Core/ProPackage.swift. Builds and releases include Pro
+# whenever that checkout exists; PRO=0 builds the free app, as a public clone does.
 PRO_SOURCES := $(abspath ../macpowertoys-pro/Sources/MacPowerToysPro)
 # The Notes strips run in the Pro helper app, which the private checkout builds and embeds in Contents/Helpers.
 PRO_AGENT := $(abspath ../macpowertoys-pro/Agent)
 PRO ?= $(if $(wildcard $(PRO_SOURCES)),1,0)
-release: PRO = 0
 
 PRO_INFO_PLIST := $(abspath $(DERIVED_DATA))/OpenWith-Info.plist
 
@@ -167,8 +166,8 @@ release: release-preflight build verify-app notarize-app
 	cd "$(RELEASE_DIR)" && shasum -a 256 "MacPowerToys-$$VERSION.dmg" | tee "MacPowerToys-$$VERSION.dmg.sha256"; \
 	printf '{"version":"%s","notarized":true}\n' "$$VERSION" > release.json; \
 	BACKEND="$(CURDIR)/../samhq_backend"; test -f "$$BACKEND/releases.json" || exit 0; \
-	gh release view "v$$VERSION" >/dev/null 2>&1 || gh release create "v$$VERSION" --verify-tag --title "MacPowerToys $$VERSION" --generate-notes; \
-	gh release upload "v$$VERSION" --clobber "MacPowerToys-$$VERSION.dmg" "MacPowerToys-$$VERSION.dmg.sha256" release.json; \
+	gh release view -R samhqapp/macpowertoys "v$$VERSION" >/dev/null 2>&1 || gh release create -R samhqapp/macpowertoys "v$$VERSION" --title "MacPowerToys $$VERSION" --generate-notes; \
+	gh release upload -R samhqapp/macpowertoys "v$$VERSION" --clobber "MacPowerToys-$$VERSION.dmg" "MacPowerToys-$$VERSION.dmg.sha256" release.json; \
 	zsh "$$BACKEND/scripts/publish-release.zsh" --no-upload --sha256 "$$(shasum -a 256 "MacPowerToys-$$VERSION.dmg" | cut -d' ' -f1)" \
 		--url "https://github.com/samhqapp/macpowertoys/releases/download/v$$VERSION/MacPowerToys-$$VERSION.dmg" \
 		macpowertoys "$$VERSION" $(BUILD_NUMBER) macpowertoys
