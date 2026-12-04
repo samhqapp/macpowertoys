@@ -135,8 +135,7 @@ notarize-app:
 install: raycast-assets install-preflight raycast-install $(INSTALL_BUILD) verify-app $(if $(filter 1,$(NOTARIZE)),notarize-app)
 	@zsh scripts/stop-installed-app.sh
 	@! pgrep -f '^/Applications/MacPowerToys.app/Contents/MacOS/MacPowerToys$$' >/dev/null || (echo "Refusing to replace the running installed MacPowerToys app." && exit 1)
-	rm -rf /Applications/MacPowerToys.app
-	ditto "$(INSTALL_APP)" /Applications/MacPowerToys.app
+	@zsh scripts/swap-installed-app.sh "$(INSTALL_APP)"
 
 # make release: a notarized, stapled MacPowerToys-<version>.dmg and its .sha256 in RELEASE_DIR, built from a clean HEAD.
 # hdiutil create sometimes fails with "Resource busy" right after the copy, so it gets three tries.
