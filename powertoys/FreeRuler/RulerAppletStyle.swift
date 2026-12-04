@@ -19,7 +19,6 @@ enum RulerAppletColor {
 
 enum RulerAppletMetrics {
     static let windowSize = NSSize(width: 420, height: 500)
-    static let titleArea = SamLinearMetrics.appletTitlebar
     static let centerline = SamMetrics.appletCenterline
     static let titleAfterZoom: CGFloat = 14
     static let gutter = SamLinearMetrics.appletGutter

@@ -38,7 +38,6 @@ nonisolated struct SystemMonitorMemoryDetails: Sendable {
 }
 
 nonisolated struct SystemMonitorNetworkDetails: Sendable {
-    static let rateScope = "All interfaces"
     let receivedTotal: UInt64
     let sentTotal: UInt64
 }
@@ -189,10 +188,6 @@ nonisolated struct SystemMonitorSample: Identifiable, Sendable {
     var memoryUsage: Double? {
         guard let memoryUsed, let memoryTotal, memoryTotal > 0 else { return nil }
         return Double(memoryUsed) / Double(memoryTotal) * 100
-    }
-    var diskUsage: Double? {
-        guard let diskUsed, let diskTotal, diskTotal > 0 else { return nil }
-        return Double(diskUsed) / Double(diskTotal) * 100
     }
 
     func preservingAvailableValues(from previous: Self?) -> Self {
@@ -640,8 +635,6 @@ nonisolated struct SystemMonitorHistory {
     static let capacity = 120
     private var samplesByMetric: [SystemMonitorMetric: [SystemMonitorSample]] = [:]
 
-    var isEmpty: Bool { samplesByMetric.isEmpty }
-
     func samples(for metric: SystemMonitorMetric) -> [SystemMonitorSample] {
         samplesByMetric[metric] ?? []
     }
@@ -704,11 +697,6 @@ final class SystemMonitorService {
                        interval: TimeInterval = 1) {
         guard detailedOwners[owner] == nil else { return }
         detailedOwners[owner] = (metrics, interval)
-        reconfigure()
-    }
-    func updateDetailed(owner: String, metrics: Set<SystemMonitorMetric>) {
-        guard let current = detailedOwners[owner], current.metrics != metrics else { return }
-        detailedOwners[owner] = (metrics, current.interval)
         reconfigure()
     }
     func stopDetailed(owner: String) {

@@ -168,18 +168,6 @@ nonisolated final class DevEventStream: @unchecked Sendable {
         FSEventStreamRelease(stopped)
     }
 
-    static func currentEventID(forDeviceOf url: URL) -> UInt64 {
-        var fileStatus = Darwin.stat()
-        let result = url.withUnsafeFileSystemRepresentation { path in
-            guard let path else { return Int32(-1) }
-            return Darwin.lstat(path, &fileStatus)
-        }
-        guard result == 0 else {
-            return UInt64(FSEventsGetCurrentEventId())
-        }
-        return UInt64(FSEventsGetLastEventIdForDeviceBeforeTime(fileStatus.st_dev, CFAbsoluteTimeGetCurrent()))
-    }
-
     private func handle(
         eventCount: Int,
         eventPaths: UnsafeMutableRawPointer,

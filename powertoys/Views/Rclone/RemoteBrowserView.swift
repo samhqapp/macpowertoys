@@ -388,27 +388,6 @@ struct RemoteBrowserView: View {
         }
     }
 
-    private func dragItem(for entry: RemoteEntry) -> RemoteFileDragItem? {
-        guard !entry.isDir, let client = manager.client else { return nil }
-        let item = RemoteFileDragItem(
-            client: client,
-            srcFs: remote.pathPrefix,
-            srcRemote: entry.path,
-            fileName: entry.name
-        )
-        return item.hasValidFileName ? item : nil
-    }
-
-    private func pasteboardWriter(for id: String) -> (any NSPasteboardWriting)? {
-        guard !isBusy,
-              let entry = entries.first(where: { $0.path == id }),
-              let item = dragItem(for: entry) else { return nil }
-        let delegate = RemoteFilePromiseDelegate(item: item)
-        let provider = NSFilePromiseProvider(fileType: UTType.data.identifier, delegate: delegate)
-        provider.userInfo = delegate
-        return provider
-    }
-
     private func showDropToast(count: Int) {
         dropToastTask?.cancel()
         queuedUploadCount = count
@@ -525,95 +504,5 @@ struct RemoteBrowserView: View {
         if left < right { return .orderedAscending }
         if left > right { return .orderedDescending }
         return tie
-    }
-}
-
-// MARK: - Drag Out
-
-private final class RemoteFilePromiseDelegate: NSObject, NSFilePromiseProviderDelegate {
-    nonisolated let item: RemoteFileDragItem
-    private static let writeQueue = OperationQueue()
-
-    init(item: RemoteFileDragItem) { self.item = item }
-
-    func filePromiseProvider(_ filePromiseProvider: NSFilePromiseProvider, fileNameForType fileType: String) -> String {
-        item.fileName
-    }
-
-    func operationQueue(for filePromiseProvider: NSFilePromiseProvider) -> OperationQueue { Self.writeQueue }
-
-    nonisolated func filePromiseProvider(
-        _ filePromiseProvider: NSFilePromiseProvider,
-        writePromiseTo url: URL,
-        completionHandler: @escaping (Error?) -> Void
-    ) {
-        let item = item
-        // AppKit permits this completion block on the provider background queue.
-        nonisolated(unsafe) let complete = completionHandler
-        Task {
-            let staging = FileManager.default.temporaryDirectory
-                .appendingPathComponent("rsync-drag/\(UUID().uuidString)", isDirectory: true)
-            defer { try? FileManager.default.removeItem(at: staging) }
-            do {
-                let file = try await item.download(to: staging)
-                try FileManager.default.moveItem(at: file, to: url)
-                complete(nil)
-            } catch {
-                complete(error)
-            }
-        }
-    }
-}
-
-nonisolated struct RemoteFileDragItem: Sendable {
-    let client: RcloneRCClient
-    let srcFs: String
-    let srcRemote: String
-    let fileName: String
-
-    var hasValidFileName: Bool {
-        !fileName.isEmpty && fileName != "." && fileName != ".." && !fileName.contains("/") && !fileName.contains("\0")
-    }
-
-    func download(to directory: URL = FileManager.default.temporaryDirectory
-        .appendingPathComponent("rsync-drag/\(UUID().uuidString)", isDirectory: true)) async throws -> URL {
-        guard hasValidFileName else {
-            throw RcloneRCError.decoding("Invalid download file name")
-        }
-        if DemoMode.blocks("rclone.download") { throw RcloneRCError.notReachable }
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let group = "drag/\(UUID().uuidString)"
-        var jobid: Int?
-        do {
-            let startedJob = try await client.startFileJob(
-                srcFs: srcFs, srcRemote: srcRemote,
-                dstFs: directory.path, dstRemote: fileName, group: group
-            )
-            jobid = startedJob
-            var consecutiveFailures = 0
-            let deadline = Date().addingTimeInterval(900)
-            while Date() < deadline {
-                try await Task.sleep(for: .milliseconds(250))
-                guard let status = try? await client.jobStatus(jobid: startedJob) else {
-                    consecutiveFailures += 1
-                    if consecutiveFailures >= 20 { throw RcloneRCError.notReachable }
-                    continue
-                }
-                consecutiveFailures = 0
-                if status.finished {
-                    guard status.success else {
-                        throw RcloneRCError.http(status: 0, message: status.error)
-                    }
-                    await client.deleteStats(group: group)
-                    return directory.appendingPathComponent(fileName)
-                }
-            }
-            throw RcloneRCError.http(status: 0, message: "Download timed out.")
-        } catch {
-            if let jobid { try? await client.stopJob(jobid: jobid) }
-            await client.deleteStats(group: group)
-            try? FileManager.default.removeItem(at: directory)
-            throw error
-        }
     }
 }

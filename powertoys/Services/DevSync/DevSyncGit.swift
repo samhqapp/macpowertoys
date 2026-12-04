@@ -402,27 +402,6 @@ nonisolated enum DevGit {
         return paths.sorted()
     }
 
-    static func globalIgnoreIdentity() async -> (path: String, modificationDate: Date)? {
-        let operation = Task.detached(priority: .utility) {
-            await globalIgnoreIdentityOffMain()
-        }
-        return await withTaskCancellationHandler {
-            await operation.value
-        } onCancel: {
-            operation.cancel()
-        }
-    }
-
-    private static func globalIgnoreIdentityOffMain() async -> (path: String, modificationDate: Date)? {
-        let directory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
-        guard let output = try? await run(["config", "--path", "--get", "core.excludesFile"], in: directory),
-              let path = firstLine(output), !path.isEmpty
-        else { return nil }
-        let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL
-        guard let date = modificationDate(at: url) else { return nil }
-        return (url.path, date)
-    }
-
     static func isTransientGitPath(_ relativePathInsideGitDirectory: String) -> Bool {
         let components = relativePathInsideGitDirectory.split(separator: "/").map(String.init)
         guard let last = components.last else { return false }
@@ -581,11 +560,6 @@ nonisolated enum DevGit {
 
     private static func isRegularFile(at url: URL) -> Bool {
         fileType(at: url) == .regular
-    }
-
-    private static func modificationDate(at url: URL) -> Date? {
-        guard let value = lstatValue(at: url) else { return nil }
-        return Date(timeIntervalSince1970: TimeInterval(value.st_mtimespec.tv_sec) + TimeInterval(value.st_mtimespec.tv_nsec) / 1_000_000_000)
     }
 
     private nonisolated enum FileType {

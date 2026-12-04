@@ -16,12 +16,6 @@ struct JobStatusResult: Sendable {
     let outputCount: Int?
 }
 
-struct AboutResult: Sendable {
-    let total: Int64?
-    let used: Int64?
-    let free: Int64?
-}
-
 struct RcloneRCCredentials: Sendable, Equatable {
     let username: String
     let password: String
@@ -150,10 +144,6 @@ actor RcloneRCClient {
 
     // MARK: Health / info
 
-    func ping() async throws {
-        _ = try await post("rc/noop", body: [:])
-    }
-
     func version() async throws -> String {
         let json = try await post("core/version", body: [:])
         return (json["version"] as? String) ?? "unknown"
@@ -185,17 +175,6 @@ actor RcloneRCClient {
             let rhs = $1.description.isEmpty ? $1.name : $1.description
             return lhs.localizedCaseInsensitiveCompare(rhs) == .orderedAscending
         }
-    }
-
-    func about(fs: String) async throws -> AboutResult {
-        let json = try await post("operations/about", body: ["fs": fs])
-        func int(_ key: String) -> Int64? {
-            if let n = json[key] as? Int64 { return n }
-            if let n = json[key] as? Int { return Int64(n) }
-            if let n = json[key] as? Double { return Int64(n) }
-            return nil
-        }
-        return AboutResult(total: int("total"), used: int("used"), free: int("free"))
     }
 
     // MARK: Jobs
@@ -404,15 +383,6 @@ actor RcloneRCClient {
             outputBytes: outputBytes,
             outputCount: outputCount
         )
-    }
-
-    func startSizeJob(fs: String, excludePatterns: [String]) async throws -> Int {
-        var body: [String: Any] = ["fs": fs, "remote": "", "_async": true]
-        if !excludePatterns.isEmpty {
-            body["_filter"] = ["ExcludeRule": excludePatterns]
-        }
-        let json = try await post("operations/size", body: body)
-        return try Self.parseJobId(json)
     }
 
     func stopJob(jobid: Int) async throws {
