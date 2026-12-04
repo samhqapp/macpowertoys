@@ -380,6 +380,17 @@ nonisolated enum NativeFanReader {
         return smc.number("F0Ac") == nil
     }
 
+    /// Each fan's own F<n>Mn-F<n>Mx, fan 0 first, for the Fixed sliders. Empty when any fan reports no range.
+    static func fanRanges() -> [ClosedRange<Double>] {
+        guard let smc = SMCSession(), let count = smc.number("FNum"), count.isFinite, count > 0, count < 9 else { return [] }
+        let ranges = (0..<Int(count)).compactMap { index -> ClosedRange<Double>? in
+            guard let low = smc.number("F\(index)Mn"), let high = smc.number("F\(index)Mx"),
+                  low.isFinite, high.isFinite, low >= 0, low < high, high < 100_000 else { return nil }
+            return low...high
+        }
+        return ranges.count == Int(count) ? ranges : []
+    }
+
     static func snapshot() -> FanSnapshot? {
         guard let smc = SMCSession() else { return nil }
         let count = smc.number("FNum").flatMap {
