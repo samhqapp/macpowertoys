@@ -8,4 +8,8 @@ print 'func ask() { _ = CGRequestScreenCaptureAccess(); open("x-apple.systempref
 print 'func ask() { _ = CGRequestScreenCaptureAccess() }' > "$dir/good/PermissionCenter.swift"
 zsh "$check" "$dir/bad/Feature.swift" >/dev/null && { echo "FAIL: direct ask outside PermissionCenter.swift passed"; exit 1 }
 zsh "$check" "$dir/good/PermissionCenter.swift" >/dev/null || { echo "FAIL: ask inside PermissionCenter.swift failed"; exit 1 }
+print 'let on = SMAppService.mainApp.status == .enabled' > "$dir/bad/LoginRow.swift"
+print 'static func read() async -> SMAppService.Status { SMAppService.mainApp.status }' > "$dir/good/LoginItemStatus.swift"
+zsh "$check" "$dir/bad/LoginRow.swift" >/dev/null && { echo "FAIL: login status read outside LoginItemStatus.swift passed"; exit 1 }
+zsh "$check" "$dir/good/LoginItemStatus.swift" >/dev/null || { echo "FAIL: login status read inside LoginItemStatus.swift failed"; exit 1 }
 echo "check-relaunch-pitfalls self-test passed"

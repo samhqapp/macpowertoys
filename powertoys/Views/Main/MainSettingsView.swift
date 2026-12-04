@@ -29,7 +29,7 @@ private struct MainGeneralSettings: View {
     @State private var sync = SettingsSyncManager.shared
     @State private var shortcuts = GlobalShortcutManager.shared
     @State private var showSyncConflict = false
-    @State private var loginStatus = SMAppService.mainApp.status
+    private var loginStatus: SMAppService.Status { LoginItemStatus.shared.status }
     @State private var loginError: String?
 
     var body: some View {
@@ -42,8 +42,9 @@ private struct MainGeneralSettings: View {
         .onChange(of: appearance) { _, value in value.apply() }
         .onChange(of: shareDailyCounts) { _, value in DailyCounts.setEnabled(value) }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            loginStatus = SMAppService.mainApp.status
+            Task { await LoginItemStatus.shared.refresh() }
         }
+        .task { await LoginItemStatus.shared.refresh() }
         .confirmationDialog("iCloud already contains MacPowerToys settings", isPresented: $showSyncConflict,
                             titleVisibility: .visible) {
             Button("Use iCloud Settings") { sync.resolveConflict(useCloud: true) }
@@ -154,7 +155,7 @@ private struct MainGeneralSettings: View {
         } catch {
             loginError = "Could not change Login Items: \(error.localizedDescription)"
         }
-        loginStatus = SMAppService.mainApp.status
+        Task { await LoginItemStatus.shared.refresh() }
     }
 }
 

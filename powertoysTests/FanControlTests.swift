@@ -10,6 +10,16 @@ import XCTest
 @testable import powertoys
 
 final class FanControlTests: XCTestCase {
+    func testSMCKeepsKeyInfoSoEachReadIsOneCall() throws {
+        // The fan tick reads about 140 keys every second; asking the SMC for each key's info every time doubled the calls.
+        let smc = try XCTUnwrap(SMCSession(), "no AppleSMC on this Mac")
+        XCTAssertNotNil(smc.read("#KEY"))
+        let cached = SMCSession.cachedKeyCount
+        XCTAssertGreaterThan(cached, 0)
+        XCTAssertNotNil(smc.read("#KEY"))
+        XCTAssertEqual(SMCSession.cachedKeyCount, cached)
+    }
+
     func testBlessedHelperNamesAndRequirementsMatchBothInfoPlists() throws {
         // SMJobBless refuses the install when the label, the app's SMPrivilegedExecutables, and the helper's
         // SMAuthorizedClients disagree with the requirements the XPC peers check.
