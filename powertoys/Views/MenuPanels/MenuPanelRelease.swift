@@ -13,8 +13,6 @@ final class MenuPanelRelease {
         self.delay = delay
     }
 
-    var pendingCount: Int { tasks.count }
-
     func schedule(_ key: String, release: @escaping () -> Void) {
         tasks[key]?.cancel()
         tasks[key] = Task { [weak self, delay] in

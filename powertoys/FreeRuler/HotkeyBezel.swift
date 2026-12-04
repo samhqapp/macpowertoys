@@ -111,16 +111,3 @@ struct HotkeyBezelView: View {
     }
 
 }
-
-struct HotkeyBezelView_Previews: PreviewProvider {
-
-    static var previews: some View {
-        Group {
-            HotkeyBezelView(message: "Rulers grouped")
-            HotkeyBezelView(message: "Units: mm")
-        }
-        .previewLayout(.sizeThatFits)
-        .padding()
-    }
-
-}

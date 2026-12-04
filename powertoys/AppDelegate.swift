@@ -287,11 +287,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @MainActor
-    static func dismissKeyboardFocus(in window: NSWindow, at point: NSPoint) {
-        SamFocusPolicy.dismissPointerFocus(in: window, at: point)
-    }
-
-    @MainActor
     func statusItemContextMenu() -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
@@ -658,37 +653,6 @@ struct QuitCommandCoordinator {
         }
         mainWindowDeadline = now + Self.repeatInterval
         return .awaitMainWindowRepeat
-    }
-}
-
-@MainActor
-final class StatusItemClickCoordinator {
-    private let delay: TimeInterval
-    private var pendingSingleClick: Task<Void, Never>?
-
-    init(delay: TimeInterval) {
-        self.delay = delay
-    }
-
-    func handle(
-        clickCount: Int,
-        singleClick: @escaping @MainActor () -> Void,
-        doubleClick: @escaping @MainActor () -> Void
-    ) {
-        if clickCount >= 2 {
-            pendingSingleClick?.cancel()
-            pendingSingleClick = nil
-            doubleClick()
-            return
-        }
-
-        guard clickCount == 1 else { return }
-        pendingSingleClick?.cancel()
-        pendingSingleClick = Task { @MainActor [delay] in
-            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-            guard !Task.isCancelled else { return }
-            singleClick()
-        }
     }
 }
 

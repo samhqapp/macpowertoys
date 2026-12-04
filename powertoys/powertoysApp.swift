@@ -391,10 +391,5 @@ struct PortmanShortcuts: AppShortcutsProvider {
 
 extension Notification.Name {
     static let navigateToCategory = Notification.Name("navigateToCategory")
-    static let globalSearch = Notification.Name("globalSearch")
-    static let conversationSearch = Notification.Name("conversationSearch")
-    static let copySelected = Notification.Name("copySelected")
-    static let selectMainTab = Notification.Name("selectMainTab")
     static let openToolSettings = Notification.Name("openToolSettings")
-    static let newTransferRequested = Notification.Name("newTransferRequested")
 }

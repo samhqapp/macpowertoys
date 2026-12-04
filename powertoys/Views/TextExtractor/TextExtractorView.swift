@@ -2,9 +2,7 @@ import SwiftUI
 import SamUI
 
 enum TextExtractorLayout {
-    static let windowWidth = SamWindowCanvas.textExtractor.size.width
     static let historyBaseHeight = SamWindowCanvas.textExtractor.size.height - SamMetrics.appletTitlebar
-    static let maximumWindowHeight = SamWindowCanvas.textExtractor.heightRange!.upperBound
     static let historyRowHeight = SamLinearMetrics.appletRow
     /// Title area and the History caption above the rows; the bottom gutter below them.
     static let historyChrome = SamLinearMetrics.appletTitlebar + SamLinearMetrics.appletCaptionHeight

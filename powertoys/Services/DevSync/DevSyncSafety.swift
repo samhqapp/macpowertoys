@@ -76,34 +76,6 @@ actor DevSafetyStore {
         return directory
     }
 
-    func isAvailable(side: DevSyncSide) -> Bool {
-        if side == .external {
-            let projectRoot = rootURL(for: side)
-            guard isDirectory(projectRoot), !isSymbolicLink(projectRoot), fileManager.isWritableFile(atPath: projectRoot.path) else {
-                return false
-            }
-        }
-
-        let root = systemRoot(for: side)
-        do {
-            let permissionRoot = side == .internal
-                ? stateStore.rootURL
-                : rootURL(for: side)
-            try createDirectory(root, below: permissionRoot)
-        } catch {
-            return false
-        }
-        let probe = root.appendingPathComponent(".cloudsync-availability-\(UUID().uuidString)")
-        do {
-            try Data().write(to: probe, options: .atomic)
-            try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: probe.path)
-            try fileManager.removeItem(at: probe)
-            return true
-        } catch {
-            try? fileManager.removeItem(at: probe)
-            return false
-        }
-    }
 
     func backupDirectory(side: DevSyncSide, operationID: UUID) throws -> URL {
         let history = try directory(.history, side: side)

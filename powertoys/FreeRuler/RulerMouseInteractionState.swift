@@ -78,10 +78,6 @@ final class RulerMouseInteractionState {
         rulerCursorController?.mouseDownInRuler()
     }
 
-    func mouseUp(with event: NSEvent) -> Bool {
-        return finishMouseDrag(with: event)
-    }
-
     @discardableResult
     func finishMouseDrag(with event: NSEvent) -> Bool {
         guard mouseIsDraggingRuler else { return false }

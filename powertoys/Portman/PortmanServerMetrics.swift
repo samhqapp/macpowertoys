@@ -56,19 +56,6 @@ nonisolated enum PortmanServerFailure: Error, Equatable, Sendable {
         case .failed: "SSH failed"
         }
     }
-
-    var detail: String {
-        switch self {
-        case .offline: "The host did not answer over SSH."
-        case .unreachable: "The host name did not resolve, or the network has no route to it."
-        case .authFailed: "SSH refused the key. Portman monitors only hosts that accept your SSH key or agent."
-        case .hostKeyFailed: "The host key is unknown or changed. Check it with ssh in Terminal."
-        case .commandNotFound: "The host has no sh or uname."
-        case .invalidOutput: "The host answered, but its output had no readable values."
-        case .unsupported: "Portman reads Linux and macOS hosts."
-        case .failed(let message): message
-        }
-    }
 }
 
 nonisolated enum PortmanServerProtocol {
