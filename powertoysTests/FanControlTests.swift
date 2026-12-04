@@ -384,7 +384,8 @@ final class FanControlTests: XCTestCase {
         XCTAssertEqual(target(50, 1_350), 1_350, "A 50 °C average and below stays at the fan minimum")
         XCTAssertEqual(target(65, 3_500), 3_564, "Halfway between 50 and 80 °C is half the range")
         XCTAssertEqual(target(85, 5_700), 5_777)
-        XCTAssertEqual(target(80, 1_350), 1_650, "Rises at most 300 RPM per tick")
+        XCTAssertEqual(target(79, 1_350), 1_650, "Rises at most 300 RPM per tick")
+        XCTAssertEqual(target(80, 1_350), 2_850, "A full-speed request climbs at Max's 1500 RPM per tick")
         XCTAssertEqual(target(40, 5_777), 5_627, "Falls at most 150 RPM per tick")
         XCTAssertEqual(target(40, 1_400), 1_350)
         XCTAssertEqual(FanDriver.step(toward: 5_777, from: 1_350, rise: FanDriver.maxRise, fall: FanDriver.maxRise,
@@ -535,6 +536,33 @@ final class FanControlTests: XCTestCase {
         average.update(FanTemperatures(cpu: 50, gpu: nil, hottest: 50))
         average.update(FanTemperatures(cpu: 70, gpu: nil, hottest: 70))
         XCTAssertEqual(average.cpu ?? 0, 50 + 20 * (1 - exp(-1.0 / 20)), accuracy: 1e-9, "A 20 s average at the 1 s tick")
+    }
+
+    func testPickedSensorDrivesTheCurveFallsBackWhenMissingAndKeepsTheSafety() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "fan-sensor-test"))
+        defer { defaults.removePersistentDomain(forName: "fan-sensor-test") }
+        XCTAssertEqual(FanSensor.saved(defaults), .automatic, "Nothing saved means Automatic")
+        FanSensor.ssd.save(defaults)
+        XCTAssertEqual(FanSensor.saved(defaults), .ssd)
+        defaults.set("gone", forKey: FanSensor.storageKey)
+        XCTAssertEqual(FanSensor.saved(defaults), .automatic, "An unknown saved name falls back to Automatic")
+
+        let reading = FanTemperatures.reading(["Tp01": 70, "Te01": 50, "Tg01": 60, "TH0a": 36, "TH0b": 38, "TB0T": 33, "TW0P": 0])
+        XCTAssertEqual(reading.celsius(.performanceCores), 70)
+        XCTAssertEqual(reading.celsius(.ssd), 38, "The hottest SSD key")
+        XCTAssertNil(reading.celsius(.wifi), "A dropout reads as no sensor")
+        XCTAssertEqual(reading.celsius(.automatic), 60, "Automatic is the hotter of the CPU and GPU averages")
+
+        let curve = FanCurve.standard
+        var input = FanInput()
+        input.update(reading, sensor: .ssd)
+        XCTAssertEqual(input.driving?.name, FanSensor.ssd.name)
+        XCTAssertEqual(input.speed(curve), curve.speed(at: 38), "The SSD drives the curve")
+        input.update(reading, sensor: .wifi)
+        XCTAssertEqual(input.driving?.celsius ?? 0, 60, accuracy: 1, "A sensor with no reading falls back to Automatic")
+        for _ in 0..<10 { input.update(FanTemperatures(cpu: 50, gpu: nil, hottest: 95, others: [.ssd: 35]), sensor: .ssd) }
+        XCTAssertTrue(input.forcesFull)
+        XCTAssertEqual(input.speed(curve), 1, "The hottest-core safety wins over a cool SSD")
     }
 
     func testSavedCurveAndHoldMoveToTheAverageScaleOnce() throws {

@@ -19,6 +19,7 @@ nonisolated struct FanReading: Decodable, Sendable {
     let actualRPM: Double?
     let maximumRPM: Double?
     let mode: String?
+    var minimumRPM: Double? = nil
 }
 
 nonisolated struct FanSnapshot: Sendable {
@@ -41,6 +42,18 @@ nonisolated struct FanSnapshot: Sendable {
         }
         guard fractions.count == fans.count, !fractions.isEmpty else { return nil }
         return Int((fractions.reduce(0, +) / Double(fractions.count) * 100).rounded())
+    }
+
+    /// The first fan's minimum and maximum, the RPM at the chart's 0% and 100%.
+    var rpmRange: ClosedRange<Double>? {
+        guard let fan = fans.first, let low = fan.minimumRPM, let high = fan.maximumRPM, low < high else { return nil }
+        return low...high
+    }
+
+    /// Where the fans run on the chart's scale: 0% at the minimum, 100% at the maximum (the curve's own percent).
+    var curvePercent: Int? {
+        guard let rpm = averageRPM, let range = rpmRange else { return nil }
+        return Int((min(max((Double(rpm) - range.lowerBound) / (range.upperBound - range.lowerBound), 0), 1) * 100).rounded())
     }
 
     var detectedPreset: FanPreset? {
@@ -366,7 +379,8 @@ nonisolated enum NativeFanReader {
             case .some(let raw): "unknown \(raw)"
             case nil: nil
             }
-            return FanReading(index: index, actualRPM: actual, maximumRPM: smc.number("F\(index)Mx"), mode: mode)
+            return FanReading(index: index, actualRPM: actual, maximumRPM: smc.number("F\(index)Mx"), mode: mode,
+                              minimumRPM: smc.number("F\(index)Mn"))
         }
         guard count == 0 || !fans.isEmpty else { return nil }
         return FanSnapshot(fans: fans, profile: nil, canControl: false)

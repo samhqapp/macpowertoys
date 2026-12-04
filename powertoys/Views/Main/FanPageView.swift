@@ -19,6 +19,7 @@ struct FanPageView: View {
         SamLinearChecklistStep("hand.draw", "On Custom, drag the points to set your own curve. Double-click a point to type exact values."),
         SamLinearChecklistStep("plus.circle", "Right-click the line to add or remove a point."),
         SamLinearChecklistStep("thermometer.medium", "On Hold, drag the line or type 40-70 °C to pick the heat the fans keep."),
+        SamLinearChecklistStep("cpu", "Under the chart, pick what the fans react to: Automatic, a CPU or GPU reading, the SSD, the battery, or Wi-Fi."),
     ], notes: [
         "When the hottest core stays at 90 °C for 10 seconds, the fans run at full speed.",
         "Quit puts the fans back on Auto.",
@@ -31,14 +32,18 @@ struct FanPageView: View {
     private var hold: Double? {
         (holdCelsius ?? preset.holdTarget).map { min(max($0, FanHold.range.lowerBound), FanHold.range.upperBound) }
     }
-    /// The chart title: the picked card's name, such as "Hold 56 °C" or "Cool".
-    private var pickName: String {
-        if let hold, holdCelsius != nil { return "Hold \(Int(hold)) °C" }
-        return preset.name
-    }
     private var holdRange: String { "\(Int(FanHold.range.lowerBound))-\(Int(FanHold.range.upperBound)) °C" }
-    private var nowCelsius: Double? { service.display.cpuCelsius.map(Double.init) }
-    private var nowChip: String? { service.display.cpuCelsius.map { "\(service.display.inputName) \($0) °C · \(service.display.rpm)" } }
+    private var display: FanControlPresentation { service.display }
+    private var nowCelsius: Double? { display.cpuCelsius.map(Double.init) }
+    private static let sensorMenuWidth: CGFloat = 300
+
+    /// The chart's big reading: the followed sensor, its °C, and the fans' RPM with their place on the chart's 0-100%.
+    private var readout: FanReadout? {
+        display.cpuCelsius.map { celsius in
+            FanReadout(sensor: display.inputName, celsius: celsius,
+                       detail: display.curvePercent.map { "\(display.rpm) · \($0)%" } ?? display.status)
+        }
+    }
 
     var body: some View {
         Group {
@@ -73,21 +78,21 @@ struct FanPageView: View {
             SamLinearToolHeader(Self.title, detail: "Set how fast the fans spin as the CPU heats up.") { size in
                 FanPageIcon(size: size)
             } actions: { EmptyView() }
-            SamLinearAppletSection(pickName) {
+            SamLinearAppletGroup {
                 VStack(spacing: 0) {
                     if let hold {
-                        FanCurveEditor(curve: FanHold.displayCurve(target: hold), nowCelsius: nowCelsius, nowChip: nowChip,
-                                       hold: hold, setHold: { FanHold.save($0) }) { _ in }.padding(.top, 12)
-                        FanHintRow(text: holdCelsius == nil
-                                   ? "\(preset.name) keeps the CPU near \(Int(hold)) °C · drag the line or type \(holdRange) to hold another"
-                                   : "Holds \(Int(hold)) °C, give or take \(Int(FanHold.band)) °C · drag the line or type \(holdRange)") {
+                        FanCurveEditor(curve: FanHold.displayCurve(target: hold), nowCelsius: nowCelsius, readout: readout,
+                                       rpmRange: display.rpmRange, hold: hold, setHold: { FanHold.save($0) }) { _ in }
+                            .padding(.top, 12)
+                        FanCaptionRow(text: "Keeps \(display.sensor.noun) near \(Int(hold)) °C. Drag the line or type \(holdRange).") {
                             SamStepperField("Hold at", value: Binding(get: { Int(hold) }, set: { FanHold.save(Double($0)) }),
                                                 in: Int(FanHold.range.lowerBound)...Int(FanHold.range.upperBound), unit: "°C")
                                 .fixedSize()
                         }
                     } else {
-                        FanCurveEditor(curve: curve, nowCelsius: nowCelsius, nowChip: nowChip) { $0.save() }.padding(.top, 12)
-                        FanHintRow(text: "Drag points · double-click to edit · right-click to add or remove") {
+                        FanCurveEditor(curve: curve, nowCelsius: nowCelsius, readout: readout, rpmRange: display.rpmRange) { $0.save() }
+                            .padding(.top, 12)
+                        FanCaptionRow(text: "Drag a point to change the curve. Full speed from \(Int(FanCurve.lockedEnd.celsius)) °C is fixed.") {
                             Button("Reset Curve") { FanCurve.standard.save() }
                                 .buttonStyle(SamLinearButtonStyle(.inlineDestructive)).focusEffectDisabled()
                                 .disabled(preset != .custom || curveData == nil)
@@ -95,32 +100,58 @@ struct FanPageView: View {
                         }
                     }
                 }
-                SamLinearAppletRow("Now", value: nowText, systemImage: "thermometer.medium")
+                SamLinearAppletRow("Fans react to", systemImage: "thermometer.medium") { sensorSelect }
             }
             FanPresetCards(preset: preset, hold: holdCelsius == nil ? nil : hold, custom: custom)
         } footer: { ToolHowToUse(manual: Self.manual, isExpanded: $howToOpen) }
     }
 
-    private var nowText: String {
-        let display = service.display
-        return [display.cpuCelsius.map { CPUHeat.help($0, name: display.inputName) }, display.rpm].compactMap(\.self).joined(separator: " · ")
+    /// Every sensor with its reading and last minute; a sensor this Mac does not read is grayed out.
+    private var sensorSelect: some View {
+        let temperatures = display.temperatures
+        return SamLinearSelect(choices: FanSensor.allCases.map { sensor in
+            let celsius = temperatures?.celsius(sensor)
+            return SamLinearSelectChoice(sensor, sensor.name, systemImage: sensor.symbol, detail: sensor.detail,
+                                         reading: celsius.map { "\(Int($0)) °C" }, trend: display.history[sensor],
+                                         trendColor: celsius.map { FanHeat.color($0).opacity(0.85) }, section: sensor.section,
+                                         isEnabled: sensor == .automatic || celsius != nil)
+        }, selection: Binding(get: { display.sensor }, set: { service.select(sensor: $0) }),
+           accessibilityLabel: "Fans react to", menuWidth: Self.sensorMenuWidth)
     }
 }
 
-/// The caption line under the chart: a `tertiary` hint on the left, one control on the right.
-private struct FanHintRow<Trailing: View>: View {
+/// The chart's big reading, such as "CPU average", "61 °C", and "3,040 RPM · 38%".
+struct FanReadout: Equatable {
+    let sensor: String
+    let celsius: Int
+    let detail: String
+}
+
+extension VerticalAlignment {
+    private enum CapCenter: AlignmentID {
+        static func defaultValue(in d: ViewDimensions) -> CGFloat { d[VerticalAlignment.center] }
+    }
+    /// The middle of a text's capital letters; a control aligns its own middle to it.
+    static let capCenter = VerticalAlignment(CapCenter.self)
+}
+
+/// The one-line caption under the chart: a `tertiary` hint on the left, one control on the right, both centered on
+/// the hint's capital letters.
+private struct FanCaptionRow<Trailing: View>: View {
     let text: String
     @ViewBuilder let trailing: Trailing
+    private static var capHeight: CGFloat { NSFont.systemFont(ofSize: SamLinearMetrics.caption).capHeight }
 
     var body: some View {
-        HStack {
-            Text(text).linearText(SamLinearMetrics.caption, color: SamLinearColor.tertiary)
+        HStack(alignment: .capCenter) {
+            Text(text).linearText(SamLinearMetrics.caption, color: SamLinearColor.tertiary).lineLimit(1)
+                .alignmentGuide(.capCenter) { $0[.firstTextBaseline] - Self.capHeight / 2 }
             Spacer(minLength: 8)
             trailing
         }
         .padding(.horizontal, SamLinearMetrics.appletRowPadding)
-        .frame(minHeight: 20)
-        .padding(.bottom, 10)
+        .padding(.top, 14)
+        .padding(.bottom, 12)
     }
 }
 
@@ -211,6 +242,10 @@ private struct FanPlot {
         rect.minX + rect.width * (celsius - Self.domain.lowerBound) / (Self.domain.upperBound - Self.domain.lowerBound)
     }
 
+    func celsius(_ x: CGFloat) -> Double {
+        Self.domain.lowerBound + Double((x - rect.minX) / rect.width) * (Self.domain.upperBound - Self.domain.lowerBound)
+    }
+
     func y(_ speed: Double) -> CGFloat { rect.maxY - rect.height * speed }
     func point(_ celsius: Double, _ speed: Double) -> CGPoint { CGPoint(x: x(celsius), y: y(speed)) }
 
@@ -280,46 +315,82 @@ enum FanChipPlacement {
     }
 }
 
-/// A small reading next to a chart point, such as "64 °C · 3,039 RPM".
-private struct FanChip: View {
-    let text: String
+/// The hover and drag tooltip: the point's °C over the fans' RPM there, in the chip look.
+private struct FanCard: View {
+    let celsius: String
+    let speed: String
 
     var body: some View {
-        Text(text)
-            .linearText(SamLinearMetrics.caption, weight: .medium)
-            .monospacedDigit()
-            .padding(.horizontal, 7).frame(height: 20)
-            .background(RoundedRectangle(cornerRadius: SamLinearMetrics.radius).fill(SamLinearColor.button)
-                .shadow(color: SamLinearColor.quietKnobShadow, radius: 3, y: 1))
-            .overlay(RoundedRectangle(cornerRadius: SamLinearMetrics.radius).strokeBorder(SamLinearColor.buttonRing, lineWidth: 1))
-            .fixedSize()
-            .allowsHitTesting(false)
+        VStack(alignment: .leading, spacing: 1) {
+            Text(celsius).linearText(SamLinearMetrics.caption, weight: .medium)
+            Text(speed).linearText(SamLinearMetrics.caption, color: SamLinearColor.secondary)
+        }
+        .padding(.horizontal, 7).padding(.vertical, 4)
+        .background(RoundedRectangle(cornerRadius: SamLinearMetrics.radius).fill(SamLinearColor.button)
+            .shadow(color: SamLinearColor.quietKnobShadow, radius: 3, y: 1))
+        .overlay(RoundedRectangle(cornerRadius: SamLinearMetrics.radius).strokeBorder(SamLinearColor.buttonRing, lineWidth: 1))
+        .fixedSize()
+        .allowsHitTesting(false)
     }
 }
 
-/// Hold's marks under its curve: the ±2 °C band, the target as a dashed `ink` line, and its label left of the band.
-private struct FanHoldBand: View {
+/// Hold's target: a thin dashed `ink` line and its label left of it at the top, or right of it at the bottom when
+/// the left side has no room (targets near 40 °C).
+private struct FanHoldTarget: View {
     let plot: FanPlot
     let target: Double
     private static let labelWidth: CGFloat = 84
+    private static let labelGap: CGFloat = 8
 
-    /// Where the label sits, so the now chip can avoid it.
+    static func flipped(_ plot: FanPlot, target: Double) -> Bool {
+        plot.x(target - FanHold.band) - labelGap - labelWidth < plot.rect.minX + 4
+    }
+
+    /// Where the label sits, so the readout and the tooltip can avoid it.
     static func labelRect(_ plot: FanPlot, target: Double) -> CGRect {
-        CGRect(x: plot.x(target - FanHold.band) - 8 - labelWidth, y: plot.rect.minY + 2, width: labelWidth, height: 16)
+        flipped(plot, target: target)
+            ? CGRect(x: plot.x(target + FanHold.band) + labelGap, y: plot.rect.maxY - 18, width: labelWidth, height: 16)
+            : CGRect(x: plot.x(target - FanHold.band) - labelGap - labelWidth, y: plot.rect.minY + 2, width: labelWidth, height: 16)
     }
 
     var body: some View {
+        let flipped = Self.flipped(plot, target: target)
         ZStack(alignment: .topLeading) {
-            Rectangle().fill(SamLinearColor.ink.opacity(0.07))
-                .frame(width: plot.x(target + FanHold.band) - plot.x(target - FanHold.band), height: plot.rect.height)
-                .position(x: plot.x(target), y: plot.rect.midY)
             Path { $0.move(to: plot.point(target, 0)); $0.addLine(to: plot.point(target, 1)) }
-                .stroke(SamLinearColor.ink.opacity(0.32), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
-            Text("Target \(Int(target)) °C").linearText(SamLinearMetrics.caption, weight: .semibold)
-                .fixedSize().frame(width: 0, alignment: .trailing)
-                .position(x: plot.x(target - FanHold.band) - 8, y: plot.rect.minY + 10)
+                .stroke(SamLinearColor.ink.opacity(SamLinearMetrics.curveTargetOpacity),
+                        style: StrokeStyle(lineWidth: SamLinearMetrics.curveTarget, dash: SamLinearMetrics.curveTargetDash))
+            Text("Target \(Int(target)) °C").linearText(SamLinearMetrics.caption, weight: .medium, color: SamLinearColor.secondary)
+                .fixedSize().frame(width: 0, alignment: flipped ? .leading : .trailing)
+                .position(x: flipped ? plot.x(target + FanHold.band) + Self.labelGap : plot.x(target - FanHold.band) - Self.labelGap,
+                          y: flipped ? plot.rect.maxY - 10 : plot.rect.minY + 10)
         }
         .allowsHitTesting(false)
+    }
+}
+
+/// The big reading in a chart corner: the sensor, its °C, and the fans' RPM and percent.
+private struct FanReadoutView: View {
+    let readout: FanReadout
+    let rect: CGRect
+    let trailing: Bool
+
+    var body: some View {
+        VStack(alignment: trailing ? .trailing : .leading, spacing: 1) {
+            Text(readout.sensor).linearText(SamLinearMetrics.caption, weight: .medium, color: SamLinearColor.tertiary)
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                Text("\(readout.celsius)")
+                    .font(.system(size: SamLinearMetrics.chartReadoutValue, weight: .semibold))
+                    .tracking(SamLinearMetrics.chartReadoutTracking).monospacedDigit()
+                    .foregroundStyle(SamLinearColor.ink)
+                Text("°C").linearText(SamLinearMetrics.chartReadoutUnit, weight: .medium, color: SamLinearColor.secondary)
+            }
+            Text(readout.detail).linearText(SamLinearMetrics.caption, color: SamLinearColor.tertiary)
+        }
+        .fixedSize()
+        .frame(width: rect.width, height: rect.height, alignment: trailing ? .topTrailing : .topLeading)
+        .position(x: rect.midX, y: rect.midY)
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -336,11 +407,14 @@ struct FanPageIcon: View {
 }
 
 /// Temperature across (30-90 °C average), speed up (0% at each fan's minimum, 100% at its maximum). With `hold` set it
-/// shows Hold's picture read-only: the curve with its band and target, no points to drag.
+/// shows Hold's picture: the curve with its target, dragged as a whole. The readout holds the numbers at rest; a card
+/// shows the curve's °C and RPM under the pointer while hovering or dragging.
 struct FanCurveEditor: View {
     let curve: FanCurve
     let nowCelsius: Double?
-    let nowChip: String?
+    let readout: FanReadout?
+    /// The fans' RPM at 0% and 100%, for the card; without it the card shows the percent.
+    var rpmRange: ClosedRange<Double>?
     var hold: Double?
     /// Saves a Hold target picked by a click or drag on the chart.
     var setHold: ((Double) -> Void)?
@@ -355,8 +429,7 @@ struct FanCurveEditor: View {
     @State private var pointer: CGPoint?
     @State private var keyMonitor: Any?
     @State private var captionWidth = FanLockedEnd.estimatedCaptionWidth
-    @State private var nowChipSize = CGSize(width: 130, height: 20)
-    @State private var dragChipSize = CGSize(width: 90, height: 20)
+    @State private var cardSize = CGSize(width: 70, height: 34)
     static let chipMargin: CGFloat = 8
 
     private static let domain = FanCurve.temperatureRange
@@ -381,75 +454,49 @@ struct FanCurveEditor: View {
     static let inset = EdgeInsets(top: 22, leading: 0, bottom: 22, trailing: 0)
     static let height: CGFloat = 240
     private static let hitTarget: CGFloat = 24
-    private static let knob: CGFloat = 12
+    private static let knob = SamLinearMetrics.curveKnob
 
     private var shown: FanCurve { draft ?? curve }
+    private var target: Double? { holdDraft ?? hold }
+    /// The curve on screen: a dragged Hold target's curve, else the dragged or saved curve.
+    private var drawn: FanCurve { holdDraft.map { FanHold.displayCurve(target: $0) } ?? shown }
+
+    /// Top left under the 100% line. When the curve would cross that box (a Hold near 40 °C or a steep curve) or the
+    /// box would touch the target label, it moves to the bottom right.
+    fileprivate static func readoutLayout(plot: FanPlot, curve: FanCurve, target: Double?, width: CGFloat) -> (rect: CGRect, trailing: Bool) {
+        let size = SamLinearMetrics.chartReadoutBox
+        let left = CGRect(x: SamLinearMetrics.appletRowPadding, y: plot.rect.minY + 10, width: size.width, height: size.height)
+        let crosses = stride(from: left.minX, through: left.maxX + 12, by: 2).contains { x in
+            plot.y(curve.speed(at: plot.celsius(x))) < left.maxY + 8
+        }
+        let label = target.map { FanHoldTarget.labelRect(plot, target: $0) } ?? .null
+        if !crosses && !left.insetBy(dx: -8, dy: -4).intersects(label) { return (left, false) }
+        return (CGRect(x: width - SamLinearMetrics.appletRowPadding - size.width, y: plot.rect.maxY - 12 - size.height,
+                       width: size.width, height: size.height), true)
+    }
 
     var body: some View {
         GeometryReader { geo in
             let plot = CGRect(x: Self.inset.leading, y: Self.inset.top,
                               width: geo.size.width - Self.inset.leading - Self.inset.trailing,
                               height: geo.size.height - Self.inset.top - Self.inset.bottom)
+            let layout = Self.readoutLayout(plot: FanPlot(rect: plot), curve: drawn, target: target, width: geo.size.width)
             ZStack(alignment: .topLeading) {
-                FanCurveGrid(plot: FanPlot(rect: plot))
-                if let hold {
-                    FanHoldBand(plot: FanPlot(rect: plot), target: holdDraft ?? hold)
-                    // The whole chart moves the target: press or drag anywhere, release to save.
-                    Color.clear.contentShape(Rectangle())
-                        .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
-                            .onChanged { holdDraft = holdTarget(at: $0.location, plot: plot) }
-                            .onEnded { _ in
-                                if let holdDraft { setHold?(holdDraft) }
-                                holdDraft = nil
-                            })
-                        .help("Drag to set the temperature to hold, \(Int(FanHold.range.lowerBound))-\(Int(FanHold.range.upperBound)) °C")
-                } else {
-                    Color.clear.contentShape(Rectangle())
-                        .onContinuousHover(coordinateSpace: .named(Self.space)) {
-                            if case .active(let location) = $0 { pointer = location } else { pointer = nil }
-                        }
-                        .onTapGesture(count: 2) { addPoint(at: $0, plot: plot) }
-                        .contextMenu {
-                            Button("Add point here") { if let pointer { addPoint(at: pointer, plot: plot) } }
-                                .disabled(pointer.map { !canAdd(at: $0, plot: plot) } ?? true)
-                        }
-                }
-                FanCurveLine(plot: FanPlot(rect: plot), curve: holdDraft.map { FanHold.displayCurve(target: $0) } ?? shown)
-                if let hold {
-                    let target = holdDraft ?? hold, at = position(.init(celsius: target, speed: 0.5), plot)
-                    holdKnob(at: at)
-                    if holdDraft != nil {
-                        FanChip(text: "Hold \(Int(target)) °C")
-                            .onGeometryChange(for: CGSize.self, of: { $0.size }) { dragChipSize = $0 }
-                            .position(FanChipPlacement.center(size: dragChipSize, dot: at, dotRadius: Self.knob / 2,
-                                                              avoiding: Self.obstacles(plot: plot, knobs: [], captionWidth: 0),
-                                                              in: CGRect(origin: .zero, size: geo.size).insetBy(dx: Self.chipMargin, dy: 0)))
-                    }
+                FanCurveGrid(plot: FanPlot(rect: plot), readout: readout == nil ? nil : layout.rect)
+                if let target { FanHoldTarget(plot: FanPlot(rect: plot), target: target) }
+                hoverLayer(plot: plot)
+                FanCurveLine(plot: FanPlot(rect: plot), curve: drawn)
+                if let target {
+                    holdKnob(at: position(.init(celsius: target, speed: 0.5), plot))
                 } else {
                     ForEach(shown.points.indices, id: \.self) { index in knob(index, plot: plot) }
                 }
                 // Hold reaches full speed at target + 4 °C, so the "Full speed from 80 °C" caption would mislead there.
                 FanLockedEnd(point: position(FanCurve.lockedEnd, plot), plot: plot, showsCaption: hold == nil) { captionWidth = $0 }
-                let bounds = CGRect(origin: .zero, size: geo.size).insetBy(dx: Self.chipMargin, dy: 0)
-                if let now = nowPoint(plot), let nowCelsius {
-                    FanCurveNow(point: now, color: FanHeat.color(nowCelsius))
-                    if let nowChip, dragging == nil, holdDraft == nil {
-                        let obstacles = hold.map { [FanHoldBand.labelRect(FanPlot(rect: plot), target: $0)] + Self.obstacles(
-                            plot: plot, knobs: [], captionWidth: 0) }
-                            ?? Self.obstacles(plot: plot, knobs: shown.points.map { position($0, plot) }, captionWidth: captionWidth)
-                        FanChip(text: nowChip).onGeometryChange(for: CGSize.self, of: { $0.size }) { nowChipSize = $0 }
-                            .position(FanChipPlacement.center(size: nowChipSize, dot: now, dotRadius: FanCurveNow.size / 2,
-                                                              avoiding: obstacles, in: bounds))
-                    }
-                }
-                if let dragging, shown.points.indices.contains(dragging) {
-                    let point = shown.points[dragging], at = position(shown.points[dragging], plot)
-                    let others = shown.points.indices.filter { $0 != dragging }.map { position(shown.points[$0], plot) }
-                    FanChip(text: "\(Int(point.celsius)) °C · \(Int((point.speed * 100).rounded()))%")
-                        .onGeometryChange(for: CGSize.self, of: { $0.size }) { dragChipSize = $0 }
-                        .position(FanChipPlacement.center(size: dragChipSize, dot: at, dotRadius: Self.knob / 2,
-                                                          avoiding: Self.obstacles(plot: plot, knobs: others, captionWidth: captionWidth),
-                                                          in: bounds))
+                if let readout { FanReadoutView(readout: readout, rect: layout.rect, trailing: layout.trailing) }
+                if let now = nowPoint(plot), let nowCelsius { FanCurveNow(point: now, color: FanHeat.color(nowCelsius)) }
+                if let tip = tip(plot) {
+                    card(tip, plot: plot, readout: readout.map { _ in layout.rect }, bounds: CGRect(origin: .zero, size: geo.size))
                 }
             }
             .coordinateSpace(name: Self.space)
@@ -460,7 +507,7 @@ struct FanCurveEditor: View {
             }
         }
         .frame(height: Self.height)
-        // The 3 pt line runs edge to edge; clip its round caps at the card's sides, never the chips above.
+        // The line runs edge to edge; clip its round caps at the card's sides, never the labels above.
         .mask(Rectangle().padding(.vertical, -40))
         .task {
             // Screenshot checks open a point's popover without a click: `MPTDiagnosticFanEditPoint` is the 1-based point.
@@ -480,6 +527,69 @@ struct FanCurveEditor: View {
 
     private var editingBinding: Binding<Bool> {
         Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })
+    }
+
+    /// Tracks the pointer for the card. On Hold the whole chart moves the target: press or drag anywhere, release to
+    /// save. On a curve, double-click or right-click adds a point.
+    @ViewBuilder
+    private func hoverLayer(plot: CGRect) -> some View {
+        let layer = Color.clear.contentShape(Rectangle())
+            .onContinuousHover(coordinateSpace: .named(Self.space)) {
+                if case .active(let location) = $0 { pointer = location } else { pointer = nil }
+            }
+        if hold != nil {
+            layer.gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
+                .onChanged { holdDraft = holdTarget(at: $0.location, plot: plot) }
+                .onEnded { _ in
+                    if let holdDraft { setHold?(holdDraft) }
+                    holdDraft = nil
+                })
+        } else {
+            layer.onTapGesture(count: 2) { addPoint(at: $0, plot: plot) }
+                .contextMenu {
+                    Button("Add point here") { if let pointer { addPoint(at: pointer, plot: plot) } }
+                        .disabled(pointer.map { !canAdd(at: $0, plot: plot) } ?? true)
+                }
+        }
+    }
+
+    /// The point the card describes: the dragged point or target, the hovered point, else the curve under the pointer.
+    private func tip(_ plot: CGRect) -> (point: FanCurve.Point, onKnob: Bool)? {
+        if let dragging, shown.points.indices.contains(dragging) { return (shown.points[dragging], true) }
+        if let holdDraft { return (.init(celsius: holdDraft, speed: 0.5), true) }
+        if hold == nil, let hovered, shown.points.indices.contains(hovered) { return (shown.points[hovered], true) }
+        guard let pointer, editing == nil, plot.insetBy(dx: 0, dy: -Self.inset.top).contains(pointer) else { return nil }
+        let celsius = min(max(FanPlot(rect: plot).celsius(pointer.x).rounded(), Self.domain.lowerBound), Self.domain.upperBound)
+        return (.init(celsius: celsius, speed: drawn.speed(at: celsius)), false)
+    }
+
+    private func speedText(_ speed: Double) -> String {
+        rpmRange.map { "\(Int(($0.lowerBound + ($0.upperBound - $0.lowerBound) * speed).rounded()).formatted()) RPM" }
+            ?? "\(Int((speed * 100).rounded()))%"
+    }
+
+    /// The card beside its point, kept inside the chart and off the labels, the other points, and the readout. A
+    /// pointer on the line also gets a small dot there.
+    private func card(_ tip: (point: FanCurve.Point, onKnob: Bool), plot: CGRect, readout: CGRect?, bounds: CGRect) -> some View {
+        let at = position(tip.point, plot)
+        let knobs = hold == nil ? shown.points.map { position($0, plot) }.filter { $0 != at } : []
+        let label = target.map { [FanHoldTarget.labelRect(FanPlot(rect: plot), target: $0)] } ?? []
+        let obstacles = Self.obstacles(plot: plot, knobs: knobs, captionWidth: hold == nil ? captionWidth : 0)
+            + label + (readout.map { [$0] } ?? [])
+        return ZStack(alignment: .topLeading) {
+            if !tip.onKnob {
+                Circle().fill(FanHeat.color(tip.point.celsius))
+                    .overlay(Circle().strokeBorder(SamLinearColor.window, lineWidth: SamLinearMetrics.curveKnobRing))
+                    .frame(width: Self.knob, height: Self.knob)
+                    .position(at)
+            }
+            FanCard(celsius: "\(Int(tip.point.celsius)) °C", speed: speedText(tip.point.speed))
+                .onGeometryChange(for: CGSize.self, of: { $0.size }) { cardSize = $0 }
+                .position(FanChipPlacement.center(size: cardSize, dot: at, dotRadius: Self.knob / 2, avoiding: obstacles,
+                                                  in: bounds.insetBy(dx: Self.chipMargin, dy: 0)))
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     private func anchor(_ plot: CGRect) -> CGRect {
@@ -510,7 +620,7 @@ struct FanCurveEditor: View {
         let point = shown.points[index]
         let active = dragging == index || hovered == index || editing == index || selected == index
         return Circle().fill(SamLinearColor.window)
-            .overlay(Circle().strokeBorder(FanHeat.color(point.celsius), lineWidth: 2.5))
+            .overlay(Circle().strokeBorder(FanHeat.color(point.celsius), lineWidth: SamLinearMetrics.curveKnobRing))
             .frame(width: active ? Self.knob + 2 : Self.knob, height: active ? Self.knob + 2 : Self.knob)
             .frame(width: Self.hitTarget, height: Self.hitTarget)
             .contentShape(Circle())
@@ -530,7 +640,6 @@ struct FanCurveEditor: View {
                 Button("Remove point", role: .destructive) { remove(index) }.disabled(curve.points.count <= 1)
             }
             .position(position(point, plot))
-            .help("\(Int(point.celsius)) °C · \(Int((point.speed * 100).rounded()))%. Drag to move, double-click to type values, right-click to remove.")
             .accessibilityElement()
             .accessibilityLabel("Point \(index + 1): \(Int(point.celsius)) °C, \(Int((point.speed * 100).rounded()))%")
             .accessibilityAction(named: "Edit") { editing = index }
@@ -541,7 +650,7 @@ struct FanCurveEditor: View {
     /// Hold's handle at the target, 50%: the same white knob as a curve point, drawn only; the chart takes the drag.
     private func holdKnob(at point: CGPoint) -> some View {
         Circle().fill(SamLinearColor.window)
-            .overlay(Circle().strokeBorder(FanHeat.color(holdDraft ?? hold ?? 0), lineWidth: 2.5))
+            .overlay(Circle().strokeBorder(FanHeat.color(target ?? 0), lineWidth: SamLinearMetrics.curveKnobRing))
             .frame(width: holdDraft == nil ? Self.knob : Self.knob + 2, height: holdDraft == nil ? Self.knob : Self.knob + 2)
             .position(point)
             .allowsHitTesting(false)
@@ -605,23 +714,39 @@ struct FanCurveEditor: View {
 
 }
 
-/// Three dotted guides at 0, 50 and 100%, and 10 pt `tertiary` labels for speed and for 40-80 °C.
+/// Three thin guides at 0, 50 and 100%, and 10 pt `tertiary` labels for speed and for 40-80 °C. A % label near the
+/// readout leaves, since the readout already says the speed.
 private struct FanCurveGrid: View {
     let plot: FanPlot
+    let readout: CGRect?
     private static let labelSize: CGFloat = 10
     private static let celsiusLabels = Array(stride(from: 40.0, through: 80.0, by: 10))
+    private static let speeds = [0.0, 0.5, 1.0]
+
+    private func percentRect(_ speed: Double) -> CGRect {
+        CGRect(x: plot.rect.minX + SamLinearMetrics.appletRowPadding, y: plot.y(speed) - 15, width: 30, height: 14)
+    }
+
+    private func shows(_ rect: CGRect) -> Bool {
+        guard let readout else { return true }
+        let near = rect.minY < readout.maxY + 16 && rect.maxY > readout.minY - 4
+        return !(near && rect.maxX > readout.minX - 8 && rect.minX < readout.maxX + 8)
+    }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             Path { path in
-                for speed in [0.0, 0.5, 1.0] {
+                for speed in Self.speeds {
                     path.move(to: plot.point(FanPlot.domain.lowerBound, speed)); path.addLine(to: plot.point(FanPlot.domain.upperBound, speed))
                 }
             }
-            .stroke(SamLinearColor.line, style: StrokeStyle(lineWidth: 1, dash: [1, 3]))
-            ForEach([0.0, 0.5, 1.0], id: \.self) { speed in
-                label("\(Int(speed * 100))%").frame(width: 0, alignment: .leading)
-                    .position(x: plot.rect.minX + SamLinearMetrics.appletRowPadding, y: plot.y(speed) - 8)
+            .stroke(SamLinearColor.line.opacity(SamLinearMetrics.curveGridOpacity), lineWidth: SamLinearMetrics.curveGrid)
+            ForEach(Self.speeds, id: \.self) { speed in
+                let rect = percentRect(speed)
+                if shows(rect) {
+                    label("\(Int(speed * 100))%").frame(width: rect.width, height: rect.height, alignment: .leading)
+                        .position(x: rect.midX, y: rect.midY)
+                }
             }
             ForEach(Self.celsiusLabels, id: \.self) { celsius in
                 label(celsius == Self.celsiusLabels.last ? "\(Int(celsius)) °C" : "\(Int(celsius))")
@@ -636,7 +761,7 @@ private struct FanCurveGrid: View {
     }
 }
 
-/// The curve as a 3 pt line in the heat colors, over the same colors fading from 28% to clear.
+/// The curve as a thin line in the heat colors, over the same colors fading from 16% to clear by 60% down.
 private struct FanCurveLine: View {
     let plot: FanPlot
     let curve: FanCurve
@@ -645,8 +770,11 @@ private struct FanCurveLine: View {
         let points = plot.samples(curve)
         ZStack {
             plot.area(points).fill(FanHeat.gradient)
-                .mask(LinearGradient(colors: [.white.opacity(0.28), .white.opacity(0)], startPoint: .top, endPoint: .bottom))
-            Path { $0.addLines(points) }.stroke(FanHeat.gradient, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                .mask(LinearGradient(stops: [.init(color: .white.opacity(SamLinearMetrics.curveFillTop), location: SamLinearMetrics.curveFillStops.top),
+                                             .init(color: .white.opacity(0), location: SamLinearMetrics.curveFillStops.end)],
+                                     startPoint: .top, endPoint: .bottom))
+            Path { $0.addLines(points) }
+                .stroke(FanHeat.gradient, style: StrokeStyle(lineWidth: SamLinearMetrics.curveLine, lineCap: .round, lineJoin: .round))
         }
         .allowsHitTesting(false)
     }
@@ -659,7 +787,8 @@ private struct FanLockedEnd: View {
     let plot: CGRect
     var showsCaption = true
     var measured: (CGFloat) -> Void = { _ in }
-    static let size: CGFloat = 16
+    static let size = SamLinearMetrics.curveLock
+    static let captionGap: CGFloat = 16
     static let estimatedCaptionWidth: CGFloat = 130
 
     var body: some View {
@@ -670,15 +799,14 @@ private struct FanLockedEnd: View {
                     .fixedSize()
                     .onGeometryChange(for: CGFloat.self, of: { $0.size.width }, action: measured)
                     .frame(width: 0, alignment: .trailing)
-                    .position(x: point.x - Self.size, y: plot.minY - 11)
+                    .position(x: point.x - Self.captionGap, y: plot.minY - 11)
                     .allowsHitTesting(false)
             }
             Image(systemName: "lock.fill")
-                .font(.system(size: 8, weight: .bold))
+                .font(.system(size: SamLinearMetrics.curveLockGlyph, weight: .bold))
                 .foregroundStyle(SamLinearColor.window)
                 .frame(width: Self.size, height: Self.size)
-                .background(Circle().fill(SamLinearColor.ink))
-                .shadow(color: SamLinearColor.quietKnobShadow, radius: 1.5, y: 1)
+                .background(Circle().fill(SamLinearColor.ink.opacity(SamLinearMetrics.curveLockOpacity)))
                 .position(point)
                 .help("Locked: the fans always run at full speed from a \(Int(FanCurve.lockedEnd.celsius)) °C CPU average, and when one core stays at \(Int(FanInput.hotCelsius)) °C for \(Int(FanInput.hotSeconds)) s.")
         }
@@ -687,15 +815,15 @@ private struct FanLockedEnd: View {
     }
 }
 
-/// The current CPU temperature on the curve: a dot filled in its heat color with a `window` ring and a soft glow.
+/// The followed sensor's reading on the curve: a dot filled in its heat color with a `window` ring and a soft glow.
 private struct FanCurveNow: View {
     let point: CGPoint
     let color: Color
-    static let size: CGFloat = 15
+    static let size = SamLinearMetrics.curveNow
 
     var body: some View {
-        Circle().fill(color).overlay(Circle().strokeBorder(SamLinearColor.window, lineWidth: 2.5))
-            .shadow(color: color.opacity(0.5), radius: 4)
+        Circle().fill(color).overlay(Circle().strokeBorder(SamLinearColor.window, lineWidth: SamLinearMetrics.curveNowRing))
+            .shadow(color: color.opacity(0.4), radius: SamLinearMetrics.curveNowGlow)
             .frame(width: Self.size, height: Self.size)
             .position(point)
             .allowsHitTesting(false)
