@@ -80,6 +80,18 @@ nonisolated enum DemoSafety {
         replace(NSWorkspace.self, NSSelectorFromString("selectFile:inFileViewerRootedAtPath:"), with: selectFile)
         replace(NSWorkspace.self, NSSelectorFromString("activateFileViewerSelectingURLs:"), with: reveal)
 
+        // Default apps (Open With browser and mail links) never change.
+        let setDefault: @convention(block) (NSObject, NSURL, NSObject, (@convention(block) (NSError?) -> Void)?) -> Void = { _, _, _, done in
+            record("workspace.default-app")
+            done?(blockedError)
+        }
+        for name in ["setDefaultApplicationAtURL:toOpenURLsWithScheme:completionHandler:",
+                     "setDefaultApplicationAtURL:toOpenContentType:completionHandler:",
+                     "setDefaultApplicationAtURL:toOpenContentTypeOfFileAtURL:completionHandler:",
+                     "setDefaultApplicationAtURL:toOpenFileAtURL:completionHandler:"] {
+            replace(NSWorkspace.self, NSSelectorFromString(name), with: setDefault)
+        }
+
         let refuse: @convention(block) (NSObject) -> ObjCBool = { _ in record("app.terminate"); return false }
         replace(NSRunningApplication.self, NSSelectorFromString("terminate"), with: refuse)
         replace(NSRunningApplication.self, NSSelectorFromString("forceTerminate"), with: refuse)

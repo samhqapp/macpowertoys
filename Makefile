@@ -83,7 +83,8 @@ test:
 DEMO_DERIVED_DATA ?= $(CURDIR)/build/DemoDerivedData
 DEMO_APP := $(DEMO_DERIVED_DATA)/Build/Products/Release/MacPowerToys Demo.app
 
-demo:
+demo: PRO = 0
+demo: pro-sources
 	taskpolicy -c utility nice -n 10 xcodebuild -project $(PROJECT) -jobs 4 -derivedDataPath "$(DEMO_DERIVED_DATA)" MPT_SOURCE_COMMIT=$(SOURCE_COMMIT) \
 		-scheme $(SCHEME) -configuration Release $(SIGNING) MPT_DEMO_CONDITION=MPT_DEMO MPT_DEMO_BUNDLE_SUFFIX=.demo 'MPT_DEMO_NAME_SUFFIX= Demo' build
 	zsh scripts/demo-safety.sh "$(DEMO_APP)"
@@ -107,6 +108,7 @@ install-preflight: pro-guard
 	@zsh scripts/test-check-install-stops-app.sh
 	@zsh scripts/test-check-relaunch-pitfalls.sh
 	@zsh scripts/check-relaunch-pitfalls.sh
+	@out=$$(zsh scripts/demo-safety.sh 2>&1) || (echo "$$out" | grep -v '^ok ' && exit 1)
 ifeq ($(NOTARIZE),1)
 	@($(NOTARY) history $(NOTARY_KEY)) >/dev/null 2>&1 || (echo "Notarization needs a working App Store Connect key in $(ASC_ENV)." && exit 1)
 endif
