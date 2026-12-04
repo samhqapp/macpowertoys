@@ -104,6 +104,7 @@ install-preflight: pro-guard
 	@test "$(ALLOW_INSTALL)" = "1" || (echo "Refusing to install. Re-run with ALLOW_INSTALL=1 after all RSync UI transfers finish." && exit 1)
 	@test -z "$$(git status --porcelain)" || (echo "Refusing to install from a dirty worktree. Commit the complete source state first." && exit 1)
 	@zsh scripts/live-transfers.sh
+	@zsh scripts/test-check-install-stops-app.sh
 	@zsh scripts/test-check-relaunch-pitfalls.sh
 	@zsh scripts/check-relaunch-pitfalls.sh
 ifeq ($(NOTARIZE),1)
@@ -130,6 +131,7 @@ notarize-app:
 	rm -f "$(NOTARY_ZIP)" "$(NOTARY_ZIP).log"
 
 install: raycast-assets install-preflight raycast-install $(INSTALL_BUILD) verify-app $(if $(filter 1,$(NOTARIZE)),notarize-app)
+	@zsh scripts/stop-installed-app.sh
 	@! pgrep -f '^/Applications/MacPowerToys.app/Contents/MacOS/MacPowerToys$$' >/dev/null || (echo "Refusing to replace the running installed MacPowerToys app." && exit 1)
 	rm -rf /Applications/MacPowerToys.app
 	ditto "$(INSTALL_APP)" /Applications/MacPowerToys.app
