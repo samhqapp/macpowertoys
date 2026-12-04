@@ -5,7 +5,6 @@
 
 import Foundation
 import SwiftData
-import CryptoKit
 import AppKit
 
 // MARK: - Settings Keys (single source of truth)
@@ -48,12 +47,6 @@ node_modules/**
     static let lowLevelRetries = 10
     static let maxConcurrentJobs = 2
     static let defaultOperation = "copy"
-
-    static func parsePatterns(_ raw: String) -> [String] {
-        raw.split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-    }
 
     static func remoteTransfersKey(_ remote: String) -> String {
         "rclone.remote.\(remote).transfers"
@@ -566,11 +559,6 @@ final class RcloneJobManager {
         throw RcloneRCError.http(status: 0, message: "Preview download timed out.")
     }
 
-    nonisolated static func previewCacheKey(remoteName: String, entry: RemoteEntry) -> String {
-        let identity = "\(remoteName):\(entry.path):\(entry.size):\(entry.modTime?.timeIntervalSince1970.description ?? "unknown")"
-        return SHA256.hash(data: Data(identity.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
-    }
-
     private nonisolated static func sweepTemporaryCaches() {
         let fm = FileManager.default
         let cutoff = Date().addingTimeInterval(-3 * 86400)
@@ -627,11 +615,6 @@ final class RcloneJobManager {
         case .waiting, .question: return true
         default: return false
         }
-    }
-
-    static func isValidRemoteName(_ name: String) -> Bool {
-        guard !name.isEmpty, let first = name.first, first.isLetter || first.isNumber else { return false }
-        return name.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" || $0 == "." }
     }
 
     func beginAddRemote(named rawName: String, provider: RcloneProvider, parameters: [String: String]) {
@@ -1238,30 +1221,6 @@ final class RcloneJobManager {
         fs.hasPrefix("/") && (fs == volumePath || fs.hasPrefix(volumePath + "/"))
     }
 
-    enum LocalEndpointIssue {
-        case offline(volume: String)
-        case wrongDrive(volume: String)
-    }
-
-    static func localEndpointIssue(for job: TransferJob) -> LocalEndpointIssue? {
-        let endpoints = [
-            (job.sourceFs, job.sourceVolumeFingerprint),
-            (job.destinationFs, job.destinationVolumeFingerprint)
-        ]
-        for (fs, expected) in endpoints {
-            guard let mountPoint = VolumeIdentity.mountPoint(forPath: fs) else { continue }
-            guard FileManager.default.fileExists(atPath: mountPoint) else {
-                return .offline(volume: mountPoint)
-            }
-            if let expected,
-               let current = VolumeIdentity.fingerprint(forMountPoint: mountPoint),
-               current != expected {
-                return .wrongDrive(volume: mountPoint)
-            }
-        }
-        return nil
-    }
-
     private func applyEndpointIssue(_ job: TransferJob, _ issue: LocalEndpointIssue) {
         switch issue {
         case .offline(let volume):
@@ -1584,19 +1543,6 @@ final class RcloneJobManager {
         if pollTask != nil { startPolling() }
     }
 
-    static func orderedReadyJobs(_ jobs: [TransferJob], at now: Date = Date()) -> [TransferJob] {
-        jobs
-            .filter { job in
-                job.state == .queued || (job.state == .retrying && (job.nextRetryAt ?? now) <= now)
-            }
-            .sorted {
-                if $0.effectivePriority != $1.effectivePriority {
-                    return $0.effectivePriority.rawValue > $1.effectivePriority.rawValue
-                }
-                return $0.createdAt < $1.createdAt
-            }
-    }
-
     private func submit(_ job: TransferJob, client: RcloneRCClient) {
         if let issue = Self.localEndpointIssue(for: job) {
             applyEndpointIssue(job, issue)
@@ -1662,25 +1608,6 @@ final class RcloneJobManager {
                 handleFailure(job, message: message, client: client, permanent: Self.isPermanentSubmitError(error))
             }
         }
-    }
-
-    static func fileEndpointComponents(_ full: String) -> (fs: String, remote: String) {
-        if !full.hasPrefix("/"), let colon = full.firstIndex(of: ":") {
-            return (String(full[...colon]), String(full[full.index(after: colon)...]))
-        }
-        let path = full as NSString
-        return (path.deletingLastPathComponent, path.lastPathComponent)
-    }
-
-    static func remoteName(fromFs fs: String) -> String? {
-        guard !fs.hasPrefix("/"), let colon = fs.firstIndex(of: ":") else { return nil }
-        return String(fs[..<colon])
-    }
-
-    static func remoteFolderPath(fromFs fs: String, transferKind: TransferKind) -> String? {
-        guard remoteName(fromFs: fs) != nil else { return nil }
-        let path = fileEndpointComponents(fs).remote
-        return transferKind == .file ? (path as NSString).deletingLastPathComponent : path
     }
 
     private func effectiveJobConfig(for job: TransferJob) -> [String: Any] {
