@@ -79,6 +79,7 @@ final class LogManager {
     private var persistence: LogPersistence?
     private var pendingPersist: [LogEntryData] = []
     private var flushTask: Task<Void, Never>?
+    private var lastPrune: Date?
 
     private init() {}
 
@@ -123,7 +124,7 @@ final class LogManager {
         do {
             try await persistence.persist(batch)
             persistenceError = nil
-            await pruneOldLogs()
+            if Self.pruneIsDue(last: lastPrune, now: Date()) { await pruneOldLogs() }
         } catch {
             pendingPersist = Self.cappedPending(batch + pendingPersist)
             persistenceError = error.localizedDescription
@@ -154,8 +155,17 @@ final class LogManager {
         logs.removeAll()
     }
 
+    /// Logs live 2 days, so one prune an hour is enough; pruning on every 2 s flush cost a delete, save, and history sweep on the main thread.
+    nonisolated static let pruneInterval: TimeInterval = 3600
+
+    nonisolated static func pruneIsDue(last: Date?, now: Date) -> Bool {
+        guard let last else { return true }
+        return now.timeIntervalSince(last) >= pruneInterval
+    }
+
     func pruneOldLogs() async {
         let cutoffDate = Self.retentionCutoff()
+        lastPrune = Date()
 
         logs.removeAll { $0.timestamp < cutoffDate }
 

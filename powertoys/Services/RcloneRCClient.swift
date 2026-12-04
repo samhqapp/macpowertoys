@@ -64,15 +64,23 @@ struct RcloneConfigurationStep: Sendable, Equatable {
 
 enum RcloneRCError: LocalizedError {
     case notReachable
+    case binaryNotFound
     case http(status: Int, message: String)
     case decoding(String)
 
     var errorDescription: String? {
         switch self {
         case .notReachable: return "The rclone daemon is not reachable."
+        case .binaryNotFound: return "rclone binary not found. Set its path in settings."
         case .http(let status, let message): return message.isEmpty ? "rclone error (HTTP \(status))" : message
         case .decoding(let detail): return "Unexpected response from rclone: \(detail)"
         }
+    }
+
+    /// A missing binary stays missing until rclone is installed or its path is set, so retrying only burns a login shell each time.
+    static func engineRetryHelps(_ error: Error) -> Bool {
+        if case RcloneRCError.binaryNotFound = error { return false }
+        return true
     }
 }
 
@@ -218,7 +226,7 @@ actor RcloneRCClient {
             func i64(_ key: String) -> Int64 {
                 if let n = item[key] as? Int64 { return n }
                 if let n = item[key] as? Int { return Int64(n) }
-                if let n = item[key] as? Double { return Int64(n) }
+                if let n = item[key] as? Double { return Self.whole(n) }
                 return 0
             }
             return RemoteEntry(
@@ -308,8 +316,8 @@ actor RcloneRCClient {
         if let jobid = json["jobid"] as? Int {
             return jobid
         }
-        if let jobid = json["jobid"] as? Double {
-            return Int(jobid)
+        if let jobid = json["jobid"] as? Double, let id = Int(exactly: jobid) {
+            return id
         }
         throw RcloneRCError.decoding("missing jobid")
     }
@@ -371,9 +379,9 @@ actor RcloneRCClient {
         if let output = json["output"] as? [String: Any] {
             if let n = output["bytes"] as? Int64 { outputBytes = n }
             else if let n = output["bytes"] as? Int { outputBytes = Int64(n) }
-            else if let n = output["bytes"] as? Double { outputBytes = Int64(n) }
+            else if let n = output["bytes"] as? Double { outputBytes = Self.whole(n) }
             if let n = output["count"] as? Int { outputCount = n }
-            else if let n = output["count"] as? Double { outputCount = Int(n) }
+            else if let n = output["count"] as? Double { outputCount = Self.whole(n) }
         }
         return JobStatusResult(
             finished: (json["finished"] as? Bool) ?? false,
@@ -412,16 +420,21 @@ actor RcloneRCClient {
 
     // MARK: Parsing
 
-    private static func parseStats(_ json: [String: Any]) -> TransferStats {
+    /// rclone's JSON is outside input: a fraction is cut, and a value no integer can hold (1e300) reads as 0, not a crash.
+    private static func whole<T: FixedWidthInteger>(_ value: Double) -> T {
+        T(exactly: value.rounded(.towardZero)) ?? 0
+    }
+
+    static func parseStats(_ json: [String: Any]) -> TransferStats {
         func i64(_ key: String) -> Int64 {
             if let n = json[key] as? Int64 { return n }
             if let n = json[key] as? Int { return Int64(n) }
-            if let n = json[key] as? Double { return Int64(n) }
+            if let n = json[key] as? Double { return whole(n) }
             return 0
         }
         func int(_ key: String) -> Int {
             if let n = json[key] as? Int { return n }
-            if let n = json[key] as? Double { return Int(n) }
+            if let n = json[key] as? Double { return whole(n) }
             return 0
         }
         func dbl(_ key: String) -> Double {
@@ -442,12 +455,12 @@ actor RcloneRCClient {
                 func fi64(_ key: String) -> Int64 {
                     if let n = item[key] as? Int64 { return n }
                     if let n = item[key] as? Int { return Int64(n) }
-                    if let n = item[key] as? Double { return Int64(n) }
+                    if let n = item[key] as? Double { return whole(n) }
                     return 0
                 }
                 func fint(_ key: String) -> Int {
                     if let n = item[key] as? Int { return n }
-                    if let n = item[key] as? Double { return Int(n) }
+                    if let n = item[key] as? Double { return whole(n) }
                     return 0
                 }
                 func fdbl(_ key: String) -> Double {

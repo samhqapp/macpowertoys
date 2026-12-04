@@ -17,10 +17,10 @@ final class DevSyncRootsTests: XCTestCase {
     }
 
     func testAvailableCapacityFallsBackWhenImportantUsageIsZero() {
-        XCTAssertEqual(DevSyncRoots.availableCapacity(important: 0, plain: 4_060_278_784), 4_060_278_784)
-        XCTAssertEqual(DevSyncRoots.availableCapacity(important: nil, plain: 10), 10)
-        XCTAssertEqual(DevSyncRoots.availableCapacity(important: 20, plain: 10), 20)
-        XCTAssertEqual(DevSyncRoots.availableCapacity(important: nil, plain: nil), 0)
+        XCTAssertEqual(DevSyncRules.availableCapacity(important: 0, plain: 4_060_278_784), 4_060_278_784)
+        XCTAssertEqual(DevSyncRules.availableCapacity(important: nil, plain: 10), 10)
+        XCTAssertEqual(DevSyncRules.availableCapacity(important: 20, plain: 10), 20)
+        XCTAssertEqual(DevSyncRules.availableCapacity(important: nil, plain: nil), 0)
         XCTAssertGreaterThan(DevSyncRoots.availableCapacity(at: temporaryRoot) ?? 0, 0)
     }
 
