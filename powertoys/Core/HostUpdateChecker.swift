@@ -5,7 +5,6 @@ nonisolated struct HostAppMetadata {
     static let current = HostAppMetadata(bundle: .main)
     static let repository = URL(string: "https://github.com/samhqapp/macpowertoys")!
     static let releases = repository.appendingPathComponent("releases")
-    static let developer = "Suraj Mandal"
     static let contact = "surajmandalcell@gmail.com"
 
     let version: String

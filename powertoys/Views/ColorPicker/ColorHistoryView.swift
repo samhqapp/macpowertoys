@@ -2,10 +2,7 @@ import SwiftUI
 import SamUI
 
 enum ColorPickerLayout {
-    static let windowWidth = SamWindowCanvas.colorPicker.size.width
-    static let bodyHorizontalInset = SamMetrics.appletGutter
     static let historyBaseHeight = SamWindowCanvas.colorPicker.size.height - SamMetrics.appletTitlebar
-    static let maximumWindowHeight = SamWindowCanvas.colorPicker.heightRange!.upperBound
     static let historyRowHeight = SamLinearMetrics.appletRow
     static let formatSelectWidth: CGFloat = 92
     /// Title area, tab row, and the toolbar (field plus its gaps) above the rows; the bottom gutter below them.

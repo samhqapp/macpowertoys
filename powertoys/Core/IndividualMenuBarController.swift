@@ -118,14 +118,6 @@ enum IndividualMenuBarTool: String, CaseIterable, Identifiable {
         }
     }
 
-    var actionTitle: String? {
-        switch self {
-        case .colorPicker: "Pick Color"
-        case .textExtractor: "Extract Text"
-        default: nil
-        }
-    }
-
     var activation: IndividualMenuBarActivation {
         quickAction.map(IndividualMenuBarActivation.execute) ?? .openTool(id)
     }

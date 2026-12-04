@@ -91,13 +91,6 @@ nonisolated struct InputScrollStep: Equatable, Sendable {
     var lineVertical = 0.0
     var lineHorizontal = 0.0
 
-    var isZero: Bool { vertical == 0 && horizontal == 0 && lineVertical == 0 && lineHorizontal == 0 }
-
-    static func + (lhs: Self, rhs: Self) -> Self {
-        Self(vertical: lhs.vertical + rhs.vertical, horizontal: lhs.horizontal + rhs.horizontal,
-             lineVertical: lhs.lineVertical + rhs.lineVertical, lineHorizontal: lhs.lineHorizontal + rhs.lineHorizontal)
-    }
-
     static func - (lhs: Self, rhs: Self) -> Self {
         Self(vertical: lhs.vertical - rhs.vertical, horizontal: lhs.horizontal - rhs.horizontal,
              lineVertical: lhs.lineVertical - rhs.lineVertical, lineHorizontal: lhs.lineHorizontal - rhs.lineHorizontal)

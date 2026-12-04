@@ -635,10 +635,6 @@ class Ruler {
         self.init(orientation: orientation, frame: frame, name: name)
     }
 
-    convenience init(_ orientation: Orientation, name: String) {
-        self.init(orientation, frame: nil, name: name)
-    }
-
     convenience init(_ orientation: Orientation, frame: NSRect) {
         self.init(orientation, frame: frame, name: nil)
     }
