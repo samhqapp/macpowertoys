@@ -13,12 +13,6 @@ import Cocoa
 // MARK: - global shortcut to shared prefs instance
 let prefs = Prefs.shared
 
-@objc enum Unit: Int {
-    case pixels
-    case millimeters
-    case inches
-}
-
 class Prefs: NSObject {
 
     private struct UserDefaultsConfiguration {

@@ -69,6 +69,11 @@ build: pro-sources
 build-for-testing:
 	$(XCODEBUILD) -scheme $(TEST_SCHEME) -configuration Debug CODE_SIGNING_ALLOWED=NO build-for-testing
 
+# make props: seeded property tests on the app's pure logic, host-less (no app launch, no windows), a few seconds.
+# PROPS_SEED and PROPS_RUNS change the seed and the run count.
+props:
+	swift test --package-path PropertyTests
+
 test:
 	@test "$(TEST_SESSION)" = "isolated" || (echo "Xcode tests launch MacPowerToys on the desktop. Use make build-for-testing here; run TEST_SESSION=isolated make test in a separate macOS account or VM." && exit 1)
 	$(XCODEBUILD) -scheme $(TEST_SCHEME) test -destination 'platform=macOS' -parallel-testing-enabled NO $(TEST_ARGS) -skip-testing:powertoysUITests $(TEST_SIGNING)
@@ -178,4 +183,4 @@ release: release-preflight build verify-app notarize-app
 		--url "https://github.com/samhqapp/macpowertoys/releases/download/v$$VERSION/MacPowerToys-$$VERSION.dmg" \
 		macpowertoys "$$VERSION" $(BUILD_NUMBER) macpowertoys
 
-.PHONY: pro-guard pro-sources pro-info build build-for-testing test demo raycast-assets raycast raycast-install install install-preflight verify-app notarize-app release release-preflight
+.PHONY: pro-guard pro-sources pro-info build build-for-testing props test demo raycast-assets raycast raycast-install install install-preflight verify-app notarize-app release release-preflight
