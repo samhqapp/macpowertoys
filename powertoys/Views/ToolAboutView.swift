@@ -1,7 +1,7 @@
 import SwiftUI
 import SamUI
 
-/// `guide` is a one-shot request to scroll a tool page to How to use.
+/// `guide` is a one-shot request to open How to use and scroll a tool page to it.
 enum MainToolTab: String {
     case settings, guide
     static func storageKey(for toolID: String) -> String { "main.tool.\(toolID).tab" }
@@ -14,6 +14,7 @@ enum MainToolTab: String {
 struct ToolAboutView: View {
     let toolId: String
     @AppStorage private var storedTab: String
+    @State private var guideOpen = false
     private static let guideAnchor = "guide"
 
     init(toolId: String) {
@@ -32,17 +33,14 @@ struct ToolAboutView: View {
                     ToolSettingsContent(toolID: tool.id)
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                 } footer: {
-                    VStack(alignment: .leading, spacing: SamLinearMetrics.sectionCaptionBelow) {
-                        SamLinearSectionCaption("How to use")
-                        VStack(alignment: .leading, spacing: SamLinearEditorialMetrics.blockGap) {
-                            ForEach(tool.manual) { section in manualSection(section, titled: tool.manual.count > 1) }
-                        }
+                    if !tool.manual.isEmpty {
+                        ToolHowToUse(manual: tool.manual, isExpanded: $guideOpen).id(Self.guideAnchor)
                     }
-                    .id(Self.guideAnchor)
                 }
                 .onChange(of: storedTab, initial: true) { _, value in
                     guard MainToolTab(rawValue: value) != .settings else { return }
                     if MainToolTab(rawValue: value) == .guide {
+                        guideOpen = true
                         DispatchQueue.main.async { proxy.scrollTo(Self.guideAnchor, anchor: .top) }
                     }
                     storedTab = MainToolTab.settings.rawValue
@@ -63,11 +61,25 @@ struct ToolAboutView: View {
         }
     }
 
-    private func manualSection(_ section: ToolManualSection, titled: Bool) -> some View {
-        VStack(alignment: .leading, spacing: SamLinearMetrics.sectionCaptionBelow) {
-            if titled { Text(section.title).linearText(color: SamLinearColor.secondary) }
-            SamLinearChecklist(steps: section.steps, keys: section.keys, notes: section.notes)
+}
+
+/// The page footer on every tool page: the slim How to use link over the tool's checklists, closed by default.
+struct ToolHowToUse: View {
+    let manual: [ToolManualSection]
+    @Binding var isExpanded: Bool
+
+    var body: some View {
+        SamLinearSlimDisclosure("How to use", isExpanded: $isExpanded) {
+            VStack(alignment: .leading, spacing: SamLinearEditorialMetrics.blockGap) {
+                ForEach(manual) { section in
+                    VStack(alignment: .leading, spacing: SamLinearMetrics.sectionCaptionBelow) {
+                        if manual.count > 1 { Text(section.title).linearText(color: SamLinearColor.secondary) }
+                        SamLinearChecklist(steps: section.steps, keys: section.keys, notes: section.notes)
+                    }
+                }
+            }
         }
+        .accessibilityIdentifier("tool.how-to-use")
     }
 }
 
