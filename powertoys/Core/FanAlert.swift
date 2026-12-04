@@ -12,12 +12,14 @@ nonisolated struct FanAlert: Equatable, Sendable {
     /// The shortest time between two notifications, so a core that hovers at the line never spams.
     static let cooldown: TimeInterval = 600
 
-    var sensor = FanSensor.hottestCore
+    /// CPU average (owner, 2026-12-05): one core spikes past the line under light load. The page saves the sensor
+    /// only on a hand pick, so a Mac that never picked follows this default.
+    var sensor = FanSensor.cpuAverage
     var celsius = defaultCelsius
     var boost = true
 
     static func saved(_ defaults: UserDefaults = .standard) -> FanAlert {
-        FanAlert(sensor: defaults.string(forKey: sensorKey).flatMap(FanSensor.init(rawValue:)) ?? .hottestCore,
+        FanAlert(sensor: defaults.string(forKey: sensorKey).flatMap(FanSensor.init(rawValue:)) ?? FanAlert().sensor,
                  celsius: min(max(defaults.object(forKey: celsiusKey) as? Int ?? defaultCelsius, range.lowerBound), range.upperBound),
                  boost: defaults.object(forKey: boostKey) as? Bool ?? true)
     }
