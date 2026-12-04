@@ -68,36 +68,6 @@ struct MainSection<Content: View>: View {
     }
 }
 
-/// The compact identity row at the top of a tool or About page: icon, name, description, and page controls.
-struct MainPageHeader<Icon: View, Controls: View>: View {
-    let title: String
-    let subtitle: String
-    @ViewBuilder let icon: Icon
-    @ViewBuilder let controls: Controls
-
-    var body: some View {
-        SamLinearList {
-            HStack(spacing: SamLinearMetrics.toolRowGap) {
-                icon.frame(width: MainPaneMetrics.headerIcon, height: MainPaneMetrics.headerIcon)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: MainPaneMetrics.headerLineGap) {
-                    Text(title).font(.system(size: SamLinearMetrics.body, weight: .semibold))
-                        .tracking(SamLinearMetrics.bodyTracking)
-                        .foregroundStyle(SamLinearColor.ink).lineLimit(1).help(title)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(subtitle).font(.system(size: SamLinearMetrics.control))
-                        .foregroundStyle(SamLinearColor.secondary)
-                        .lineLimit(2).fixedSize(horizontal: false, vertical: true).help(subtitle)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                controls
-            }
-            .padding(.horizontal, SamLinearMetrics.toolRowPadding)
-            .padding(.vertical, MainPaneMetrics.headerPadding)
-        }
-    }
-}
-
 /// Row artwork for the package parts that take an `Image`: the tool's logo, its plugin icon file, or its glyph.
 enum MainToolIcon {
     static func image(for tool: any Tool) -> Image {

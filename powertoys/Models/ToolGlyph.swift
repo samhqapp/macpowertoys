@@ -53,17 +53,3 @@ nonisolated enum ToolGlyph: String, CaseIterable {
 extension Tool {
     var iconRotation: Double { ToolGlyph(rawValue: id)?.rotation ?? 0 }
 }
-
-struct ToolGlyphImage: View {
-    let glyph: ToolGlyph?
-    let size: CGFloat
-    var fallback = "house"
-
-    var body: some View {
-        if let image = glyph?.assetImage {
-            image.samAssetGlyph(size: size)
-        } else {
-            Image(systemName: glyph?.symbol ?? fallback).font(.system(size: size, weight: .regular))
-        }
-    }
-}
