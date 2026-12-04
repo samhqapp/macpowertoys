@@ -293,7 +293,7 @@ final class RcloneJobManager {
             engineFailureBanner = message
             errorBanner = message
             LogManager.shared.error("rclone start failed: \(error)", source: "RcloneJobManager")
-            if runtimeIsNeeded { scheduleEngineRetry() }
+            if runtimeIsNeeded, RcloneRCError.engineRetryHelps(error) { scheduleEngineRetry() }
         }
     }
 
