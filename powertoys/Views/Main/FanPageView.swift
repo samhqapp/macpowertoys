@@ -106,15 +106,16 @@ struct FanPageView: View {
         } footer: { ToolHowToUse(manual: Self.manual, isExpanded: $howToOpen) }
     }
 
-    /// Every sensor with its reading and last minute; a sensor this Mac does not read is grayed out.
+    /// Every sensor this Mac reads, with its reading and last minute. A sensor with no reading is left out, not grayed
+    /// (owner, 2026-12-05), unless it is the current pick.
     private var sensorSelect: some View {
         let temperatures = display.temperatures
-        return SamLinearSelect(choices: display.sensors.map { sensor in
+        return SamLinearSelect(choices: display.sensors.compactMap { sensor in
             let celsius = temperatures?.celsius(sensor)
+            guard sensor == .automatic || sensor == display.sensor || celsius != nil else { return nil }
             return SamLinearSelectChoice(sensor, sensor.name, systemImage: sensor.symbol, detail: sensor.detail,
                                          reading: celsius.map { "\(Int($0)) °C" }, trend: display.history[sensor],
-                                         trendColor: celsius.map { FanHeat.color($0).opacity(0.85) }, section: sensor.section,
-                                         isEnabled: sensor == .automatic || celsius != nil)
+                                         trendColor: celsius.map { FanHeat.color($0).opacity(0.85) }, section: sensor.section)
         }, selection: Binding(get: { display.sensor }, set: { service.select(sensor: $0) }),
            accessibilityLabel: "Fans react to", menuWidth: Self.sensorMenuWidth)
     }
