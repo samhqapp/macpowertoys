@@ -20,7 +20,8 @@ else
   cat "$work/build.log"; bad "safety test did not compile"
 fi
 
-sites() { grep -rnE --include='*.swift' "$1" "$src" | grep -v "^$src/Demo/" | sed "s#^$src/##"; }
+# Pro/ is the ignored copy of the private Pro sources; make demo removes it first, so it never builds into the demo.
+sites() { grep -rnE --include='*.swift' "$1" "$src" | grep -v -e "^$src/Demo/" -e "^$src/Pro/" | sed "s#^$src/##"; }
 
 # Qualified calls skip the module-level shadows. Allowed only where the target is a Process this app
 # started itself, which never exists in the demo because Process.run is stubbed.
@@ -39,7 +40,7 @@ done
 for line in ${(f)"$(sites 'NSWorkspace\.shared\.[a-zA-Z]+')"}; do
   method=$(print -r -- "$line" | grep -oE 'NSWorkspace\.shared\.[a-zA-Z]+' | head -1)
   case ${method##*.} in
-    open|openApplication|selectFile|activateFileViewerSelecting|notificationCenter|runningApplications|frontmostApplication|urlForApplication|icon|accessibilityDisplayShouldReduceMotion) ;;
+    open|openApplication|selectFile|activateFileViewerSelecting|notificationCenter|runningApplications|frontmostApplication|urlForApplication|urlsForApplications|setDefaultApplication|icon|accessibilityDisplayShouldReduceMotion) ;;
     *) bad "NSWorkspace method with no demo stub: $line" ;;
   esac
 done
@@ -80,7 +81,8 @@ done
 # Entry points that change hardware or system input: each must open with a DemoMode guard.
 # The owner forbids any fan mode change from the demo.
 typeset -a entries=(
-  'Core/FanControlService.swift:func select('
+  'Core/FanControlService.swift:func select(_ preset:'
+  'Core/FanControlService.swift:func select(sensor:'
   'Core/FanControlService.swift:func selectFromLink('
   'Core/FanControlService.swift:func restoreSavedPreset('
   'Core/FanControlService.swift:func restoreAutomaticOnExit('
