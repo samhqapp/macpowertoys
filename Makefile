@@ -44,6 +44,10 @@ PRO_SOURCES := $(abspath ../macpowertoys-pro/Sources/MacPowerToysPro)
 PRO_AGENT := $(abspath ../macpowertoys-pro/Agent)
 PRO ?= $(if $(wildcard $(PRO_SOURCES)),1,0)
 
+# make install never drops Pro by accident: a checkout with no Pro beside it (an Orca worktree, a tmp clone) must say PRO=0.
+pro-guard:
+	@test "$(PRO)" = 1 || test "$(origin PRO)" != file || (echo "Refusing to install without Pro: no Pro sources at $(PRO_SOURCES). Clone macpowertoys and macpowertoys-pro side by side and run make install ALLOW_INSTALL=1 in the app clone, or pass PRO_SOURCES=<pro>/Sources/MacPowerToysPro PRO_AGENT=<pro>/Agent. Pass PRO=0 only to install the free app on purpose." && exit 1)
+
 PRO_INFO_PLIST := $(abspath $(DERIVED_DATA))/OpenWith-Info.plist
 
 pro-sources:
@@ -90,7 +94,8 @@ raycast: raycast-assets
 raycast-install: raycast
 	sh raycast/reload-local.sh
 
-install-preflight:
+install-preflight: pro-guard
+	@zsh scripts/test-pro-guard.sh
 	@test "$(ALLOW_INSTALL)" = "1" || (echo "Refusing to install. Re-run with ALLOW_INSTALL=1 after all RSync UI transfers finish." && exit 1)
 	@test -z "$$(git status --porcelain)" || (echo "Refusing to install from a dirty worktree. Commit the complete source state first." && exit 1)
 	@zsh scripts/live-transfers.sh
@@ -104,6 +109,7 @@ verify-app:
 	@test -z "$$(git status --porcelain)" || (echo "Refusing to install because the worktree changed during the build." && exit 1)
 	@CURRENT_COMMIT="$$(git rev-parse HEAD)"; BUILT_COMMIT="$$(plutil -extract MPTSourceCommit raw "$(INSTALL_APP)/Contents/Info.plist" 2>/dev/null)"; test "$(SOURCE_COMMIT)" = "$$CURRENT_COMMIT" && test "$$BUILT_COMMIT" = "$$CURRENT_COMMIT" || (echo "Refusing to install a stale build. Re-run make install from the current HEAD." && exit 1)
 	@codesign --verify --deep --strict "$(INSTALL_APP)"
+	@test "$(PRO)" != 1 || test -d "$(INSTALL_APP)/Contents/Helpers/MacPowerToys Pro.app" || (echo "Refusing to install a Pro build without Contents/Helpers/MacPowerToys Pro.app." && exit 1)
 	@! strings "$(INSTALL_APP)/Contents/MacOS/MacPowerToys" | grep -q 'macpowertoys\.demo' || (echo "Refusing to install a build that contains demo code." && exit 1)
 	@test "$$(codesign -dv --verbose=4 "$(INSTALL_APP)" 2>&1 | sed -n 's/^TeamIdentifier=//p')" = "GF57JXJF5A" || (echo "Refusing to install an app without the configured signing team." && exit 1)
 	@HELPER="$(INSTALL_APP)/Contents/Library/LaunchServices/com.surajmandal.macpowertoys.helper"; launchctl plist __TEXT,__info_plist "$$HELPER" 2>/dev/null | grep -q "\"MPTSourceCommit\" = \"$(SOURCE_COMMIT)\"" && codesign --verify --strict -R='identifier "com.surajmandal.macpowertoys.helper" and anchor apple generic and certificate leaf[subject.OU] = "GF57JXJF5A"' "$$HELPER" && codesign --verify --strict -R='identifier "com.surajmandal.macpowertoys" and anchor apple generic and certificate leaf[subject.OU] = "GF57JXJF5A"' "$(INSTALL_APP)" || (echo "Refusing to install a stale helper or one whose signature does not match SMPrivilegedExecutables and SMAuthorizedClients." && exit 1)
@@ -172,4 +178,4 @@ release: release-preflight build verify-app notarize-app
 		--url "https://github.com/samhqapp/macpowertoys/releases/download/v$$VERSION/MacPowerToys-$$VERSION.dmg" \
 		macpowertoys "$$VERSION" $(BUILD_NUMBER) macpowertoys
 
-.PHONY: pro-sources pro-info build build-for-testing test demo raycast-assets raycast raycast-install install install-preflight verify-app notarize-app release release-preflight
+.PHONY: pro-guard pro-sources pro-info build build-for-testing test demo raycast-assets raycast raycast-install install install-preflight verify-app notarize-app release release-preflight
