@@ -173,6 +173,11 @@ nonisolated enum FanSensor: Hashable, Sendable {
         }
     }
 
+    /// The menu shows main rows first and the rest under "More sensors".
+    var isMain: Bool {
+        if case .key(let key) = self { FanSensorCatalog.mainKeys.contains(key) } else { true }
+    }
+
     /// The thing the caption says the fans keep near a target, such as "the CPU" in "Keeps the CPU near 58 °C".
     var noun: String {
         switch self {

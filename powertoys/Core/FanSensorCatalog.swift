@@ -15,6 +15,8 @@ nonisolated enum FanSensorCatalog {
     }
 
     static let unlabeled = "Unlabeled"
+    /// The single keys that stay at the top of the menu; every other key sits under "More sensors" (owner, 2026-12-05).
+    static let mainKeys: Set<String> = ["TC0P", "TG0P", "TCHP", "TA0P", "TaLP", "TaRF", "Ts0P"]
     /// Menu order of the groups. Every entry uses one of these.
     static let groups = ["CPU", "GPU", "Memory", "Power", "Storage", "Airflow and case", "Other", unlabeled]
 
