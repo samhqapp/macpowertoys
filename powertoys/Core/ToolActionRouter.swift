@@ -5,41 +5,6 @@ import SwiftUI
 import SamUI
 import QuartzCore
 
-enum ToolActionID: String, CaseIterable, Codable, Sendable {
-    case rulerOpen = "ruler.open"
-    case rulerSettings = "ruler.settings"
-    case awakeOpen = "awake.open"
-    case awakeToggle = "awake.toggle"
-    case awakeIndefinite = "awake.indefinite"
-    case awakeTimed = "awake.timed"
-    case awakeUntil = "awake.until"
-    case colorPickerPick = "color-picker.pick"
-    case colorPickerHistory = "color-picker.history"
-    case colorPickerCopyLast = "color-picker.copy-last"
-    case textExtractorCapture = "text-extractor.capture"
-    case textExtractorOpen = "text-extractor.open"
-    case portmanOpen = "portman.open"
-
-    var toolID: String {
-        rawValue.split(separator: ".").first.map(String.init) ?? rawValue
-    }
-
-    var opensWindow: Bool {
-        switch self {
-        case .awakeOpen, .colorPickerHistory, .textExtractorOpen:
-            true
-        default:
-            false
-        }
-    }
-}
-
-struct ToolActionRequest: Equatable, Sendable {
-    let action: ToolActionID
-    var parameters: [String: String] = [:]
-    var activateApp = true
-}
-
 extension Notification.Name {
     static let toolActionRequested = Notification.Name("toolActionRequested")
 }
@@ -73,14 +38,6 @@ final class ToolActionRouter {
         pendingToolOpens.removeAll()
         toolOpens.forEach { open(toolID: $0.id, activateApp: $0.activateApp) }
     }
-
-    private static let windowAliases: [String: String] = [
-        "cloud-sync": "rclone",
-        "cloudsync": "rclone",
-        "rsync": "rclone",
-        "settings": "main",
-        "home": "main"
-    ]
 
     func open(toolID: String, page: String?, activateApp: Bool = true) {
         guard let page else { open(toolID: toolID, activateApp: activateApp); return }
@@ -219,10 +176,6 @@ final class ToolActionRouter {
         }
     }
 
-    static func resolvedWindowID(_ toolID: String) -> String {
-        windowAliases[toolID] ?? toolID
-    }
-
     func execute(_ request: ToolActionRequest) {
         guard SettingsManager.shared.isToolEnabled(request.action.toolID) else {
             LogManager.shared.info(
@@ -339,32 +292,10 @@ final class ToolActionRouter {
         dismissMainWindow()
     }
 
-    nonisolated static func windowIdentifier(_ identifier: String?, matches toolID: String) -> Bool {
-        guard toolID != "ruler", let identifier else { return false }
-        return identifier == toolID || identifier.hasPrefix("\(toolID)-")
-    }
-
     func execute(url: URL) -> Bool {
         guard let request = Self.request(from: url) else { return false }
         execute(request)
         return true
-    }
-
-    nonisolated static func request(from url: URL) -> ToolActionRequest? {
-        guard DeepLinkHandler.isSupportedScheme(url.scheme), url.host == "run" else { return nil }
-        let components = url.pathComponents.filter { $0 != "/" }
-        guard components.count == 1, let value = components.first,
-              let action = ToolActionID(rawValue: value)
-        else { return nil }
-
-        var parameters = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-            .queryItems?
-            .reduce(into: [String: String]()) { result, item in
-                if let value = item.value { result[item.name] = value }
-            } ?? [:]
-        // A launcher (Raycast) asks for the picker or capture itself; plain background links only open the applet.
-        let activateApp = parameters.removeValue(forKey: "activate") == "1"
-        return ToolActionRequest(action: action, parameters: parameters, activateApp: activateApp)
     }
 }
 

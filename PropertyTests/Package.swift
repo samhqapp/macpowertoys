@@ -8,6 +8,7 @@ let appSettings: [SwiftSetting] = [
     .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
     .enableUpcomingFeature("InferIsolatedConformances"),
     .enableUpcomingFeature("MemberImportVisibility"),
+    .enableUpcomingFeature("BareSlashRegexLiterals"),
 ]
 
 let package = Package(
