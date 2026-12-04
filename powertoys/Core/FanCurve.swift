@@ -1,6 +1,6 @@
 import Foundation
 
-/// The one Cool curve: fan speed for a `FanInput` temperature, the 20 s CPU (or GPU) die average. `speed` is a
+/// The one Cool curve: fan speed for a `FanInput` temperature, the 30 s CPU (or GPU) die average. `speed` is a
 /// fraction of each fan's own range, 0 at Mn and 1 at Mx. Speed never falls as the temperature rises, so an edit can
 /// never slow the fans when the chip is hotter. The user's points stay below `lockedEnd`, the fixed full-speed point
 /// at an 80 °C average, where the hottest core reads about 100 °C and Apple Silicon is close to throttling; the curve
@@ -16,7 +16,13 @@ nonisolated struct FanCurve: Codable, Equatable, Sendable {
     static let lockedEnd = Point(celsius: 80, speed: 1)
     /// The highest temperature a user point may take.
     static let userCeiling = lockedEnd.celsius - 1
-    static let standard = FanCurve(points: [Point(celsius: 50, speed: 0)])
+    /// The Custom start, the same as Balanced.
+    static let standard = FanCurve(points: [Point(celsius: 58, speed: 0), Point(celsius: 64, speed: 0.1),
+                                            Point(celsius: 70, speed: 0.3), Point(celsius: 76, speed: 0.6)])
+    /// The fans slow down only once the input is this much under the temperature that asked for their speed, and
+    /// only `holdSeconds` after their last rise (`FanLevel`), so they do not pump up and down around one point.
+    static let hysteresis = 3.0
+    static let holdSeconds = 20.0
 
     /// The 2026-11-21 trace fit from the hottest core (the old input) to the CPU die average, both over 20 s:
     /// average = 1.4 + 0.788 × hottest. Saved temperatures from before the change move through it once.
@@ -130,9 +136,10 @@ nonisolated struct FanCurve: Codable, Equatable, Sendable {
     }
 }
 
-/// The fixed picks on the CPU-average scale. Quiet is by sound: it leaves the minimum early, at 48 °C, and climbs
-/// gently, so heat never builds to a loud spin-up. Balanced and Cool are Hold at a fixed target (58 °C and 48 °C):
-/// the PI loop keeps the average there, not a curve. Custom is the user's own curve.
+/// The fixed picks on the CPU-average scale, set from a 16 min trace on a 16" M4 Pro (2026-12-05): normal desktop work
+/// keeps the average at 48-72 °C, and Apple's own Auto keeps both fans at the minimum up to about 70 °C. So every pick
+/// rests at the minimum through normal work and takes its first step at only 10%. Quiet leaves the minimum at 62 °C,
+/// Balanced at 58 °C, Cool at 50 °C. Custom is the user's own curve.
 nonisolated enum FanCurvePreset: String, CaseIterable, Sendable {
     case quiet, balanced, cool, custom
 
@@ -144,18 +151,13 @@ nonisolated enum FanCurvePreset: String, CaseIterable, Sendable {
 
     var curve: FanCurve? {
         switch self {
-        case .quiet: FanCurve(points: [.init(celsius: 48, speed: 0), .init(celsius: 58, speed: 0.15),
-                                       .init(celsius: 66, speed: 0.32), .init(celsius: 73, speed: 0.5)])
-        case .balanced, .cool, .custom: nil
-        }
-    }
-
-    /// The CPU average a Hold pick keeps, on the scale the chart shows.
-    var holdTarget: Double? {
-        switch self {
-        case .balanced: FanHold.balancedTarget
-        case .cool: FanHold.coolTarget
-        case .quiet, .custom: nil
+        case .quiet: FanCurve(points: [.init(celsius: 62, speed: 0), .init(celsius: 68, speed: 0.1),
+                                       .init(celsius: 74, speed: 0.3), .init(celsius: 77, speed: 0.6)])
+        case .balanced: FanCurve.standard
+        case .cool: FanCurve(points: [.init(celsius: 50, speed: 0), .init(celsius: 56, speed: 0.1),
+                                      .init(celsius: 62, speed: 0.3), .init(celsius: 70, speed: 0.6),
+                                      .init(celsius: 78, speed: 0.9)])
+        case .custom: nil
         }
     }
 
@@ -184,19 +186,19 @@ nonisolated enum FanCurvePreset: String, CaseIterable, Sendable {
 /// the target ± `band` nothing changes, so the fans hold one steady speed.
 nonisolated struct FanHold: Equatable, Sendable {
     static let storageKey = "fan.keepCelsius"
-    /// On the CPU-average scale the chart shows. Normal desktop use averages about 54 °C, so a target below that keeps
-    /// the fans up all day; the owner asked for that (Cool holds 48 °C), so the floor is 40.
+    /// On the CPU-average scale the chart shows. Normal desktop use averages about 58 °C, so a target below that keeps
+    /// the fans up all day (the old Balanced held 58 °C and ran about 4,000 RPM at idle); the floor stays 40 for users
+    /// who want that.
     static let range = 40.0...70.0
-    static let defaultTarget = 62.0
-    static let coolTarget = 48.0
-    static let balancedTarget = 58.0
-    static let band = 2.0
+    static let defaultTarget = 64.0
+    static let band = 3.0
     static let gain = 0.05
     static let reset = 0.002
-    static let ramp = 0.03
+    /// About 44 RPM a second on a 1350-5777 RPM fan.
+    static let ramp = 0.01
 
     /// The picture of what Hold does, for the charts: an eased S, minimum fan up to 6 °C under the target, half speed
-    /// at it, full speed 8 °C over (Balanced: 52, 58, 66 °C). The PI loop, not this curve, drives the fans.
+    /// at it, full speed 8 °C over (Hold 64: 58, 64, 72 °C). The PI loop, not this curve, drives the fans.
     static func displayCurve(target: Double) -> FanCurve {
         let rise: [(Double, Double)] = [(-6, 0), (-4, 0.5 / 9), (-2, 2 / 9), (0, 0.5), (2, 0.71875), (4, 0.875), (8, 1)]
         return FanCurve(points: rise.map { .init(celsius: target + $0.0, speed: $0.1) })
@@ -233,10 +235,8 @@ nonisolated struct FanHold: Equatable, Sendable {
         (defaults.object(forKey: storageKey) as? Double).map(clamped)
     }
 
-    /// The target the fans hold now: the user's Hold, else Balanced's or Cool's fixed target, else nil (a curve drives them).
-    static func activeTarget(_ defaults: UserDefaults = .standard) -> Double? {
-        savedTarget(defaults) ?? FanCurvePreset.saved(defaults).holdTarget
-    }
+    /// The target the fans hold now: the user's Hold, else nil (a curve drives them).
+    static func activeTarget(_ defaults: UserDefaults = .standard) -> Double? { savedTarget(defaults) }
 
     /// Picks Keep; the saved curve stays as Custom but is not used while Keep is on.
     static func save(_ celsius: Double, _ defaults: UserDefaults = .standard) {
@@ -276,11 +276,11 @@ nonisolated enum FanFixed {
 }
 
 /// What Cool follows: the CPU die average and the GPU die
-/// average, each over a 20 s average, so one busy core never spins the fans up. Each goes through the curve and the
-/// higher request wins. A picked `FanSensor` replaces both with its own 20 s average while it reads. The hottest
+/// average, each over a 30 s average, so one busy core never spins the fans up. Each goes through the curve and the
+/// higher request wins. A picked `FanSensor` replaces both with its own 30 s average while it reads. The hottest
 /// single core only guards the chip: 10 s in a row at 90 °C or more forces full speed until it reads below 85 °C.
 nonisolated struct FanInput: Equatable, Sendable {
-    static let timeConstant = 20.0
+    static let timeConstant = 30.0
     static let hotCelsius = 90.0
     static let hotSeconds = 10.0
     static let releaseCelsius = 85.0
@@ -289,7 +289,7 @@ nonisolated struct FanInput: Equatable, Sendable {
 
     private(set) var cpu: Double?
     private(set) var gpu: Double?
-    /// The picked sensor and its own 20 s average. With Automatic, or while the picked sensor reads nothing, it is nil
+    /// The picked sensor and its own 30 s average. With Automatic, or while the picked sensor reads nothing, it is nil
     /// and the CPU and GPU averages drive the fans as before.
     private(set) var sensor = FanSensor.automatic
     private(set) var chosen: Double?
@@ -325,9 +325,11 @@ nonisolated struct FanInput: Equatable, Sendable {
     }
 
     /// The fan speed (0-1) the curve asks for: the higher of the two requests, or full speed while the safety holds.
-    func speed(_ curve: FanCurve) -> Double {
+    /// `warmer` reads the curve that many °C above the input, for `FanLevel`'s hysteresis.
+    func speed(_ curve: FanCurve, warmer: Double = 0) -> Double {
         if forcesFull { return 1 }
-        if let chosen { return curve.speed(at: chosen) }
-        return max(cpu.map(curve.speed(at:)) ?? 0, gpu.map(curve.speed(at:)) ?? 0)
+        let speed = { (celsius: Double) in curve.speed(at: celsius + warmer) }
+        if let chosen { return speed(chosen) }
+        return max(cpu.map(speed) ?? 0, gpu.map(speed) ?? 0)
     }
 }
