@@ -28,10 +28,8 @@ struct FanPageView: View {
     private var preset: FanCurvePreset { FanCurvePreset(rawValue: presetName ?? "") ?? .custom }
     private var custom: FanCurve { curveData.flatMap { try? JSONDecoder().decode(FanCurve.self, from: $0) } ?? .standard }
     private var curve: FanCurve { preset.curve ?? custom }
-    /// The target the chart shows: the user's Hold, else Balanced's or Cool's fixed target.
-    private var hold: Double? {
-        (holdCelsius ?? preset.holdTarget).map { min(max($0, FanHold.range.lowerBound), FanHold.range.upperBound) }
-    }
+    /// The target the chart shows: the user's Hold.
+    private var hold: Double? { holdCelsius.map { min(max($0, FanHold.range.lowerBound), FanHold.range.upperBound) } }
     private var holdRange: String { "\(Int(FanHold.range.lowerBound))-\(Int(FanHold.range.upperBound)) °C" }
     private var display: FanControlPresentation { service.display }
     private var nowCelsius: Double? { display.cpuCelsius.map(Double.init) }
@@ -166,11 +164,8 @@ private struct FanPresetCards: View {
 
     var body: some View {
         HStack(spacing: Self.gap) {
-            card(FanCurvePreset.quiet.name, selected: hold == nil && preset == .quiet,
-                 shape: .curve(FanCurvePreset.quiet.curve ?? custom)) { FanCurvePreset.quiet.pick() }
-            ForEach([FanCurvePreset.balanced, .cool], id: \.self) { pick in
-                card(pick.name, selected: hold == nil && preset == pick, shape: .hold(pick.holdTarget ?? FanHold.defaultTarget),
-                     help: "Keeps the CPU near \(Int(pick.holdTarget ?? 0)) °C") { pick.pick() }
+            ForEach([FanCurvePreset.quiet, .balanced, .cool], id: \.self) { pick in
+                card(pick.name, selected: hold == nil && preset == pick, shape: .curve(pick.curve ?? custom)) { pick.pick() }
             }
             let target = hold ?? FanHold.savedTarget() ?? FanHold.defaultTarget
             card("Hold \(Int(target)) °C", selected: hold != nil, shape: .hold(target)) { FanHold.save(target) }
@@ -180,7 +175,7 @@ private struct FanPresetCards: View {
         }
     }
 
-    private func card(_ name: String, selected: Bool, shape: FanMiniChart.Shape, help: String = "",
+    private func card(_ name: String, selected: Bool, shape: FanMiniChart.Shape,
                       pick: @escaping () -> Void) -> some View {
         Button(action: pick) {
             VStack(alignment: .leading, spacing: 6) {
@@ -200,7 +195,6 @@ private struct FanPresetCards: View {
         .overlay(RoundedRectangle(cornerRadius: SamLinearMetrics.appletGroupRadius)
             .strokeBorder(selected ? SamLinearColor.accent : SamLinearColor.line, lineWidth: selected ? 1.5 : 1))
         .focusEffectDisabled()
-        .help(help)
         .accessibilityLabel(name)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
