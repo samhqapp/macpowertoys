@@ -190,6 +190,8 @@ nonisolated struct FanControlPresentation: Equatable, Sendable {
     /// The picked sensor, and the last minute of each sensor's raw reads (one every 5 s) for the menu's trend lines.
     var sensor = FanSensor.automatic
     var history: [FanSensor: [Double]] = [:]
+    /// The "Fans react to" rows: the summaries and every key this Mac has read live, grouped.
+    var sensors: [FanSensor] = FanSensor.summaries
     /// The RPM at the chart's 0% and 100%, and where the fans run on that scale now.
     var rpmRange: ClosedRange<Double>?
     var curvePercent: Int?
@@ -203,6 +205,7 @@ nonisolated struct FanControlPresentation: Equatable, Sendable {
         self.temperatures = temperatures?.rounded
         self.sensor = sensor
         self.history = history
+        sensors = FanSensor.menu(keys: FanSensorCatalog.known)
         rpmRange = snapshot?.rpmRange
         curvePercent = snapshot?.curvePercent
         rpm = snapshot?.averageRPM.map { $0.formatted() + " RPM" } ?? "— RPM"
@@ -501,14 +504,15 @@ final class FanControlService {
             let now = ContinuousClock.now
             input.update(reading, sensor: sensor, elapsed: lastTemperatureRead.map { (now - $0) / .seconds(1) } ?? 1)
             lastTemperatureRead = now
-            for sensor in FanSensor.allCases {
+            for sensor in FanSensor.summaries + reading.keys.keys.map(FanSensor.key) {
                 guard let celsius = reading.celsius(sensor) else { continue }
                 // One write: `history[sensor]?.removeFirst(history...)` read `history` while modifying it and trapped.
                 history[sensor] = Array(((history[sensor] ?? []) + [celsius]).suffix(Self.historyLength))
             }
             inputName = input.driving?.name ?? FanInput.cpuName
             cpuCelsius = input.driving?.celsius
-            temperatures = FanTemperatures(cpu: input.cpu, gpu: input.gpu, hottest: reading.hottest, others: reading.others)
+            temperatures = FanTemperatures(cpu: input.cpu, gpu: input.gpu, hottest: reading.hottest, others: reading.others,
+                                           keys: reading.keys)
         }
         guard readsFans else { return }
         if let result {

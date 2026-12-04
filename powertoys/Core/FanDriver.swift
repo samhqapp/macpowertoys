@@ -193,10 +193,11 @@ nonisolated enum FanDriver {
 
     /// One tick of `FanInput`: the driving average, the hottest-core safety, and the speed the saved curve asks for.
     private static func readInput(_ smc: SMCSession) throws -> (celsius: Double, forced: Bool, speed: Double) {
-        let reading = CPUTemperatureSensor.read(smc)
+        let sensor = FanSensor.saved()
+        let reading = CPUTemperatureSensor.read(smc, sensor: sensor)
         guard reading.cpu != nil else { throw FanError("No CPU temperature sensor was found.") }
         var next = input ?? FanInput()
-        next.update(reading, sensor: FanSensor.saved(), elapsed: tick)
+        next.update(reading, sensor: sensor, elapsed: tick)
         if next.forcesFull != (input?.forcesFull ?? false) {
             log(next.forcesFull ? "Fan: one core held \(Int(FanInput.hotCelsius)) °C for \(Int(FanInput.hotSeconds)) s, full speed"
                                 : "Fan: hottest core under \(Int(FanInput.releaseCelsius)) °C, back to the curve")
