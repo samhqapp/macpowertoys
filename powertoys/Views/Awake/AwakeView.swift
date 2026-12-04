@@ -97,7 +97,7 @@ private struct AwakeStatusRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: SamLinearMetrics.appletCaptionBelow) {
             SamLinearAppletSection("Status") {
-                // shortcut: SamLinearAppletRow 1.2.1 has a String label only; use it once it takes a status dot.
+                // shortcut: SamLinearAppletRow (SamUI 2.4.7) has a String label only; use it once it takes a status dot.
                 HStack(spacing: SamLinearMetrics.appletRowGap) {
                     SamStatus(service.statusText, state: service.isActive ? .online : .offline, textRole: .row)
                         .monospacedDigit()
