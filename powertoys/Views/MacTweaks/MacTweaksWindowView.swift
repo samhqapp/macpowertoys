@@ -172,7 +172,7 @@ struct MacTweaksWindowView: View {
     @State private var micLock = MicLockService.shared
     @State private var meter = MicInputLevelMonitor()
     @State private var awake = AwakeService.shared
-    @State private var opensAtLogin = false
+    private var opensAtLogin: Bool { LoginItemStatus.shared.status == .enabled }
     @State private var audioRevive = AudioReviveService()
     @State private var isWindowVisible = false
 
@@ -209,7 +209,7 @@ struct MacTweaksWindowView: View {
         .task {
             await Task.yield()
             micLock.setWindowOpen(true)
-            opensAtLogin = SMAppService.mainApp.status == .enabled
+            await LoginItemStatus.shared.refresh()
         }
         .onDisappear {
             noticeTask?.cancel()
@@ -218,7 +218,7 @@ struct MacTweaksWindowView: View {
             micLock.setWindowOpen(false)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            opensAtLogin = SMAppService.mainApp.status == .enabled
+            Task { await LoginItemStatus.shared.refresh() }
             preferenceRevision &+= 1
             if selectedPage == "input" && isWindowVisible { meter.refreshPermission() }
         }
@@ -933,17 +933,19 @@ struct MacTweaksWindowView: View {
     }
 
     private func setOpenAtLogin(_ enabled: Bool) {
-        do {
-            if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-            opensAtLogin = SMAppService.mainApp.status == .enabled
-            if SMAppService.mainApp.status == .requiresApproval {
-                PermissionCenter.shared.openLoginItems()
-            } else {
-                showNotice(.init(message: "Login setting saved."))
+        Task {
+            do {
+                if enabled { try SMAppService.mainApp.register() } else { try await SMAppService.mainApp.unregister() }
+                await LoginItemStatus.shared.refresh()
+                if LoginItemStatus.shared.status == .requiresApproval {
+                    PermissionCenter.shared.openLoginItems()
+                } else {
+                    showNotice(.init(message: "Login setting saved."))
+                }
+            } catch {
+                await LoginItemStatus.shared.refresh()
+                showError("Could not change Login Items: \(error.localizedDescription)")
             }
-        } catch {
-            opensAtLogin = SMAppService.mainApp.status == .enabled
-            showError("Could not change Login Items: \(error.localizedDescription)")
         }
     }
 

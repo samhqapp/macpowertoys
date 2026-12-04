@@ -134,7 +134,8 @@ final class FanHelperService {
 
     /// Older builds registered the helper as an SMAppService daemon and as a NetToys login item. Remove both
     /// once, so only the blessed daemon runs. Safe to call on every launch.
-    nonisolated static func retireLegacyRegistrations() async {
+    /// `@concurrent`: each `status` is a blocking call to smd (about 65 ms at launch), so it must not run on the main actor.
+    @concurrent nonisolated static func retireLegacyRegistrations() async {
         guard !AppRuntime.isRunningTests else { return }
         if DemoMode.blocks("fan.helper.retire") { return }
         let items = [SMAppService.daemon(plistName: MacPowerToysHelperContract.legacyDaemonPlistName),
