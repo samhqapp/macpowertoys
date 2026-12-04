@@ -233,12 +233,6 @@ private struct MacTweaksTimingField: View {
 
 }
 
-struct MacTweaksRowDivider: View {
-    var body: some View {
-        Rectangle().fill(SamColor.lineSoft).frame(height: 1).padding(.leading, SamMetrics.cardPadding)
-    }
-}
-
 enum MacTweaksPreferenceValue {
     static func label(for selection: Int, field: TweakPreferenceField) -> String {
         if selection == -1 { return "Default\(field.defaultLabel.map { " (\($0))" } ?? "")" }

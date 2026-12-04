@@ -210,15 +210,3 @@ private final class DiagnosticsCapturePanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 }
-
-struct DiagnosticsMainMenuWindow: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { WindowView() }
-    func updateNSView(_ nsView: NSView, context: Context) {}
-
-    private final class WindowView: NSView {
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            if let window { DiagnosticsMenuPanels.shared.mainWindow = window }
-        }
-    }
-}
