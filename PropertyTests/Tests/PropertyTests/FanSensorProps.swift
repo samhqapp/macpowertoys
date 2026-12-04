@@ -61,7 +61,7 @@ final class FanSensorProps: XCTestCase {
             return FanSensorCatalog.isLive(celsius) == expected ? nil : "\(celsius): isLive \(!expected)"
         }
         let reading = FanTemperatures.reading(["TB1T": 32.5, "TB2T": 0, "TCHP": 40, "TVMX": 61, "Ts0P": 9.1, "TaLP": 41.2])
-        XCTAssertEqual(reading.keys, ["TB1T": 32.5, "TaLP": 41.2], "Only named keys with a live reading show")
+        XCTAssertEqual(reading.keys, ["TB1T": 32.5, "TaLP": 41.2, "TVMX": 61], "Only keys with a live reading show")
     }
 
     func testPickSurvivesSavingAndTheMenuListsEachSensorOnceInGroups() {

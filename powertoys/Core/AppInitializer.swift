@@ -104,6 +104,7 @@ final class AppInitializer {
         await FanHelperService.retireLegacyRegistrations()
         guard !Task.isCancelled else { return }
         Task { await FanControlService.shared.restoreSavedPreset() }
+        FanMonitor.shared.start()
         await LocalChangeHistory.shared.restore()
         guard !Task.isCancelled else { return }
         let hasContinuousJobs = await RcloneJobManager.hasPersistedContinuousJobs()
@@ -171,6 +172,7 @@ final class AppInitializer {
         IndividualMenuBarController.shared.stop()
         PortmanMenuController.shared.stop()
         MicLockService.shared.stop()
+        FanMonitor.shared.stop()
     }
 
     private func runShutdownStep(
