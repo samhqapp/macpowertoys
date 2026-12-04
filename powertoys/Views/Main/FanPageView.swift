@@ -12,6 +12,17 @@ struct FanPageView: View {
     @AppStorage(FanCurve.storageKey) private var curveData: Data?
     @AppStorage(FanCurvePreset.storageKey) private var presetName: String?
     @AppStorage(FanHold.storageKey) private var holdCelsius: Double?
+    @State private var howToOpen = false
+
+    static let manual = [ToolManualSection(title: title, steps: [
+        SamLinearChecklistStep("square.grid.2x2", "Pick a preset: Quiet, Balanced, Cool, Hold, or Custom."),
+        SamLinearChecklistStep("hand.draw", "On Custom, drag the points to set your own curve. Double-click a point to type exact values."),
+        SamLinearChecklistStep("plus.circle", "Right-click the line to add or remove a point."),
+        SamLinearChecklistStep("thermometer.medium", "On Hold, drag the line or type 40-70 °C to pick the heat the fans keep."),
+    ], notes: [
+        "When the hottest core stays at 90 °C for 10 seconds, the fans run at full speed.",
+        "Quit puts the fans back on Auto.",
+    ])]
 
     private var preset: FanCurvePreset { FanCurvePreset(rawValue: presetName ?? "") ?? .custom }
     private var custom: FanCurve { curveData.flatMap { try? JSONDecoder().decode(FanCurve.self, from: $0) } ?? .standard }
@@ -87,7 +98,7 @@ struct FanPageView: View {
                 SamLinearAppletRow("Now", value: nowText, systemImage: "thermometer.medium")
             }
             FanPresetCards(preset: preset, hold: holdCelsius == nil ? nil : hold, custom: custom)
-        } footer: { EmptyView() }
+        } footer: { ToolHowToUse(manual: Self.manual, isExpanded: $howToOpen) }
     }
 
     private var nowText: String {
