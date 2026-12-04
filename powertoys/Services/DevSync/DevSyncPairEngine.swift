@@ -886,9 +886,7 @@ actor DevSyncPairEngine {
         activeGeneration = generation
         guard let output = await plan(for: generation.projectID, paths: generation.paths, fullScan: generation.requiresFullScan),
               let project = projectValues.first(where: { $0.id == generation.projectID }) else {
-            let plannable = projectValues.first { $0.id == generation.projectID }
-                .map { !$0.explicitlyExcluded && $0.residency != .externalResident } ?? false
-            if plannable, internalRoot != nil, externalRoot != nil {
+            if DevSyncRules.requeuesUnplanned(projectValues.first { $0.id == generation.projectID }, rootsAvailable: internalRoot != nil && externalRoot != nil) {
                 await scheduler.requeue(generation)
             } else {
                 await scheduler.complete(projectID: generation.projectID)

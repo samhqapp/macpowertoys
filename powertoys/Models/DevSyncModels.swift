@@ -705,7 +705,8 @@ nonisolated struct DevFileSignature: Codable, Equatable, Hashable, Sendable {
             guard let mine = modificationTimeNanoseconds, let theirs = other.modificationTimeNanoseconds else {
                 return modificationTimeNanoseconds == other.modificationTimeNanoseconds
             }
-            return abs(mine - theirs) <= toleranceNanoseconds
+            let (difference, overflow) = mine.subtractingReportingOverflow(theirs)
+            return !overflow && toleranceNanoseconds >= 0 && difference.magnitude <= UInt64(toleranceNanoseconds)
         }
     }
 }
@@ -1446,7 +1447,7 @@ nonisolated enum DevRelativePath {
     static func isSafe(_ path: String) -> Bool {
         guard !path.isEmpty, !path.hasPrefix("/"), !path.contains("\0") else { return false }
         let components = path.split(separator: "/", omittingEmptySubsequences: false)
-        return !components.contains { $0 == ".." || $0.isEmpty }
+        return !components.contains { $0 == ".." || $0 == "." || $0.isEmpty }
     }
 
     static func components(_ path: String) -> [String] {
