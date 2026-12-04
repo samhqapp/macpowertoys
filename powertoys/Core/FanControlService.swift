@@ -502,8 +502,8 @@ final class FanControlService {
             lastTemperatureRead = now
             for sensor in FanSensor.allCases {
                 guard let celsius = reading.celsius(sensor) else { continue }
-                history[sensor, default: []].append(celsius)
-                history[sensor]?.removeFirst(max((history[sensor]?.count ?? 0) - Self.historyLength, 0))
+                // One write: `history[sensor]?.removeFirst(history...)` read `history` while modifying it and trapped.
+                history[sensor] = Array(((history[sensor] ?? []) + [celsius]).suffix(Self.historyLength))
             }
             inputName = input.driving?.name ?? FanInput.cpuName
             cpuCelsius = input.driving?.celsius

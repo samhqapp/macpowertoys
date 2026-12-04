@@ -829,7 +829,7 @@
 			repositoryURL = "https://github.com/samhqapp/indiecrumb-swift";
 			requirement = {
 				kind = upToNextMinorVersion;
-				minimumVersion = 0.3.6;
+				minimumVersion = 0.3.7;
 			};
 		};
 		B3000000000000000000001D /* XCRemoteSwiftPackageReference "sam-permissions" */ = {
