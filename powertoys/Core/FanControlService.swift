@@ -479,6 +479,7 @@ final class FanControlService {
 
     /// Saves what the fans follow. The driver reads it on its next tick; the page's reading switches now.
     func select(sensor: FanSensor) {
+        if DemoMode.blocks("fan.sensor") { return }
         sensor.save()
         self.sensor = sensor
         if let last = temperatures { input.update(last, sensor: sensor, elapsed: 0) }
