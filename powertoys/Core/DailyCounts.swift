@@ -15,8 +15,12 @@ enum DailyCounts {
     private static let usage = Usage(core)
     private static let crashes = CrashReporter(core)
 
+    /// Test hosts share the app's bundle id: they must not count launches, catch crashes, or show the crash alert.
+    static var runsInThisProcess: Bool { !AppRuntime.isRunningTests }
+
     /// Pings when due and checks every hour; sends nothing while the switch is off.
     static func start() {
+        guard runsInThisProcess else { return }
         usage.countActivations()
         #if MPT_PRO && MPT_PRO_LICENSE && canImport(AppLicense)
         // Usage calls this from its utility queue. The license check is main-actor isolated.
@@ -28,6 +32,7 @@ enum DailyCounts {
 
     /// After a crash, the next launch asks; a report is sent only when the person presses Send.
     @MainActor static func askAboutCrashes() {
+        guard runsInThisProcess else { return }
         CrashAsk.start(crashes, core: core, commit: Bundle.main.object(forInfoDictionaryKey: "MPTSourceCommit") as? String)
     }
 
