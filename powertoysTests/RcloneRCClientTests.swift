@@ -167,13 +167,11 @@ final class RcloneRCClientTests: XCTestCase {
         XCTAssertFalse(option.hidden)
     }
 
-    func testHealthRemoteAndCapacityResponsesDecodeNumericShapes() async throws {
+    func testRemoteResponsesDecode() async throws {
         var paths: [String] = []
         URLProtocolStub.handler = { request in
             paths.append(request.url?.path ?? "")
             switch request.url?.path {
-            case "/rc/noop":
-                return try Self.response(for: request, json: [:])
             case "/config/listremotes":
                 return try Self.response(for: request, json: ["remotes": ["archive:", "photos:"]])
             case "/config/dump":
@@ -182,8 +180,6 @@ final class RcloneRCClientTests: XCTestCase {
                     "photos": ["type": "drive"],
                     "invalid": "not-a-dictionary"
                 ])
-            case "/operations/about":
-                return try Self.response(for: request, json: ["total": 1_000, "used": 250.0, "free": 750])
             default:
                 XCTFail("Unexpected path: \(request.url?.path ?? "nil")")
                 return try Self.response(for: request, json: [:])
@@ -191,16 +187,11 @@ final class RcloneRCClientTests: XCTestCase {
         }
 
         let client = makeClient()
-        try await client.ping()
         let remotes = try await client.listRemotes()
         let types = try await client.remoteTypes()
         XCTAssertEqual(remotes, ["archive:", "photos:"])
         XCTAssertEqual(types, ["archive": "s3", "photos": "drive"])
-        let capacity = try await client.about(fs: "archive:")
-        XCTAssertEqual(capacity.total, 1_000)
-        XCTAssertEqual(capacity.used, 250)
-        XCTAssertEqual(capacity.free, 750)
-        XCTAssertEqual(paths, ["/rc/noop", "/config/listremotes", "/config/dump", "/operations/about"])
+        XCTAssertEqual(paths, ["/config/listremotes", "/config/dump"])
     }
 
     func testProvidersSortByDescriptionAndRejectMissingSchema() async throws {
@@ -252,7 +243,8 @@ final class RcloneRCClientTests: XCTestCase {
     func testMissingJobIDReturnsDecodingError() async throws {
         URLProtocolStub.handler = { request in try Self.response(for: request, json: [:]) }
         do {
-            _ = try await makeClient().startSizeJob(fs: "/source", excludePatterns: [])
+            _ = try await makeClient().startJob(endpoint: "sync/copy", srcFs: "/source", dstFs: "archive:", group: "job/one",
+                                                excludePatterns: [], config: [:])
             XCTFail("Expected a missing job ID error")
         } catch let error as RcloneRCError {
             XCTAssertEqual(error.errorDescription, "Unexpected response from rclone: missing jobid")
@@ -380,7 +372,7 @@ final class RcloneRCClientTests: XCTestCase {
             try Self.response(for: request, status: 401, json: ["error": "bad credentials"])
         }
         do {
-            try await makeClient().ping()
+            _ = try await makeClient().listRemotes()
             XCTFail("Expected HTTP failure")
         } catch let error as RcloneRCError {
             XCTAssertEqual(error.errorDescription, "bad credentials")
@@ -388,7 +380,7 @@ final class RcloneRCClientTests: XCTestCase {
 
         URLProtocolStub.handler = { _ in throw URLError(.cannotConnectToHost) }
         do {
-            try await makeClient().ping()
+            _ = try await makeClient().listRemotes()
             XCTFail("Expected reachability failure")
         } catch let error as RcloneRCError {
             XCTAssertEqual(error.errorDescription, "The rclone daemon is not reachable.")
@@ -408,28 +400,6 @@ final class RcloneRCClientTests: XCTestCase {
             group: "job/move", operation: .move
         )
         XCTAssertEqual(jobID, 9)
-    }
-
-    func testDragDownloadReusesAuthenticationAndRemovesFailedOutput() async throws {
-        let directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("tmp/redesign/audit-cloudsync/drag-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let expectedAuth = "Basic " + Data("fixture:session".utf8).base64EncodedString()
-        URLProtocolStub.handler = { request in
-            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), expectedAuth)
-            if request.url?.path == "/operations/copyfile" {
-                return try Self.response(for: request, status: 401, json: ["error": "rejected"])
-            }
-            return try Self.response(for: request, json: [:])
-        }
-        let item = RemoteFileDragItem(client: makeClient(credentials: .init(username: "fixture", password: "session")),
-                                      srcFs: "fixture:", srcRemote: "one.txt", fileName: "one.txt")
-        do {
-            _ = try await item.download(to: directory)
-            XCTFail("A rejected job must fail the export")
-        } catch {
-            XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
-        }
     }
 
     private func makeClient(credentials: RcloneRCCredentials? = nil) -> RcloneRCClient {

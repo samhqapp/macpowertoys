@@ -58,15 +58,6 @@ enum ToolCategory: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var icon: String {
-        switch self {
-        case .all: return "square.grid.2x2"
-        case .dev: return "hammer"
-        case .text: return "textformat"
-        case .files: return "folder"
-        case .system: return "gearshape.2"
-        }
-    }
 }
 
 // MARK: - Cloud Sync Tool

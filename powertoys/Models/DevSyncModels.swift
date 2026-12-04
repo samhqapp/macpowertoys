@@ -150,13 +150,6 @@ nonisolated enum DevSyncPairState: String, Codable, Sendable {
         case .disabled: return .secondary
         }
     }
-
-    var isActive: Bool {
-        switch self {
-        case .initializing, .idle, .debouncing, .planning, .transferring, .verifying: return true
-        default: return false
-        }
-    }
 }
 
 nonisolated enum DevProjectState: String, Codable, Sendable {
@@ -235,16 +228,6 @@ nonisolated enum DevManagedLinkState: String, Codable, Sendable {
     case missing
     case replaced
     case wrongTarget
-
-    var displayName: String {
-        switch self {
-        case .healthy: return "Linked"
-        case .offline: return "Offline"
-        case .missing: return "Link missing"
-        case .replaced: return "Path collision"
-        case .wrongTarget: return "Wrong target"
-        }
-    }
 }
 
 // MARK: - Pair and configuration
@@ -645,10 +628,6 @@ nonisolated struct DevProject: Codable, Identifiable, Equatable, Sendable {
     var isRootUnit: Bool { relativePath.isEmpty }
 
     var displayName: String { isRootUnit ? "Everything else" : name }
-
-    var normalizedRelativePath: String {
-        DevRelativePath.normalizedKey(relativePath)
-    }
 }
 
 nonisolated enum DevCandidateKind: String, Codable, Sendable {
@@ -763,8 +742,6 @@ nonisolated struct DevTombstone: Codable, Identifiable, Equatable, Sendable {
     var expiresAt: Date
 
     var id: String { "\(projectID.uuidString):\(relativePath)" }
-
-    var observedOnBothSides: Bool { observedInternal && observedExternal }
 }
 
 nonisolated enum DevDirtyReason: String, Codable, Sendable {
@@ -952,27 +929,6 @@ nonisolated enum DevFilePolicyReason: String, Codable, CaseIterable, Sendable {
     case buildOutputExclusion
     case datalessPlaceholder
     case defaultInclusion
-
-    var displayName: String {
-        switch self {
-        case .unsupportedObjectType: return "Unsupported object type"
-        case .cloudSyncInternalPath: return "RSync UI system path"
-        case .managedLink: return "Managed link"
-        case .separateProject: return "Separate project"
-        case .explicitUserInclude: return "Included by rule"
-        case .explicitUserExclude: return "Excluded by rule"
-        case .sensitiveOverride: return "Sensitive override"
-        case .sensitiveSizeGuard: return "Larger than the sensitive size guard"
-        case .requiredGitMetadata: return "Git metadata"
-        case .transientGitLock: return "Transient Git lock"
-        case .gitTracked: return "Tracked by Git"
-        case .gitIgnored: return "Ignored by Git"
-        case .commonExclusion: return "Common cache or dependency"
-        case .buildOutputExclusion: return "Build output"
-        case .datalessPlaceholder: return "Not downloaded"
-        case .defaultInclusion: return "Project file"
-        }
-    }
 }
 
 nonisolated struct DevFilePolicyDecision: Codable, Equatable, Sendable {
@@ -1411,8 +1367,6 @@ nonisolated enum DevSyncDefaults {
     static let historyDirectoryName = ".cloudsync-history"
     static let conflictsDirectoryName = ".cloudsync-conflicts"
     static let managedLinkAttributeName = "com.surajmandal.macpowertoys.devsync-link"
-    static let projectIgnoreFileName = ".cloudsyncignore"
-
     static let systemDirectoryNames: Set<String> = [
         systemDirectoryName, partialDirectoryName, stagingDirectoryName,
         historyDirectoryName, conflictsDirectoryName
@@ -1459,10 +1413,6 @@ nonisolated enum DevSyncDefaults {
         "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "Cargo.lock", "go.sum",
         "Podfile.lock", "Gemfile.lock", "composer.lock", "Package.resolved",
         "gradle.lockfile", ".terraform.lock.hcl"
-    ]
-
-    static let transientGitLockPatterns: [String] = [
-        "index.lock", "HEAD.lock", "config.lock", "packed-refs.lock", "shallow.lock", "*.lock", "tmp_*"
     ]
 
     static let volatileFilePatterns: [String] = [
