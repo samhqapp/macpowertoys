@@ -114,7 +114,7 @@ struct TrayPopoverView: View {
         case .home:
             TrayHomeView(toolIDs: preparedHomeTools)
         case .cloudSync:
-            CloudSyncTrayView(jobs: $cloudJobs)
+            ProPackage.gate("rclone", panel: true, AnyView(CloudSyncTrayView(jobs: $cloudJobs)))
         case .inputDevices:
             InputDevicesTrayView()
         case .openWith:
@@ -307,7 +307,7 @@ struct IndividualToolMenuPanel: View {
     private var content: some View {
         switch tool {
         case .cloudSync:
-            CloudSyncTrayView(jobs: $cloudJobs, showsOpenKey: false)
+            ProPackage.gate("rclone", panel: true, AnyView(CloudSyncTrayView(jobs: $cloudJobs, showsOpenKey: false)))
         case .awake:
             AwakeTrayRow()
         case .colorPicker:
