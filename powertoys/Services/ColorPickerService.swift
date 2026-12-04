@@ -39,7 +39,6 @@ final class ColorPickerService {
     private let selectedProjectKey = "color-picker.selected-project.v1"
     private let formatKey = "color-picker.format.v1"
     private let maximumHistory = 100
-    @ObservationIgnored private var persistenceTask: Task<Void, Error>?
 
     init(defaults: UserDefaults = .standard, sampler: any ColorSampling = NSColorSampler(),
          pasteboard: NSPasteboard = .general) {
@@ -273,27 +272,24 @@ final class ColorPickerService {
     }
 
     func flushPersistence() async throws {
-        // A fresh snapshot makes Retry use the retained current state.
-        save()
-        try await persistenceTask?.value
+        try persist()
     }
 
+    // Saves on main at each change: a few KB into the in-memory defaults, so quit never waits on a
+    // background task that a busy thread pool or low priority can hold past the shutdown deadline.
     private func save() {
-        let history = history
-        let projects = projects
-        // UserDefaults is thread-safe; the task chain orders snapshot writes.
-        nonisolated(unsafe) let defaults = defaults
-        let historyKey = historyKey
-        let projectsKey = projectsKey
-        let previous = persistenceTask
-        persistenceTask = Task.detached(priority: .utility) {
-            // A failed older snapshot must not prevent a newer save or retry.
-            _ = await previous?.result
-            let historyData = try JSONEncoder().encode(history)
-            let projectsData = try JSONEncoder().encode(projects)
-            defaults.set(historyData, forKey: historyKey)
-            defaults.set(projectsData, forKey: projectsKey)
+        do {
+            try persist()
+        } catch {
+            LogManager.shared.error("Color Picker could not save: \(error.localizedDescription)", source: "ColorPicker")
         }
+    }
+
+    private func persist() throws {
+        let historyData = try JSONEncoder().encode(history)
+        let projectsData = try JSONEncoder().encode(projects)
+        defaults.set(historyData, forKey: historyKey)
+        defaults.set(projectsData, forKey: projectsKey)
     }
 
     private func saveProjects() { save() }

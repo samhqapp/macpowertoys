@@ -1488,7 +1488,7 @@ final class RcloneJobManager {
 
     private func loadPersistedJobs() async {
         guard !loadedPersistedJobs else { return }
-        let task = loadJobsTask ?? Task.detached(priority: .utility) {
+        let task = loadJobsTask ?? Task.detached(priority: .userInitiated) {
             guard let data = try? Data(contentsOf: AppDataLocation.transfersURL) else {
                 return [TransferJobSnapshot]()
             }
@@ -1538,7 +1538,8 @@ final class RcloneJobManager {
         let revision = transferRevision
         let writer = transferWriter
         let url = AppDataLocation.transfersURL
-        try await Task.detached(priority: .utility) {
+        // Quit waits on this save; utility work can starve for seconds on a busy Mac.
+        try await Task.detached(priority: .userInitiated) {
             let data = try JSONEncoder().encode(snapshots)
             try await writer.write(data, revision: revision, to: url)
         }.value
