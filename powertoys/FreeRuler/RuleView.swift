@@ -1,9 +1,5 @@
 import Cocoa
 
-#if DEBUG
-import SwiftUI
-#endif
-
 let rulerSettingsContextMenuItemIdentifier = NSUserInterfaceItemIdentifier("ruler-settings-context-menu-item")
 
 protocol RulerContextMenuActivating: AnyObject {
@@ -411,7 +407,6 @@ class RuleView: NSView {
     }
     private var resizeHandleView: ResizeHandleView?
     private var unitLabelView: UnitLabelView?
-    private var borderView: RulerBorderView?
 
     var trackingArea: NSTrackingArea?
     let trackingAreaOptions: NSTrackingArea.Options = [
@@ -469,7 +464,6 @@ class RuleView: NSView {
         updateUnitLabelFrame()
         updateResizeHandleVisibility()
         updateUnitLabelVisibility()
-        updateBorderFrame()
     }
 
     func installResizeHandle(for orientation: Orientation) {
@@ -487,13 +481,6 @@ class RuleView: NSView {
         updateUnitLabelVisibility()
     }
 
-    func drawMouseTick(at mouseLoc: NSPoint) {
-        // required override
-        // TODO: is there a better way to do this, maybe via a protocol?
-        // AppDelegate needs to be able to infer that any RulerView has this method
-        fatalError("RuleView subclass must override drawMouseTick method.")
-    }
-
     func redrawForPreferenceChange() {
         updateResizeHandleFrame()
         updateUnitLabelFrame()
@@ -502,28 +489,6 @@ class RuleView: NSView {
         setNeedsDisplay(visibleRect)
         resizeHandleView?.needsDisplay = true
         unitLabelView?.needsDisplay = true
-        borderView?.needsDisplay = true
-    }
-
-    func installWindowBorder() {
-        if borderView == nil {
-            let view = RulerBorderView(frame: bounds)
-            view.borderOpacity = settingsOverride?.borderOpacity ?? prefs.borderOpacity
-            view.autoresizingMask = [.width, .height]
-            addSubview(view, positioned: .above, relativeTo: nil)
-            borderView = view
-        }
-
-        updateBorderFrame()
-        borderView?.needsDisplay = true
-    }
-
-    var windowWidth: CGFloat {
-        return self.window?.frame.width ?? bounds.width
-    }
-
-    var windowHeight: CGFloat {
-        return self.window?.frame.height ?? bounds.height
     }
 
     var showMouseTick: Bool = true {
@@ -551,7 +516,6 @@ class RuleView: NSView {
     var settingsOverride: RulerSettings? {
         didSet {
             color = RulerColors(customFill: settingsOverride?.rulerColor)
-            borderView?.borderOpacity = settingsOverride?.borderOpacity ?? prefs.borderOpacity
             redrawForPreferenceChange()
         }
     }
@@ -652,10 +616,6 @@ class RuleView: NSView {
         unitLabelView.frame = unitLabelView.frame(in: bounds, zeroCorner: zeroCorner)
     }
 
-    private func updateBorderFrame() {
-        borderView?.frame = bounds
-    }
-
     private func unitLabel() -> NSAttributedString {
         return NSAttributedString(
             string: getUnitLabel(),
@@ -725,333 +685,4 @@ extension NSColor {
     }
 }
 
-#if DEBUG
-private let mouseTickLabelPreviewRulerLength: CGFloat = 260
-private let mouseTickLabelPreviewMouseRange = -10...(mouseTickLabelPreviewRulerLength + 10)
-
-private struct MouseTickRulePreview: NSViewRepresentable {
-    let orientation: Orientation
-    let zeroCorner: ZeroCorner
-    let mouseX: CGFloat
-    let mouseY: CGFloat
-    let rulerLength: CGFloat
-
-    func makeNSView(context: Context) -> RuleView {
-        let view: RuleView
-        switch orientation {
-        case .horizontal:
-            view = MouseTickPreviewHorizontalRule(
-                frame: NSRect(x: 0, y: 0, width: rulerLength, height: Ruler.thickness)
-            )
-        case .vertical:
-            view = MouseTickPreviewVerticalRule(
-                frame: NSRect(x: 0, y: 0, width: Ruler.thickness, height: rulerLength)
-            )
-        }
-
-        view.color = RulerColors(
-            customFill: NSColor(calibratedRed: 0.94, green: 0.82, blue: 0.54, alpha: 1)
-        )
-        view.showMouseTick = true
-        view.installWindowBorder()
-        view.setAccessibilityElement(false)
-        configure(view)
-        return view
-    }
-
-    func updateNSView(_ view: RuleView, context: Context) {
-        configure(view)
-    }
-
-    private func configure(_ view: RuleView) {
-        switch view {
-        case let horizontalRule as MouseTickPreviewHorizontalRule:
-            horizontalRule.previewZeroCorner = zeroCorner
-            horizontalRule.mouseTickX = localMousePosition(for: mouseX)
-        case let verticalRule as MouseTickPreviewVerticalRule:
-            verticalRule.previewZeroCorner = zeroCorner
-            verticalRule.mouseTickY = localMousePosition(for: mouseY)
-        default:
-            assertionFailure("Mouse tick preview must host a concrete preview ruler")
-        }
-
-        view.redrawForPreferenceChange()
-        view.layoutSubtreeIfNeeded()
-        view.needsDisplay = true
-    }
-
-    private func localMousePosition(for measurement: CGFloat) -> CGFloat {
-        let growthDirection = ZeroCornerGeometry(zeroCorner: zeroCorner)
-            .growthDirection(for: orientation)
-
-        switch growthDirection {
-        case .positive:
-            return measurement
-        case .negative:
-            return rulerLength - measurement
-        }
-    }
-}
-
-private final class MouseTickPreviewHorizontalRule: HorizontalRule {
-    var previewZeroCorner: ZeroCorner = .topLeft
-
-    override var unit: Unit {
-        .pixels
-    }
-
-    override var zeroCorner: ZeroCorner {
-        previewZeroCorner
-    }
-
-    override var windowWidth: CGFloat {
-        bounds.width
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        super.draw(bounds)
-    }
-}
-
-private final class MouseTickPreviewVerticalRule: VerticalRule {
-    var previewZeroCorner: ZeroCorner = .topLeft
-
-    override var unit: Unit {
-        .pixels
-    }
-
-    override var zeroCorner: ZeroCorner {
-        previewZeroCorner
-    }
-
-    override var windowHeight: CGFloat {
-        bounds.height
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        super.draw(bounds)
-    }
-}
-
-private struct MouseTickLabelOffsetPreview: View {
-    let mouseX: CGFloat
-    let mouseY: CGFloat
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            MouseTickLabelOffsetPreviewHeading(mouseX: mouseX, mouseY: mouseY)
-
-            MouseTickLabelOffsetPreviewGrid(
-                mouseX: mouseX,
-                mouseY: mouseY
-            )
-        }
-        .padding()
-    }
-}
-
-private struct MouseTickLabelOffsetPreviewHeading: View {
-    let mouseX: CGFloat
-    let mouseY: CGFloat
-
-    var body: some View {
-        Text("Mouse Tick Label Offsets (mouseX: \(Int(mouseX)), mouseY: \(Int(mouseY)))")
-            .font(.headline)
-    }
-}
-
-private struct MouseTickLabelOffsetPreviewGrid: View {
-    let mouseX: CGFloat
-    let mouseY: CGFloat
-
-    private let cellSize = CGSize(
-        width: mouseTickLabelPreviewRulerLength + Ruler.thickness,
-        height: mouseTickLabelPreviewRulerLength + Ruler.thickness
-    )
-    private let cases: [(name: String, zeroCorner: ZeroCorner)] = [
-        ("Top Left", .topLeft),
-        ("Top Right", .topRight),
-        ("Bottom Left", .bottomLeft),
-        ("Bottom Right", .bottomRight),
-    ]
-
-    var body: some View {
-        LazyVGrid(
-            columns: [
-                GridItem(.fixed(cellSize.width), spacing: 24),
-                GridItem(.fixed(cellSize.width), spacing: 24),
-            ],
-            alignment: .leading,
-            spacing: 22
-        ) {
-            ForEach(cases, id: \.name) { testCase in
-                cornerPreview(name: testCase.name, zeroCorner: testCase.zeroCorner)
-            }
-        }
-    }
-
-    private func cornerPreview(name: String, zeroCorner: ZeroCorner) -> some View {
-        MouseTickLabelCornerPreview(
-            name: name,
-            zeroCorner: zeroCorner,
-            rulerLength: mouseTickLabelPreviewRulerLength,
-            mouseX: mouseX,
-            mouseY: mouseY
-        )
-    }
-}
-
-private struct MouseTickLabelCornerPreview: View {
-    let name: String
-    let zeroCorner: ZeroCorner
-    let rulerLength: CGFloat
-    let mouseX: CGFloat
-    let mouseY: CGFloat
-
-    private var thickness: CGFloat {
-        Ruler.thickness
-    }
-
-    var body: some View {
-        VStack(alignment: .center, spacing: 8) {
-            Text(name)
-                .font(.caption)
-
-            ZStack(alignment: .topLeading) {
-                MouseTickRulePreview(
-                    orientation: .horizontal,
-                    zeroCorner: zeroCorner,
-                    mouseX: mouseX,
-                    mouseY: mouseY,
-                    rulerLength: rulerLength
-                )
-                .frame(width: rulerLength, height: thickness)
-                .position(x: horizontalCenter.x, y: horizontalCenter.y)
-
-                MouseTickRulePreview(
-                    orientation: .vertical,
-                    zeroCorner: zeroCorner,
-                    mouseX: mouseX,
-                    mouseY: mouseY,
-                    rulerLength: rulerLength
-                )
-                .frame(width: thickness, height: rulerLength)
-                .position(x: verticalCenter.x, y: verticalCenter.y)
-            }
-            .frame(
-                width: rulerLength + thickness,
-                height: rulerLength + thickness
-            )
-        }
-    }
-
-    private var horizontalCenter: CGPoint {
-        switch zeroCorner {
-        case .topLeft:
-            return CGPoint(x: thickness + (rulerLength / 2), y: thickness / 2)
-        case .topRight:
-            return CGPoint(x: rulerLength / 2, y: thickness / 2)
-        case .bottomLeft:
-            return CGPoint(x: thickness + (rulerLength / 2), y: rulerLength + (thickness / 2))
-        case .bottomRight:
-            return CGPoint(x: rulerLength / 2, y: rulerLength + (thickness / 2))
-        }
-    }
-
-    private var verticalCenter: CGPoint {
-        switch zeroCorner {
-        case .topLeft:
-            return CGPoint(x: thickness / 2, y: thickness + (rulerLength / 2))
-        case .topRight:
-            return CGPoint(x: rulerLength + (thickness / 2), y: thickness + (rulerLength / 2))
-        case .bottomLeft:
-            return CGPoint(x: thickness / 2, y: rulerLength / 2)
-        case .bottomRight:
-            return CGPoint(x: rulerLength + (thickness / 2), y: rulerLength / 2)
-        }
-    }
-}
-
-private struct MouseTickLabelOffsetPreviewControls: View {
-    @State private var mouseX: CGFloat = 36
-    @State private var mouseY: CGFloat = 200
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            MouseTickLabelOffsetPreviewHeading(mouseX: mouseX, mouseY: mouseY)
-
-            ZStack(alignment: .top) {
-                MouseTickLabelOffsetPreviewGrid(
-                    mouseX: mouseX,
-                    mouseY: mouseY
-                )
-
-                MouseTickLabelOffsetSliderPanel(mouseX: $mouseX, mouseY: $mouseY)
-                    .frame(width: 320)
-                    .padding(.top, 126)
-            }
-        }
-        .padding()
-    }
-}
-
-private struct MouseTickLabelOffsetSliderPanel: View {
-    @Binding var mouseX: CGFloat
-    @Binding var mouseY: CGFloat
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            MouseTickLabelOffsetSlider(title: "X", value: $mouseX)
-            MouseTickLabelOffsetSlider(title: "Y", value: $mouseY)
-        }
-    }
-}
-
-private struct MouseTickLabelOffsetSlider: View {
-    let title: String
-    @Binding var value: CGFloat
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text(title)
-                .font(.caption)
-                .frame(width: 12, alignment: .leading)
-
-            Slider(
-                value: $value,
-                in: mouseTickLabelPreviewMouseRange,
-                step: 1
-            )
-
-            TextField(title, value: editableValue, format: .number.precision(.fractionLength(0)))
-                .font(.caption.monospacedDigit())
-                .multilineTextAlignment(.trailing)
-                .frame(width: 44)
-                .textFieldStyle(.roundedBorder)
-        }
-    }
-
-    private var editableValue: Binding<Double> {
-        Binding(
-            get: { Double(value) },
-            set: { newValue in
-                guard newValue.isFinite else { return }
-
-                value = min(
-                    max(CGFloat(newValue).rounded(), mouseTickLabelPreviewMouseRange.lowerBound),
-                    mouseTickLabelPreviewMouseRange.upperBound
-                )
-            }
-        )
-    }
-}
-
-struct RuleView_Previews: PreviewProvider {
-    static var previews: some View {
-        MouseTickLabelOffsetPreviewControls()
-            .previewLayout(.sizeThatFits)
-            .previewDisplayName("Mouse Tick Labels")
-    }
-}
-#endif
 
