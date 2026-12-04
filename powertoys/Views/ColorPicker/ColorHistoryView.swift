@@ -372,7 +372,7 @@ private struct ColorSampleRow: View {
     @State private var confirmingDelete = false
     @State private var hovering = false
 
-    // shortcut: built from applet tokens because SamLinearAppletListRow 1.2.1 takes a plain String title and
+    // shortcut: built from applet tokens because SamLinearAppletListRow (SamUI 2.4.7) takes a plain String title and
     // fixed icon actions (no selectable value, no menu action); move back to it when SamUI adds both.
     var body: some View {
         let sample = row.sample

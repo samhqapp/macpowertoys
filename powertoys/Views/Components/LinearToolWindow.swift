@@ -3,7 +3,7 @@ import SwiftUI
 
 extension SamWindowCanvas {
     /// The v15 form of a sidebar tool window: the same size, the Linear sidebar, and the lights on the 44 pt toolbar centerline.
-    // shortcut: `isApplet` is the only 1.2.1 way to center the lights on C = 22; use a v15 canvas flag when SamUI adds one.
+    // shortcut: `isApplet` is the only SamUI 2.4.7 way to center the lights on C = 22; use a v15 canvas flag when SamUI adds one.
     var linear: Self { Self(width: size.width, height: size.height, sidebarWidth: SamLinearMetrics.sidebarWidth, density: density, isApplet: true) }
 }
 

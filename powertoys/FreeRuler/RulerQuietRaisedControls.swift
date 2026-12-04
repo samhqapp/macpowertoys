@@ -5,7 +5,7 @@ import SamUI
 // The owner's v15 "Quiet Raised" control look for the AppKit Ruler windows, drawn 1:1 with the SamUI SwiftUI
 // controls: quiet sunken tracks, one solid knob with one soft shadow, coral only for "on". Only drawing changes here;
 // values, keyboard, and accessibility stay native.
-// shortcut: AppKit Quiet Raised drawing lives here because SamUI 1.3.0 has SwiftUI controls only; move it there when it adds AppKit ones.
+// shortcut: AppKit Quiet Raised drawing lives here because SamUI 2.4.7 has SwiftUI controls only; move it there when it adds AppKit ones.
 enum RulerQuietRaised {
     static let track = NSColor(SamLinearColor.quietTrack)
     static let trackLine = NSColor(SamLinearColor.quietTrackLine)
