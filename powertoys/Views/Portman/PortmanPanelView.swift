@@ -1758,8 +1758,6 @@ final class PortmanMenuController: NSObject {
     }
 
     func show(initialPage: PortmanPanelView.Page? = nil, activateApp: Bool = true) {
-        // Locked (or trial not started): the Portman page in the main window holds the locked page and starts the trial.
-        guard ProPackage.allows("portman") else { return ToolActionRouter.shared.openMainPage(toolID: "portman", activateApp: activateApp) }
         start()
         showTask?.cancel()
         if popover.isShown {
@@ -1802,7 +1800,7 @@ final class PortmanMenuController: NSObject {
         if activateApp { NSApp.activate(ignoringOtherApps: true) }
         popover.appearance = NSApp.appearance
         let ceiling = (button.window?.screen?.visibleFrame.height ?? 800) * SamMenuMetrics.heightFraction
-        let content = AnyView(PortmanPanelView(initialPage: initialPage).utilityMotionPolicy()
+        let content = AnyView(ProPackage.gate("portman", panel: true, AnyView(PortmanPanelView(initialPage: initialPage))).utilityMotionPolicy()
             .environment(\.samMenuMaximumHeight, ceiling))
         MenuPanelRelease.shared.cancel("portman")
         let hosting: NSHostingController<AnyView>
@@ -1917,6 +1915,11 @@ final class PortmanMenuController: NSObject {
         let image = StatusItemIcon.symbol(ToolGlyph.portman.symbol)
         button.image = image
         button.imagePosition = .imageLeading
+        guard ProPackage.allows("portman") else {
+            button.attributedTitle = NSAttributedString()
+            button.toolTip = "Portman"
+            return
+        }
         // The digits' ink sat 0.75 pt above the glyph's ink center in a live capture; drop them to match.
         button.attributedTitle = NSAttributedString(string: " \(ports.count)", attributes: [
             .font: NSFont.menuBarFont(ofSize: 0), .baselineOffset: Self.titleBaselineOffset,

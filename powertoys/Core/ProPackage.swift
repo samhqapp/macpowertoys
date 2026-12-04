@@ -19,7 +19,7 @@ enum ProPackage {
     static func trayView(for toolID: String) -> AnyView? { nil }
     static func marketplaceCard() -> AnyView? { nil }
     /// A Pro tool that lives in this repo (RSync UI, Portman): its view, or its locked page without a license or trial.
-    @MainActor static func gate(_ toolID: String, canvas: SamWindowCanvas? = nil, _ content: AnyView) -> AnyView { content }
+    @MainActor static func gate(_ toolID: String, canvas: SamWindowCanvas? = nil, panel: Bool = false, _ content: AnyView) -> AnyView { content }
     /// True when that tool may run its work in the background. The free build has no Pro tools.
     static func allows(_ toolID: String) -> Bool { true }
 }
