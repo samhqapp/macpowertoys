@@ -64,15 +64,23 @@ struct RcloneConfigurationStep: Sendable, Equatable {
 
 enum RcloneRCError: LocalizedError {
     case notReachable
+    case binaryNotFound
     case http(status: Int, message: String)
     case decoding(String)
 
     var errorDescription: String? {
         switch self {
         case .notReachable: return "The rclone daemon is not reachable."
+        case .binaryNotFound: return "rclone binary not found. Set its path in settings."
         case .http(let status, let message): return message.isEmpty ? "rclone error (HTTP \(status))" : message
         case .decoding(let detail): return "Unexpected response from rclone: \(detail)"
         }
+    }
+
+    /// A missing binary stays missing until rclone is installed or its path is set, so retrying only burns a login shell each time.
+    static func engineRetryHelps(_ error: Error) -> Bool {
+        if case RcloneRCError.binaryNotFound = error { return false }
+        return true
     }
 }
 

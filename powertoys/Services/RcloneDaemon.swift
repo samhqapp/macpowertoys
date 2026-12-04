@@ -152,8 +152,8 @@ final class RcloneDaemon {
         }
 
         guard let resolved = startup.0 else {
-            state = .failed("rclone binary not found. Set its path in settings.")
-            throw RcloneRCError.notReachable
+            state = .failed(RcloneRCError.binaryNotFound.errorDescription ?? "")
+            throw RcloneRCError.binaryNotFound
         }
 
         var lastError: Error?
