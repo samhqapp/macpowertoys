@@ -169,17 +169,36 @@ struct MainPanelFanRow<Setup: View>: View {
 }
 
 /// A thermometer tinted by `CPUHeat`: gray while the CPU is at normal temperatures, then yellow, orange, and red.
+/// A click opens the reading in a popover, since a tooltip needs a hover dwell.
 struct CPUThermometer: View {
     let celsius: Int
     var name = FanInput.cpuName
 
+    @State private var showsReading = false
+    @Environment(\.samIsVisible) private var isVisible
+
+    private var reading: String { CPUHeat.help(celsius, name: name) }
+
     var body: some View {
-        Image(systemName: "thermometer.medium")
-            .font(.system(size: SamLinearMetrics.rowStatusGlyph))
-            .foregroundStyle(Self.color(CPUHeat(celsius: Double(celsius))))
-            .frame(height: SamLinearMetrics.segment.height)
-            .help(CPUHeat.help(celsius, name: name))
-            .accessibilityLabel(CPUHeat.help(celsius, name: name))
+        Button { showsReading.toggle() } label: {
+            Image(systemName: "thermometer.medium")
+                .font(.system(size: SamLinearMetrics.rowStatusGlyph))
+                .foregroundStyle(Self.color(CPUHeat(celsius: Double(celsius))))
+                .frame(width: SamLinearMetrics.segment.height, height: SamLinearMetrics.segment.height)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .pointerStyle(.link)
+        .help(reading)
+        .accessibilityLabel(reading)
+        .accessibilityIdentifier("fan-control.thermometer")
+        .samPopover(isPresented: $showsReading) {
+            Text(reading)
+                .linearText(SamLinearMetrics.control, weight: .medium, color: SamLinearColor.secondary)
+                .padding(SamLinearMetrics.appletRowPadding)
+        }
+        .onChange(of: isVisible) { if !isVisible { showsReading = false } }
     }
 
     static func color(_ heat: CPUHeat) -> Color {
