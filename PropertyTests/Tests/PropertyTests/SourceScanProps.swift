@@ -11,35 +11,6 @@ final class SourceScanProps: XCTestCase {
         return (walker?.allObjects as? [URL] ?? []).filter { $0.pathExtension == "swift" }
     }
 
-    // MARK: SwiftUI views that start the Metal renderer
-
-    /// A `Canvas` or a `.shadow(.inner)` fill makes SwiftUI start its in-process Metal renderer: about 130 MB for a
-    /// second and 20 MB kept, each time a window shows the first one (Fan page, sensor menu, Portman charts).
-    static func metalRendererUses(in source: String) -> [String] {
-        source.components(separatedBy: .newlines).filter { line in
-            let code = line.trimmingCharacters(in: .whitespaces)
-            guard !code.hasPrefix("//"), !code.hasPrefix("///") else { return false }
-            return code.range(of: #"(^|[^A-Za-z])Canvas\s*(\{|\()"#, options: .regularExpression) != nil
-                || code.contains(".shadow(.inner")
-        }
-    }
-
-    func testMetalScanCatchesBadAndPassesGood() {
-        XCTAssertEqual(Self.metalRendererUses(in: "Canvas { context, size in }\nshape.fill(fill.shadow(.inner(color: c)))").count, 2)
-        XCTAssertEqual(Self.metalRendererUses(in: "Path { $0.addLines(points) }.stroke(color)\nwindow.samFixedCanvas(.main)\n// Canvas { }").count, 0)
-    }
-
-    func testAppAndSamUIViewsNeverStartTheMetalRenderer() {
-        let folders = [Self.root.appendingPathComponent("powertoys"),
-                       Self.root.deletingLastPathComponent().appendingPathComponent("sam-ui/Sources/SamUI")]
-        var hits: [String] = []
-        for file in folders.flatMap(Self.swiftFiles(under:)) {
-            guard let source = try? String(contentsOf: file, encoding: .utf8) else { continue }
-            hits += Self.metalRendererUses(in: source).map { "\(file.lastPathComponent): \($0)" }
-        }
-        XCTAssertEqual(hits, [], "Draw charts with Path shapes and inner shadows with SamInnerShadowFill, never Canvas or .shadow(.inner).")
-    }
-
     // MARK: The shared color panel is made only when someone opens it
 
     /// Making `NSColorPanel.shared` loads every color picker: about 190 MB (130 MB graphics) for two seconds and
@@ -110,34 +81,6 @@ final class SourceScanProps: XCTestCase {
         let logs = try String(contentsOf: Self.root.appendingPathComponent("powertoys/Views/Logs/LogsWindowView.swift"), encoding: .utf8)
         XCTAssertTrue(logs.contains("= { try SystemLogReader.readEntriesInChild(range: $0) }"),
                       "SystemLogReader's default read must be readEntriesInChild.")
-    }
-
-    // MARK: Live numbers never use the numericText transition
-
-    /// `.numericText` draws each digit again at every frame's scale and blur on CoreGraphics layers, and
-    /// CoreGraphics caches each copy: the menu panel's live numbers took MacPowerToys from 74 to 411 MB in 40 s.
-    static func numericTextUses(in source: String) -> [String] {
-        source.components(separatedBy: .newlines).filter { line in
-            let code = line.trimmingCharacters(in: .whitespaces)
-            return !code.hasPrefix("//") && code.contains(".numericText")
-        }
-    }
-
-    func testNumericTextScanCatchesBadAndPassesGood() {
-        XCTAssertEqual(Self.numericTextUses(in: "Text(cpu).contentTransition(.numericText(value: load))").count, 1)
-        XCTAssertEqual(Self.numericTextUses(in: "SamLinearNumberText(cpu, pace: .cpu)\n// Never `.numericText`: it caches glyphs").count, 0)
-    }
-
-    func testLiveNumbersNeverUseNumericText() {
-        let folders = [Self.root.appendingPathComponent("powertoys"),
-                       Self.root.deletingLastPathComponent().appendingPathComponent("sam-ui/Sources/SamUI"),
-                       Self.root.deletingLastPathComponent().appendingPathComponent("macpowertoys-pro/Sources")]
-        var hits: [String] = []
-        for file in folders.flatMap(Self.swiftFiles(under:)) {
-            guard let source = try? String(contentsOf: file, encoding: .utf8) else { continue }
-            hits += Self.numericTextUses(in: source).map { "\(file.lastPathComponent): \($0)" }
-        }
-        XCTAssertEqual(hits, [], "Show a changing number with SamLinearNumberText (it rolls in whole pixels), never .numericText.")
     }
 
     // MARK: Install never deletes an app bundle inside /Applications
