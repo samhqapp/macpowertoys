@@ -41,9 +41,10 @@ final class FanHelperService {
     /// Retry, never a new prompt.
     var canInstall: Bool { [.notInstalled, .outdated].contains(status) }
 
-    func refresh() async {
+    /// `recheck` asks the running helper again even when it answered earlier in this launch.
+    func refresh(recheck: Bool = false) async {
         let generation = statusGeneration
-        let previous = status
+        let previous = recheck ? .unknown : status
         let next = await Task.detached(priority: .utility) { [readStatus] in readStatus(previous) }.value
         guard generation == statusGeneration else { return }
         if status != next { status = next }

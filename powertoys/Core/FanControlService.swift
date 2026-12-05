@@ -340,6 +340,11 @@ final class FanControlService {
         FanPreset(name: UserDefaults.standard.string(forKey: savedPresetKey) ?? "") ?? .auto
     }
     @ObservationIgnored private var wakeObserver: NSObjectProtocol?
+    @ObservationIgnored private var sleepObserver: NSObjectProtocol?
+    /// Sleep returned a manual mode to Auto; wake applies it again.
+    @ObservationIgnored private var pausedForSleep = false
+    /// Why a manual mode stopped after every try to take it back failed. The bell shows it with Fix and Use Auto.
+    private(set) var controlLost: String?
 
     private convenience init() {
         #if MPT_DEMO
@@ -362,13 +367,55 @@ final class FanControlService {
                     await FanControlService.shared.restoreSavedPreset(afterWake: true)
                 }
             }
+        sleepObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
+                Task { @MainActor in FanControlService.shared.pauseForSleep() }
+            }
         #endif
+    }
+
+    /// Sleep is a safety return to Auto. The saved mode stays, so wake applies it again.
+    private func pauseForSleep() {
+        guard ownsManualControl, !isRestoringOnExit else { return }
+        pausedForSleep = true
+        ownsManualControl = false
+        commandRevision &+= 1
+        applyPreset(.auto) { message in
+            Task { @MainActor in
+                LogManager.shared.info("Fan: Auto for sleep" + (message.map { " failed: \($0)" } ?? ""), source: "Fan")
+            }
+        }
+    }
+
+    /// The bell's Fix: checks the helper again, reinstalls it when it is missing, old, or silent, then takes control
+    /// again with the saved mode.
+    func fixControl() async {
+        controlLost = nil
+        errorMessage = nil
+        let helper = FanHelperService.shared
+        await helper.refresh(recheck: true)
+        if helper.canInstall || helper.status == .notResponding, let message = await helper.install() {
+            errorMessage = message
+            controlLost = message
+            return
+        }
+        await restoreSavedPreset()
+    }
+
+    /// The bell's Use Auto: saves Auto, so launch and wake stop taking control.
+    func useAutomatic() {
+        controlLost = nil
+        errorMessage = nil
+        if !AppRuntime.isRunningTests { UserDefaults.standard.set(FanPreset.auto.rawValue, forKey: Self.savedPresetKey) }
+        if ownsManualControl || snapshot?.hasExternalManualControl == true { select(.auto) }
     }
 
     /// Applies the saved Curve or Max with no prompt. A missing or outdated helper leaves Auto and shows the bell item.
     func restoreSavedPreset(afterWake: Bool = false) async {
         if DemoMode.blocks("fan.restore-saved") { return }
         let saved = Self.savedPreset
+        let paused = pausedForSleep
+        pausedForSleep = false
         guard saved != .auto, !hasNoFans, !isRestoringOnExit, !isChanging else { return }
         let owner = "saved-preset"
         start(owner: owner)
@@ -386,7 +433,8 @@ final class FanControlService {
         }
         if afterWake {
             await refresh()
-            guard FanControlPresentation.reportedPreset(snapshot, selectedPreset: nil) == .auto else { return }
+            let onAuto = FanControlPresentation.reportedPreset(snapshot, selectedPreset: nil) == .auto
+            guard FanHoldGuard.reappliesAfterWake(savedIsManual: true, pausedForSleep: paused, fansOnAuto: onAuto) else { return }
         }
         send(saved)
         while isChanging { try? await Task.sleep(for: .milliseconds(100)) }
@@ -398,6 +446,7 @@ final class FanControlService {
         ownsManualControl = false
         selectedPreset = nil
         errorMessage = reason
+        controlLost = reason
         LogManager.shared.warning("Fan: \(reason)", source: "Fan")
         Task { await refresh() }
     }
@@ -597,6 +646,7 @@ final class FanControlService {
                 } else {
                     self.ownsManualControl = preset != .auto
                     self.selectedPreset = preset
+                    self.controlLost = nil
                 }
                 done?.resume(returning: commandError == nil)
                 await self.refresh()

@@ -6,7 +6,17 @@ struct AttentionItem: Identifiable {
     let id: String
     let title: String
     let line: String
+    /// A second, lighter key left of Fix, such as Use Auto.
+    var other: (title: String, run: () -> Void)?
     let fix: () -> Void
+
+    init(id: String, title: String, line: String, other: (title: String, run: () -> Void)? = nil, fix: @escaping () -> Void) {
+        self.id = id
+        self.title = title
+        self.line = line
+        self.other = other
+        self.fix = fix
+    }
 
     @MainActor static var current: [AttentionItem] {
         var items: [AttentionItem] = []
@@ -17,6 +27,12 @@ struct AttentionItem: Identifiable {
         }
         let hasFans = !FanControlService.shared.hasNoFans
         let saved = FanControlService.savedPreset
+        if hasFans, let lost = FanControlService.shared.controlLost {
+            items.append(AttentionItem(id: "fan-lost", title: "\(saved.rawValue) stopped", line: lost,
+                                       other: ("Use Auto", { FanControlService.shared.useAutomatic() })) {
+                Task { await FanControlService.shared.fixControl() }
+            })
+        }
         if hasFans, saved != .auto, FanHelperService.shared.canInstall {
             items.append(AttentionItem(id: "fan-saved", title: "Fans stay on Auto",
                                        line: "\(saved.rawValue) needs the fan helper. Click Fix to install it; macOS asks for your password.") {
@@ -44,10 +60,12 @@ struct AttentionBell: View {
     private static let dotInset: CGFloat = 4
     static let listWidth: CGFloat = 312
     static let openNotification = Notification.Name("AttentionBell.open")
-    /// Set by the diagnostics link `popover/attention?sample`: adds a no-op item so a focus check has a Fix key.
+    /// Set by the diagnostics link `popover/attention?sample`: adds a no-op copy of the Fan notice, so a focus or
+    /// look check has both keys.
     static var diagnosticSample = false
-    private static let sampleItem = AttentionItem(id: "sample", title: "Sample item",
-                                                  line: "Diagnostics preview. Fix does nothing.") {}
+    private static let sampleItem = AttentionItem(id: "sample", title: "Max stopped",
+                                                  line: "The built-in fan helper did not respond. The fans are on Auto.",
+                                                  other: ("Use Auto", {})) {}
 
     var body: some View {
         let items = AttentionItem.current + (Self.diagnosticSample ? [Self.sampleItem] : [])
@@ -83,11 +101,20 @@ private struct AttentionList: View {
                 .linearText(SamLinearMetrics.caption, weight: .semibold, color: SamLinearColor.secondary)
             ForEach(items) { item in
                 SamLinearBanner(.warning, title: item.title, message: item.line) {
-                    Button("Fix") {
-                        close()
-                        item.fix()
+                    HStack(spacing: SamLinearMetrics.pushButtonGap) {
+                        if let other = item.other {
+                            Button(other.title) {
+                                close()
+                                other.run()
+                            }
+                            .buttonStyle(SamLinearKeyButtonStyle.compact)
+                        }
+                        Button("Fix") {
+                            close()
+                            item.fix()
+                        }
+                        .buttonStyle(SamLinearKeyButtonStyle.compact)
                     }
-                    .buttonStyle(SamLinearKeyButtonStyle.compact)
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
