@@ -7,7 +7,10 @@ private let rulerColorPanelIdentifier = NSUserInterfaceItemIdentifier("ruler-col
 private let rulerColorPanelOpaqueAccessibilityValue = "ruler-color-panel-alpha-hidden"
 private weak var activeRulerColorWell: RulerColorWell?
 
+/// Configures the shared color panel only once something has opened it: making `NSColorPanel.shared` loads every
+/// color picker and costs about 190 MB (130 MB graphics) for two seconds and 45 MB after.
 func configureOpaqueColorPicking() {
+    guard NSColorPanel.sharedColorPanelExists else { return }
     let colorPanel = NSColorPanel.shared
     colorPanel.identifier = rulerColorPanelIdentifier
     colorPanel.setAccessibilityIdentifier(rulerColorPanelIdentifier.rawValue)
@@ -27,7 +30,8 @@ private func configureOpaqueColorPickingAfterPanelUpdates() {
     // that churn so alpha controls stay hidden without doing work for every color change.
     for delay in colorPanelOpaqueConfigurationRetryDelays {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-            guard activeRulerColorWell?.window?.isVisible == true, NSColorPanel.shared.isVisible else { return }
+            guard activeRulerColorWell?.window?.isVisible == true, NSColorPanel.sharedColorPanelExists,
+                  NSColorPanel.shared.isVisible else { return }
             configureOpaqueColorPicking()
         }
     }
@@ -853,7 +857,7 @@ class PreferencesController: NSWindowController, NSWindowDelegate, NotificationP
     private func subscribeToColorPanel() {
         colorPanelObserver = NotificationCenter.default.addObserver(
             forName: NSColorPanel.colorDidChangeNotification,
-            object: NSColorPanel.shared,
+            object: nil,
             queue: .main
         ) { [weak self] notification in
             self?.updateRulerColorFromColorPanel(notification)
@@ -1302,7 +1306,7 @@ final class RulerSettingsController: NSWindowController, NSWindowDelegate {
     private func subscribeToColorPanel() {
         colorPanelObserver = NotificationCenter.default.addObserver(
             forName: NSColorPanel.colorDidChangeNotification,
-            object: NSColorPanel.shared,
+            object: nil,
             queue: .main
         ) { [weak self] notification in
             self?.updateRulerColorFromColorPanel(notification)
@@ -1384,6 +1388,7 @@ extension RulerSettingsController: RulerSettingsControlsViewDelegate {
 
 func closeRulerColorPanel() {
     activeRulerColorWell = nil
+    guard NSColorPanel.sharedColorPanelExists else { return }
     let colorPanel = NSColorPanel.shared
     if let parentWindow = colorPanel.parent {
         parentWindow.removeChildWindow(colorPanel)

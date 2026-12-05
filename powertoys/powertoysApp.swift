@@ -16,6 +16,7 @@ struct MacPowerToysApp: App {
     @AppStorage(AppAppearance.storageKey) private var appearance = AppAppearance.dark
 
     init() {
+        SystemLogReader.runChildReadIfRequested()
         #if MPT_DEMO
         DemoSafety.install()
         #endif
