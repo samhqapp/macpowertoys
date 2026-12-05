@@ -100,20 +100,20 @@ private struct AttentionList: View {
             Text(items.isEmpty ? "Nothing needs your attention." : "Needs attention")
                 .linearText(SamLinearMetrics.caption, weight: .semibold, color: SamLinearColor.secondary)
             ForEach(items) { item in
-                SamLinearBanner(.warning, title: item.title, message: item.line) {
+                SamLinearBanner(.warning, title: item.title, message: item.line, actionsBelow: true) {
                     HStack(spacing: SamLinearMetrics.pushButtonGap) {
                         if let other = item.other {
                             Button(other.title) {
                                 close()
                                 other.run()
                             }
-                            .buttonStyle(SamLinearKeyButtonStyle.compact)
+                            .buttonStyle(SamLinearButtonStyle(.push))
                         }
                         Button("Fix") {
                             close()
                             item.fix()
                         }
-                        .buttonStyle(SamLinearKeyButtonStyle.compact)
+                        .buttonStyle(SamLinearButtonStyle(.pushProminent))
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
