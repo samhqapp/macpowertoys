@@ -164,4 +164,31 @@ final class SourceScanProps: XCTestCase {
         }
         XCTAssertEqual(hits, [], "Move the old bundle out of /Applications first (scripts/swap-installed-app.sh), then delete it there.")
     }
+
+    // MARK: Queues that talk to the fan helper name their QoS
+
+    /// The helper runs throttled at priority 20 and handles each XPC message at the sender's QoS. A queue with no QoS
+    /// sent every fan write at 20, and under a heavy build the reply missed the 8 s wait (Max and Curve fell to Auto).
+    static func queuesWithoutQoS(in source: String) -> [String] {
+        source.components(separatedBy: .newlines).filter { line in
+            let code = line.trimmingCharacters(in: .whitespaces)
+            return !code.hasPrefix("//") && code.contains("DispatchQueue(label:") && !code.contains("qos:")
+        }
+    }
+
+    func testQueueQoSScanCatchesBadAndPassesGood() {
+        XCTAssertEqual(Self.queuesWithoutQoS(in: #"static let controlQueue = DispatchQueue(label: "fan-control")"#).count, 1)
+        XCTAssertEqual(Self.queuesWithoutQoS(in: #"static let controlQueue = DispatchQueue(label: "fan-control", qos: .userInitiated)"#).count, 0)
+    }
+
+    func testFanHelperQueuesNameTheirQoS() {
+        let core = Self.root.appendingPathComponent("powertoys/Core")
+        let files = ["FanControlService.swift", "FanDriver.swift", "FanHelperService.swift", "NativeFanReader.swift"]
+        var hits: [String] = []
+        for name in files {
+            guard let source = try? String(contentsOf: core.appendingPathComponent(name), encoding: .utf8) else { continue }
+            hits += Self.queuesWithoutQoS(in: source).map { "\(name): \($0)" }
+        }
+        XCTAssertEqual(hits, [], "Give the queue a QoS (qos: .userInitiated) so its helper writes are not handled at priority 20.")
+    }
 }
