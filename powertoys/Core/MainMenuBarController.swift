@@ -74,10 +74,10 @@ final class MainMenuBarController: NSObject {
         }
         guard let hosting else { return }
         let size = hosting.sizeThatFits(in: NSSize(width: SamMenuMetrics.width, height: ceiling))
-        hosting.view.setFrameSize(size)
-        hosting.view.layoutSubtreeIfNeeded()
+        // The panel sizes the host through its container; sizing the host first offset it by the size change.
         panel.contentViewController = hosting
         panel.contentSize = size
+        hosting.view.layoutSubtreeIfNeeded()
         DiagnosticsMenuPanels.shared.mainWindow = hosting.view.window
         panel.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
     }
