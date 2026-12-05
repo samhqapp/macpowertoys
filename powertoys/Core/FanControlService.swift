@@ -29,7 +29,9 @@ nonisolated enum FanCommand {
     }
 
     private static let statsPath = "/Applications/Stats.app/Contents/Resources/smc"
-    static let controlQueue = DispatchQueue(label: "com.surajmandal.macpowertoys.fan-control")
+    /// XPC hands this QoS to the helper. Without it the helper runs each tick's write at its throttled 20 and a busy
+    /// Mac can hold the reply past the 8 s wait.
+    static let controlQueue = DispatchQueue(label: "com.surajmandal.macpowertoys.fan-control", qos: .userInitiated)
 
     static func read() -> FanSnapshot? {
         if let snapshot = NativeFanReader.snapshot() { return snapshot }
