@@ -112,6 +112,34 @@ final class SourceScanProps: XCTestCase {
                       "SystemLogReader's default read must be readEntriesInChild.")
     }
 
+    // MARK: Live numbers never use the numericText transition
+
+    /// `.numericText` draws each digit again at every frame's scale and blur on CoreGraphics layers, and
+    /// CoreGraphics caches each copy: the menu panel's live numbers took MacPowerToys from 74 to 411 MB in 40 s.
+    static func numericTextUses(in source: String) -> [String] {
+        source.components(separatedBy: .newlines).filter { line in
+            let code = line.trimmingCharacters(in: .whitespaces)
+            return !code.hasPrefix("//") && code.contains(".numericText")
+        }
+    }
+
+    func testNumericTextScanCatchesBadAndPassesGood() {
+        XCTAssertEqual(Self.numericTextUses(in: "Text(cpu).contentTransition(.numericText(value: load))").count, 1)
+        XCTAssertEqual(Self.numericTextUses(in: "SamLinearNumberText(cpu, pace: .cpu)\n// Never `.numericText`: it caches glyphs").count, 0)
+    }
+
+    func testLiveNumbersNeverUseNumericText() {
+        let folders = [Self.root.appendingPathComponent("powertoys"),
+                       Self.root.deletingLastPathComponent().appendingPathComponent("sam-ui/Sources/SamUI"),
+                       Self.root.deletingLastPathComponent().appendingPathComponent("macpowertoys-pro/Sources")]
+        var hits: [String] = []
+        for file in folders.flatMap(Self.swiftFiles(under:)) {
+            guard let source = try? String(contentsOf: file, encoding: .utf8) else { continue }
+            hits += Self.numericTextUses(in: source).map { "\(file.lastPathComponent): \($0)" }
+        }
+        XCTAssertEqual(hits, [], "Show a changing number with SamLinearNumberText (it rolls in whole pixels), never .numericText.")
+    }
+
     // MARK: Install never deletes an app bundle inside /Applications
 
     /// AppCleaner's SmartDelete watches /Applications and pops up when a bundle there is deleted.
