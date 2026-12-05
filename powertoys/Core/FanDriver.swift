@@ -32,7 +32,10 @@ nonisolated enum FanDriver {
     nonisolated(unsafe) private static var input: FanInput?
     nonisolated(unsafe) private static var level = FanLevel()
     nonisolated(unsafe) private static var hold: FanHold?
-    nonisolated(unsafe) private static var mismatches = 0
+    nonisolated(unsafe) private static var holdGuard = FanHoldGuard()
+    nonisolated(unsafe) private static var problem: String?
+    nonisolated(unsafe) private static var writeFailed = false
+    nonisolated(unsafe) private static var drifting = Set<Int>()
     nonisolated(unsafe) static var onManualLost: (@Sendable (String) -> Void)?
 
     static func apply(_ preset: FanPreset) throws {
@@ -50,7 +53,10 @@ nonisolated enum FanDriver {
             input = nil
             level = FanLevel()
             hold = nil
-            mismatches = 0
+            holdGuard = FanHoldGuard()
+            problem = nil
+            writeFailed = false
+            drifting = []
             try writeTargets(preset, fans: fans, keys: keys, smc: smc)
             log("Fan \(preset.rawValue): from \(fans.map { Int(smc.number("F\($0.index)Ac") ?? 0) }) RPM"
                 + (input?.driving.map { ", \($0.name) \(Int($0.celsius)) °C" } ?? ""))
@@ -156,20 +162,71 @@ nonisolated enum FanDriver {
         timer = nil
     }
 
-    /// Each tick first reads back the previous tick's writes, then writes the next targets. The writes also renew
-    /// the helper's lease, which returns the fans to Auto when the app stops writing for 15 s.
+    /// Each tick checks that every fan still reads manual and the last write went through, then writes the next
+    /// targets. The writes also renew the helper's lease, which returns the fans to Auto when the app stops writing
+    /// for 15 s. A target that reads back different is only logged: the next write sets it again.
     private static func holdManual(_ preset: FanPreset, fans: [Fan]) {
-        guard let smc = SMCSession(), let keys = link else { return manualLost("The fan controller could not be opened.") }
-        let wrong = fans.first { fan in
-            smc.number(fan.modeKey) != 1 || abs((smc.number(fan.targetKey) ?? -1) - (targets[fan.index] ?? -1)) > 1
+        let smc = SMCSession()
+        let lost = smc.flatMap { smc in fans.first { smc.number($0.modeKey) != 1 } }
+        if smc == nil {
+            problem = "The fan controller could not be opened."
+        } else if let smc, let lost {
+            problem = "macOS kept taking fan control back."
+            if holdGuard.attempts == 0 {
+                log("Fan \(lost.index) reads mode \(Int(smc.number(lost.modeKey) ?? -1)), Ftst \(Int(smc.number("Ftst") ?? -1))")
+            }
+        } else if link == nil {
+            problem = problem ?? "The fan helper stopped."
+        } else if !writeFailed {
+            problem = nil
         }
-        mismatches = wrong == nil ? 0 : mismatches + 1
-        if let wrong, mismatches >= 2 {
-            return manualLost(smc.number(wrong.modeKey) != 1
-                ? "macOS took fan control back, so the fans are on Auto."
-                : "Fan \(wrong.index) did not keep its target speed, so the fans are on Auto.")
+        let wasLost = holdGuard.attempts > 0
+        switch holdGuard.tick(healthy: problem == nil) {
+        case .write:
+            guard let smc, let keys = link else { return }
+            if wasLost { log("Fan control back") }
+            logDrift(fans, smc: smc)
+            do { try writeTargets(preset, fans: fans, keys: keys, smc: smc) } catch {
+                writeFailed = true
+                problem = error.localizedDescription
+                log("Fan write failed: \(error.localizedDescription)")
+            }
+        case .wait:
+            break
+        case .reassert:
+            log("Fan control lost (\(problem ?? "")), taking it back, try \(holdGuard.attempts) of \(FanHoldGuard.backoff.count)")
+            reassert(preset, fans: fans)
+        case .giveUp:
+            manualLost("\(problem ?? "Fan control stopped.") The fans are on Auto.")
         }
-        do { try writeTargets(preset, fans: fans, keys: keys, smc: smc) } catch { manualLost(error.localizedDescription) }
+    }
+
+    /// Takes control again: Ftst, every mode key, the targets. From the second try on it opens a fresh helper
+    /// connection, in case the old one hangs.
+    private static func reassert(_ preset: FanPreset, fans: [Fan]) {
+        if holdGuard.attempts > 1 { dropLink() }
+        guard let smc = SMCSession() else { return }
+        do {
+            let keys = helperKeys()
+            try unlock(fans, keys: keys, smc: smc)
+            try writeTargets(preset, fans: fans, keys: keys, smc: smc)
+            writeFailed = false
+        } catch {
+            writeFailed = true
+            problem = error.localizedDescription
+        }
+    }
+
+    /// Logs once when a target reads back more than 1 RPM off what was written (the next write sets it again).
+    private static func logDrift(_ fans: [Fan], smc: SMCSession) {
+        for fan in fans {
+            guard let written = targets[fan.index], let read = smc.number(fan.targetKey) else { continue }
+            let drifts = abs(read - written) > 1
+            if drifts, !drifting.contains(fan.index) {
+                log("Fan \(fan.index) target reads \(Int(read)) after writing \(Int(written)), at \(Int(smc.number("F\(fan.index)Ac") ?? 0)) RPM")
+            }
+            if drifts { drifting.insert(fan.index) } else { drifting.remove(fan.index) }
+        }
     }
 
     private static func manualLost(_ reason: String) {
@@ -201,7 +258,8 @@ nonisolated enum FanDriver {
         created.connection.interruptionHandler = { [weak created] in
             FanCommand.controlQueue.async {
                 guard let created, link === created else { return }
-                manualLost("The fan helper stopped, so the fans are on Auto.")
+                writeFailed = true
+                problem = "The fan helper stopped."
             }
         }
         link = created
