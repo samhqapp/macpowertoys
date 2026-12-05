@@ -83,6 +83,35 @@ final class SourceScanProps: XCTestCase {
         XCTAssertEqual(hits, [], "Guard with NSColorPanel.sharedColorPanelExists, or observe with object: nil; make the panel only when opening it.")
     }
 
+    // MARK: The system log is read only in a child process
+
+    /// Every in-process `OSLogStore` read keeps about 15 MB for good; Event Viewer grew 63 to 230 MB over ten
+    /// opens. Only `SystemLogReader.readEntries`, which runs in the `--read-system-log` child, may make a store.
+    static func inProcessLogStores(in source: String, file: String) -> [String] {
+        source.components(separatedBy: .newlines).filter { line in
+            let code = line.trimmingCharacters(in: .whitespaces)
+            return !code.hasPrefix("//") && code.contains("OSLogStore(")
+                && !(file == "LogsWindowView.swift" && code == "let store = try OSLogStore(scope: .system)")
+        }
+    }
+
+    func testLogStoreScanCatchesBadAndPassesGood() {
+        XCTAssertEqual(Self.inProcessLogStores(in: "let store = try OSLogStore(scope: .system)", file: "Other.swift").count, 1)
+        XCTAssertEqual(Self.inProcessLogStores(in: "    let store = try OSLogStore(scope: .system)", file: "LogsWindowView.swift").count, 0)
+    }
+
+    func testSystemLogIsReadOnlyInTheChild() throws {
+        var hits: [String] = []
+        for file in Self.swiftFiles(under: Self.root.appendingPathComponent("powertoys")) {
+            guard let source = try? String(contentsOf: file, encoding: .utf8) else { continue }
+            hits += Self.inProcessLogStores(in: source, file: file.lastPathComponent).map { "\(file.lastPathComponent): \($0)" }
+        }
+        XCTAssertEqual(hits, [], "Read the system log through SystemLogReader.readEntriesInChild, never OSLogStore in the app process.")
+        let logs = try String(contentsOf: Self.root.appendingPathComponent("powertoys/Views/Logs/LogsWindowView.swift"), encoding: .utf8)
+        XCTAssertTrue(logs.contains("= { try SystemLogReader.readEntriesInChild(range: $0) }"),
+                      "SystemLogReader's default read must be readEntriesInChild.")
+    }
+
     // MARK: Install never deletes an app bundle inside /Applications
 
     /// AppCleaner's SmartDelete watches /Applications and pops up when a bundle there is deleted.

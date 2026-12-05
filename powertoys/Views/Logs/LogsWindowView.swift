@@ -43,8 +43,8 @@ enum SystemLogRange: TimeInterval, CaseIterable, Identifiable, Sendable {
     }
 }
 
-struct SystemLogLine: Identifiable, Sendable {
-    enum Level: String, Sendable { case error = "Error", fault = "Fault" }
+struct SystemLogLine: Identifiable, Sendable, Codable {
+    enum Level: String, Sendable, Codable { case error = "Error", fault = "Fault" }
     let id: UUID
     let timestamp: Date
     let level: Level
@@ -62,7 +62,7 @@ final class SystemLogReader {
     private var loadTask: Task<Void, Never>?
     private let read: @Sendable (SystemLogRange) throws -> [SystemLogLine]
 
-    init(read: @escaping @Sendable (SystemLogRange) throws -> [SystemLogLine] = { try SystemLogReader.readEntries(range: $0) }) {
+    init(read: @escaping @Sendable (SystemLogRange) throws -> [SystemLogLine] = { try SystemLogReader.readEntriesInChild(range: $0) }) {
         self.read = read
     }
 
@@ -98,6 +98,39 @@ final class SystemLogReader {
         cancel()
         entries = []
         errorMessage = nil
+    }
+
+    nonisolated static let childFlag = "--read-system-log"
+
+    /// Every in-process OSLogStore read keeps about 15 MB for good (macOS 27.2), so the app reads in a short-lived
+    /// copy of its own binary and the memory goes back when that copy exits.
+    nonisolated static func readEntriesInChild(range: SystemLogRange) throws -> [SystemLogLine] {
+        try Task.checkCancellation()
+        guard let executable = Bundle.main.executableURL else { return try readEntries(range: range) }
+        let child = Process()
+        child.executableURL = executable
+        child.arguments = [childFlag, String(Int(range.rawValue))]
+        let output = Pipe()
+        child.standardOutput = output
+        child.standardError = FileHandle.nullDevice
+        try child.run()
+        let data = try output.fileHandleForReading.readToEnd() ?? Data()
+        child.waitUntilExit()
+        try Task.checkCancellation()
+        guard child.terminationStatus == 0 else {
+            throw CocoaError(.fileReadUnknown, userInfo: [NSLocalizedDescriptionKey: "Could not read the system log."])
+        }
+        return try JSONDecoder().decode([SystemLogLine].self, from: data)
+    }
+
+    /// The child side of `readEntriesInChild`: prints the entries as JSON and exits before the app starts.
+    nonisolated static func runChildReadIfRequested(_ arguments: [String] = CommandLine.arguments) {
+        guard arguments.count == 3, arguments[1] == childFlag else { return }
+        guard let seconds = TimeInterval(arguments[2]), let range = SystemLogRange(rawValue: seconds),
+              let entries = try? readEntries(range: range),
+              let data = try? JSONEncoder().encode(entries) else { exit(1) }
+        FileHandle.standardOutput.write(data)
+        exit(0)
     }
 
     nonisolated static func readEntries(range: SystemLogRange) throws -> [SystemLogLine] {
