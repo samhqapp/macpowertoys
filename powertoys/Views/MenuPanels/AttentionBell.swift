@@ -115,7 +115,6 @@ private struct AttentionList: View {
                         }
                         .buttonStyle(SamLinearKeyButtonStyle.compact)
                     }
-                    .fixedSize()
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
