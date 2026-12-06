@@ -72,19 +72,25 @@ final class ColorPickerService {
         guard !isPicking else { return }
         isPicking = true
         NSApp.activate(ignoringOtherApps: true)
+        if ProPackage.pickColorWithLoupe(onPick: { [weak self] in self?.addPicked($0) },
+                                         onEnd: { [weak self] in self?.isPicking = false }) { return }
         sampler.show { [weak self] color in
             Task { @MainActor [weak self, color] in
                 guard let self else { return }
                 self.isPicking = false
-                guard let color, let converted = color.usingColorSpace(.sRGB) else { return }
-                self.add(ColorSample(
-                    red: converted.redComponent,
-                    green: converted.greenComponent,
-                    blue: converted.blueComponent,
-                    alpha: converted.alphaComponent
-                ))
+                if let color { self.addPicked(color) }
             }
         }
+    }
+
+    private func addPicked(_ color: NSColor) {
+        guard let converted = color.usingColorSpace(.sRGB) else { return }
+        add(ColorSample(
+            red: converted.redComponent,
+            green: converted.greenComponent,
+            blue: converted.blueComponent,
+            alpha: converted.alphaComponent
+        ))
     }
 
     func add(_ sample: ColorSample) {
