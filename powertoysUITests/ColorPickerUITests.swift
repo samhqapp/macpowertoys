@@ -50,7 +50,7 @@ final class ColorPickerUITests: XCTestCase {
         XCTAssertGreaterThan(appletColors.frame.minY, appletShortcut.frame.maxY)
         XCTAssertEqual(appletShortcut.frame.minX, appletColors.frame.minX, accuracy: 0.5)
         XCTAssertTrue(window.staticTexts["Keyboard shortcut"].exists)
-        XCTAssertEqual(window.buttons["color-picker.clear-all"].label, "Clear all")
+        XCTAssertEqual(window.buttons["color-picker.clear-all"].label, "Clear All Saved Colors")
         XCTAssertFalse(window.buttons["History"].exists)
         XCTAssertFalse(window.buttons["Projects"].exists)
 
