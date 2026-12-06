@@ -492,11 +492,10 @@ final class IndividualMenuBarController: NSObject {
         popovers[tool] = popover
         guard let host = popover.contentViewController as? NSHostingController<AnyView> else { return }
         host.rootView = content(for: tool, maximumHeight: ceiling, popover: popover)
-        host.view.frame.size.width = SamMenuMetrics.width
-        let size = NSSize(width: SamMenuMetrics.width, height: min(host.view.fittingSize.height, ceiling))
-        host.view.setFrameSize(size)
+        let fitting = host.sizeThatFits(in: NSSize(width: SamMenuMetrics.width, height: ceiling))
+        // The panel sizes the host through its container; sizing the host first drew it half a width to the right.
+        popover.contentSize = NSSize(width: SamMenuMetrics.width, height: min(fitting.height, ceiling))
         host.view.layoutSubtreeIfNeeded()
-        popover.contentSize = size
         if diagnostic {
             popover.showInBackground(relativeTo: button.bounds, of: button)
         } else {
