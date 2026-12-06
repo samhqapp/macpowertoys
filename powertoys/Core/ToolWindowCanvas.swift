@@ -14,6 +14,7 @@ extension SamWindowCanvas {
         case "input-devices": .inputDevicesWindow
         case "main": .mainWindow
         case "rclone", "logs", "mac-tweaks": tool(id)?.linear
+        case "color-picker": ProPackage.colorPickerCanvas ?? tool(id)
         default: tool(id)
         }
     }

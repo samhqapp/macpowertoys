@@ -57,6 +57,7 @@ enum ToolActionID: String, CaseIterable, Codable, Sendable {
     case colorPickerPick = "color-picker.pick"
     case colorPickerHistory = "color-picker.history"
     case colorPickerCopyLast = "color-picker.copy-last"
+    case colorPickerQuick = "color-picker.quick"
     case textExtractorCapture = "text-extractor.capture"
     case textExtractorOpen = "text-extractor.open"
     case portmanOpen = "portman.open"
