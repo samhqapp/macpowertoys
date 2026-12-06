@@ -14,6 +14,12 @@ enum ColorCopyFormat: String, CaseIterable, Codable, Identifiable, Sendable {
     }
 }
 
+/// Every saved color and project: what Color Picker Pro syncs with iCloud and writes as a backup. No paths or keys.
+struct ColorLibrary: Codable, Equatable, Sendable {
+    var history: [ColorSample]
+    var projects: [ColorProject]
+}
+
 struct ColorProject: Codable, Identifiable, Equatable, Sendable {
     var id = UUID()
     var name: String
