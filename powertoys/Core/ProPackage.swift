@@ -27,6 +27,8 @@ enum ProPackage {
     static var colorPickerCanvas: SamWindowCanvas? { nil }
     /// Shows the borderless Color Picker quick panel. False when the build has none.
     @MainActor static func showColorPickerQuick() -> Bool { false }
+    /// Starts the Pro drop loupe. False in the free build, so the system color sampler picks.
+    @MainActor static func pickColorWithLoupe(onPick: @escaping (NSColor) -> Void, onEnd: @escaping () -> Void) -> Bool { false }
     /// Pro rows on the Color Picker settings page (what opens after a pick). Nil in the free build.
     @MainActor static func colorPickerSettings() -> AnyView? { nil }
 }
