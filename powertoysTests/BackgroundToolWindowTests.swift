@@ -88,6 +88,27 @@ final class BackgroundToolWindowTests: XCTestCase {
         }
     }
 
+    /// An open context menu keeps a closed window on screen until the menu ends; freeing the content inside the
+    /// menu's tracking loop showed a blank window there.
+    func testCloseDuringMenuTrackingKeepsContentUntilTrackingEnds() throws {
+        let window = BackgroundToolWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: 1240, height: 840),
+            styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.identifier = .init("main")
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.prepareContent()
+        var keptInTracking: Bool?
+        RunLoop.main.perform(inModes: [.eventTracking]) {
+            window.close()
+            keptInTracking = window.contentViewController != nil
+        }
+        while keptInTracking == nil { RunLoop.main.run(mode: .eventTracking, before: Date(timeIntervalSinceNow: 0.05)) }
+        XCTAssertEqual(keptInTracking, true, "Content must stay while the menu still shows the window")
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        XCTAssertNil(window.contentViewController, "Content must be freed once tracking ends")
+    }
+
     func testColdHiddenSceneKeepsItsHostBeforeOrdering() throws {
         final class WindowSpy: NSWindow {
             override var isOnActiveSpace: Bool { true }

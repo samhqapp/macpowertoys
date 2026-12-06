@@ -277,9 +277,20 @@ final class BackgroundToolWindow: NSWindow {
     }
 
     override func close() {
+        super.close()
+        // An open context menu keeps a closed window on screen until the menu ends, so freeing the content
+        // now showed a blank window. The main queue runs only after the menu's tracking loop returns.
+        if RunLoop.current.currentMode == .default {
+            releaseContent()
+        } else {
+            DispatchQueue.main.async { [weak self] in self?.releaseContent() }
+        }
+    }
+
+    private func releaseContent() {
+        guard !isVisible, contentViewController != nil else { return }
         let size = contentView?.frame.size ?? .zero
         let frame = frame
-        super.close()
         contentViewController = nil
         contentView = NSView(frame: .init(origin: .zero, size: size))
         setFrame(frame, display: false)
