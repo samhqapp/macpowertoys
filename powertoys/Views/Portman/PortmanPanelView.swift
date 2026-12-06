@@ -1895,7 +1895,7 @@ final class PortmanMenuController: NSObject {
             newItem.button?.target = self
             newItem.button?.action = #selector(toggle)
             newItem.button?.setAccessibilityIdentifier("portman.statusItem")
-            newItem.button?.sendAction(on: [.leftMouseDown])
+            newItem.button?.sendAction(on: StatusItemClick.actionMask)
             PortmanService.shared.beginMonitoring()
             if !AppRuntime.isRunningTests { PortmanServerMonitor.shared.start() }
             updateButton()
@@ -1932,6 +1932,10 @@ final class PortmanMenuController: NSObject {
     }
 
     @objc private func toggle() {
+        if StatusItemClick.isSecondary(NSApp.currentEvent) {
+            popover.close()
+            return StatusItemClick.showMenu(contextMenu(), for: item)
+        }
         if popover.isShown { popover.close() } else { show() }
     }
 }

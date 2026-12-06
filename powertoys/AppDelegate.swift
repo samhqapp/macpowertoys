@@ -14,9 +14,7 @@ import UserNotifications
 class AppDelegate: NSObject, NSApplicationDelegate {
     static let openMainWindowSymbol = "arrow.up.forward.square"
     static weak var current: AppDelegate?
-    static let statusItemEventMask: NSEvent.EventTypeMask = [.rightMouseDown]
 
-    private var statusItemClickMonitor: Any?
     private var statusItemTimingMonitor: Any?
     private var currentDockIconAssetName = "AppIcon"
     private var currentDockIconAppearanceName: NSAppearance.Name?
@@ -32,7 +30,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     var timerOwnerCount: Int { timer == nil ? 0 : 1 }
     var eventMonitorOwnerCount: Int {
-        (statusItemClickMonitor == nil ? 0 : 1) + SamFocusPolicy.shared.eventMonitorOwnerCount
+        SamFocusPolicy.shared.eventMonitorOwnerCount
             + (statusItemTimingMonitor == nil ? 0 : 1)
             + (freeRulerKeyMonitor == nil ? 0 : 1)
     }
@@ -171,21 +169,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             object: nil
         )
 
-        statusItemClickMonitor = NSEvent.addLocalMonitorForEvents(
-            matching: Self.statusItemEventMask
-        ) { event in
-            let hitView = event.window?.contentView?.hitTest(event.locationInWindow)
-            guard let statusButton = Self.statusItemButton(containing: hitView) else {
-                return event
-            }
-            if IndividualMenuBarController.shared.handleSecondaryClick(on: statusButton) { return nil }
-
-            let menu = PortmanMenuController.shared.owns(button: statusButton)
-                ? PortmanMenuController.shared.contextMenu()
-                : self.statusItemContextMenu()
-            NSMenu.popUpContextMenu(menu, with: event, for: statusButton)
-            return nil
-        }
         SamFocusPolicy.shared.install()
         statusItemTimingMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown]) { event in
             let hit = event.window?.contentView?.hitTest(event.locationInWindow)

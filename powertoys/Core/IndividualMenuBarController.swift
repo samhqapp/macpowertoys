@@ -19,11 +19,6 @@ enum MenuBarDisplayMode: String, CaseIterable, Identifiable {
     }
 }
 
-enum IndividualMenuBarActivation: Equatable {
-    case openTool(String)
-    case execute(ToolActionID)
-}
-
 struct IndividualMenuBarRefreshPlan: Equatable {
     let insertions: [IndividualMenuBarTool]
     let removals: [IndividualMenuBarTool]
@@ -116,10 +111,6 @@ enum IndividualMenuBarTool: String, CaseIterable, Identifiable {
         case .textExtractor: .textExtractorCapture
         default: nil
         }
-    }
-
-    var activation: IndividualMenuBarActivation {
-        quickAction.map(IndividualMenuBarActivation.execute) ?? .openTool(id)
     }
 }
 
@@ -442,7 +433,7 @@ final class IndividualMenuBarController: NSObject {
         button.setAccessibilityLabel(tool.title)
         button.target = self
         button.action = #selector(activate(_:))
-        button.sendAction(on: [.leftMouseDown])
+        button.sendAction(on: StatusItemClick.actionMask)
         button.toolTip = tool.title
         return item
     }
@@ -453,25 +444,41 @@ final class IndividualMenuBarController: NSObject {
                   identifier == "individual-menu.\($0.id)"
               }) else { return }
 
-        let controlClick = NSApp.currentEvent?.modifierFlags.contains(.control) == true
-        if case .execute(let action) = tool.activation, !controlClick {
+        switch Self.clickResult(for: tool, secondary: StatusItemClick.isSecondary(NSApp.currentEvent)) {
+        case .execute(let action):
             popovers[tool]?.performClose(nil)
             SamPanelTimings.shared.cancel(panel: tool.id)
             ToolActionRouter.shared.execute(ToolActionRequest(action: action))
-        } else if let popover = popovers[tool], popover.isShown {
-            popover.performClose(nil)
+        case .appMenu:
+            popovers[tool]?.performClose(nil)
             SamPanelTimings.shared.cancel(panel: tool.id)
-        } else {
-            show(tool: tool)
+            if let menu = AppDelegate.current?.statusItemContextMenu() {
+                StatusItemClick.showMenu(menu, for: statusItems[tool])
+            }
+        case .togglePanel:
+            if let popover = popovers[tool], popover.isShown {
+                popover.performClose(nil)
+                SamPanelTimings.shared.cancel(panel: tool.id)
+            } else {
+                show(tool: tool)
+            }
         }
     }
 
-    /// Right click on a one-action item opens its panel; other items keep the app menu.
-    func handleSecondaryClick(on button: NSStatusBarButton) -> Bool {
-        guard let tool = statusItems.first(where: { $0.value.button === button })?.key,
-              case .execute = tool.activation else { return false }
-        show(tool: tool)
-        return true
+    enum ClickResult: Equatable {
+        case execute(ToolActionID)
+        case togglePanel
+        case appMenu
+    }
+
+    /// DESIGN.md "Status icon": a one-action item runs its action on left click and opens its panel on right
+    /// click; a panel-only item toggles its panel on left click and shows the app menu on right click.
+    nonisolated static func clickResult(for tool: IndividualMenuBarTool, secondary: Bool) -> ClickResult {
+        switch (tool.quickAction, secondary) {
+        case (let action?, false): .execute(action)
+        case (_?, true), (nil, false): .togglePanel
+        case (nil, true): .appMenu
+        }
     }
 
     func show(tool: IndividualMenuBarTool, diagnostic: Bool = false) {
