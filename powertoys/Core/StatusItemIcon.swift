@@ -100,3 +100,21 @@ enum StatusItemIcon {
                                width: CGFloat(right - left + 1) * sx, height: CGFloat(bottom - top + 1) * sy))
     }
 }
+
+/// Right click and Control-click on a status item. macOS hosts status items in MenuBarAgent and tracks their
+/// clicks inside the button, so app event monitors never see them; only the button's own action does.
+@MainActor
+enum StatusItemClick {
+    static let actionMask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown]
+
+    static func isSecondary(_ event: NSEvent?) -> Bool {
+        event?.type == .rightMouseDown || event?.modifierFlags.contains(.control) == true
+    }
+
+    /// Shows the menu as the item's own menu for this click only, so the next left click runs the action again.
+    static func showMenu(_ menu: NSMenu, for item: NSStatusItem?) {
+        item?.menu = menu
+        item?.button?.performClick(nil)
+        item?.menu = nil
+    }
+}

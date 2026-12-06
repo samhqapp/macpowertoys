@@ -34,7 +34,7 @@ final class MainMenuBarController: NSObject {
         item.button?.toolTip = "MacPowerToys"
         item.button?.target = self
         item.button?.action = #selector(toggle)
-        item.button?.sendAction(on: [.leftMouseDown])
+        item.button?.sendAction(on: StatusItemClick.actionMask)
         self.item = item
     }
 
@@ -52,6 +52,11 @@ final class MainMenuBarController: NSObject {
     }
 
     @objc private func toggle() {
+        if StatusItemClick.isSecondary(NSApp.currentEvent), let menu = AppDelegate.current?.statusItemContextMenu() {
+            panel.close()
+            SamPanelTimings.shared.cancel(panel: "main")
+            return StatusItemClick.showMenu(menu, for: item)
+        }
         if panel.isShown {
             panel.close()
             SamPanelTimings.shared.cancel(panel: "main")
