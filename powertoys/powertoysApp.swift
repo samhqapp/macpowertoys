@@ -253,6 +253,8 @@ final class BackgroundToolWindow: NSWindow {
     private static func mountContent(id: String, in window: BackgroundToolWindow) {
         guard let canvas = SamWindowCanvas.appTool(id) else { return }
         let topLeft = NSPoint(x: window.frame.minX, y: window.frame.maxY)
+        // Read before the host mounts: setting `contentViewController` resizes the window to the host's own size.
+        let userSize = window.frame.size
         window.styleMask = window.styleMask.union(.fullSizeContentView).subtracting(.resizable)
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
@@ -264,7 +266,7 @@ final class BackgroundToolWindow: NSWindow {
         var size = canvas.size
         if canvas.resizable {
             // Keep the restored user size, never below the canvas minimum.
-            size = NSSize(width: max(window.frame.width, size.width), height: max(window.frame.height, size.height))
+            size = NSSize(width: max(userSize.width, size.width), height: max(userSize.height, size.height))
         } else if let range = canvas.heightRange {
             let height = host.view.fittingSize.height - host.view.safeAreaInsets.top
             size.height = min(max(height, range.lowerBound), range.upperBound)
