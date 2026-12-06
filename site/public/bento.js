@@ -2,18 +2,11 @@
 // bleeds off the right and bottom edges; icon tiles show only the icon and the line. No click, no video, no motion.
 document.addEventListener('DOMContentLoaded', function () {
   var IC = 'assets/tools/', CAP = 'assets/captures/';
+  // The icon, name, and line of each tile are static HTML in index.html, so search engines read them. Here: name for alt, capture folder.
   var TOOLS = {
-    fan: ['Fan', 'fan.webp', 'Quiet fan curves, for a Mac with fans.', 'fan'],
-    portman: ['Portman', 'portman.webp', 'Dev servers and SSH ports, one list.', 'portman'],
-    rsync: ['RSync UI', 'rsync.webp', 'Cloud copies that pause and resume.', 'rsync'],
-    tweaks: ['Mac Tweaks', 'mac-tweaks.webp', 'Hidden macOS settings, one switch away.', 'mac-tweaks'],
-    input: ['Input Devices', 'input-devices.webp', 'A scroll speed for every mouse.', 'input-devices'],
-    color: ['Color Picker', 'color-picker.webp', 'Any pixel, copied in nine formats.', 'color-picker'],
-    awake: ['Awake', 'awake.webp', 'Keeps your Mac on while you work.'],
-    ruler: ['Ruler', 'ruler.webp', 'Measure anything on screen in pixels.', 'ruler'],
-    text: ['Text Extractor', 'text-extractor.webp', 'Copy text right off the screen.', 'text-extractor'],
-    events: ['Event Viewer', 'event-viewer.webp', 'App and system logs, easy to read.', 'event-viewer'],
-    more: ['More coming soon', '', '']
+    fan: ['Fan', 'fan'], portman: ['Portman', 'portman'], rsync: ['RSync UI', 'rsync'], tweaks: ['Mac Tweaks', 'mac-tweaks'],
+    input: ['Input Devices', 'input-devices'], color: ['Color Picker', 'color-picker'], awake: ['Awake'], ruler: ['Ruler', 'ruler'],
+    text: ['Text Extractor', 'text-extractor'], events: ['Event Viewer', 'event-viewer'], more: ['More coming soon']
   };
   // How each window sits, tried in order until one works at this tile width:
   //   a number: bleed off the right and bottom at that cut line (source px), with at least 48 px of window past the edge;
@@ -88,11 +81,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
   tiles.forEach(function (t) {
     var c = TOOLS[t.dataset.tool];
-    var ic = c[1] ? '<img class="ic" src="' + IC + c[1] + '" alt="" width="64" height="64">' : '';
-    var txt = '<p class="txt"><b>' + c[0] + '.</b>' + (c[2] ? ' ' + c[2] : '') + '</p>';
-    var shot = c[3] ? '<span class="shot"><img src="' + CAP + c[3] + '/still@2x.webp?v=2.1.0" alt="' + c[0] + ' window"></span>' : '';
+    var shot = c[1] ? '<span class="shot"><img src="' + CAP + c[1] + '/still@2x.webp?v=2.1.0" alt="' + c[0] + ' window"></span>' : '';
     var art = t.classList.contains('t-soon') ? '<div class="art" aria-hidden="true">' + slots() + '</div>' : '';
-    t.innerHTML = art + ic + txt + shot + '<i class="hl" aria-hidden="true"></i>';
+    t.insertAdjacentHTML('afterbegin', art);
+    t.insertAdjacentHTML('beforeend', shot + '<i class="hl" aria-hidden="true"></i>');
     if (art) cycleSlots(t.querySelector('.art'));
     var s = t.querySelector('.shot img'), go = function () { if (s.naturalWidth) place(s, CUT[t.dataset.tool]); };
     if (s) { s.addEventListener('load', go); go(); new ResizeObserver(go).observe(s.parentNode); }
