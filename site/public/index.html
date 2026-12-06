@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>MacPowerToys</title>
-<meta name="description" content="A free, open-source Mac menu bar panel with live stats and fan control, plus tools for developers and hidden macOS settings.">
+<title>MacPowerToys: free PowerToys-style tools for your Mac menu bar</title>
+<meta name="description" content="Free, open-source Mac menu bar app: live CPU, memory, and network stats, fan control, Portman, Color Picker, Ruler, Text Extractor, Mac Tweaks, and more.">
 <link rel="icon" href="assets/icons/appicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="site.css">
 <link rel="stylesheet" href="mid.css">
@@ -17,8 +17,8 @@
 <link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="MacPowerToys">
-<meta property="og:title" content="MacPowerToys">
-<meta property="og:description" content="A free, open-source Mac menu bar panel with live stats and fan control, plus tools for developers and hidden macOS settings.">
+<meta property="og:title" content="MacPowerToys: free PowerToys-style tools for your Mac menu bar">
+<meta property="og:description" content="Free, open-source Mac menu bar app: live CPU, memory, and network stats, fan control, Portman, Color Picker, Ruler, Text Extractor, Mac Tweaks, and more.">
 <meta property="og:url" content="https://macpowertoys.samhq.app/">
 <meta property="og:image" content="https://macpowertoys.samhq.app/og.png">
 <meta property="og:image:width" content="1200">
@@ -59,17 +59,44 @@
 <section class="mid wrap" id="tools">
   <div class="mid-head"><h2>Everything your Mac is missing.</h2></div>
   <div class="bento">
-    <div class="t t-s" id="fan" data-tool="fan" style="grid-area:fan;--tint:#F2A93B"></div>
-    <div class="t t-s" id="ruler" data-tool="ruler" style="grid-area:ru;--tint:#F9D98C"></div>
-    <div class="t t-s" id="portman" data-tool="portman" style="grid-area:pm;--tint:#8e8e93"></div>
-    <div class="t t-s" id="input-devices" data-tool="input" style="grid-area:in;--tint:#F05C51"></div>
-    <div class="t t-s" id="color-picker" data-tool="color" style="grid-area:cp;--tint:#E8563F"></div>
-    <div class="t t-s" id="mac-tweaks" data-tool="tweaks" style="grid-area:tw;--tint:#8a8a96"></div>
-    <div class="t t-s" id="text-extractor" data-tool="text" style="grid-area:tx;--tint:#5AC8FA"></div>
-    <div class="t t-s" id="rsync" data-tool="rsync" style="grid-area:rs;--tint:#4A8FE7"></div>
-    <div class="t" id="awake" data-tool="awake" style="grid-area:aw;--tint:#F2C14E"></div>
-    <div class="t t-s" id="event-viewer" data-tool="events" style="grid-area:ev;--tint:#30d158"></div>
-    <div class="t t-soon" data-tool="more" style="grid-area:mo;--tint:#8e8e93"></div>
+    <div class="t t-s" id="fan" data-tool="fan" style="grid-area:fan;--tint:#F2A93B"><img class="ic" src="assets/tools/fan.webp" alt="" width="64" height="64"><p class="txt"><b>Fan.</b> Quiet fan curves, for a Mac with fans.</p></div>
+    <div class="t t-s" id="ruler" data-tool="ruler" style="grid-area:ru;--tint:#F9D98C"><img class="ic" src="assets/tools/ruler.webp" alt="" width="64" height="64"><p class="txt"><b>Ruler.</b> Measure anything on screen in pixels.</p></div>
+    <div class="t t-s" id="portman" data-tool="portman" style="grid-area:pm;--tint:#8e8e93"><img class="ic" src="assets/tools/portman.webp" alt="" width="64" height="64"><p class="txt"><b>Portman.</b> Dev servers and SSH ports, one list.</p></div>
+    <div class="t t-s" id="input-devices" data-tool="input" style="grid-area:in;--tint:#F05C51"><img class="ic" src="assets/tools/input-devices.webp" alt="" width="64" height="64"><p class="txt"><b>Input Devices.</b> A scroll speed for every mouse.</p></div>
+    <div class="t t-s" id="color-picker" data-tool="color" style="grid-area:cp;--tint:#E8563F"><img class="ic" src="assets/tools/color-picker.webp" alt="" width="64" height="64"><p class="txt"><b>Color Picker.</b> Any pixel, copied in nine formats.</p></div>
+    <div class="t t-s" id="mac-tweaks" data-tool="tweaks" style="grid-area:tw;--tint:#8a8a96"><img class="ic" src="assets/tools/mac-tweaks.webp" alt="" width="64" height="64"><p class="txt"><b>Mac Tweaks.</b> Hidden macOS settings, one switch away.</p></div>
+    <div class="t t-s" id="text-extractor" data-tool="text" style="grid-area:tx;--tint:#5AC8FA"><img class="ic" src="assets/tools/text-extractor.webp" alt="" width="64" height="64"><p class="txt"><b>Text Extractor.</b> Copy text right off the screen.</p></div>
+    <div class="t t-s" id="rsync" data-tool="rsync" style="grid-area:rs;--tint:#4A8FE7"><img class="ic" src="assets/tools/rsync.webp" alt="" width="64" height="64"><p class="txt"><b>RSync UI.</b> Cloud copies that pause and resume.</p></div>
+    <div class="t" id="awake" data-tool="awake" style="grid-area:aw;--tint:#F2C14E"><img class="ic" src="assets/tools/awake.webp" alt="" width="64" height="64"><p class="txt"><b>Awake.</b> Keeps your Mac on while you work.</p></div>
+    <div class="t t-s" id="event-viewer" data-tool="events" style="grid-area:ev;--tint:#30d158"><img class="ic" src="assets/tools/event-viewer.webp" alt="" width="64" height="64"><p class="txt"><b>Event Viewer.</b> App and system logs, easy to read.</p></div>
+    <div class="t t-soon" data-tool="more" style="grid-area:mo;--tint:#8e8e93"><p class="txt"><b>More coming soon.</b></p></div>
+  </div>
+</section>
+
+<section class="mid wrap" id="about">
+  <div class="mid-head"><h2>What MacPowerToys does.</h2></div>
+  <div class="doc">
+    <p>MacPowerToys is a free Mac app that lives in your menu bar. Click its icon to see your CPU, GPU, memory, network, battery, and fan speed, updated every second. The same app holds ten small tools that macOS does not have.</p>
+    <p>You choose what to keep. Turn each tool on or off, show it in the main panel or as its own menu bar icon, or hide it. A tool uses no CPU or memory until you open it.</p>
+    <h2>The tools</h2>
+    <ul>
+      <li><b>Fan.</b> Pick Quiet, Balanced, or Cool, draw your own fan curve, or run the fans at full speed. A MacBook Air has no fans, so there it shows temperatures only.</li>
+      <li><b>Ruler.</b> Measure anything on screen in pixels, millimeters, or inches.</li>
+      <li><b>Awake.</b> Keep your Mac awake for a set time, until a set time, or while an app runs.</li>
+      <li><b>Color Picker.</b> Pick any pixel on screen, copy it in nine formats, and keep your colors in projects.</li>
+      <li><b>Text Extractor.</b> Select part of the screen and copy its text. The text is read on your Mac.</li>
+      <li><b>Portman.</b> See every port open on your Mac, which app or project started it, and stop it. It also forwards ports from an SSH server.</li>
+      <li><b>RSync UI.</b> Copy files to Google Drive, Amazon S3, and other clouds with rclone. Big copies can pause and continue later.</li>
+      <li><b>Input Devices.</b> Set scroll direction, speed, and smoothing for your mouse and trackpad.</li>
+      <li><b>Mac Tweaks.</b> Change hidden Dock, Finder, and window settings without Terminal. Undo any change at any time.</li>
+      <li><b>Event Viewer.</b> Read app activity and recent macOS errors in one clear list.</li>
+    </ul>
+    <h2>Install</h2>
+    <p>Run <code>brew install --cask samhqapp/tap/macpowertoys</code> in Terminal. Or <a data-download href="https://github.com/samhqapp/macpowertoys/releases/download/v2.2.0/MacPowerToys-2.2.0.dmg">download the DMG</a>, open it, and drag MacPowerToys to Applications. Then open the app, turn on the tools you want, and allow access only when a tool asks.</p>
+    <h2>Requirements</h2>
+    <p>MacPowerToys needs macOS 26.2 or later. Text Extractor needs Screen Recording access. Input Devices and the color shortcut need Accessibility access. Fan control installs a small signed helper, and macOS asks for your password once. RSync UI needs <a href="https://rclone.org/install/">rclone</a>, a free tool for cloud copies.</p>
+    <h2>Free and open source</h2>
+    <p>MacPowerToys is free, with no ads and no account. The code is on <a href="https://github.com/samhqapp/macpowertoys">GitHub</a> under the MIT license. See what changed in each version in the <a href="https://github.com/samhqapp/macpowertoys/releases">release notes</a>, report a problem in <a href="https://github.com/samhqapp/macpowertoys/issues">GitHub issues</a>, or ask a question on the <a href="https://forum.samhq.app">forum</a>. Read how the app handles your data in the <a href="/privacy">privacy policy</a>.</p>
   </div>
 </section>
 </main>
