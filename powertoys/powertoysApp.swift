@@ -262,7 +262,10 @@ final class BackgroundToolWindow: NSWindow {
         window.contentViewController = host
         host.view.layoutSubtreeIfNeeded()
         var size = canvas.size
-        if let range = canvas.heightRange {
+        if canvas.resizable {
+            // Keep the restored user size, never below the canvas minimum.
+            size = NSSize(width: max(window.frame.width, size.width), height: max(window.frame.height, size.height))
+        } else if let range = canvas.heightRange {
             let height = host.view.fittingSize.height - host.view.safeAreaInsets.top
             size.height = min(max(height, range.lowerBound), range.upperBound)
         }
