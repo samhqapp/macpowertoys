@@ -16,7 +16,11 @@ enum ColorCopyFormat: String, CaseIterable, Codable, Identifiable, Sendable {
 
 struct ColorProject: Codable, Identifiable, Equatable, Sendable {
     var id = UUID()
-    let name: String
+    var name: String
+    /// Optional so data saved before palette locks still decodes.
+    var locked: Bool?
+
+    var isLocked: Bool { locked == true }
 }
 
 struct ColorSample: Codable, Identifiable, Equatable, Sendable {
@@ -28,6 +32,9 @@ struct ColorSample: Codable, Identifiable, Equatable, Sendable {
     var createdAt = Date()
     var isPinned = false
     var projectID: UUID?
+    /// The user's own name and note; nil until set, so older saved colors decode unchanged.
+    var name: String?
+    var note: String?
 
     var color: NSColor { NSColor(srgbRed: red, green: green, blue: blue, alpha: alpha) }
 

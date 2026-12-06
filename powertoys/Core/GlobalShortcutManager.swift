@@ -88,6 +88,10 @@ enum GlobalShortcutAction: UInt32, CaseIterable, Identifiable {
     case textExtractor = 4
     case portman = 5
     case mainPanel = 6
+    /// Color Picker Pro shortcuts, set on its settings page; unset until the user records one.
+    case colorPickerQuick = 7
+    case colorPickerCopyLast = 8
+    case colorPickerWindow = 9
 
     var id: UInt32 { rawValue }
     var defaultsName: String {
@@ -96,6 +100,9 @@ enum GlobalShortcutAction: UInt32, CaseIterable, Identifiable {
         case .textExtractor: "text-extractor"
         case .portman: "portman"
         case .mainPanel: "main-panel"
+        case .colorPickerQuick: "color-picker.quick"
+        case .colorPickerCopyLast: "color-picker.copy-last"
+        case .colorPickerWindow: "color-picker.window"
         }
     }
     var title: String {
@@ -104,6 +111,9 @@ enum GlobalShortcutAction: UInt32, CaseIterable, Identifiable {
         case .textExtractor: "Extract Text"
         case .portman: "Portman"
         case .mainPanel: "Quick Access"
+        case .colorPickerQuick: "Color Quick Panel"
+        case .colorPickerCopyLast: "Copy Last Color"
+        case .colorPickerWindow: "Color Picker Window"
         }
     }
     var defaultShortcut: GlobalShortcut {
@@ -126,7 +136,7 @@ enum GlobalShortcutAction: UInt32, CaseIterable, Identifiable {
                 carbonModifiers: UInt32(optionKey | cmdKey),
                 keyLabel: "P"
             )
-        case .mainPanel: .unset
+        case .mainPanel, .colorPickerQuick, .colorPickerCopyLast, .colorPickerWindow: .unset
         }
     }
     var toolAction: ToolActionID? {
@@ -135,6 +145,9 @@ enum GlobalShortcutAction: UInt32, CaseIterable, Identifiable {
         case .textExtractor: .textExtractorCapture
         case .portman: .portmanOpen
         case .mainPanel: nil
+        case .colorPickerQuick: .colorPickerQuick
+        case .colorPickerCopyLast: .colorPickerCopyLast
+        case .colorPickerWindow: .colorPickerHistory
         }
     }
     var toolID: String { toolAction?.toolID ?? "main" }

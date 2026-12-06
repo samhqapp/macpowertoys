@@ -311,7 +311,11 @@ struct IndividualToolMenuPanel: View {
         case .awake:
             AwakeTrayRow()
         case .colorPicker:
-            quickAction("Pick Color", symbol: ToolGlyph.colorPicker.symbol, action: .colorPickerPick)
+            if let pro = ProPackage.trayView(for: tool.id) {
+                pro
+            } else {
+                quickAction("Pick Color", symbol: ToolGlyph.colorPicker.symbol, action: .colorPickerPick)
+            }
         case .textExtractor:
             quickAction("Extract Text", symbol: ToolGlyph.textExtractor.symbol, action: .textExtractorCapture)
         case .inputDevices:

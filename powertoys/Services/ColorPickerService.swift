@@ -95,14 +95,54 @@ final class ColorPickerService {
 
     func add(_ sample: ColorSample) {
         var latest = sample
-        latest.projectID = selectedProjectID
-        latest.isPinned = history.first {
-            $0.projectID == latest.projectID && $0.matches(latest)
-        }?.isPinned ?? false
+        // A locked palette takes no new colors; the pick goes to Unfiled.
+        latest.projectID = isLocked(selectedProjectID) ? nil : selectedProjectID
+        let previous = history.first { $0.projectID == latest.projectID && $0.matches(latest) }
+        latest.isPinned = previous?.isPinned ?? false
+        latest.name = latest.name ?? previous?.name
+        latest.note = latest.note ?? previous?.note
         history.removeAll { $0.projectID == latest.projectID && $0.matches(latest) }
         history.insert(latest, at: 0)
         trimAndSave(projectID: latest.projectID)
-        copy(latest, as: defaultFormat)
+        copyDefault(latest)
+    }
+
+    /// Copies in the default format, or the Pro format for the app the user pastes into.
+    func copyDefault(_ sample: ColorSample) {
+        guard let text = ProPackage.colorPickerText(sample) else { return copy(sample, as: defaultFormat) }
+        copyText(text)
+    }
+
+    func copyText(_ text: String) {
+        if DemoMode.blocks("color-picker.clipboard") { return }
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+    }
+
+    func isLocked(_ projectID: UUID?) -> Bool {
+        projectID.map { id in projects.contains { $0.id == id && $0.isLocked } } ?? false
+    }
+
+    /// One undoable change to colors and palettes (rename, note, sort, merge, remove repeats, lock). Undo restores the
+    /// whole list as it was, so no color is lost on undo.
+    func edit(_ actionName: String, undoManager: UndoManager?, _ change: (inout [ColorSample], inout [ColorProject]) -> Void) {
+        var newHistory = history, newProjects = projects
+        change(&newHistory, &newProjects)
+        guard newHistory != history || newProjects != projects else { return }
+        restore(newHistory, newProjects, undoManager: undoManager, actionName: actionName)
+    }
+
+    private func restore(_ newHistory: [ColorSample], _ newProjects: [ColorProject], undoManager: UndoManager?, actionName: String) {
+        let oldHistory = history, oldProjects = projects, oldSelection = selectedProjectID
+        undoManager?.registerUndo(withTarget: self) { [weak undoManager] service in
+            service.restore(oldHistory, oldProjects, undoManager: undoManager, actionName: actionName)
+            service.selectedProjectID = oldSelection.flatMap { id in oldProjects.contains { $0.id == id } ? id : nil }
+        }
+        undoManager?.setActionName(actionName)
+        history = newHistory
+        projects = newProjects
+        selectedProjectID = selectedProjectID.flatMap { id in newProjects.contains { $0.id == id } ? id : nil }
+        save()
     }
 
     func copy(_ sample: ColorSample, as format: ColorCopyFormat) {
@@ -113,7 +153,7 @@ final class ColorPickerService {
 
     func copyLast() {
         guard let sample = history.first else { return }
-        copy(sample, as: defaultFormat)
+        copyDefault(sample)
     }
 
     func togglePin(_ id: UUID, undoManager: UndoManager? = nil) {
@@ -134,11 +174,12 @@ final class ColorPickerService {
     }
 
     func remove(_ id: UUID, undoManager: UndoManager? = nil) {
+        guard !isLocked(history.first { $0.id == id }?.projectID) else { return }
         removeSamples([id], undoManager: undoManager, actionName: "Delete Color")
     }
 
     func clearAll(undoManager: UndoManager? = nil) {
-        removeSamples(Set(history.map(\.id)), undoManager: undoManager, actionName: "Clear Colors")
+        removeSamples(Set(history.filter { !isLocked($0.projectID) }.map(\.id)), undoManager: undoManager, actionName: "Clear Colors")
     }
 
     private func removeSamples(_ ids: Set<UUID>, undoManager: UndoManager?, actionName: String) {
@@ -272,7 +313,9 @@ final class ColorPickerService {
     private func trimAndSave(projectID: UUID?) {
         let projectSamples = history.filter { $0.projectID == projectID }
         let pinned = projectSamples.filter(\.isPinned)
-        let recent = projectSamples.filter { !$0.isPinned }.prefix(max(0, maximumHistory - pinned.count))
+        // Newest by pick time, not list order: a palette sorted or dragged by hand still trims its oldest picks.
+        let recent = projectSamples.filter { !$0.isPinned }.sorted { $0.createdAt > $1.createdAt }
+            .prefix(max(0, maximumHistory - pinned.count))
         let keptIDs = Set((pinned + Array(recent)).map(\.id))
         history.removeAll { $0.projectID == projectID && !keptIDs.contains($0.id) }
         save()
