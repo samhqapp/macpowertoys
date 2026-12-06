@@ -22,5 +22,10 @@ enum ProPackage {
     @MainActor static func gate(_ toolID: String, canvas: SamWindowCanvas? = nil, panel: Bool = false, _ content: AnyView) -> AnyView { content }
     /// True when that tool may run its work in the background. The free build has no Pro tools.
     static func allows(_ toolID: String) -> Bool { true }
+    /// Color Picker Pro themes: the window body and its canvas, or nil for the free applet.
+    @MainActor static func colorPickerWindow() -> AnyView? { nil }
+    static var colorPickerCanvas: SamWindowCanvas? { nil }
+    /// Shows the borderless Color Picker quick panel. False when the build has none.
+    @MainActor static func showColorPickerQuick() -> Bool { false }
 }
 #endif

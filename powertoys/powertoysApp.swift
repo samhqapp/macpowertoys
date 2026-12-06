@@ -119,12 +119,21 @@ struct MacPowerToysApp: App {
                     .onToolWindowURL("logs")
             }
         case "color-picker":
-            SamWindowContent {
-                ColorHistoryView()
-                    .utilityMotionPolicy()
-                    .background(WindowAccessor(identifier: "color-picker"))
-                    .samFixedCanvas(.colorPicker)
-                    .onToolWindowURL("color-picker")
+            if let pro = ProPackage.colorPickerWindow(), let canvas = ProPackage.colorPickerCanvas {
+                SamWindowContent {
+                    pro
+                        .background(WindowAccessor(identifier: "color-picker"))
+                        .samFixedCanvas(canvas)
+                        .onToolWindowURL("color-picker")
+                }
+            } else {
+                SamWindowContent {
+                    ColorHistoryView()
+                        .utilityMotionPolicy()
+                        .background(WindowAccessor(identifier: "color-picker"))
+                        .samFixedCanvas(.colorPicker)
+                        .onToolWindowURL("color-picker")
+                }
             }
         case "text-extractor":
             SamWindowContent {
@@ -191,8 +200,9 @@ struct MacPowerToysApp: App {
             Self.windowContent(id: "color-picker")
         }
         .defaultSize(
-            width: SamWindowCanvas.colorPicker.size.width,
-            height: ColorPickerLayout.historyBaseHeight + UtilityLayout.compactTitlebarHeight
+            width: ProPackage.colorPickerCanvas?.size.width ?? SamWindowCanvas.colorPicker.size.width,
+            height: ProPackage.colorPickerCanvas?.size.height
+                ?? ColorPickerLayout.historyBaseHeight + UtilityLayout.compactTitlebarHeight
         )
         .windowResizability(.contentSize)
         .windowStyle(.hiddenTitleBar)
