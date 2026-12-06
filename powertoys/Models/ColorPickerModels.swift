@@ -18,6 +18,9 @@ enum ColorCopyFormat: String, CaseIterable, Codable, Identifiable, Sendable {
 struct ColorLibrary: Codable, Equatable, Sendable {
     var history: [ColorSample]
     var projects: [ColorProject]
+
+    /// Drops colors with NaN or infinite parts and clamps the rest, so a bad iCloud copy or backup never lands.
+    var sanitized: ColorLibrary { ColorLibrary(history: history.compactMap(\.sanitized), projects: projects) }
 }
 
 struct ColorProject: Codable, Identifiable, Equatable, Sendable {
@@ -43,6 +46,19 @@ struct ColorSample: Codable, Identifiable, Equatable, Sendable {
     var note: String?
 
     var color: NSColor { NSColor(srgbRed: red, green: green, blue: blue, alpha: alpha) }
+
+    /// Nil when a part is NaN or infinite (an Int conversion of it traps); otherwise every part clamped to 0...1.
+    /// Every color from a file, iCloud or a backup passes through here before it is saved.
+    var sanitized: ColorSample? {
+        let parts = [red, green, blue, alpha]
+        guard parts.allSatisfy(\.isFinite) else { return nil }
+        if parts.allSatisfy({ (0...1).contains($0) }) { return self }
+        var s = ColorSample(id: id, red: min(max(red, 0), 1), green: min(max(green, 0), 1), blue: min(max(blue, 0), 1),
+                            alpha: min(max(alpha, 0), 1), createdAt: createdAt, isPinned: isPinned, projectID: projectID)
+        s.name = name
+        s.note = note
+        return s
+    }
 
     func matches(_ other: ColorSample, tolerance: Double = 0.0005) -> Bool {
         abs(red - other.red) < tolerance &&

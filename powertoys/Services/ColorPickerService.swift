@@ -320,8 +320,11 @@ final class ColorPickerService {
                   undoFrom original: ColorSample? = nil, undoManager: UndoManager? = nil) {
         guard let index = history.firstIndex(where: { $0.id == id }) else { return }
         let old = history[index]
-        let edited = ColorSample(id: id, red: red, green: green, blue: blue, alpha: alpha,
-                                 createdAt: old.createdAt, isPinned: old.isPinned, projectID: old.projectID)
+        var raw = ColorSample(id: id, red: red, green: green, blue: blue, alpha: alpha,
+                              createdAt: old.createdAt, isPinned: old.isPinned, projectID: old.projectID)
+        raw.name = old.name
+        raw.note = old.note
+        guard let edited = raw.sanitized else { return }
         if let original, let undoManager {
             undoManager.registerUndo(withTarget: self) { [weak undoManager] service in
                 service.setColor(id, red: original.red, green: original.green, blue: original.blue, alpha: original.alpha,
@@ -337,14 +340,18 @@ final class ColorPickerService {
     /// The name gets " 2", " 3" when a project already has it. One undo removes the project and its colors.
     @discardableResult
     func importPalette(named name: String, colors: [ColorSample], undoManager: UndoManager? = nil) -> ColorProject? {
+        let colors = colors.compactMap(\.sanitized)
+        guard !colors.isEmpty else { return nil }
         let base = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Imported" : name
         var title = base, n = 2
         while !canCreateProject(named: title) { title = "\(base) \(n)"; n += 1 }
         guard let project = createProject(named: title, undoManager: undoManager) else { return nil }
         let now = Date()
         let samples = colors.prefix(maximumHistory).enumerated().map { i, c in
-            ColorSample(red: c.red, green: c.green, blue: c.blue, alpha: c.alpha,
-                        createdAt: now.addingTimeInterval(-Double(i)), projectID: project.id)
+            var s = ColorSample(red: c.red, green: c.green, blue: c.blue, alpha: c.alpha,
+                                createdAt: now.addingTimeInterval(-Double(i)), projectID: project.id)
+            s.name = c.name
+            return s
         }
         let ids = Set(samples.map(\.id))
         undoManager?.registerUndo(withTarget: self) { [weak undoManager] service in
@@ -360,7 +367,7 @@ final class ColorPickerService {
 
     /// Replaces every color and project with an iCloud copy or a backup. One undo puts the old library back.
     func replaceLibrary(_ library: ColorLibrary, undoManager: UndoManager? = nil) {
-        let old = self.library
+        let library = library.sanitized, old = self.library
         guard old != library else { return }
         undoManager?.registerUndo(withTarget: self) { [weak undoManager] service in
             service.replaceLibrary(old, undoManager: undoManager)
