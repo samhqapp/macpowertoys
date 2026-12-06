@@ -255,7 +255,7 @@ final class ToolActionRouter {
         window.contentView?.needsLayout = true
         window.contentView?.layoutSubtreeIfNeeded()
         if !window.isVisible, !(window is BackgroundToolWindow), let canvas = SamWindowCanvas.appTool(id),
-           let content = window.contentView {
+           !canvas.resizable, let content = window.contentView {
             var size = canvas.size
             if let range = canvas.heightRange {
                 let height = WindowAccessor.contentSize(in: content)?.height ?? canvas.size.height
