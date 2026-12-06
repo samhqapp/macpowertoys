@@ -310,6 +310,75 @@ final class ColorPickerService {
         return ([":root {"] + declarations + ["}", ""]).joined(separator: "\n")
     }
 
+    // MARK: Color Picker Pro: editor, import, sync and backups
+
+    static let libraryChanged = Notification.Name("ColorPickerService.libraryChanged")
+
+    /// Changes a saved color in place; it keeps its id, pin, project and pick time. With `original`, one undo step goes
+    /// back to it, so a whole slider drag undoes at once.
+    func setColor(_ id: UUID, red: Double, green: Double, blue: Double, alpha: Double,
+                  undoFrom original: ColorSample? = nil, undoManager: UndoManager? = nil) {
+        guard let index = history.firstIndex(where: { $0.id == id }) else { return }
+        let old = history[index]
+        var raw = ColorSample(id: id, red: red, green: green, blue: blue, alpha: alpha,
+                              createdAt: old.createdAt, isPinned: old.isPinned, projectID: old.projectID)
+        raw.name = old.name
+        raw.note = old.note
+        guard let edited = raw.sanitized else { return }
+        if let original, let undoManager {
+            undoManager.registerUndo(withTarget: self) { [weak undoManager] service in
+                service.setColor(id, red: original.red, green: original.green, blue: original.blue, alpha: original.alpha,
+                                 undoFrom: edited, undoManager: undoManager)
+            }
+            undoManager.setActionName("Edit Color")
+        }
+        history[index] = edited
+        save()
+    }
+
+    /// A palette read from a file becomes a new project with its colors in file order; nothing is copied.
+    /// The name gets " 2", " 3" when a project already has it. One undo removes the project and its colors.
+    @discardableResult
+    func importPalette(named name: String, colors: [ColorSample], undoManager: UndoManager? = nil) -> ColorProject? {
+        let colors = colors.compactMap(\.sanitized)
+        guard !colors.isEmpty else { return nil }
+        let base = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Imported" : name
+        var title = base, n = 2
+        while !canCreateProject(named: title) { title = "\(base) \(n)"; n += 1 }
+        guard let project = createProject(named: title, undoManager: undoManager) else { return nil }
+        let now = Date()
+        let samples = colors.prefix(maximumHistory).enumerated().map { i, c in
+            var s = ColorSample(red: c.red, green: c.green, blue: c.blue, alpha: c.alpha,
+                                createdAt: now.addingTimeInterval(-Double(i)), projectID: project.id)
+            s.name = c.name
+            return s
+        }
+        let ids = Set(samples.map(\.id))
+        undoManager?.registerUndo(withTarget: self) { [weak undoManager] service in
+            service.removeSamples(ids, undoManager: undoManager, actionName: "Import Palette")
+        }
+        undoManager?.setActionName("Import Palette")
+        history.insert(contentsOf: samples, at: 0)
+        save()
+        return project
+    }
+
+    var library: ColorLibrary { ColorLibrary(history: history, projects: projects) }
+
+    /// Replaces every color and project with an iCloud copy or a backup. One undo puts the old library back.
+    func replaceLibrary(_ library: ColorLibrary, undoManager: UndoManager? = nil) {
+        let library = library.sanitized, old = self.library
+        guard old != library else { return }
+        undoManager?.registerUndo(withTarget: self) { [weak undoManager] service in
+            service.replaceLibrary(old, undoManager: undoManager)
+        }
+        undoManager?.setActionName("Restore Colors")
+        history = library.history
+        projects = library.projects
+        selectedProjectID = selectedProjectID.flatMap { id in projects.contains { $0.id == id } ? id : nil }
+        save()
+    }
+
     private func trimAndSave(projectID: UUID?) {
         let projectSamples = history.filter { $0.projectID == projectID }
         let pinned = projectSamples.filter(\.isPinned)
@@ -330,6 +399,7 @@ final class ColorPickerService {
     private func save() {
         do {
             try persist()
+            NotificationCenter.default.post(name: Self.libraryChanged, object: self)
         } catch {
             LogManager.shared.error("Color Picker could not save: \(error.localizedDescription)", source: "ColorPicker")
         }
