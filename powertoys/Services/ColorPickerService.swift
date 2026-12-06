@@ -60,6 +60,7 @@ final class ColorPickerService {
                 switch action {
                 case .colorPickerPick: self.pick()
                 case .colorPickerCopyLast: self.copyLast()
+                case .colorPickerQuick: _ = ProPackage.showColorPickerQuick()
                 default: break
                 }
             }
