@@ -357,7 +357,7 @@ struct ColorPickerSettingsView: View {
         }
         .transformEnvironment(\.samLinearControlLook) { if $0 == nil { $0 = .quietRaised } }
         .confirmationDialog("Clear all picked colors?", isPresented: $isConfirmingClearAll) {
-            Button("Clear all", role: .destructive) { service.clearAll(undoManager: undoManager) }
+            Button("Clear All", role: .destructive) { service.clearAll(undoManager: undoManager) }
             Button("Cancel", role: .cancel) {}
         } message: { Text("This removes every saved color from History and all projects. Projects are kept.") }
     }
