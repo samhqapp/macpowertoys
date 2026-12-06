@@ -6,6 +6,7 @@
 import Foundation
 import AppKit
 import CoreGraphics
+import SamUI
 
 @Observable
 @MainActor
@@ -194,7 +195,11 @@ final class WindowStateManager {
 
         var frame = NSRect(x: state.x, y: state.y, width: state.width, height: state.height)
 
-        if Self.restoresPositionOnly(storageIdentifier) {
+        if let canvas = SamWindowCanvas.appTool(storageIdentifier), canvas.resizable {
+            // A resizable window keeps the user's size, never below its canvas minimum.
+            frame.size.width = max(frame.width, canvas.size.width)
+            frame.size.height = max(frame.height, canvas.size.height)
+        } else if Self.restoresPositionOnly(storageIdentifier) {
             frame = Self.positionOnlyFrame(saved: frame, currentSize: window.frame.size)
         }
 
