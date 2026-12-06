@@ -14,7 +14,7 @@ Every tool tile has a stable id for links, such as `/#portman`, `/#fan`, and `/#
 The owner picked these from real renders. Change them only with a new pick.
 
 - Dark only, one style set: no Light branch anywhere. App captures always show the Dark app. `site.css` forces the body transparent, its color and font, and `color-scheme:dark`, so the page also survives the claude.ai artifact host style block.
-- Page: hero, one tool section, footer. No scroll snap, no tool count anywhere.
+- Page: hero, one tool section, one plain-text section ("What MacPowerToys does.", `.doc` style, for search engines and readers), footer. No scroll snap, no tool count anywhere. Every word on the page is static HTML, never added by JS.
 - Hero: headline, one short line, the Download button, the brew command, and the version line. On the right, the live menu panel (`demos.js` mounts `panel.html` with `demo.css` in a shadow root) on the ring wallpaper.
 - Background: the blurred "Fractal Maze" wallpaper (`assets/wall/maze-blur-4k.webp`) with per-pixel film grain drawn by WebGL (`grain()` in `site.js`).
 - Tool section: heading "Everything your Mac is missing.", then a bento of static tiles. Six columns: Fan 4 + Ruler 2; Portman 2 + Input Devices 2 + Color Picker 2; Mac Tweaks 4 + Text Extractor 2; RSync UI 6; Awake as a short full-width strip (icon and line side by side); Event Viewer 4 + More coming soon 2. On a phone every tile stacks in that order.
@@ -28,6 +28,6 @@ The owner picked these from real renders. Change them only with a new pick.
 
 ## Add a tool
 
-1. Add a `.t` tile in the `.bento` of `public/index.html` with a stable `id`, a `data-tool` key, and a `grid-area`; add the area to the grid in `mid.css` (desktop and phone).
-2. Add the tool to `TOOLS` in `bento.js` (name, icon, line, capture folder), its `CUT`, and its icon to `ICONS` for the Slots card.
+1. Add a `.t` tile in the `.bento` of `public/index.html` with a stable `id`, a `data-tool` key, a `grid-area`, and its icon and line (`img.ic`, `p.txt`); add the area to the grid in `mid.css` (desktop and phone). Add the tool to the list in "What MacPowerToys does."
+2. Add the tool to `TOOLS` in `bento.js` (name, capture folder), its `CUT`, and its icon to `ICONS` for the Slots card.
 3. Put the capture at `assets/captures/<folder>/still@2x.webp` and the icon at `assets/tools/<tool>.webp`.
