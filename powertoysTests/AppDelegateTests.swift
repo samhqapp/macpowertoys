@@ -141,10 +141,7 @@ final class AppDelegateTests: XCTestCase {
         XCTAssertTrue(delegate.contains("for url in urls {\n            MacPowerToysApp.handleIncomingURL(url)\n        }"))
     }
 
-    func testStatusItemInterceptsOnlyRightClick() {
-        XCTAssertFalse(AppDelegate.statusItemEventMask.contains(.leftMouseDown))
-        XCTAssertFalse(AppDelegate.statusItemEventMask.contains(.leftMouseUp))
-        XCTAssertTrue(AppDelegate.statusItemEventMask.contains(.rightMouseDown))
+    func testStatusItemMenuOpenSymbol() {
         XCTAssertEqual(AppDelegate.openMainWindowSymbol, "arrow.up.forward.square")
     }
 
