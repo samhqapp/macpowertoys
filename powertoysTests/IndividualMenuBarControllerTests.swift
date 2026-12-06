@@ -46,13 +46,56 @@ final class IndividualMenuBarControllerTests: XCTestCase {
             "MacPowerToys.text-extractor",
             "MacPowerToys.input-devices"
         ])
-        XCTAssertEqual(tools.map(\.activation), [
-            .openTool("rclone"),
+        XCTAssertEqual(tools.map { IndividualMenuBarController.clickResult(for: $0, secondary: false) }, [
+            .togglePanel,
             .execute(.awakeToggle),
             .execute(.colorPickerPick),
             .execute(.textExtractorCapture),
-            .openTool("input-devices")
+            .togglePanel
         ])
+        XCTAssertEqual(tools.map { IndividualMenuBarController.clickResult(for: $0, secondary: true) }, [
+            .appMenu,
+            .togglePanel,
+            .togglePanel,
+            .togglePanel,
+            .appMenu
+        ])
+    }
+
+    /// macOS tracks status item clicks inside the button (MenuBarAgent), so a button that sends its action only
+    /// on left mouse down ignores right clicks completely; no event monitor sees them.
+    @MainActor
+    func testStatusItemButtonsSendTheirActionOnRightClick() throws {
+        XCTAssertTrue(StatusItemClick.actionMask.contains(.rightMouseDown))
+        XCTAssertTrue(StatusItemClick.actionMask.contains(.leftMouseDown))
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        for file in ["powertoys/Core/IndividualMenuBarController.swift", "powertoys/Core/MainMenuBarController.swift",
+                     "powertoys/Views/Portman/PortmanPanelView.swift"] {
+            let source = try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8)
+            XCTAssertTrue(source.contains("sendAction(on: StatusItemClick.actionMask)"),
+                          "\(file): a status button must use StatusItemClick.actionMask, or right click does nothing.")
+            XCTAssertFalse(source.contains("sendAction(on: [.leftMouseDown])"),
+                           "\(file): use StatusItemClick.actionMask so right click reaches the action.")
+        }
+        let right = NSEvent.mouseEvent(with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                       windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        let left = NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                      windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        let control = NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: .control, timestamp: 0,
+                                         windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        XCTAssertTrue(StatusItemClick.isSecondary(right))
+        XCTAssertTrue(StatusItemClick.isSecondary(control))
+        XCTAssertFalse(StatusItemClick.isSecondary(left))
+    }
+
+    /// Every separate glyph keeps the main item's optical height (13.6 pt ink, 0.4 pt anti-alias slack).
+    @MainActor
+    func testMenuBarGlyphsAreNoTallerThanTheMainIcon() {
+        for tool in IndividualMenuBarTool.allCases {
+            guard let image = StatusItemIcon.glyph(tool.menuBarGlyph) else { return XCTFail(tool.id) }
+            let ink = StatusItemIcon.rasterized(image).1
+            XCTAssertLessThanOrEqual(ink.height, 14.0, "\(tool.menuBarGlyph) ink is \(ink.height) pt tall; scale the SVG down.")
+        }
     }
 
     func testEveryMenuBarToolSupportsACombinedTab() {
