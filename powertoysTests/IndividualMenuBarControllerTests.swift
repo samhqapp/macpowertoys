@@ -88,6 +88,15 @@ final class IndividualMenuBarControllerTests: XCTestCase {
         XCTAssertFalse(StatusItemClick.isSecondary(left))
     }
 
+    /// A panel host sized by hand before its container resizes is drawn half a width to the right.
+    func testSeparatePanelsSizeThroughThePresenterOnly() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("powertoys/Core/IndividualMenuBarController.swift"),
+                                encoding: .utf8)
+        XCTAssertFalse(source.contains("host.view.setFrameSize") || source.contains("host.view.frame.size"),
+                       "Size the panel with popover.contentSize and host.sizeThatFits, never the host view itself.")
+    }
+
     /// Every separate glyph keeps the main item's optical height (13.6 pt ink, 0.4 pt anti-alias slack).
     @MainActor
     func testMenuBarGlyphsAreNoTallerThanTheMainIcon() {
