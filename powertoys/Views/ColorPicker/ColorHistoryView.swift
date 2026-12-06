@@ -343,6 +343,7 @@ struct ColorPickerSettingsView: View {
                                             width: ColorPickerLayout.formatSelectWidth)
                     }
                 }
+                ProPackage.colorPickerSettings()
             }
             Button("Clear All Saved Colors", role: .destructive) { isConfirmingClearAll = true }
                 .buttonStyle(SamLinearButtonStyle(.resetBlock))
