@@ -31,5 +31,9 @@ enum ProPackage {
     @MainActor static func pickColorWithLoupe(onPick: @escaping (NSColor) -> Void, onEnd: @escaping () -> Void) -> Bool { false }
     /// Pro rows on the Color Picker settings page (what opens after a pick). Nil in the free build.
     @MainActor static func colorPickerSettings() -> AnyView? { nil }
+    /// The Pro "Copy format" row (every format and own templates). Nil in the free build, so its own row shows.
+    @MainActor static func colorPickerFormatRow() -> AnyView? { nil }
+    /// The text a pick or "copy last" puts on the clipboard in Pro (format and color profile per front app). Nil: free format.
+    @MainActor static func colorPickerText(_ sample: ColorSample) -> String? { nil }
 }
 #endif

@@ -337,10 +337,14 @@ struct ColorPickerSettingsView: View {
                 ShortcutPermissionNotice(action: .colorPicker)
                     .padding(.horizontal, SamLinearMetrics.appletRowPadding)
                 SamLinearAppletSection("Saved colors") {
-                    SamLinearAppletRow("Copy format", systemImage: "doc.on.doc") {
-                        SamLinearSelect(choices: ColorCopyFormat.allCases.map { ($0, $0.title) },
-                                            selection: $service.defaultFormat, accessibilityLabel: "Copy format",
-                                            width: ColorPickerLayout.formatSelectWidth)
+                    if let row = ProPackage.colorPickerFormatRow() {
+                        row
+                    } else {
+                        SamLinearAppletRow("Copy format", systemImage: "doc.on.doc") {
+                            SamLinearSelect(choices: ColorCopyFormat.allCases.map { ($0, $0.title) },
+                                                selection: $service.defaultFormat, accessibilityLabel: "Copy format",
+                                                width: ColorPickerLayout.formatSelectWidth)
+                        }
                     }
                 }
                 ProPackage.colorPickerSettings()
