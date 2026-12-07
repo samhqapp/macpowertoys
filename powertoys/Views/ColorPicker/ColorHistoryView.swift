@@ -299,8 +299,10 @@ struct ColorHistoryView: View {
         .accessibilityAction { selectProject(id) }
         .accessibilityValue("\(count) saved colors")
         .contextMenu {
-            Button("Use project") { selectProject(id) }
-            if let project { Button("Export CSS") { exportProject(project) }.disabled(count == 0) }
+            SamNativeMenuItem("Use project", systemImage: "folder", picked: selected) { selectProject(id) }
+            if let project {
+                SamNativeMenuItem("Export CSS", systemImage: "square.and.arrow.up") { exportProject(project) }.disabled(count == 0)
+            }
         }
     }
 
@@ -324,7 +326,7 @@ struct ColorPickerSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: SamLinearMetrics.appletSectionGap) {
-                SamLinearAppletSection("Global shortcut") {
+                SamLinearAppletSection("Global shortcut", systemImage: "command") {
                     SamLinearAppletRow("Enable shortcut", systemImage: "power") {
                         Toggle("Enable Pick Color shortcut", isOn: Binding(
                             get: { shortcuts.isEnabled(.colorPicker) }, set: { shortcuts.setEnabled($0, for: .colorPicker) }
@@ -336,7 +338,8 @@ struct ColorPickerSettingsView: View {
                 }
                 ShortcutPermissionNotice(action: .colorPicker)
                     .padding(.horizontal, SamLinearMetrics.appletRowPadding)
-                SamLinearAppletSection("Saved colors") {
+                    .samLinearAppletRailIndent()
+                SamLinearAppletSection("Saved colors", systemImage: "tray.full") {
                     if let row = ProPackage.colorPickerFormatRow() {
                         row
                     } else {
@@ -354,7 +357,9 @@ struct ColorPickerSettingsView: View {
                 .disabled(service.history.isEmpty).help("Clear every saved color. Projects are kept.")
                 .accessibilityIdentifier("color-picker.clear-all")
                 .padding(.top, SamLinearMetrics.appletFooterGap)
+                .samLinearAppletRailIndent()
         }
+        .samLinearAppletRailPage()
         .transformEnvironment(\.samLinearControlLook) { if $0 == nil { $0 = .quietRaised } }
         .confirmationDialog("Clear all picked colors?", isPresented: $isConfirmingClearAll) {
             Button("Clear All", role: .destructive) { service.clearAll(undoManager: undoManager) }
@@ -424,11 +429,20 @@ private struct ColorSampleRow: View {
             return .handled
         }
         .contextMenu {
-            ForEach(ColorCopyFormat.allCases) { format in
-                Button("Copy \(format.title)") { copy(sample, format) }
+            SamNativeMenuHeader(sample.string(.hex), subtitle: "Saved \(row.timestamp)", color: sample.color) {
+                copy(sample, defaultFormat)
             }
-            Button(sample.isPinned ? "Unpin" : "Pin") { togglePin(sample.id) }
-            Button("Delete", role: .destructive) { confirmingDelete = true }
+            Divider()
+            ForEach(ColorCopyFormat.allCases) { format in
+                SamNativeMenuItem("Copy \(format.title)", value: sample.string(format), picked: format == defaultFormat) {
+                    copy(sample, format)
+                }
+            }
+            Divider()
+            SamNativeMenuItem(sample.isPinned ? "Unpin" : "Pin", systemImage: sample.isPinned ? "pin.slash" : "pin") {
+                togglePin(sample.id)
+            }
+            SamNativeMenuItem("Delete", systemImage: "trash", role: .destructive) { confirmingDelete = true }
         }
         .confirmationDialog("Delete this color?", isPresented: $confirmingDelete) {
             Button("Delete", role: .destructive) { remove(sample.id) }
