@@ -71,7 +71,8 @@ final class ColorPickerService {
         if DemoMode.blocks("color-picker.sampler") { return }
         guard !isPicking else { return }
         isPicking = true
-        NSApp.activate(ignoringOtherApps: true)
+        // No activate here: the user's app stays in front, so its copy format applies. The Pro drop loupe, which takes
+        // the keys, activates by itself.
         if ProPackage.pickColorWithLoupe(onPick: { [weak self] in self?.addPicked($0) },
                                          onEnd: { [weak self] in self?.isPicking = false }) { return }
         sampler.show { [weak self] color in
@@ -386,9 +387,17 @@ final class ColorPickerService {
         let recent = projectSamples.filter { !$0.isPinned }.sorted { $0.createdAt > $1.createdAt }
             .prefix(max(0, maximumHistory - pinned.count))
         let keptIDs = Set((pinned + Array(recent)).map(\.id))
+        let removed: [ColorPlacement] = history.enumerated()
+            .filter { $0.element.projectID == projectID && !keptIDs.contains($0.element.id) }.map { ($0.offset, $0.element) }
         history.removeAll { $0.projectID == projectID && !keptIDs.contains($0.id) }
         save()
+        if !removed.isEmpty { NotificationCenter.default.post(name: Self.oldestRemoved, object: self, userInfo: ["removed": removed]) }
     }
+
+    /// A pick at the 100-color limit pushed out the oldest unpinned colors. `userInfo["removed"]` holds them as
+    /// `[ColorPlacement]`, so the Pro window and quick panel can say so and put them back on Undo.
+    static let oldestRemoved = Notification.Name("ColorPickerService.oldestRemoved")
+    typealias ColorPlacement = (index: Int, sample: ColorSample)
 
     func flushPersistence() async throws {
         try persist()
