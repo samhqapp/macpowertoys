@@ -14,13 +14,46 @@ enum ColorCopyFormat: String, CaseIterable, Codable, Identifiable, Sendable {
     }
 }
 
-/// Every saved color and project: what Color Picker Pro syncs with iCloud and writes as a backup. No paths or keys.
+/// Every saved color, palette and project: what Color Picker Pro syncs with iCloud and writes as a backup. No paths or keys.
 struct ColorLibrary: Codable, Equatable, Sendable {
     var history: [ColorSample]
     var projects: [ColorProject]
+    /// The level above palettes ("Projects" in the UI). Empty in data saved before projects; `withWorkspaces` fills it.
+    var workspaces: [CPWorkspace] = []
 
     /// Drops colors with NaN or infinite parts and clamps the rest, so a bad iCloud copy or backup never lands.
-    var sanitized: ColorLibrary { ColorLibrary(history: history.compactMap(\.sanitized), projects: projects) }
+    var sanitized: ColorLibrary {
+        ColorLibrary(history: history.compactMap(\.sanitized), projects: projects, workspaces: workspaces).withWorkspaces
+    }
+
+    /// The one-time move into projects: with no project yet, "My palettes" is made, and every palette without a
+    /// known project joins the first one. Only fields are added; no palette or color is dropped. Running it again
+    /// changes nothing. "My palettes" has a fixed id, so two Macs that both move their data sync into one project.
+    var withWorkspaces: ColorLibrary {
+        var out = self
+        if out.workspaces.isEmpty { out.workspaces = [CPWorkspace(id: CPWorkspace.myPalettesID, name: "My palettes")] }
+        let known = Set(out.workspaces.map(\.id)), first = out.workspaces[0].id
+        for i in out.projects.indices where !(out.projects[i].workspaceID.map(known.contains) ?? false) {
+            out.projects[i].workspaceID = first
+        }
+        return out
+    }
+}
+
+extension ColorLibrary {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        history = try c.decode([ColorSample].self, forKey: .history)
+        projects = try c.decode([ColorProject].self, forKey: .projects)
+        workspaces = try c.decodeIfPresent([CPWorkspace].self, forKey: .workspaces) ?? []
+    }
+}
+
+/// A project ("Projects" in the UI): one client's palettes. Named CPWorkspace because palettes are `ColorProject`.
+struct CPWorkspace: Codable, Identifiable, Equatable, Sendable {
+    static let myPalettesID = UUID(uuidString: "6D7950A1-0000-4000-8000-00000000C01F")!
+    var id = UUID()
+    var name: String
 }
 
 struct ColorProject: Codable, Identifiable, Equatable, Sendable {
@@ -28,6 +61,8 @@ struct ColorProject: Codable, Identifiable, Equatable, Sendable {
     var name: String
     /// Optional so data saved before palette locks still decodes.
     var locked: Bool?
+    /// The project (CPWorkspace) this palette belongs to; nil only in data saved before projects.
+    var workspaceID: UUID?
 
     var isLocked: Bool { locked == true }
 }

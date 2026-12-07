@@ -16,6 +16,12 @@ final class ColorPickerService {
 
     private(set) var history: [ColorSample]
     private(set) var projects: [ColorProject]
+    /// Projects ("Projects" in the UI), the level above palettes. Never empty.
+    private(set) var workspaces: [CPWorkspace]
+    /// The project the window and the quick panel both show.
+    private(set) var currentWorkspaceID: UUID {
+        didSet { defaults.set(currentWorkspaceID.uuidString, forKey: currentWorkspaceKey) }
+    }
     private(set) var selectedProjectID: UUID? {
         didSet {
             if let selectedProjectID {
@@ -37,6 +43,8 @@ final class ColorPickerService {
     private let historyKey = "color-picker.history.v1"
     private let projectsKey = "color-picker.projects.v1"
     private let selectedProjectKey = "color-picker.selected-project.v1"
+    private let workspacesKey = "color-picker.workspaces.v1"
+    private let currentWorkspaceKey = "color-picker.current-workspace.v1"
     private let formatKey = "color-picker.format.v1"
     private let maximumHistory = 100
 
@@ -47,8 +55,19 @@ final class ColorPickerService {
         self.sampler = sampler
         history = defaults.data(forKey: historyKey)
             .flatMap { try? JSONDecoder().decode([ColorSample].self, from: $0) } ?? []
-        projects = defaults.data(forKey: projectsKey)
-            .flatMap { try? JSONDecoder().decode([ColorProject].self, from: $0) } ?? []
+        // The move into projects runs in memory at every launch and is saved with the next change; it is the same
+        // each time, so nothing is written here and undecodable saved data is never overwritten at launch.
+        let moved = ColorLibrary(
+            history: [],
+            projects: defaults.data(forKey: projectsKey)
+                .flatMap { try? JSONDecoder().decode([ColorProject].self, from: $0) } ?? [],
+            workspaces: defaults.data(forKey: workspacesKey)
+                .flatMap { try? JSONDecoder().decode([CPWorkspace].self, from: $0) } ?? []
+        ).withWorkspaces
+        projects = moved.projects
+        workspaces = moved.workspaces
+        currentWorkspaceID = defaults.string(forKey: currentWorkspaceKey).flatMap(UUID.init(uuidString:))
+            .flatMap { id in moved.workspaces.contains { $0.id == id } ? id : nil } ?? moved.workspaces[0].id
         defaultFormat = defaults.string(forKey: formatKey)
             .flatMap(ColorCopyFormat.init(rawValue:)) ?? .hex
         selectedProjectID = defaults.string(forKey: selectedProjectKey)
@@ -212,7 +231,7 @@ final class ColorPickerService {
     func createProject(named name: String, undoManager: UndoManager? = nil) -> ColorProject? {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canCreateProject(named: name) else { return nil }
-        let project = ColorProject(name: name)
+        let project = ColorProject(name: name, workspaceID: currentWorkspaceID)
         let previousSelection = selectedProjectID
         undoManager?.registerUndo(withTarget: self) { [weak undoManager] service in
             service.removeProject(project.id, selection: previousSelection, undoManager: undoManager)
@@ -226,9 +245,78 @@ final class ColorPickerService {
 
     func canCreateProject(named name: String) -> Bool {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !name.isEmpty && !projects.contains {
+        return !name.isEmpty && !currentProjects.contains {
             $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame
         }
+    }
+
+    /// The palettes of the current project.
+    var currentProjects: [ColorProject] { projects.filter { $0.workspaceID == currentWorkspaceID } }
+
+    // MARK: Projects (CPWorkspace)
+
+    func canNameWorkspace(_ name: String, except id: UUID? = nil) -> Bool {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !name.isEmpty && !workspaces.contains { $0.id != id && $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    /// How many palettes and colors a project holds, for its row and the delete question.
+    func contents(ofWorkspace id: UUID) -> (palettes: Int, colors: Int) {
+        let ids = Set(projects.filter { $0.workspaceID == id }.map(\.id))
+        return (ids.count, history.count(where: { $0.projectID.map(ids.contains) ?? false }))
+    }
+
+    /// Shows the project in the window and the quick panel; its first palette becomes the one picks go into.
+    func selectWorkspace(_ id: UUID) {
+        guard id != currentWorkspaceID, workspaces.contains(where: { $0.id == id }) else { return }
+        currentWorkspaceID = id
+        selectedProjectID = currentProjects.first?.id
+    }
+
+    @discardableResult
+    func createWorkspace(named name: String, undoManager: UndoManager? = nil) -> CPWorkspace? {
+        guard canNameWorkspace(name) else { return nil }
+        let w = CPWorkspace(name: name.trimmingCharacters(in: .whitespacesAndNewlines))
+        var next = library
+        next.workspaces.append(w)
+        applyWorkspaces(next, current: w.id, "New Project", undoManager)
+        return w
+    }
+
+    func renameWorkspace(_ id: UUID, to name: String, undoManager: UndoManager? = nil) {
+        guard canNameWorkspace(name, except: id), let i = workspaces.firstIndex(where: { $0.id == id }) else { return }
+        var next = library
+        next.workspaces[i].name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        applyWorkspaces(next, current: currentWorkspaceID, "Rename Project", undoManager)
+    }
+
+    /// Removes the project with its palettes and their colors. The last project stays. One undo brings all back.
+    func deleteWorkspace(_ id: UUID, undoManager: UndoManager? = nil) {
+        guard workspaces.count > 1, workspaces.contains(where: { $0.id == id }) else { return }
+        let gone = Set(projects.filter { $0.workspaceID == id }.map(\.id))
+        var next = library
+        next.workspaces.removeAll { $0.id == id }
+        next.projects.removeAll { gone.contains($0.id) }
+        next.history.removeAll { $0.projectID.map(gone.contains) ?? false }
+        let current = currentWorkspaceID == id ? next.workspaces[0].id : currentWorkspaceID
+        applyWorkspaces(next, current: current, "Delete Project", undoManager)
+    }
+
+    private func applyWorkspaces(_ next: ColorLibrary, current: UUID, _ actionName: String, _ undoManager: UndoManager?) {
+        let old = library, oldCurrent = currentWorkspaceID, oldSelection = selectedProjectID
+        undoManager?.registerUndo(withTarget: self) { [weak undoManager] service in
+            service.applyWorkspaces(old, current: oldCurrent, actionName, undoManager)
+            service.selectedProjectID = oldSelection.flatMap { id in old.projects.contains { $0.id == id } ? id : nil }
+        }
+        undoManager?.setActionName(actionName)
+        history = next.history
+        projects = next.projects
+        workspaces = next.workspaces
+        if currentWorkspaceID != current {
+            currentWorkspaceID = current
+            selectedProjectID = currentProjects.first?.id
+        }
+        save()
     }
 
     func selectProject(_ id: UUID?, undoManager: UndoManager? = nil) {
@@ -364,7 +452,7 @@ final class ColorPickerService {
         return project
     }
 
-    var library: ColorLibrary { ColorLibrary(history: history, projects: projects) }
+    var library: ColorLibrary { ColorLibrary(history: history, projects: projects, workspaces: workspaces) }
 
     /// Replaces every color and project with an iCloud copy or a backup. One undo puts the old library back.
     func replaceLibrary(_ library: ColorLibrary, undoManager: UndoManager? = nil) {
@@ -376,6 +464,8 @@ final class ColorPickerService {
         undoManager?.setActionName("Restore Colors")
         history = library.history
         projects = library.projects
+        workspaces = library.workspaces
+        if !workspaces.contains(where: { $0.id == currentWorkspaceID }) { currentWorkspaceID = workspaces[0].id }
         selectedProjectID = selectedProjectID.flatMap { id in projects.contains { $0.id == id } ? id : nil }
         save()
     }
@@ -417,8 +507,10 @@ final class ColorPickerService {
     private func persist() throws {
         let historyData = try JSONEncoder().encode(history)
         let projectsData = try JSONEncoder().encode(projects)
+        let workspacesData = try JSONEncoder().encode(workspaces)
         defaults.set(historyData, forKey: historyKey)
         defaults.set(projectsData, forKey: projectsKey)
+        defaults.set(workspacesData, forKey: workspacesKey)
     }
 
     private func saveProjects() { save() }

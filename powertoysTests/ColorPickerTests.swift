@@ -122,6 +122,67 @@ final class ColorPickerTests: XCTestCase {
         """)
     }
 
+    /// Data saved before projects moves into "My palettes" with every palette and color, and saves back unchanged.
+    func testDataFromBeforeProjectsMovesIntoMyPalettesWithNothingLost() async throws {
+        let suite = "ColorPickerTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let a = UUID(), b = UUID()
+        let oldProjects = #"[{"id":"\#(a)","name":"Brand"},{"id":"\#(b)","name":"Print","locked":true}]"#
+        let oldHistory = "[" + [(a, 1), (a, 2), (b, 3), (nil, 4)].map { id, n in
+            #"{"id":"00000000-0000-0000-0000-00000000000\#(n)","red":0.\#(n),"green":0.5,"blue":0,"alpha":1,"createdAt":\#(n),"isPinned":\#(n == 1)\#(id.map { #","projectID":"\#($0)""# } ?? "")}"#
+        }.joined(separator: ",") + "]"
+        defaults.set(Data(oldProjects.utf8), forKey: "color-picker.projects.v1")
+        defaults.set(Data(oldHistory.utf8), forKey: "color-picker.history.v1")
+        let oldColors = try JSONDecoder().decode([ColorSample].self, from: Data(oldHistory.utf8))
+
+        let service = ColorPickerService(defaults: defaults, sampler: ColorSamplerStub())
+        XCTAssertEqual(service.workspaces.map(\.name), ["My palettes"])
+        XCTAssertEqual(service.projects.map(\.name), ["Brand", "Print"])
+        XCTAssertEqual(Set(service.projects.compactMap(\.workspaceID)), [service.currentWorkspaceID])
+        XCTAssertTrue(service.projects[1].isLocked)
+        XCTAssertEqual(service.history, oldColors)
+        XCTAssertEqual(service.currentProjects.count, 2)
+
+        service.togglePin(oldColors[1].id)
+        service.togglePin(oldColors[1].id)
+        try await service.flushPersistence()
+        let restored = ColorPickerService(defaults: defaults, sampler: ColorSamplerStub())
+        XCTAssertEqual(restored.library, service.library)
+        XCTAssertEqual(restored.workspaces.count, 1)
+
+        // An iCloud copy or backup from before projects lands the same way.
+        let oldBackup = #"{"history":\#(oldHistory),"projects":\#(oldProjects)}"#
+        let backup = try JSONDecoder().decode(ColorLibrary.self, from: Data(oldBackup.utf8)).sanitized
+        XCTAssertEqual(backup, service.library)
+    }
+
+    func testDeletingAProjectTakesItsPalettesAndUndoBringsThemBack() throws {
+        let (service, defaults, suite) = makeService()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        let first = service.currentWorkspaceID
+        undo.beginUndoGrouping()
+        let client = try XCTUnwrap(service.createWorkspace(named: "Northwind", undoManager: undo))
+        undo.endUndoGrouping()
+        XCTAssertEqual(service.currentWorkspaceID, client.id)
+        _ = service.createProject(named: "Brand")
+        service.add(ColorSample(red: 0.1, green: 0.2, blue: 0.3, alpha: 1))
+        let before = service.library
+        XCTAssertEqual(service.contents(ofWorkspace: client.id).palettes, 1)
+        XCTAssertEqual(service.contents(ofWorkspace: client.id).colors, 1)
+
+        undo.beginUndoGrouping()
+        service.deleteWorkspace(client.id, undoManager: undo)
+        undo.endUndoGrouping()
+        XCTAssertEqual(service.currentWorkspaceID, first)
+        XCTAssertTrue(service.history.isEmpty)
+        undo.undo()
+        XCTAssertEqual(service.library, before)
+        XCTAssertEqual(service.currentWorkspaceID, client.id)
+    }
+
     func testLegacyColorSampleDecodesWithoutProject() throws {
         let data = Data(#"{"id":"00000000-0000-0000-0000-000000000001","red":1,"green":0.5,"blue":0,"alpha":1,"createdAt":0,"isPinned":false}"#.utf8)
 
