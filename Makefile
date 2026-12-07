@@ -100,7 +100,7 @@ raycast: raycast-assets
 raycast-install: raycast
 	sh raycast/reload-local.sh
 
-install-preflight: pro-guard
+install-preflight: pro-guard pro-sources
 	@zsh scripts/test-pro-guard.sh
 	@test "$(ALLOW_INSTALL)" = "1" || (echo "Refusing to install. Re-run with ALLOW_INSTALL=1 after all RSync UI transfers finish." && exit 1)
 	@test -z "$$(git status --porcelain)" || (echo "Refusing to install from a dirty worktree. Commit the complete source state first." && exit 1)
