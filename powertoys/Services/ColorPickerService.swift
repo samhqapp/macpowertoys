@@ -60,7 +60,7 @@ final class ColorPickerService {
                 switch action {
                 case .colorPickerPick: self.pick()
                 case .colorPickerCopyLast: self.copyLast()
-                case .colorPickerQuick: _ = ProPackage.showColorPickerQuick()
+                case .colorPickerQuick: _ = ProPackage.showColorPickerQuick(anchor: IndividualMenuBarController.shared.iconRect(for: .colorPicker))
                 default: break
                 }
             }

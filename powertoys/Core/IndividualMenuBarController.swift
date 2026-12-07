@@ -457,7 +457,7 @@ final class IndividualMenuBarController: NSObject {
             }
         case .togglePanel:
             // Pro: the Color Picker panel is the quick panel in the chosen theme (owner, 2026-12-07).
-            if tool == .colorPicker, ProPackage.showColorPickerQuick() { return }
+            if tool == .colorPicker, ProPackage.showColorPickerQuick(anchor: iconRect(for: tool)) { return }
             if let popover = popovers[tool], popover.isShown {
                 popover.performClose(nil)
                 SamPanelTimings.shared.cancel(panel: tool.id)
@@ -481,6 +481,12 @@ final class IndividualMenuBarController: NSObject {
         case (_?, true), (nil, false): .togglePanel
         case (nil, true): .appMenu
         }
+    }
+
+    /// The tool's menu bar icon in screen coordinates, or nil when its icon is not shown.
+    func iconRect(for tool: IndividualMenuBarTool) -> CGRect? {
+        guard let button = statusItems[tool]?.button, let window = button.window else { return nil }
+        return window.convertToScreen(button.convert(button.bounds, to: nil))
     }
 
     func show(tool: IndividualMenuBarTool, diagnostic: Bool = false) {
