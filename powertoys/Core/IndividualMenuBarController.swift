@@ -456,6 +456,8 @@ final class IndividualMenuBarController: NSObject {
                 StatusItemClick.showMenu(menu, for: statusItems[tool])
             }
         case .togglePanel:
+            // Pro: the Color Picker panel is the quick panel in the chosen theme (owner, 2026-12-07).
+            if tool == .colorPicker, ProPackage.showColorPickerQuick() { return }
             if let popover = popovers[tool], popover.isShown {
                 popover.performClose(nil)
                 SamPanelTimings.shared.cancel(panel: tool.id)
