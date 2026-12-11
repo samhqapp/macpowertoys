@@ -1,8 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
-  <g fill="none" stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-    <rect x="1.75" y="2.25" width="3" height="2.6" rx="0.7"/>
-    <rect x="1.75" y="6.7" width="3" height="2.6" rx="0.7"/>
-    <rect x="1.75" y="11.15" width="3" height="2.6" rx="0.7"/>
-    <rect x="7" y="2.25" width="7.25" height="11.5" rx="1.6"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <g transform="translate(1.024 1.809) scale(0.891)">
+    <path d="M10.06 1.962 L4.938 2.773 C3.287 3.034 2.16 4.585 2.422 6.236 L3.007 9.928 C2.897 9.77 2.809 9.593 2.746 9.4 L1.449 5.406 C1.095 4.317 1.691 3.147 2.78 2.793 L7.725 1.186 C8.611 0.898 9.55 1.239 10.06 1.962 Z" fill="#000"/>
+    <path d="M12.32 3.873 L7.4 3.873 C5.728 3.873 4.373 5.228 4.373 6.9 L4.373 11.1 C4.373 11.1 4.373 11.101 4.373 11.101 C4.195 10.852 4.072 10.558 4.021 10.235 L3.364 6.087 C3.185 4.956 3.956 3.894 5.087 3.715 L10.223 2.901 C11.08 2.765 11.896 3.175 12.32 3.873 Z" fill="#000"/>
+    <rect x="6" y="5.5" width="8" height="7" rx="1.4" fill="none" stroke="#000" stroke-width="1.347" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="7.55" cy="7.3" r="0.42" fill="#000"/>
+    <circle cx="8.8" cy="7.3" r="0.42" fill="#000"/>
+    <circle cx="10.05" cy="7.3" r="0.42" fill="#000"/>
   </g>
 </svg>
