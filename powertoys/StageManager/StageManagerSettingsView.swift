@@ -164,6 +164,14 @@ struct StageManagerSettingsView: View {
 
     private var stripAppearanceSection: some View {
         SamLinearAppletSection("Strip appearance") {
+            SamLinearAppletRow("Strip style", detail: service.config.stripStyle.summary, systemImage: "rectangle.leftthird.inset.filled") {
+                SamLinearSelect(
+                    choices: StageStripStyle.allCases.map { ($0, $0.title) },
+                    selection: configBinding(\.stripStyle),
+                    accessibilityLabel: "Strip style"
+                )
+            }
+
             SamLinearAppletRow("Card size", systemImage: "rectangle.resize.vertical") {
                 SamLinearSegmented(
                     choices: StageCardSize.allCases.map { ($0, $0.title) },
@@ -181,37 +189,31 @@ struct StageManagerSettingsView: View {
                 )
             }
 
-            SamLinearAppletRow("3D perspective tilt", systemImage: "rotate.3d") {
-                SamLinearSegmented(
-                    choices: StageTiltStyle.allCases.map { ($0, $0.title) },
-                    selection: configBinding(\.tiltStyle),
-                    accessibilityLabel: "3D perspective tilt",
-                    sizing: .fitted
-                )
+            if !service.config.stripStyle.forcesFlatTilt {
+                SamLinearAppletRow("3D perspective tilt", systemImage: "rotate.3d") {
+                    SamLinearSegmented(
+                        choices: StageTiltStyle.allCases.map { ($0, $0.title) },
+                        selection: configBinding(\.tiltStyle),
+                        accessibilityLabel: "3D perspective tilt",
+                        sizing: .fitted
+                    )
+                }
             }
 
-            SamLinearAppletRow("Strip backing", systemImage: "rectangle.portrait.on.rectangle.portrait") {
+            SamLinearAppletRow("Window sets & hover", detail: service.config.stackStyle.summary, systemImage: "square.on.square") {
                 SamLinearSegmented(
-                    choices: StageStripBacking.allCases.map { ($0, $0.title) },
-                    selection: configBinding(\.stripBacking),
-                    accessibilityLabel: "Strip backing",
-                    sizing: .fitted
-                )
-            }
-
-            SamLinearAppletRow("Multi-window stack", systemImage: "square.on.square") {
-                SamLinearSelect(
                     choices: StageStackStyle.allCases.map { ($0, $0.title) },
                     selection: configBinding(\.stackStyle),
-                    accessibilityLabel: "Multi-window stack"
+                    accessibilityLabel: "Window sets and hover",
+                    sizing: .fitted
                 )
             }
 
-            SamLinearAppletRow("Animation feel", systemImage: "sparkles") {
+            SamLinearAppletRow("Switch & hide motion", systemImage: "sparkles") {
                 SamLinearSegmented(
                     choices: StageMotionStyle.allCases.map { ($0, $0.title) },
                     selection: configBinding(\.motionStyle),
-                    accessibilityLabel: "Animation feel",
+                    accessibilityLabel: "Switch and hide motion",
                     sizing: .fitted
                 )
             }

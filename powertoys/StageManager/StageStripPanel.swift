@@ -52,7 +52,11 @@ final class StageStripController {
         shouldHide: Bool,
         isDropHighlighted: Bool
     ) {
-        let targetFrame = display.stripPanelFrame(edge: displayConfig.stripEdge, cardSize: service.config.cardSize)
+        let targetFrame = display.stripPanelFrame(
+            edge: displayConfig.stripEdge,
+            cardSize: service.config.cardSize,
+            stripStyle: service.config.stripStyle
+        )
         restingFrame = targetFrame
 
         if panel == nil {
@@ -83,7 +87,10 @@ final class StageStripController {
             panel.alphaValue = shouldHide ? 0 : 1
             isHiddenOffEdge = shouldHide
             panel.orderFrontRegardless()
-        } else if isHiddenOffEdge != shouldHide || abs(panel.frame.width - targetFrame.width) > 1 || abs(panel.frame.height - targetFrame.height) > 1 {
+        } else if isHiddenOffEdge != shouldHide
+            || abs(panel.frame.width - targetFrame.width) > 1
+            || abs(panel.frame.height - targetFrame.height) > 1
+            || abs(panel.frame.minX - frameForVisibility(hidden: shouldHide, edge: displayConfig.stripEdge, base: targetFrame).minX) > 1 {
             applyVisibility(
                 hidden: shouldHide,
                 edge: displayConfig.stripEdge,
@@ -95,14 +102,23 @@ final class StageStripController {
     }
 
     /// Estimates the global AppKit rect of the Nth strip card for exact 3D fly-to-strip targeting.
-    func cardAppKitFrame(at index: Int, visibleCount: Int, cardSize: StageCardSize) -> CGRect {
+    func cardAppKitFrame(
+        at index: Int,
+        visibleCount: Int,
+        cardSize: StageCardSize,
+        stripStyle: StageStripStyle
+    ) -> CGRect {
         let count = max(1, visibleCount)
         let clamped = min(max(0, index), count - 1)
-        let totalHeight = CGFloat(count) * cardSize.cardHeight + CGFloat(max(0, count - 1)) * cardSize.cardSpacing
+        let dims = stripStyle.effectiveCardSize(base: cardSize)
+        let spacing = stripStyle.effectiveSpacing(base: cardSize)
+        let labelAllowance: CGFloat = stripStyle.showsPersistentAppLabel ? 16 : 0
+        let cellHeight = dims.height + labelAllowance
+        let totalHeight = CGFloat(count) * cellHeight + CGFloat(max(0, count - 1)) * spacing
         let topY = restingFrame.midY + totalHeight / 2
-        let cardY = topY - CGFloat(clamped + 1) * cardSize.cardHeight - CGFloat(clamped) * cardSize.cardSpacing
-        let cardX = restingFrame.midX - cardSize.cardWidth / 2
-        return CGRect(x: cardX, y: cardY, width: cardSize.cardWidth, height: cardSize.cardHeight)
+        let cardY = topY - CGFloat(clamped + 1) * cellHeight - CGFloat(clamped) * spacing + labelAllowance
+        let cardX = restingFrame.midX - dims.width / 2
+        return CGRect(x: cardX, y: cardY, width: dims.width, height: dims.height)
     }
 
     func hideCompletely() {
@@ -164,10 +180,20 @@ private struct StageStripView: View {
         service.dropHighlightedDisplayID == displayID
     }
 
+    private var effectiveMaxSets: Int {
+        if service.config.stripStyle == .compactStrip {
+            return max(service.config.maxVisibleSets, 7)
+        }
+        return service.config.maxVisibleSets
+    }
+
     var body: some View {
         let cardSize = service.config.cardSize
-        let visibleSets = Array(recentSets.prefix(service.config.maxVisibleSets))
-        let overflowSets = recentSets.count > service.config.maxVisibleSets
+        let stripStyle = service.config.stripStyle
+        let dims = stripStyle.effectiveCardSize(base: cardSize)
+        let spacing = stripStyle.effectiveSpacing(base: cardSize)
+        let visibleSets = Array(recentSets.prefix(effectiveMaxSets))
+        let overflowSets = recentSets.count > effectiveMaxSets
 
         VStack(spacing: 0) {
             Spacer(minLength: 0)
@@ -178,17 +204,17 @@ private struct StageStripView: View {
                 Group {
                     if overflowSets {
                         ScrollView(.vertical) {
-                            cardStack(sets: recentSets, cardSize: cardSize)
+                            cardStack(sets: recentSets, dims: dims, spacing: spacing)
                         }
                         .thinScrollIndicators()
-                        .frame(maxHeight: CGFloat(service.config.maxVisibleSets) * (cardSize.cardHeight + cardSize.cardSpacing) + 28)
+                        .frame(maxHeight: CGFloat(effectiveMaxSets) * (dims.height + spacing + (stripStyle.showsPersistentAppLabel ? 16 : 0)) + 20)
                     } else {
-                        cardStack(sets: visibleSets, cardSize: cardSize)
+                        cardStack(sets: visibleSets, dims: dims, spacing: spacing)
                     }
                 }
-                .padding(.vertical, 10)
-                .padding(.horizontal, 10)
-                .background(railBackground)
+                .padding(.vertical, stripStyle.showsBackingRail ? 8 : 6)
+                .padding(.horizontal, stripStyle.showsBackingRail ? 7 : 6)
+                .background(railBackground(style: stripStyle))
             }
             Spacer(minLength: 0)
         }
@@ -204,40 +230,41 @@ private struct StageStripView: View {
     }
 
     @ViewBuilder
-    private var railBackground: some View {
-        if service.config.stripBacking == .frostedRail || isDropTarget {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(nsColor: NSColor(white: 0.10, alpha: isDropTarget ? 0.78 : 0.62)))
+    private func railBackground(style: StageStripStyle) -> some View {
+        if style.showsBackingRail || isDropTarget {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color(nsColor: NSColor(white: 0.10, alpha: isDropTarget ? 0.88 : 0.84)))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .strokeBorder(
-                            isDropTarget ? SamLinearColor.accent.opacity(0.85) : Color.white.opacity(0.14),
+                            isDropTarget ? SamLinearColor.accent.opacity(0.9) : Color.white.opacity(0.14),
                             lineWidth: isDropTarget ? 1.5 : 1
                         )
                 )
-                .shadow(color: .black.opacity(0.32), radius: 18, y: 8)
+                .shadow(color: .black.opacity(0.36), radius: 16, y: 6)
         }
     }
 
     private var dropIndicator: some View {
         Text("Drop to Stage Strip")
-            .font(.system(size: 11, weight: .semibold))
+            .font(.system(size: 10.5, weight: .semibold))
             .foregroundStyle(.white)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
             .background(
                 Capsule(style: .continuous)
                     .fill(SamLinearColor.accent)
             )
-            .padding(.bottom, 8)
+            .padding(.bottom, 6)
     }
 
-    private func cardStack(sets: [StageSet], cardSize: StageCardSize) -> some View {
-        VStack(spacing: cardSize.cardSpacing) {
+    private func cardStack(sets: [StageSet], dims: CGSize, spacing: CGFloat) -> some View {
+        VStack(spacing: spacing) {
             ForEach(sets) { set in
                 StageStripCard(
                     set: set,
                     config: service.config,
+                    cardDims: dims,
                     edge: displayConfig.stripEdge,
                     thumbnails: service.thumbnails,
                     isHovered: hoveredSetID == set.id,
@@ -267,14 +294,15 @@ private struct StageStripView: View {
                 }
             }
         }
-        .padding(.vertical, 4)
-        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
+        .padding(.horizontal, 4)
     }
 }
 
 private struct StageStripCard: View {
     let set: StageSet
     let config: StageManagerConfig
+    let cardDims: CGSize
     let edge: StageStripEdge
     let thumbnails: StageThumbnailStore
     let isHovered: Bool
@@ -303,18 +331,36 @@ private struct StageStripCard: View {
     }
 
     private var effectiveTiltDegrees: Double {
+        if config.stripStyle.forcesFlatTilt { return 0 }
         let base = config.tiltStyle.degrees
-        let signed = (edge == .left) ? base : -base
-        return isHovered ? signed * 0.35 : signed
+        let styleMultiplier: Double = switch config.stripStyle {
+        case .nativeFloating: 1.0
+        case .compactRail: 0.45
+        case .flatMinimal: 0.0
+        case .compactStrip: 0.85
+        }
+        let signed = (edge == .left ? 1.0 : -1.0) * base * styleMultiplier
+        // Native Stage Manager straightens on hover (and Cascade flattens cleanly).
+        if isHovered { return config.stackStyle == .fanned ? 0 : signed * 0.15 }
+        return signed
+    }
+
+    private var badgeSize: CGFloat {
+        config.stripStyle.effectiveBadgeSize(base: config.cardSize)
+    }
+
+    private var cornerRadius: CGFloat {
+        config.stripStyle == .compactStrip || config.stripStyle == .compactRail
+            ? max(6, config.cardSize.cornerRadius - 2)
+            : config.cardSize.cornerRadius
     }
 
     var body: some View {
-        let size = config.cardSize
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 
-        VStack(spacing: 4) {
+        VStack(spacing: config.stripStyle.showsPersistentAppLabel ? 3 : 4) {
             ZStack(alignment: edge == .left ? .bottomLeading : .bottomTrailing) {
-                cardPreview(size: size)
+                cardPreview
                     .rotation3DEffect(
                         .degrees(effectiveTiltDegrees),
                         axis: (x: 0, y: 1, z: 0),
@@ -322,8 +368,8 @@ private struct StageStripCard: View {
                         perspective: 0.48
                     )
                     .shadow(
-                        color: .black.opacity(isHovered ? 0.48 : 0.34),
-                        radius: isHovered ? 14 : 9,
+                        color: .black.opacity(isHovered ? 0.50 : 0.34),
+                        radius: isHovered ? 14 : 8,
                         x: edge == .left ? 4 : -4,
                         y: isHovered ? 6 : 4
                     )
@@ -332,66 +378,61 @@ private struct StageStripCard: View {
                     Image(nsImage: appIcon)
                         .resizable()
                         .interpolation(.high)
-                        .frame(width: size.badgeSize, height: size.badgeSize)
-                        .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
-                        .offset(x: edge == .left ? -6 : 6, y: 6)
+                        .frame(width: badgeSize, height: badgeSize)
+                        .shadow(color: .black.opacity(0.35), radius: 3, y: 2)
+                        .offset(
+                            x: config.stripStyle == .flatMinimal ? (edge == .left ? 4 : -4) : (edge == .left ? -5 : 5),
+                            y: config.stripStyle == .flatMinimal ? -4 : 5
+                        )
                 }
 
                 if config.showWindowCountBadge && set.windowCount > 1 {
                     Text("\(set.windowCount)")
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                        .font(.system(size: 9.5, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1.5)
                         .background(
                             Capsule(style: .continuous)
-                                .fill(Color(nsColor: NSColor(white: 0.14, alpha: 0.92)))
+                                .fill(Color(nsColor: NSColor(white: 0.13, alpha: 0.94)))
                                 .overlay(Capsule(style: .continuous).strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75))
                         )
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edge == .left ? .topTrailing : .topLeading)
-                        .padding(5)
+                        .padding(4)
                 }
 
                 if isHovered {
                     Button(action: onAddToStage) {
                         Image(systemName: "plus")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(.system(size: 9.5, weight: .bold))
                             .foregroundStyle(.white)
-                            .frame(width: 22, height: 22)
+                            .frame(width: 20, height: 20)
                             .background(
                                 Circle()
-                                    .fill(Color(nsColor: NSColor(white: 0.14, alpha: 0.92)))
+                                    .fill(Color(nsColor: NSColor(white: 0.14, alpha: 0.94)))
                                     .overlay(Circle().strokeBorder(Color.white.opacity(0.24), lineWidth: 0.75))
                             )
                     }
                     .buttonStyle(.plain)
                     .help("Add \(set.primaryAppName) to current stage (Shift+Click)")
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edge == .left ? .bottomTrailing : .bottomLeading)
-                    .padding(6)
+                    .padding(5)
                 }
             }
-            .frame(width: size.cardWidth, height: size.cardHeight)
+            .frame(width: cardDims.width, height: cardDims.height)
             .contentShape(Rectangle())
             .onTapGesture(perform: onActivate)
 
-            if config.showTitlesOnHover && isHovered {
-                Text(set.primaryTitle)
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(.white)
+            if config.stripStyle.showsPersistentAppLabel {
+                Text(set.primaryAppName)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(isHovered ? 0.98 : 0.76))
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .fill(Color(nsColor: NSColor(white: 0.11, alpha: 0.88)))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                    .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
-                            )
-                    )
-                    .frame(maxWidth: size.cardWidth + 12)
+                    .frame(maxWidth: cardDims.width)
+            } else if config.showTitlesOnHover && isHovered {
+                hoverPill
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isHovered)
@@ -404,44 +445,68 @@ private struct StageStripCard: View {
         }
     }
 
-    @ViewBuilder
-    private func cardPreview(size: StageCardSize) -> some View {
-        ZStack {
-            if set.windowCount > 1 && config.stackStyle == .fanned {
-                secondaryCardSurface(size: size)
-                    .offset(x: edge == .left ? 8 : -8, y: -7)
-                    .opacity(0.78)
-            } else if set.windowCount > 1 && config.stackStyle == .cascade {
-                secondaryCardSurface(size: size)
-                    .offset(x: edge == .left ? 10 : -10, y: -10)
-                    .opacity(0.84)
-            }
-
-            if set.windowCount > 1 && config.stackStyle == .splitGrid, let second = secondaryThumbnail {
-                HStack(spacing: 2) {
-                    thumbnailOrFallback(image: primaryThumbnail)
-                    thumbnailOrFallback(image: second)
-                }
-                .frame(width: size.cardWidth, height: size.cardHeight)
-                .clipShape(RoundedRectangle(cornerRadius: size.cornerRadius, style: .continuous))
-                .overlay(cardBorder(radius: size.cornerRadius))
-            } else {
-                thumbnailOrFallback(image: primaryThumbnail)
-                    .frame(width: size.cardWidth, height: size.cardHeight)
-                    .clipShape(RoundedRectangle(cornerRadius: size.cornerRadius, style: .continuous))
-                    .overlay(cardBorder(radius: size.cornerRadius))
-            }
-        }
+    private var hoverPill: some View {
+        let label = config.stackStyle == .cascade && set.windowCount > 1
+            ? "\(set.primaryAppName) · \(set.windowCount)"
+            : set.primaryTitle
+        return Text(label)
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2.5)
+            .background(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(Color(nsColor: NSColor(white: 0.11, alpha: 0.92)))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75)
+                    )
+            )
+            .frame(maxWidth: cardDims.width + 10)
     }
 
-    private func secondaryCardSurface(size: StageCardSize) -> some View {
-        thumbnailOrFallback(image: secondaryThumbnail)
-            .frame(width: size.cardWidth - 8, height: size.cardHeight - 8)
-            .clipShape(RoundedRectangle(cornerRadius: max(6, size.cornerRadius - 2), style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: max(6, size.cornerRadius - 2), style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75)
-            )
+    private var cardPreview: some View {
+        let backOffsetX: CGFloat
+        let backOffsetY: CGFloat
+        switch config.stackStyle {
+        case .fanned:
+            // Fanned at rest; straightens & aligns cleanly on hover like macOS Stage Manager.
+            let spread: CGFloat = isHovered ? 4 : 8
+            backOffsetX = (edge == .left ? spread : -spread)
+            backOffsetY = isHovered ? -4 : -7
+        case .cascade:
+            // Deck offset at rest; spreads slightly wider on hover so both windows peek clearly.
+            let spread: CGFloat = isHovered ? 12 : 8
+            backOffsetX = (edge == .left ? spread : -spread)
+            backOffsetY = isHovered ? -11 : -8
+        }
+
+        return ZStack {
+            if set.windowCount > 1 {
+                thumbnailOrFallback(image: secondaryThumbnail)
+                    .frame(width: cardDims.width - 8, height: cardDims.height - 8)
+                    .clipShape(RoundedRectangle(cornerRadius: max(5, cornerRadius - 2), style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: max(5, cornerRadius - 2), style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75)
+                    )
+                    .offset(x: backOffsetX, y: backOffsetY)
+                    .opacity(isHovered ? 0.90 : 0.78)
+            }
+
+            thumbnailOrFallback(image: primaryThumbnail)
+                .frame(width: cardDims.width, height: cardDims.height)
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(
+                            isHovered ? Color.white.opacity(0.42) : Color.white.opacity(0.18),
+                            lineWidth: isHovered ? 1.25 : 0.75
+                        )
+                )
+        }
     }
 
     @ViewBuilder
@@ -453,26 +518,18 @@ private struct StageStripCard: View {
         } else {
             ZStack {
                 Color(nsColor: NSColor(white: 0.16, alpha: 0.96))
-                VStack(spacing: 6) {
+                VStack(spacing: 5) {
                     Image(nsImage: appIcon)
                         .resizable()
                         .interpolation(.high)
-                        .frame(width: 34, height: 34)
+                        .frame(width: 28, height: 28)
                     Text(set.primaryAppName)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.82))
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.84))
                         .lineLimit(1)
-                        .padding(.horizontal, 8)
+                        .padding(.horizontal, 6)
                 }
             }
         }
-    }
-
-    private func cardBorder(radius: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: radius, style: .continuous)
-            .strokeBorder(
-                isHovered ? Color.white.opacity(0.42) : Color.white.opacity(0.18),
-                lineWidth: isHovered ? 1.25 : 0.75
-            )
     }
 }

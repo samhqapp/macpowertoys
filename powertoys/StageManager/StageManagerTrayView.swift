@@ -1,12 +1,18 @@
+import AppKit
 import SamUI
 import SwiftUI
+import UniformTypeIdentifiers
 
-/// Menu bar panel tab for quick per-monitor Stage Manager toggles and active stage switching.
+/// Menu bar panel tab (owner pick: Display switches + Active stage switcher).
 struct StageManagerTrayView: View {
     @State private var service = StageManagerService.shared
     @State private var permissions = PermissionCenter.shared
     @Environment(\.samIsVisible) private var isVisible
     var showsOpenKey = true
+
+    private var managedDisplays: [StageConnectedDisplay] {
+        service.displayTracker.displays.filter { service.displayConfig(for: $0).isEnabled }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: TrayPopoverLayout.style.blockGap) {
@@ -20,7 +26,11 @@ struct StageManagerTrayView: View {
 
             displaysList
 
-            if service.hasAnyEnabledDisplay {
+            ForEach(managedDisplays) { display in
+                stagesList(for: display)
+            }
+
+            if !managedDisplays.isEmpty {
                 controlsList
             }
 
@@ -63,6 +73,70 @@ struct StageManagerTrayView: View {
         }
     }
 
+    @ViewBuilder
+    private func stagesList(for display: StageConnectedDisplay) -> some View {
+        let state = service.displayStates[display.id]
+        let active = state?.isDesktopRevealed == true ? nil : state?.activeSet
+        let recent = state?.recentSets ?? []
+        let orderedSets: [StageSet] = (active.map { [$0] } ?? []) + recent.filter { $0.id != active?.id }
+
+        if !orderedSets.isEmpty {
+            VStack(alignment: .leading, spacing: 5) {
+                if managedDisplays.count > 1 {
+                    Text(display.name)
+                        .linearText(SamLinearMetrics.caption, weight: .medium, color: SamLinearColor.muted)
+                        .padding(.horizontal, 4)
+                }
+                SamLinearList(style: .panel) {
+                    ForEach(orderedSets.prefix(6)) { set in
+                        let isActive = (active?.id == set.id)
+                        stageRow(set: set, isActive: isActive, displayID: display.id)
+                    }
+                }
+            }
+        }
+    }
+
+    private func stageRow(set: StageSet, isActive: Bool, displayID: StageDisplayID) -> some View {
+        Button {
+            if NSEvent.modifierFlags.contains(.shift) {
+                service.addSetToCurrentStage(setID: set.id, on: displayID)
+            } else {
+                service.activateSet(setID: set.id, on: displayID)
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Image(nsImage: appIcon(for: set.primaryBundleID))
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 16, height: 16)
+
+                Text(set.primaryAppName)
+                    .linearText(SamLinearMetrics.control, weight: isActive ? .semibold : .regular, color: SamLinearColor.ink)
+                    .lineLimit(1)
+
+                if set.windowCount > 1 {
+                    Text("\(set.windowCount)")
+                        .linearText(SamLinearMetrics.caption, color: SamLinearColor.muted)
+                        .monospacedDigit()
+                }
+
+                Spacer(minLength: 4)
+
+                Text(isActive ? "Active" : set.primaryTitle)
+                    .linearText(SamLinearMetrics.caption, color: isActive ? SamLinearColor.accent : SamLinearColor.muted)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: 110, alignment: .trailing)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(isActive ? "\(set.primaryAppName) is active on this display" : "Click to switch · Shift+Click to add to active stage")
+    }
+
     private var controlsList: some View {
         SamLinearList(style: .panel) {
             SamLinearControlRow(service.isPaused ? "Paused" : "Active", systemImage: service.isPaused ? "pause.circle" : "play.circle", titleWidth: nil) {
@@ -72,15 +146,22 @@ struct StageManagerTrayView: View {
                 .buttonStyle(SamLinearKeyButtonStyle.compact)
             }
 
-            if let managedDisplay = service.displayTracker.displays.first(where: { service.displayConfig(for: $0).isEnabled }) {
-                let isDesktop = service.displayStates[managedDisplay.id]?.isDesktopRevealed == true
+            if let primaryManaged = managedDisplays.first {
+                let isDesktop = service.displayStates[primaryManaged.id]?.isDesktopRevealed == true
                 SamLinearControlRow("Desktop", systemImage: "menubar.dock.rectangle", titleWidth: nil) {
                     Button(isDesktop ? "Restore Stage" : "Show Desktop") {
-                        service.toggleDesktopReveal(on: managedDisplay.id)
+                        service.toggleDesktopReveal(on: primaryManaged.id)
                     }
                     .buttonStyle(SamLinearKeyButtonStyle.compact)
                 }
             }
         }
+    }
+
+    private func appIcon(for bundleID: String) -> NSImage {
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+            return NSWorkspace.shared.icon(forFile: url.path)
+        }
+        return NSWorkspace.shared.icon(for: .applicationBundle)
     }
 }

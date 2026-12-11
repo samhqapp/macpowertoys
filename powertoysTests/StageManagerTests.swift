@@ -195,4 +195,23 @@ final class StageManagerTests: XCTestCase {
         let back = StageDisplayTracker.axToAppKit(ax, primaryMaxY: primaryMaxY)
         XCTAssertEqual(back, rect)
     }
+
+    func testStripStylesStackStylesAndMotionDefaultsMatchOwnerPicks() {
+        let config = StageManagerConfig()
+        XCTAssertEqual(config.stripStyle, .nativeFloating)
+        XCTAssertEqual(config.stackStyle, .fanned)
+        XCTAssertEqual(config.motionStyle, .nativeGlide)
+        XCTAssertEqual(StageStripStyle.allCases, [.nativeFloating, .compactRail, .flatMinimal, .compactStrip])
+        XCTAssertEqual(StageStackStyle.allCases, [.fanned, .cascade])
+        XCTAssertEqual(StageMotionStyle.allCases, [.nativeGlide, .snappy])
+        XCTAssertEqual(StageMotionStyle.nativeGlide.flyDuration, 0.22, accuracy: 0.001)
+        XCTAssertEqual(StageMotionStyle.snappy.flyDuration, 0.14, accuracy: 0.001)
+
+        // Compact Rail and Compact Strip are slimmer than Native Floating.
+        let nativeWidth = StageStripStyle.nativeFloating.effectiveStripWidth(base: .standard)
+        XCTAssertLessThan(StageStripStyle.compactRail.effectiveStripWidth(base: .standard), nativeWidth)
+        XCTAssertLessThan(StageStripStyle.compactStrip.effectiveStripWidth(base: .standard), nativeWidth)
+        XCTAssertTrue(StageStripStyle.flatMinimal.forcesFlatTilt)
+        XCTAssertTrue(StageStripStyle.compactRail.showsBackingRail)
+    }
 }
