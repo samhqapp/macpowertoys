@@ -61,6 +61,7 @@ struct MainLaunchTile: View {
         case "color-picker": .colorPicker
         case "text-extractor": .textExtractor
         case "portman": .portman
+        case "stage-manager": .stageManagerToggle
         default: nil
         }
     }
@@ -75,12 +76,16 @@ struct MainLaunchTile: View {
     var body: some View {
         let active = Self.action(for: tool.id).flatMap { shortcuts.isEnabled($0) && shortcuts.shortcut(for: $0).isSet ? $0 : nil }
         let isAwake = tool.id == "awake"
+        let isStageManager = tool.id == "stage-manager"
         SamLinearLaunchTile(shortcut: isAwake ? Self.activeShortcut(for: tool.id, in: shortcuts) : active.map { shortcuts.shortcut(for: $0).display },
                                 caption: isAwake ? "Show in menu bar"
+                                    : isStageManager ? "Toggle current display"
                                     : active.map { $0 == .portman ? "Open \(tool.name)" : $0.title } ?? "Open \(tool.name)",
                                 name: tool.name) {
-            // Awake has no window: its tile opens the menu panel and marks the Awake row.
-            if isAwake { MainMenuBarController.shared.showAwakeRow() } else { ToolActionRouter.shared.open(toolID: tool.id) }
+            // Awake and Stage Manager have no standalone window.
+            if isAwake { MainMenuBarController.shared.showAwakeRow() }
+            else if isStageManager { StageManagerService.shared.toggleCurrentMonitor() }
+            else { ToolActionRouter.shared.open(toolID: tool.id) }
         }
         .disabled(!settings.isToolEnabled(tool.id) || settings.isToolTransitioning(tool.id))
         .accessibilityIdentifier("tool.\(tool.id).launch")

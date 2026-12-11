@@ -1,5 +1,7 @@
+import AppKit
 import CoreGraphics
 import Foundation
+import Observation
 import XCTest
 @testable import powertoys
 
@@ -213,5 +215,23 @@ final class StageManagerTests: XCTestCase {
         XCTAssertLessThan(StageStripStyle.compactStrip.effectiveStripWidth(base: .standard), nativeWidth)
         XCTAssertTrue(StageStripStyle.flatMinimal.forcesFlatTilt)
         XCTAssertTrue(StageStripStyle.compactRail.showsBackingRail)
+    }
+
+    @MainActor
+    func testReadingThumbnailNeverInvalidatesObservation() {
+        let store = StageThumbnailStore()
+        store.storeForTesting(NSImage(size: NSSize(width: 16, height: 16)), for: 42)
+        store.storeForTesting(NSImage(size: NSSize(width: 16, height: 16)), for: 43)
+
+        var invalidated = false
+        withObservationTracking {
+            _ = store.revision
+            _ = store.image(for: 42)
+            _ = store.image(for: 43)
+            _ = store.image(for: 42)
+        } onChange: {
+            invalidated = true
+        }
+        XCTAssertFalse(invalidated, "Reading cached thumbnails inside SwiftUI body must never mutate observed state")
     }
 }

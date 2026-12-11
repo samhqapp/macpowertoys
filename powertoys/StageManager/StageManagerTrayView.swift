@@ -159,9 +159,6 @@ struct StageManagerTrayView: View {
     }
 
     private func appIcon(for bundleID: String) -> NSImage {
-        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
-            return NSWorkspace.shared.icon(forFile: url.path)
-        }
-        return NSWorkspace.shared.icon(for: .applicationBundle)
+        StageAppIconCache.icon(for: bundleID)
     }
 }

@@ -3,6 +3,26 @@ import SamUI
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Cached bundle icon lookup so SwiftUI strip and tray bodies never hit LaunchServices on every render.
+@MainActor
+enum StageAppIconCache {
+    private static var icons: [String: NSImage] = [:]
+    private static let fallback = NSWorkspace.shared.icon(for: .applicationBundle)
+
+    static func icon(for bundleID: String) -> NSImage {
+        if let cached = icons[bundleID] { return cached }
+        let resolved: NSImage
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+            resolved = NSWorkspace.shared.icon(forFile: url.path)
+        } else {
+            resolved = fallback
+        }
+        if icons.count > 128 { icons.removeAll(keepingCapacity: true) }
+        icons[bundleID] = resolved
+        return resolved
+    }
+}
+
 /// Non-activating borderless floating panel for one managed display's Stage Strip.
 /// Never steals focus, never shows in Cmd+Tab, follows desktop Spaces, hides in full-screen.
 final class StageStripWindow: NSPanel {
@@ -324,10 +344,7 @@ private struct StageStripCard: View {
     }
 
     private var appIcon: NSImage {
-        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: set.primaryBundleID) {
-            return NSWorkspace.shared.icon(forFile: url.path)
-        }
-        return NSWorkspace.shared.icon(for: .applicationBundle)
+        StageAppIconCache.icon(for: set.primaryBundleID)
     }
 
     private var effectiveTiltDegrees: Double {

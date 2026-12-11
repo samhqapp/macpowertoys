@@ -37,6 +37,8 @@ final class StageManagerService {
     @ObservationIgnored private var isTransitioning = false
     @ObservationIgnored private var edgeRevealedDisplayIDs: Set<StageDisplayID> = []
     @ObservationIgnored private var lastPointerCheckAt: Date = .distantPast
+    @ObservationIgnored private var reconcileWindowStart: Date = .distantPast
+    @ObservationIgnored private var reconcileBurstCount = 0
 
     private init() {
         config = StageManagerPersistence.load()
@@ -533,10 +535,20 @@ final class StageManagerService {
     // MARK: - Reconciliation & Transitions
 
     private func scheduleReconcile(debounceMilliseconds: Int) {
+        let now = Date()
+        if now.timeIntervalSince(reconcileWindowStart) > 1.0 {
+            reconcileWindowStart = now
+            reconcileBurstCount = 1
+        } else {
+            reconcileBurstCount += 1
+        }
+        // Circuit-breaker: if a noisy external app floods AX events (>15/sec), coalesce cleanly for 500 ms.
+        let delayMs = reconcileBurstCount > 15 ? max(debounceMilliseconds, 500) : debounceMilliseconds
+
         reconcileTask?.cancel()
         reconcileTask = Task { [weak self] in
-            if debounceMilliseconds > 0 {
-                try? await Task.sleep(for: .milliseconds(debounceMilliseconds))
+            if delayMs > 0 {
+                try? await Task.sleep(for: .milliseconds(delayMs))
             }
             guard let self, !Task.isCancelled else { return }
             await self.reconcileNow()

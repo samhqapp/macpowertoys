@@ -13,9 +13,9 @@ final class StageThumbnailStore {
     nonisolated static let thumbnailMaxPixelWidth = 360
     nonisolated static let thumbnailMaxPixelHeight = 240
 
-    private var images: [CGWindowID: NSImage] = [:]
-    private var lruOrder: [CGWindowID] = []
-    private var inFlight: Set<CGWindowID> = []
+    @ObservationIgnored private var images: [CGWindowID: NSImage] = [:]
+    @ObservationIgnored private var lruOrder: [CGWindowID] = []
+    @ObservationIgnored private var inFlight: Set<CGWindowID> = []
     private(set) var revision: Int = 0
 
     func image(for windowID: CGWindowID) -> NSImage? {
@@ -88,6 +88,10 @@ final class StageThumbnailStore {
         lruOrder.removeAll()
         inFlight.removeAll()
         revision &+= 1
+    }
+
+    func storeForTesting(_ image: NSImage, for windowID: CGWindowID) {
+        store(image, for: windowID)
     }
 
     private func store(_ image: NSImage, for windowID: CGWindowID) {

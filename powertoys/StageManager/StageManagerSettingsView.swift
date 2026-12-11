@@ -30,7 +30,6 @@ struct StageManagerSettingsView: View {
             behaviorSection
             appRulesSection
             shortcutsSection
-            menuBarSection
             Button("Reset Stage Manager Settings", role: .destructive) {
                 service.updateConfig { $0 = StageManagerConfig() }
             }
@@ -341,27 +340,6 @@ struct StageManagerSettingsView: View {
         }
     }
 
-    // MARK: - Menu Bar Placement
-
-    private var menuBarSection: some View {
-        SamLinearAppletSection("Menu bar") {
-            SamLinearAppletRow("Menu bar placement", systemImage: "menubar.rectangle") {
-                SamLinearSegmented(
-                    choices: MenuBarDisplayMode.allCases.map { ($0, $0.title) },
-                    selection: Binding(
-                        get: { IndividualMenuBarTool.stageManager.displayMode() },
-                        set: { mode in
-                            UserDefaults.standard.set(mode.rawValue, forKey: IndividualMenuBarTool.stageManager.preferenceKey)
-                            IndividualMenuBarController.shared.refresh()
-                        }
-                    ),
-                    accessibilityLabel: "Menu bar placement",
-                    sizing: .fitted
-                )
-            }
-        }
-    }
-
     // MARK: - Helpers
 
     private func toggleRow(_ label: String, detail: String? = nil, systemImage: String, keyPath: WritableKeyPath<StageManagerConfig, Bool>) -> some View {
@@ -484,28 +462,29 @@ private struct StageDisplayMapCanvas: View {
             if dConfig.isEnabled {
                 HStack(spacing: 0) {
                     if dConfig.stripEdge == .right { Spacer(minLength: 0) }
-                    VStack(spacing: 3) {
+                    VStack(spacing: 2.5) {
                         ForEach(0..<3, id: \.self) { _ in
-                            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                            RoundedRectangle(cornerRadius: 1.5, style: .continuous)
                                 .fill(SamLinearColor.accent.opacity(0.85))
-                                .frame(width: 8, height: 6)
+                                .frame(width: 6, height: 5)
                         }
                     }
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, 5)
                     if dConfig.stripEdge == .left { Spacer(minLength: 0) }
                 }
             }
 
             VStack(spacing: 2) {
                 Text(display.name)
-                    .linearText(11, weight: .medium, color: SamLinearColor.ink)
+                    .linearText(10.5, weight: .medium, color: SamLinearColor.ink)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Text(dConfig.isEnabled ? "Stage ON · \(dConfig.stripEdge.title)" : "Normal")
                     .linearText(9.5, color: dConfig.isEnabled ? SamLinearColor.accent : SamLinearColor.muted)
                     .lineLimit(1)
             }
-            .padding(.horizontal, dConfig.isEnabled ? 18 : 8)
+            .padding(.leading, dConfig.isEnabled && dConfig.stripEdge == .left ? 16 : 6)
+            .padding(.trailing, dConfig.isEnabled && dConfig.stripEdge == .right ? 16 : 6)
         }
     }
 
