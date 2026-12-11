@@ -67,9 +67,9 @@ struct StageConnectedDisplay: Identifiable, Equatable {
 @MainActor
 final class StageDisplayTracker {
     private(set) var displays: [StageConnectedDisplay] = []
-    private(set) var lastChangeAt: Date = .distantPast
-    private var observer: NSObjectProtocol?
-    var onDisplaysChanged: (([StageConnectedDisplay], Set<StageDisplayID>) -> Void)?
+    @ObservationIgnored private var lastChangeAt: Date = .distantPast
+    @ObservationIgnored private var observer: NSObjectProtocol?
+    @ObservationIgnored var onDisplaysChanged: (([StageConnectedDisplay], Set<StageDisplayID>) -> Void)?
 
     /// Suppresses saving window positions for 2 s after any screen layout change (matching WindowStateManager).
     var isSettling: Bool {
