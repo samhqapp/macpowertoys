@@ -53,7 +53,7 @@ final class SidebarGlyphRenderTests: XCTestCase {
                 .appendingPathComponent("tmp/v15-glyphs-r1").path
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
         let groups = MainCatalog.groups(ToolRegistry.builtInTools)
-        XCTAssertEqual(groups.flatMap(\.tools).compactMap { SidebarGlyph.assetName(for: $0.id) }.count, 9)
+        XCTAssertEqual(groups.flatMap(\.tools).compactMap { SidebarGlyph.assetName(for: $0.id) }.count, 10)
 
         var entries: [[String: Any]] = []
         for (index, option) in Self.options.enumerated() {

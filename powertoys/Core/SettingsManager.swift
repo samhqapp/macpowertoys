@@ -66,6 +66,8 @@ final class SettingsManager {
             enabled ? InputDevicesManager.shared.refresh() : InputDevicesManager.shared.stop()
         case "mac-tweaks":
             enabled ? MicLockService.shared.startIfNeeded() : MicLockService.shared.stop()
+        case "stage-manager":
+            enabled ? StageManagerService.shared.startIfNeeded() : StageManagerService.shared.stop()
         case "rclone":
             transitioningToolIDs.insert(toolID)
             Task {

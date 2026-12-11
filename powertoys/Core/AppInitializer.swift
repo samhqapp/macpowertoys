@@ -83,6 +83,9 @@ final class AppInitializer {
         if SettingsManager.shared.isToolEnabled("mac-tweaks") {
             MicLockService.shared.startIfNeeded()
         }
+        if SettingsManager.shared.isToolEnabled("stage-manager") {
+            StageManagerService.shared.startIfNeeded()
+        }
         ProPackage.start()
 
         applyStoredTheme()
@@ -172,6 +175,7 @@ final class AppInitializer {
         IndividualMenuBarController.shared.stop()
         PortmanMenuController.shared.stop()
         MicLockService.shared.stop()
+        StageManagerService.shared.shutdownForTermination()
         FanMonitor.shared.stop()
     }
 

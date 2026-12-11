@@ -5,6 +5,7 @@ enum TrayTab: String, CaseIterable, Identifiable {
     case home
     case cloudSync = "rclone"
     case inputDevices = "input-devices"
+    case stageManager = "stage-manager"
     /// Pro only: the tab shows when the Pro build registers Open With and it is on.
     case openWith = "open-with"
 
@@ -15,6 +16,7 @@ enum TrayTab: String, CaseIterable, Identifiable {
         case .home: "Home"
         case .cloudSync: "RSync UI"
         case .inputDevices: "Input Devices"
+        case .stageManager: "Stage Manager"
         case .openWith: "Open With"
         }
     }
@@ -117,6 +119,8 @@ struct TrayPopoverView: View {
             ProPackage.gate("rclone", panel: true, AnyView(CloudSyncTrayView(jobs: $cloudJobs)))
         case .inputDevices:
             InputDevicesTrayView()
+        case .stageManager:
+            StageManagerTrayView()
         case .openWith:
             ProPackage.trayView(for: TrayTab.openWith.rawValue)
         }
@@ -320,6 +324,8 @@ struct IndividualToolMenuPanel: View {
             quickAction("Extract Text", symbol: ToolGlyph.textExtractor.symbol, action: .textExtractorCapture)
         case .inputDevices:
             InputDevicesTrayView(showsOpenKey: false)
+        case .stageManager:
+            StageManagerTrayView(showsOpenKey: false)
         }
     }
 

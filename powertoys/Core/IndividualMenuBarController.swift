@@ -38,6 +38,7 @@ enum IndividualMenuBarTool: String, CaseIterable, Identifiable {
     case colorPicker = "color-picker"
     case textExtractor = "text-extractor"
     case inputDevices = "input-devices"
+    case stageManager = "stage-manager"
 
     var id: String { rawValue }
     var preferenceKey: String { "tool.\(rawValue).menuBarDisplayMode" }
@@ -70,6 +71,7 @@ enum IndividualMenuBarTool: String, CaseIterable, Identifiable {
         case .colorPicker: "Color Picker"
         case .textExtractor: "Text Extractor"
         case .inputDevices: "Input Devices"
+        case .stageManager: "Stage Manager"
         }
     }
 
@@ -80,6 +82,7 @@ enum IndividualMenuBarTool: String, CaseIterable, Identifiable {
         case .colorPicker: ToolGlyph.colorPicker.symbol
         case .textExtractor: ToolGlyph.textExtractor.symbol
         case .inputDevices: ToolGlyph.inputDevices.symbol
+        case .stageManager: ToolGlyph.stageManager.symbol
         }
     }
 
@@ -91,6 +94,7 @@ enum IndividualMenuBarTool: String, CaseIterable, Identifiable {
         case .colorPicker: "MenuBarGlyphColorPicker"
         case .textExtractor: "MenuBarGlyphTextExtractor"
         case .inputDevices: "MenuBarGlyphInputDevices"
+        case .stageManager: "MenuBarGlyphStageManager"
         }
     }
 

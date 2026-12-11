@@ -1,0 +1,841 @@
+import AppKit
+import CoreGraphics
+import Foundation
+import Observation
+
+/// Master per-monitor Stage Manager coordinator.
+/// Event-driven (zero idle polling): observes NSWorkspace + per-app AXObservers + passive mouse hover
+/// only while at least one connected display has Stage Manager turned on.
+@Observable
+@MainActor
+final class StageManagerService {
+    static let shared = StageManagerService()
+
+    private(set) var config: StageManagerConfig
+    private(set) var isRunning = false
+    private(set) var isPaused = false
+    private(set) var appleStageManagerActive = false
+    private(set) var displayStates: [StageDisplayID: StageDisplayState] = [:]
+    private(set) var dropHighlightedDisplayID: StageDisplayID?
+    private(set) var pausedByFullScreenDisplayIDs: Set<StageDisplayID> = []
+
+    let displayTracker = StageDisplayTracker()
+    let thumbnails = StageThumbnailStore()
+
+    @ObservationIgnored private let axBridge = StageAXBridge()
+    @ObservationIgnored private let parkingEngine = StageParkingEngine()
+    @ObservationIgnored private let flyAnimator = StageFlyAnimator()
+    @ObservationIgnored private var stripControllers: [StageDisplayID: StageStripController] = [:]
+
+    @ObservationIgnored private var workspaceObservers: [NSObjectProtocol] = []
+    @ObservationIgnored private var globalMouseMonitor: Any?
+    @ObservationIgnored private var localMouseMonitor: Any?
+    @ObservationIgnored private var liveRefreshTask: Task<Void, Never>?
+    @ObservationIgnored private var reconcileTask: Task<Void, Never>?
+    @ObservationIgnored private var latestWindows: [StageWindowInfo] = []
+    @ObservationIgnored private var isDraggingWindow = false
+    @ObservationIgnored private var isTransitioning = false
+    @ObservationIgnored private var edgeRevealedDisplayIDs: Set<StageDisplayID> = []
+    @ObservationIgnored private var lastPointerCheckAt: Date = .distantPast
+
+    private init() {
+        config = StageManagerPersistence.load()
+        appleStageManagerActive = StageAXBridge.isAppleStageManagerEnabled
+        displayTracker.onDisplaysChanged = { [weak self] _, removedIDs in
+            self?.handleDisplaysChanged(removedIDs: removedIDs)
+        }
+    }
+
+    // MARK: - Public Accessors
+
+    var hasAnyEnabledDisplay: Bool {
+        displayTracker.displays.contains { config.displayConfig(for: $0.id, name: $0.name).isEnabled }
+    }
+
+    func displayConfig(for display: StageConnectedDisplay) -> StageDisplayConfig {
+        config.displayConfig(for: display.id, name: display.name)
+    }
+
+    func activeSet(for displayID: StageDisplayID) -> StageSet? {
+        displayStates[displayID]?.activeSet
+    }
+
+    func recentSets(for displayID: StageDisplayID) -> [StageSet] {
+        displayStates[displayID]?.recentSets ?? []
+    }
+
+    // MARK: - Lifecycle
+
+    func startIfNeeded() {
+        guard !AppRuntime.isRunningTests, !DemoMode.blocks("stage-manager.start") else { return }
+        appleStageManagerActive = StageAXBridge.isAppleStageManagerEnabled
+        displayTracker.refresh()
+        Task { await parkingEngine.recoverFromPreviousSessionIfNeeded() }
+        guard SettingsManager.shared.isToolEnabled("stage-manager"), hasAnyEnabledDisplay else {
+            stop()
+            return
+        }
+        startEngine()
+    }
+
+    func stop() {
+        reconcileTask?.cancel()
+        reconcileTask = nil
+        liveRefreshTask?.cancel()
+        liveRefreshTask = nil
+        tearDownEventMonitors()
+        axBridge.stopObserving()
+        displayTracker.stopObserving()
+        tearDownAllStrips()
+        flyAnimator.tearDownAll()
+        thumbnails.clearAll()
+        isRunning = false
+        pausedByFullScreenDisplayIDs.removeAll()
+        dropHighlightedDisplayID = nil
+        edgeRevealedDisplayIDs.removeAll()
+        Task { await parkingEngine.restoreAll() }
+    }
+
+    func shutdownForTermination() {
+        reconcileTask?.cancel()
+        liveRefreshTask?.cancel()
+        tearDownEventMonitors()
+        axBridge.stopObserving()
+        displayTracker.stopObserving()
+        tearDownAllStrips()
+        flyAnimator.tearDownAll()
+        thumbnails.clearAll()
+        isRunning = false
+        parkingEngine.restoreAllSynchronouslyForTermination()
+    }
+
+    func refreshStatus() {
+        displayTracker.refresh()
+        appleStageManagerActive = StageAXBridge.isAppleStageManagerEnabled
+        if isRunning {
+            scheduleReconcile(debounceMilliseconds: 40)
+        }
+    }
+
+    func disableAppleStageManager() {
+        StageAXBridge.disableAppleStageManager()
+        appleStageManagerActive = StageAXBridge.isAppleStageManagerEnabled
+    }
+
+    // MARK: - Configuration Mutations
+
+    func updateConfig(_ mutate: (inout StageManagerConfig) -> Void) {
+        let previousEnabled = config.enabledDisplayIDs
+        mutate(&config)
+        config.clamped()
+        StageManagerPersistence.save(config)
+
+        let currentEnabled = config.enabledDisplayIDs
+        let newlyDisabled = previousEnabled.subtracting(currentEnabled)
+        for displayID in newlyDisabled {
+            teardownDisplay(displayID)
+            Task { await parkingEngine.restoreAll(on: displayID) }
+        }
+
+        if SettingsManager.shared.isToolEnabled("stage-manager") && hasAnyEnabledDisplay {
+            if !isRunning {
+                startEngine()
+            } else {
+                updateLiveRefreshTimer()
+                updateAllStripPanels()
+                scheduleReconcile(debounceMilliseconds: 60)
+            }
+        } else if isRunning {
+            stop()
+        }
+    }
+
+    func toggleDisplay(_ display: StageConnectedDisplay, enabled: Bool) {
+        updateConfig { cfg in
+            var entry = cfg.displayConfig(for: display.id, name: display.name)
+            entry.isEnabled = enabled
+            cfg.displays[display.id] = entry
+        }
+    }
+
+    func toggleCurrentMonitor() {
+        displayTracker.refresh()
+        let pointer = NSEvent.mouseLocation
+        guard let target = displayTracker.display(containingAppKitPoint: pointer) ?? displayTracker.displays.first else {
+            return
+        }
+        let currentlyOn = config.displayConfig(for: target.id, name: target.name).isEnabled
+        toggleDisplay(target, enabled: !currentlyOn)
+    }
+
+    func togglePaused() {
+        isPaused.toggle()
+        if isPaused {
+            tearDownAllStrips()
+            Task { await parkingEngine.restoreAll() }
+        } else if isRunning {
+            scheduleReconcile(debounceMilliseconds: 40)
+        }
+    }
+
+    func pinBundleID(_ bundleID: String) {
+        guard !bundleID.isEmpty else { return }
+        updateConfig { cfg in
+            cfg.excludedBundleIDs.removeAll { $0 == bundleID }
+            if !cfg.pinnedBundleIDs.contains(bundleID) {
+                cfg.pinnedBundleIDs.append(bundleID)
+            }
+        }
+    }
+
+    func unpinBundleID(_ bundleID: String) {
+        updateConfig { cfg in
+            cfg.pinnedBundleIDs.removeAll { $0 == bundleID }
+        }
+    }
+
+    func excludeBundleID(_ bundleID: String) {
+        guard !bundleID.isEmpty else { return }
+        updateConfig { cfg in
+            cfg.pinnedBundleIDs.removeAll { $0 == bundleID }
+            if !cfg.excludedBundleIDs.contains(bundleID) {
+                cfg.excludedBundleIDs.append(bundleID)
+            }
+        }
+    }
+
+    func unexcludeBundleID(_ bundleID: String) {
+        updateConfig { cfg in
+            cfg.excludedBundleIDs.removeAll { $0 == bundleID }
+        }
+    }
+
+    // MARK: - Stage Actions
+
+    func activateSet(setID: UUID, on displayID: StageDisplayID) {
+        guard isRunning, !isPaused, !isTransitioning else { return }
+        guard var state = displayStates[displayID],
+              let plan = StageManagerRules.switchToSet(setID: setID, state: &state) else { return }
+        displayStates[displayID] = state
+        Task { await executeTransition(plan) }
+    }
+
+    func addSetToCurrentStage(setID: UUID, on displayID: StageDisplayID) {
+        guard isRunning, !isPaused, !isTransitioning else { return }
+        guard var state = displayStates[displayID],
+              let plan = StageManagerRules.mergeIntoActiveStage(sourceSetID: setID, state: &state) else { return }
+        displayStates[displayID] = state
+        Task { await executeTransition(plan) }
+    }
+
+    func toggleDesktopReveal(on displayID: StageDisplayID) {
+        guard isRunning, !isPaused, !isTransitioning else { return }
+        guard var state = displayStates[displayID],
+              let plan = StageManagerRules.toggleDesktopReveal(state: &state) else { return }
+        displayStates[displayID] = state
+        Task { await executeTransition(plan) }
+    }
+
+    func cycleStageOnCurrentMonitor(forward: Bool) {
+        guard isRunning, !isPaused else { return }
+        let pointer = NSEvent.mouseLocation
+        guard let display = displayTracker.display(containingAppKitPoint: pointer) ?? displayTracker.displays.first,
+              let state = displayStates[display.id],
+              let targetID = StageManagerRules.nextSetID(in: state, forward: forward) else { return }
+        activateSet(setID: targetID, on: display.id)
+    }
+
+    func refreshThumbnailsOnHover(for set: StageSet) {
+        guard PermissionCenter.canCaptureScreen else { return }
+        Task { await thumbnails.captureBatch(windowIDs: Array(set.windowIDs.prefix(2))) }
+    }
+
+    // MARK: - Internal Engine Startup
+
+    private func startEngine() {
+        guard !isRunning else { return }
+        isRunning = true
+        displayTracker.startObserving()
+        installWorkspaceObservers()
+        installMouseMonitors()
+        axBridge.startObserving { [weak self] event in
+            self?.handleAXEvent(event)
+        }
+        updateLiveRefreshTimer()
+        scheduleReconcile(debounceMilliseconds: 80)
+        LogManager.shared.info("Stage Manager started for \(config.enabledDisplayIDs.count) display(s)", source: "StageManager")
+    }
+
+    private func installWorkspaceObservers() {
+        let nc = NSWorkspace.shared.notificationCenter
+        let activated = nc.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            Task { @MainActor [weak self] in
+                guard let self, let app else { return }
+                await self.handleAppActivated(app)
+            }
+        }
+        let launched = nc.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            Task { @MainActor [weak self] in
+                guard let self, let app else { return }
+                self.axBridge.attachObserver(for: app)
+                self.scheduleReconcile(debounceMilliseconds: 180)
+            }
+        }
+        let terminated = nc.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            Task { @MainActor [weak self] in
+                guard let self, let app else { return }
+                self.axBridge.detachObserver(for: app.processIdentifier)
+                self.scheduleReconcile(debounceMilliseconds: 100)
+            }
+        }
+        let spaceChanged = nc.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.scheduleReconcile(debounceMilliseconds: 140)
+            }
+        }
+        let woke = nc.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.displayTracker.refresh()
+                self?.scheduleReconcile(debounceMilliseconds: 350)
+            }
+        }
+        workspaceObservers = [activated, launched, terminated, spaceChanged, woke]
+    }
+
+    private func installMouseMonitors() {
+        guard globalMouseMonitor == nil else { return }
+        globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(
+            matching: [.mouseMoved, .leftMouseDragged, .leftMouseUp, .leftMouseDown]
+        ) { [weak self] event in
+            Task { @MainActor [weak self] in
+                self?.handleMouseEvent(event)
+            }
+        }
+    }
+
+    private func tearDownEventMonitors() {
+        let nc = NSWorkspace.shared.notificationCenter
+        workspaceObservers.forEach { nc.removeObserver($0) }
+        workspaceObservers.removeAll()
+        if let globalMouseMonitor {
+            NSEvent.removeMonitor(globalMouseMonitor)
+            self.globalMouseMonitor = nil
+        }
+        if let localMouseMonitor {
+            NSEvent.removeMonitor(localMouseMonitor)
+            self.localMouseMonitor = nil
+        }
+    }
+
+    private func updateLiveRefreshTimer() {
+        liveRefreshTask?.cancel()
+        liveRefreshTask = nil
+        guard isRunning, config.liveThumbnails, PermissionCenter.canCaptureScreen else { return }
+        liveRefreshTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(3))
+                guard let self, !Task.isCancelled, self.isRunning, !self.isPaused else { continue }
+                let visibleStripWindowIDs = self.displayTracker.displays.flatMap { display -> [CGWindowID] in
+                    guard !self.pausedByFullScreenDisplayIDs.contains(display.id),
+                          let ctrl = self.stripControllers[display.id],
+                          !ctrl.isHiddenOffEdge else { return [] }
+                    return self.recentSets(for: display.id)
+                        .prefix(self.config.maxVisibleSets)
+                        .compactMap { $0.windowIDs.first }
+                }
+                if !visibleStripWindowIDs.isEmpty {
+                    await self.thumbnails.captureBatch(windowIDs: visibleStripWindowIDs)
+                }
+            }
+        }
+    }
+
+    // MARK: - Event Handlers
+
+    private func handleAXEvent(_ event: StageAXEvent) {
+        guard isRunning, !isPaused, !isTransitioning, !isDraggingWindow else { return }
+        switch event {
+        case .focusedWindowChanged, .windowCreated, .windowDestroyed, .windowMinimizedChanged:
+            scheduleReconcile(debounceMilliseconds: 90)
+        case .windowMoved, .windowResized:
+            scheduleReconcile(debounceMilliseconds: 160)
+        case .titleChanged:
+            scheduleReconcile(debounceMilliseconds: 220)
+        }
+    }
+
+    /// Crucial multi-monitor invariant: inspects AXFocusedWindow before touching any managed display.
+    /// Clicking Chrome on Monitor 2 (unmanaged) leaves Monitor 1 (managed) completely undisturbed!
+    private func handleAppActivated(_ app: NSRunningApplication) async {
+        guard isRunning, !isPaused, !isTransitioning else { return }
+        let bundleID = app.bundleIdentifier ?? ""
+        if StageManagerRules.isBuiltInIgnored(bundleID: bundleID) { return }
+
+        // Check if this app has a focused window on an unmanaged display — if so, do NOTHING to managed displays.
+        if let focused = await StageAXBridge.focusedWindow(for: app.processIdentifier),
+           let displayID = displayTracker.displayID(forAXFrame: focused.frame) {
+            let dispName = displayTracker.display(for: displayID)?.name ?? ""
+            if !config.displayConfig(for: displayID, name: dispName).isEnabled {
+                return
+            }
+            if let state = displayStates[displayID],
+               let matchingSet = state.sets.first(where: { $0.contains(windowID: focused.windowID) }),
+               (state.activeSetID != matchingSet.id || state.isDesktopRevealed) {
+                activateSet(setID: matchingSet.id, on: displayID)
+                return
+            }
+        }
+
+        // If user Cmd+Tabbed or Spotlight-activated an app that is currently parked in a managed strip,
+        // bring its stage set onto that managed display!
+        for display in displayTracker.displays {
+            guard config.displayConfig(for: display.id, name: display.name).isEnabled,
+                  !pausedByFullScreenDisplayIDs.contains(display.id),
+                  let state = displayStates[display.id] else { continue }
+            if let parkedSet = state.recentSets.first(where: { $0.contains(bundleID: bundleID) }) {
+                activateSet(setID: parkedSet.id, on: display.id)
+                return
+            }
+        }
+
+        scheduleReconcile(debounceMilliseconds: 100)
+    }
+
+    private func handleMouseEvent(_ event: NSEvent) {
+        guard isRunning, !isPaused else { return }
+        let now = Date()
+
+        switch event.type {
+        case .mouseMoved:
+            // Throttle passive hover checks to ~20 Hz for minimal CPU impact.
+            guard now.timeIntervalSince(lastPointerCheckAt) >= 0.05 else { return }
+            lastPointerCheckAt = now
+            updateEdgeHover(at: NSEvent.mouseLocation)
+
+        case .leftMouseDragged:
+            isDraggingWindow = true
+            updateDragDropHighlight(at: NSEvent.mouseLocation)
+
+        case .leftMouseUp:
+            let wasDragging = isDraggingWindow
+            isDraggingWindow = false
+            let dropDisplay = dropHighlightedDisplayID
+            dropHighlightedDisplayID = nil
+            if wasDragging {
+                if let dropDisplay {
+                    handleWindowDroppedOnStrip(displayID: dropDisplay)
+                } else {
+                    scheduleReconcile(debounceMilliseconds: 120)
+                }
+            }
+
+        case .leftMouseDown:
+            if config.clickDesktopToShowDesktop {
+                handlePotentialDesktopClick(at: NSEvent.mouseLocation)
+            }
+
+        default:
+            break
+        }
+    }
+
+    private func updateEdgeHover(at point: CGPoint) {
+        var changed = false
+        for display in displayTracker.displays {
+            let cfg = config.displayConfig(for: display.id, name: display.name)
+            guard cfg.isEnabled, !pausedByFullScreenDisplayIDs.contains(display.id) else { continue }
+            let inEdge = display.edgeTriggerRect(edge: cfg.stripEdge).contains(point)
+            let inStrip = display.stripPanelFrame(edge: cfg.stripEdge, cardSize: config.cardSize).contains(point)
+            let wasRevealed = edgeRevealedDisplayIDs.contains(display.id)
+            let nowRevealed = inEdge || (wasRevealed && inStrip)
+            if nowRevealed != wasRevealed {
+                if nowRevealed { edgeRevealedDisplayIDs.insert(display.id) }
+                else { edgeRevealedDisplayIDs.remove(display.id) }
+                changed = true
+            }
+        }
+        if changed { updateAllStripPanels() }
+    }
+
+    private func updateDragDropHighlight(at point: CGPoint) {
+        var highlighted: StageDisplayID?
+        for display in displayTracker.displays {
+            let cfg = config.displayConfig(for: display.id, name: display.name)
+            guard cfg.isEnabled, !pausedByFullScreenDisplayIDs.contains(display.id) else { continue }
+            let stripZone = display.stripPanelFrame(edge: cfg.stripEdge, cardSize: config.cardSize)
+            if stripZone.contains(point) {
+                highlighted = display.id
+                break
+            }
+        }
+        if dropHighlightedDisplayID != highlighted {
+            dropHighlightedDisplayID = highlighted
+            updateAllStripPanels()
+        }
+    }
+
+    private func handleWindowDroppedOnStrip(displayID: StageDisplayID) {
+        Task {
+            guard let frontApp = NSWorkspace.shared.frontmostApplication,
+                  let focused = await StageAXBridge.focusedWindow(for: frontApp.processIdentifier),
+                  let info = latestWindows.first(where: { $0.windowID == focused.windowID }),
+                  var state = displayStates[displayID],
+                  let plan = StageManagerRules.sendWindowToStrip(windowID: info.windowID, windowInfo: info, state: &state) else {
+                scheduleReconcile(debounceMilliseconds: 100)
+                return
+            }
+            displayStates[displayID] = state
+            await executeTransition(plan)
+        }
+    }
+
+    private func handlePotentialDesktopClick(at appKitPoint: CGPoint) {
+        guard let display = displayTracker.display(containingAppKitPoint: appKitPoint) else { return }
+        let cfg = config.displayConfig(for: display.id, name: display.name)
+        guard cfg.isEnabled, !pausedByFullScreenDisplayIDs.contains(display.id) else { return }
+
+        // Ignore clicks inside the strip itself.
+        if display.stripPanelFrame(edge: cfg.stripEdge, cardSize: config.cardSize).contains(appKitPoint) {
+            return
+        }
+
+        // Convert to top-left AX point to see if any visible window covers the click point.
+        let primaryMaxY = StageDisplayTracker.primaryScreenMaxY
+        let axPoint = CGPoint(x: appKitPoint.x, y: primaryMaxY - appKitPoint.y)
+        let activeIDs = Set(displayStates[display.id]?.activeSet?.windowIDs ?? [])
+        let hitActiveWindow = latestWindows.contains { win in
+            win.displayID == display.id && activeIDs.contains(win.windowID) && win.frame.contains(axPoint)
+        }
+        if !hitActiveWindow {
+            // Delay slightly so Finder's desktop activation settles cleanly, then confirm Finder is frontmost.
+            Task {
+                try? await Task.sleep(for: .milliseconds(60))
+                guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder" else { return }
+                toggleDesktopReveal(on: display.id)
+            }
+        }
+    }
+
+    private func handleDisplaysChanged(removedIDs: Set<StageDisplayID>) {
+        for removed in removedIDs {
+            teardownDisplay(removed)
+            Task { await parkingEngine.restoreAll(on: removed) }
+        }
+        if isRunning {
+            updateAllStripPanels()
+            scheduleReconcile(debounceMilliseconds: 350)
+        }
+    }
+
+    // MARK: - Reconciliation & Transitions
+
+    private func scheduleReconcile(debounceMilliseconds: Int) {
+        reconcileTask?.cancel()
+        reconcileTask = Task { [weak self] in
+            if debounceMilliseconds > 0 {
+                try? await Task.sleep(for: .milliseconds(debounceMilliseconds))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.reconcileNow()
+        }
+    }
+
+    private func reconcileNow() async {
+        guard isRunning, !isPaused, !isTransitioning, !isDraggingWindow else { return }
+        guard StageAXBridge.isAccessibilityGranted else {
+            tearDownAllStrips()
+            return
+        }
+
+        let runningRegular = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
+        let appSpecs: [(pid: pid_t, bundleID: String, appName: String)] = runningRegular.compactMap { app in
+            guard let bundleID = app.bundleIdentifier else { return nil }
+            return (app.processIdentifier, bundleID, app.localizedName ?? bundleID)
+        }
+        let processNames = Set(NSWorkspace.shared.runningApplications.compactMap { $0.executableURL?.lastPathComponent })
+
+        let (snapshots, focusedWindowID) = await StageAXBridge.snapshotWindows(apps: appSpecs)
+        guard !Task.isCancelled, isRunning else { return }
+
+        // Map snapshots onto connected displays (preserving parked records' original displayID).
+        var mapped: [StageWindowInfo] = []
+        for snap in snapshots {
+            let displayID: StageDisplayID
+            if let parkedRecord = parkingEngine.parkedRecord(for: snap.windowID) {
+                displayID = parkedRecord.displayID
+            } else if let resolved = displayTracker.displayID(forAXFrame: snap.frame) {
+                displayID = resolved
+            } else {
+                continue
+            }
+            mapped.append(StageWindowInfo(
+                windowID: snap.windowID,
+                pid: snap.pid,
+                bundleID: snap.bundleID,
+                appName: snap.appName,
+                title: snap.title,
+                frame: snap.frame,
+                displayID: displayID,
+                isMinimized: snap.isMinimized,
+                isStandard: snap.isStandard,
+                isFullScreen: snap.isFullScreen
+            ))
+        }
+
+        latestWindows = mapped
+        let livingIDs = Set(mapped.map(\.windowID))
+        let runningPIDs = Set(runningRegular.map(\.processIdentifier))
+        parkingEngine.pruneClosed(livingWindowIDs: livingIDs, runningPIDs: runningPIDs)
+        thumbnails.prune(keeping: livingIDs)
+
+        var newPausedDisplays = Set<StageDisplayID>()
+        var captureCandidates: [CGWindowID] = []
+
+        for display in displayTracker.displays {
+            let cfg = config.displayConfig(for: display.id, name: display.name)
+            guard cfg.isEnabled else {
+                teardownDisplay(display.id)
+                continue
+            }
+
+            let windowsOnDisplay = mapped.filter { $0.displayID == display.id }
+            if config.autoPauseForFullScreenAndGames &&
+                StageManagerRules.isFullScreenOrGameActive(
+                    windowsOnDisplay: windowsOnDisplay,
+                    displayFrame: display.axFrame,
+                    runningProcessNames: processNames
+                ) {
+                newPausedDisplays.insert(display.id)
+                stripControllers[display.id]?.hideCompletely()
+                continue
+            }
+
+            var state = displayStates[display.id] ?? StageDisplayState(displayID: display.id)
+            StageManagerRules.reconcile(
+                windows: mapped,
+                focusedWindowID: focusedWindowID,
+                displayID: display.id,
+                config: config,
+                ourParkedWindowIDs: parkingEngine.parkedWindowIDs,
+                state: &state
+            )
+            displayStates[display.id] = state
+
+            // Auto-park any newly discovered non-active windows on this managed display.
+            let activeWindowIDs = Set(state.isDesktopRevealed ? [] : (state.activeSet?.windowIDs ?? []))
+            let shouldBeParked = state.sets
+                .flatMap(\.windowIDs)
+                .filter { !activeWindowIDs.contains($0) && !parkingEngine.isParked($0) }
+
+            if !shouldBeParked.isEmpty {
+                let toParkInfos = mapped.filter { shouldBeParked.contains($0.windowID) }
+                await thumbnails.captureBatch(windowIDs: shouldBeParked)
+                let methods = StageManagerRules.parkingMethods(
+                    for: toParkInfos,
+                    allWindows: mapped,
+                    targetDisplayFrame: display.axFrame,
+                    allDisplayFrames: displayTracker.displays.map(\.axFrame),
+                    stripEdge: cfg.stripEdge,
+                    fallback: config.multiMonitorFallback
+                )
+                await parkingEngine.park(windows: toParkInfos, methods: methods, displayID: display.id)
+            }
+
+            // Queue thumbnail capture for any recent set still missing a snapshot.
+            for recent in state.recentSets.prefix(config.maxVisibleSets) {
+                if let lead = recent.windowIDs.first, thumbnails.image(for: lead) == nil {
+                    captureCandidates.append(lead)
+                }
+            }
+        }
+
+        pausedByFullScreenDisplayIDs = newPausedDisplays
+        updateAllStripPanels()
+
+        if !captureCandidates.isEmpty {
+            await thumbnails.captureBatch(windowIDs: captureCandidates)
+        }
+    }
+
+    private func executeTransition(_ plan: StageTransitionPlan) async {
+        guard let display = displayTracker.display(for: plan.displayID) else { return }
+        let cfg = config.displayConfig(for: display.id, name: display.name)
+        isTransitioning = true
+        defer {
+            isTransitioning = false
+            updateAllStripPanels()
+        }
+
+        let byID = Dictionary(uniqueKeysWithValues: latestWindows.map { ($0.windowID, $0) })
+        let primaryMaxY = StageDisplayTracker.primaryScreenMaxY
+        let stripCtrl = stripController(for: display.id)
+        let recentList = recentSets(for: display.id)
+
+        // 1. Capture crisp snapshot of outgoing lead window BEFORE parking, then fly it into the strip!
+        if let outgoing = plan.outgoingSet,
+           let leadID = outgoing.windowIDs.first,
+           let leadInfo = byID[leadID] {
+            let snapshot = await thumbnails.capture(windowID: leadID, force: true)
+            let startAppKit = StageDisplayTracker.axToAppKit(leadInfo.frame, primaryMaxY: primaryMaxY)
+            let slotIndex = recentList.firstIndex(where: { $0.id == outgoing.id }) ?? 0
+            let endAppKit = stripCtrl.cardAppKitFrame(
+                at: slotIndex,
+                visibleCount: min(max(1, recentList.count), config.maxVisibleSets),
+                cardSize: config.cardSize
+            )
+            if let snapshot {
+                flyAnimator.animate(
+                    image: snapshot,
+                    from: startAppKit,
+                    to: endAppKit,
+                    on: display,
+                    edge: cfg.stripEdge,
+                    tiltDegrees: config.tiltStyle.degrees,
+                    isEnteringStrip: true,
+                    motion: config.motionStyle
+                )
+            }
+        }
+
+        // 2. Park outgoing windows (Smart Hybrid: instant hideApp for single-monitor apps, fallback for shared apps).
+        let windowsToPark = plan.parkWindowIDs.compactMap { byID[$0] }
+        if !windowsToPark.isEmpty {
+            let methods = StageManagerRules.parkingMethods(
+                for: windowsToPark,
+                allWindows: latestWindows,
+                targetDisplayFrame: display.axFrame,
+                allDisplayFrames: displayTracker.displays.map(\.axFrame),
+                stripEdge: cfg.stripEdge,
+                fallback: config.multiMonitorFallback
+            )
+            await parkingEngine.park(windows: windowsToPark, methods: methods, displayID: display.id)
+        }
+
+        // 3. Fly incoming lead window smoothly OUT of the strip to its target stage frame, then unpark!
+        if let incoming = plan.incomingSet,
+           let leadID = incoming.windowIDs.first {
+            let targetAXFrame = parkingEngine.parkedRecord(for: leadID)?.originalFrame ?? byID[leadID]?.frame
+            if let targetAXFrame, let cachedImage = thumbnails.cgImage(for: leadID) {
+                let startAppKit = stripCtrl.cardAppKitFrame(
+                    at: 0,
+                    visibleCount: max(1, recentList.count),
+                    cardSize: config.cardSize
+                )
+                let endAppKit = StageDisplayTracker.axToAppKit(targetAXFrame, primaryMaxY: primaryMaxY)
+                flyAnimator.animate(
+                    image: cachedImage,
+                    from: startAppKit,
+                    to: endAppKit,
+                    on: display,
+                    edge: cfg.stripEdge,
+                    tiltDegrees: config.tiltStyle.degrees,
+                    isEnteringStrip: false,
+                    motion: config.motionStyle
+                )
+            }
+        }
+
+        if !plan.showWindowIDs.isEmpty {
+            await parkingEngine.unpark(windowIDs: plan.showWindowIDs, focusLeadWindow: true)
+            if cfg.reserveStripSpace && cfg.autoHide == .alwaysShow {
+                await reserveStripSpaceIfNeeded(windowIDs: plan.showWindowIDs, on: display, cfg: cfg)
+            }
+        }
+    }
+
+    private func reserveStripSpaceIfNeeded(windowIDs: [CGWindowID], on display: StageConnectedDisplay, cfg: StageDisplayConfig) async {
+        let stripAX = display.axStripFrame(edge: cfg.stripEdge, cardSize: config.cardSize)
+        let byID = Dictionary(uniqueKeysWithValues: latestWindows.map { ($0.windowID, $0) })
+        for winID in windowIDs {
+            guard let win = byID[winID], win.frame.intersects(stripAX) else { continue }
+            var adjusted = win.frame
+            if cfg.stripEdge == .left {
+                let minX = stripAX.maxX + 10
+                adjusted.origin.x = minX
+                adjusted.size.width = min(adjusted.size.width, max(320, display.axVisibleFrame.maxX - minX - 10))
+            } else {
+                let maxX = stripAX.minX - 10
+                if adjusted.maxX > maxX {
+                    adjusted.origin.x = max(display.axVisibleFrame.minX + 10, maxX - adjusted.width)
+                    adjusted.size.width = min(adjusted.size.width, max(320, maxX - adjusted.origin.x))
+                }
+            }
+            _ = await StageAXBridge.setWindowFrame(pid: win.pid, windowID: winID, frame: adjusted)
+        }
+    }
+
+    // MARK: - Strip Panel Management
+
+    private func stripController(for displayID: StageDisplayID) -> StageStripController {
+        if let existing = stripControllers[displayID] { return existing }
+        let ctrl = StageStripController(displayID: displayID)
+        ctrl.onHoverChanged = { [weak self] _ in
+            self?.updateAllStripPanels()
+        }
+        stripControllers[displayID] = ctrl
+        return ctrl
+    }
+
+    private func updateAllStripPanels() {
+        guard isRunning, !isPaused else {
+            tearDownAllStrips()
+            return
+        }
+
+        for display in displayTracker.displays {
+            let cfg = config.displayConfig(for: display.id, name: display.name)
+            guard cfg.isEnabled, !pausedByFullScreenDisplayIDs.contains(display.id) else {
+                stripControllers[display.id]?.hideCompletely()
+                continue
+            }
+
+            let state = displayStates[display.id]
+            let recent = state?.recentSets ?? []
+            if recent.isEmpty && dropHighlightedDisplayID != display.id {
+                stripControllers[display.id]?.hideCompletely()
+                continue
+            }
+
+            let ctrl = stripController(for: display.id)
+            let activeIDs = Set(state?.isDesktopRevealed == true ? [] : (state?.activeSet?.windowIDs ?? []))
+            let activeFrames = latestWindows
+                .filter { $0.displayID == display.id && activeIDs.contains($0.windowID) }
+                .map(\.frame)
+            let stripAX = display.axStripFrame(edge: cfg.stripEdge, cardSize: config.cardSize)
+            let shouldHide = StageManagerRules.shouldHideStrip(
+                activeWindowFrames: activeFrames,
+                stripFrame: stripAX,
+                autoHide: cfg.autoHide,
+                isPointerAtEdge: edgeRevealedDisplayIDs.contains(display.id),
+                isHoveringStrip: ctrl.isPointerHovering,
+                isDraggingWindowOverEdge: dropHighlightedDisplayID == display.id
+            )
+
+            ctrl.update(
+                display: display,
+                displayConfig: cfg,
+                service: self,
+                shouldHide: shouldHide,
+                isDropHighlighted: dropHighlightedDisplayID == display.id
+            )
+        }
+    }
+
+    private func teardownDisplay(_ displayID: StageDisplayID) {
+        stripControllers.removeValue(forKey: displayID)?.tearDown()
+        flyAnimator.tearDown(displayID: displayID)
+        displayStates.removeValue(forKey: displayID)
+        edgeRevealedDisplayIDs.remove(displayID)
+        pausedByFullScreenDisplayIDs.remove(displayID)
+    }
+
+    private func tearDownAllStrips() {
+        for ctrl in stripControllers.values {
+            ctrl.tearDown()
+        }
+        stripControllers.removeAll()
+    }
+}
