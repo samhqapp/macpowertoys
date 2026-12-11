@@ -448,7 +448,7 @@ final class StageManagerService {
             let cfg = config.displayConfig(for: display.id, name: display.name)
             guard cfg.isEnabled, !pausedByFullScreenDisplayIDs.contains(display.id) else { continue }
             let inEdge = display.edgeTriggerRect(edge: cfg.stripEdge).contains(point)
-            let inStrip = display.stripPanelFrame(edge: cfg.stripEdge, cardSize: config.cardSize).contains(point)
+            let inStrip = display.stripPanelFrame(edge: cfg.stripEdge, cardSize: config.cardSize, stripStyle: config.stripStyle).contains(point)
             let wasRevealed = edgeRevealedDisplayIDs.contains(display.id)
             let nowRevealed = inEdge || (wasRevealed && inStrip)
             if nowRevealed != wasRevealed {
@@ -465,7 +465,7 @@ final class StageManagerService {
         for display in displayTracker.displays {
             let cfg = config.displayConfig(for: display.id, name: display.name)
             guard cfg.isEnabled, !pausedByFullScreenDisplayIDs.contains(display.id) else { continue }
-            let stripZone = display.stripPanelFrame(edge: cfg.stripEdge, cardSize: config.cardSize)
+            let stripZone = display.stripPanelFrame(edge: cfg.stripEdge, cardSize: config.cardSize, stripStyle: config.stripStyle)
             if stripZone.contains(point) {
                 highlighted = display.id
                 break
@@ -498,7 +498,7 @@ final class StageManagerService {
         guard cfg.isEnabled, !pausedByFullScreenDisplayIDs.contains(display.id) else { return }
 
         // Ignore clicks inside the strip itself.
-        if display.stripPanelFrame(edge: cfg.stripEdge, cardSize: config.cardSize).contains(appKitPoint) {
+        if display.stripPanelFrame(edge: cfg.stripEdge, cardSize: config.cardSize, stripStyle: config.stripStyle).contains(appKitPoint) {
             return
         }
 
@@ -684,7 +684,8 @@ final class StageManagerService {
             let endAppKit = stripCtrl.cardAppKitFrame(
                 at: slotIndex,
                 visibleCount: min(max(1, recentList.count), config.maxVisibleSets),
-                cardSize: config.cardSize
+                cardSize: config.cardSize,
+                stripStyle: config.stripStyle
             )
             if let snapshot {
                 flyAnimator.animate(
@@ -693,7 +694,7 @@ final class StageManagerService {
                     to: endAppKit,
                     on: display,
                     edge: cfg.stripEdge,
-                    tiltDegrees: config.tiltStyle.degrees,
+                    tiltDegrees: config.stripStyle.forcesFlatTilt ? 0 : config.tiltStyle.degrees,
                     isEnteringStrip: true,
                     motion: config.motionStyle
                 )
@@ -722,7 +723,8 @@ final class StageManagerService {
                 let startAppKit = stripCtrl.cardAppKitFrame(
                     at: 0,
                     visibleCount: max(1, recentList.count),
-                    cardSize: config.cardSize
+                    cardSize: config.cardSize,
+                    stripStyle: config.stripStyle
                 )
                 let endAppKit = StageDisplayTracker.axToAppKit(targetAXFrame, primaryMaxY: primaryMaxY)
                 flyAnimator.animate(
@@ -731,7 +733,7 @@ final class StageManagerService {
                     to: endAppKit,
                     on: display,
                     edge: cfg.stripEdge,
-                    tiltDegrees: config.tiltStyle.degrees,
+                    tiltDegrees: config.stripStyle.forcesFlatTilt ? 0 : config.tiltStyle.degrees,
                     isEnteringStrip: false,
                     motion: config.motionStyle
                 )
@@ -747,7 +749,7 @@ final class StageManagerService {
     }
 
     private func reserveStripSpaceIfNeeded(windowIDs: [CGWindowID], on display: StageConnectedDisplay, cfg: StageDisplayConfig) async {
-        let stripAX = display.axStripFrame(edge: cfg.stripEdge, cardSize: config.cardSize)
+        let stripAX = display.axStripFrame(edge: cfg.stripEdge, cardSize: config.cardSize, stripStyle: config.stripStyle)
         let byID = Dictionary(uniqueKeysWithValues: latestWindows.map { ($0.windowID, $0) })
         for winID in windowIDs {
             guard let win = byID[winID], win.frame.intersects(stripAX) else { continue }
@@ -804,7 +806,7 @@ final class StageManagerService {
             let activeFrames = latestWindows
                 .filter { $0.displayID == display.id && activeIDs.contains($0.windowID) }
                 .map(\.frame)
-            let stripAX = display.axStripFrame(edge: cfg.stripEdge, cardSize: config.cardSize)
+            let stripAX = display.axStripFrame(edge: cfg.stripEdge, cardSize: config.cardSize, stripStyle: config.stripStyle)
             let shouldHide = StageManagerRules.shouldHideStrip(
                 activeWindowFrames: activeFrames,
                 stripFrame: stripAX,

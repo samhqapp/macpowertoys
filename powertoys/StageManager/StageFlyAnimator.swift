@@ -67,7 +67,7 @@ final class StageFlyAnimator {
         rootLayer.addSublayer(shadowLayer)
 
         let tiltSign: CGFloat = (edge == .left) ? 1 : -1
-        let use3D = !reduceMotion && motion != .fadeOnly && tiltDegrees > 0
+        let use3D = !reduceMotion && tiltDegrees > 0
         let stripTransform = use3D ? perspectiveTransform(degrees: tiltDegrees * Double(tiltSign)) : CATransform3DIdentity
         let startTransform = isEnteringStrip ? CATransform3DIdentity : stripTransform
         let endTransform = isEnteringStrip ? stripTransform : CATransform3DIdentity

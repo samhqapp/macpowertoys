@@ -114,34 +114,95 @@ nonisolated enum StageTiltStyle: String, CaseIterable, Codable, Identifiable, Se
     }
 }
 
-nonisolated enum StageStripBacking: String, CaseIterable, Codable, Identifiable, Sendable {
-    case floating
-    case frostedRail
+nonisolated enum StageStripStyle: String, CaseIterable, Codable, Identifiable, Sendable {
+    case nativeFloating
+    case compactRail
+    case flatMinimal
+    case compactStrip
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .floating: "Floating Cards"
-        case .frostedRail: "Tinted Rail"
+        case .nativeFloating: "Native Floating"
+        case .compactRail: "Compact Rail"
+        case .flatMinimal: "Flat Minimal"
+        case .compactStrip: "Compact Strip"
         }
+    }
+
+    var summary: String {
+        switch self {
+        case .nativeFloating: "Tilted 3D window cards float directly on the wallpaper like macOS."
+        case .compactRail: "Compact dark edge rail with slimmer cards and app labels underneath."
+        case .flatMinimal: "Small flat 0° cards with no rail and a small corner app icon."
+        case .compactStrip: "High-density strip that fits up to 7-8 sets with more room for your active stage."
+        }
+    }
+
+    var cardScale: CGFloat {
+        switch self {
+        case .nativeFloating: 1.0
+        case .compactRail: 0.84
+        case .flatMinimal: 0.88
+        case .compactStrip: 0.78
+        }
+    }
+
+    var spacingScale: CGFloat {
+        switch self {
+        case .nativeFloating: 1.0
+        case .compactRail: 0.72
+        case .flatMinimal: 0.78
+        case .compactStrip: 0.62
+        }
+    }
+
+    var forcesFlatTilt: Bool { self == .flatMinimal }
+    var showsBackingRail: Bool { self == .compactRail }
+    var showsPersistentAppLabel: Bool { self == .compactRail }
+
+    func effectiveCardSize(base: StageCardSize) -> CGSize {
+        CGSize(width: (base.cardWidth * cardScale).rounded(), height: (base.cardHeight * cardScale).rounded())
+    }
+
+    func effectiveSpacing(base: StageCardSize) -> CGFloat {
+        max(8, (base.cardSpacing * spacingScale).rounded())
+    }
+
+    func effectiveBadgeSize(base: StageCardSize) -> CGFloat {
+        switch self {
+        case .nativeFloating: base.badgeSize
+        case .compactRail: max(20, (base.badgeSize * 0.70).rounded())
+        case .flatMinimal: max(18, (base.badgeSize * 0.62).rounded())
+        case .compactStrip: max(22, (base.badgeSize * 0.76).rounded())
+        }
+    }
+
+    func effectiveStripWidth(base: StageCardSize) -> CGFloat {
+        let cardW = effectiveCardSize(base: base).width
+        let horizontalChrome: CGFloat = showsBackingRail ? 28 : 34
+        return cardW + horizontalChrome
     }
 }
 
 nonisolated enum StageStackStyle: String, CaseIterable, Codable, Identifiable, Sendable {
     case fanned
     case cascade
-    case splitGrid
-    case badgeOnly
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .fanned: "Fanned Stack"
-        case .cascade: "Cascade"
-        case .splitGrid: "Mini Grid"
-        case .badgeOnly: "Single Card"
+        case .fanned: "Native Fanned"
+        case .cascade: "Cascade Deck"
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .fanned: "Windows sit fanned and tilted; hover straightens the set and aligns them."
+        case .cascade: "Windows offset like a card deck; hover spreads the stack and shows a title pill."
         }
     }
 }
@@ -149,15 +210,13 @@ nonisolated enum StageStackStyle: String, CaseIterable, Codable, Identifiable, S
 nonisolated enum StageMotionStyle: String, CaseIterable, Codable, Identifiable, Sendable {
     case nativeGlide
     case snappy
-    case fadeOnly
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .nativeGlide: "Native Glide"
-        case .snappy: "Snappy"
-        case .fadeOnly: "Clean Fade"
+        case .nativeGlide: "Native Glide (220 ms)"
+        case .snappy: "Snappy (140 ms)"
         }
     }
 
@@ -165,7 +224,6 @@ nonisolated enum StageMotionStyle: String, CaseIterable, Codable, Identifiable, 
         switch self {
         case .nativeGlide: 0.22
         case .snappy: 0.14
-        case .fadeOnly: 0.12
         }
     }
 
@@ -173,7 +231,6 @@ nonisolated enum StageMotionStyle: String, CaseIterable, Codable, Identifiable, 
         switch self {
         case .nativeGlide: 0.18
         case .snappy: 0.12
-        case .fadeOnly: 0.10
         }
     }
 }
@@ -207,10 +264,10 @@ nonisolated struct StageManagerConfig: Codable, Equatable, Sendable {
 
     var displays: [StageDisplayID: StageDisplayConfig] = [:]
     var groupingMode: StageGroupingMode = .oneAppAtATime
+    var stripStyle: StageStripStyle = .nativeFloating
     var cardSize: StageCardSize = .standard
     var maxVisibleSets: Int = 5
     var tiltStyle: StageTiltStyle = .native
-    var stripBacking: StageStripBacking = .floating
     var stackStyle: StageStackStyle = .fanned
     var motionStyle: StageMotionStyle = .nativeGlide
     var showAppBadges: Bool = true

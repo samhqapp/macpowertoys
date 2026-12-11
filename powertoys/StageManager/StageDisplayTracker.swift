@@ -19,27 +19,27 @@ struct StageConnectedDisplay: Identifiable, Equatable {
     let backingScaleFactor: CGFloat
 
     /// Strip window rect in AppKit screen coordinates, strictly inside visibleFrame (Dock & Menu Bar safe).
-    func stripPanelFrame(edge: StageStripEdge, cardSize: StageCardSize) -> CGRect {
-        let width = cardSize.stripWidth
+    func stripPanelFrame(edge: StageStripEdge, cardSize: StageCardSize, stripStyle: StageStripStyle = .nativeFloating) -> CGRect {
+        let width = stripStyle.effectiveStripWidth(base: cardSize)
         let verticalMargin: CGFloat = 14
         let height = max(240, visibleFrame.height - verticalMargin * 2)
         let y = visibleFrame.minY + verticalMargin
         let x: CGFloat = switch edge {
-        case .left: visibleFrame.minX + 6
-        case .right: visibleFrame.maxX - width - 6
+        case .left: visibleFrame.minX + (stripStyle.showsBackingRail ? 4 : 6)
+        case .right: visibleFrame.maxX - width - (stripStyle.showsBackingRail ? 4 : 6)
         }
         return CGRect(x: x, y: y, width: width, height: height)
     }
 
     /// Strip rect in global top-left AX coordinates for overlap checks against AX window frames.
-    func axStripFrame(edge: StageStripEdge, cardSize: StageCardSize) -> CGRect {
-        let width = cardSize.stripWidth
+    func axStripFrame(edge: StageStripEdge, cardSize: StageCardSize, stripStyle: StageStripStyle = .nativeFloating) -> CGRect {
+        let width = stripStyle.effectiveStripWidth(base: cardSize)
         let verticalMargin: CGFloat = 14
         let height = max(240, axVisibleFrame.height - verticalMargin * 2)
         let y = axVisibleFrame.minY + verticalMargin
         let x: CGFloat = switch edge {
-        case .left: axVisibleFrame.minX + 6
-        case .right: axVisibleFrame.maxX - width - 6
+        case .left: axVisibleFrame.minX + (stripStyle.showsBackingRail ? 4 : 6)
+        case .right: axVisibleFrame.maxX - width - (stripStyle.showsBackingRail ? 4 : 6)
         }
         return CGRect(x: x, y: y, width: width, height: height)
     }
