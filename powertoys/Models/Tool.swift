@@ -328,6 +328,36 @@ struct MacTweaksTool: Tool {
     static let shared = MacTweaksTool()
 }
 
+// MARK: - Stage Manager Tool
+
+struct StageManagerTool: Tool {
+    let id = "stage-manager"
+    let name = "Stage Manager"
+    let summary = "Per-monitor Stage Manager with custom strips"
+    let description = "Run macOS Stage Manager on selected monitors with custom strips."
+    let icon = ToolGlyph.stageManager.symbol
+    let logoAsset = "StageManagerLogo"
+    let category = ToolCategory.system
+    let hasTrayTab = true
+    let searchKeywords = ["stage manager", "monitor", "display", "strip", "workspace", "windows"]
+
+    let manual = [
+        ToolManualSection(title: "Set up monitors", steps: [
+            Step("display", "Pick any monitor on the display map and turn Stage Manager on for that display only."),
+            Step("lock.shield", "Allow Accessibility so Stage Manager can group and switch windows on that monitor."),
+            Step("camera.viewfinder", "Allow Screen Recording for crisp live window thumbnails on the strip."),
+            Step("sidebar.left", "Choose Left or Right edge, auto-hide mode, card size, and 3D tilt angle."),
+        ], keys: [
+            Key(["⇧", "Click"], "Add a strip set into the active stage"),
+        ], notes: [
+            "Unmanaged monitors keep normal macOS window behavior and are never disturbed.",
+            "Stage Manager pauses automatically whenever a full-screen Space or game is active.",
+        ])
+    ]
+
+    static let shared = StageManagerTool()
+}
+
 // MARK: - Marketplace Tool
 
 struct MarketplaceTool: Tool {
@@ -360,7 +390,8 @@ struct ToolRegistry {
         TextExtractorTool.shared,
         InputDevicesTool.shared,
         PortmanTool.shared,
-        MacTweaksTool.shared
+        MacTweaksTool.shared,
+        StageManagerTool.shared
     ] + ProPackage.tools
 
     static var allTools: [any Tool] {

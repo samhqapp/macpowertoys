@@ -61,6 +61,9 @@ enum ToolActionID: String, CaseIterable, Codable, Sendable {
     case textExtractorCapture = "text-extractor.capture"
     case textExtractorOpen = "text-extractor.open"
     case portmanOpen = "portman.open"
+    case stageManagerToggle = "stage-manager.toggle"
+    case stageManagerNext = "stage-manager.next"
+    case stageManagerPrevious = "stage-manager.previous"
 
     var toolID: String {
         rawValue.split(separator: ".").first.map(String.init) ?? rawValue

@@ -12,7 +12,7 @@ enum TrayPopoverLayout {
     static let heightFraction = SamMenuMetrics.heightFraction
     static let homeToolIDs = ["color-picker", "text-extractor", "awake", "ruler"]
     static let defaultComplexTabs: [TrayTab] = [
-        .cloudSync, .inputDevices, .openWith,
+        .cloudSync, .inputDevices, .stageManager, .openWith,
     ]
 
     /// The tallest body that keeps the whole panel inside its display ceiling.

@@ -1,0 +1,198 @@
+import CoreGraphics
+import Foundation
+import XCTest
+@testable import powertoys
+
+final class StageManagerTests: XCTestCase {
+    private let display1 = "DISPLAY-4K-MAIN"
+    private let display2 = "DISPLAY-BUILT-IN"
+
+    private func makeWindow(
+        id: CGWindowID,
+        pid: pid_t,
+        bundleID: String,
+        appName: String,
+        title: String = "Window",
+        frame: CGRect = CGRect(x: 200, y: 120, width: 1200, height: 800),
+        displayID: StageDisplayID,
+        isMinimized: Bool = false,
+        isStandard: Bool = true,
+        isFullScreen: Bool = false
+    ) -> StageWindowInfo {
+        StageWindowInfo(
+            windowID: id,
+            pid: pid,
+            bundleID: bundleID,
+            appName: appName,
+            title: title,
+            frame: frame,
+            displayID: displayID,
+            isMinimized: isMinimized,
+            isStandard: isStandard,
+            isFullScreen: isFullScreen
+        )
+    }
+
+    func testPerMonitorIsolationIgnoresUnmanagedDisplayWindows() {
+        var config = StageManagerConfig()
+        config.displays[display1] = StageDisplayConfig(displayID: display1, lastKnownName: "4K", isEnabled: true)
+        config.displays[display2] = StageDisplayConfig(displayID: display2, lastKnownName: "Built-in", isEnabled: false)
+
+        let windows = [
+            makeWindow(id: 1, pid: 100, bundleID: "com.apple.Safari", appName: "Safari", displayID: display1),
+            makeWindow(id: 2, pid: 200, bundleID: "com.apple.Terminal", appName: "Terminal", displayID: display1),
+            makeWindow(id: 3, pid: 300, bundleID: "com.google.Chrome", appName: "Chrome", displayID: display2)
+        ]
+
+        var state = StageDisplayState(displayID: display1)
+        StageManagerRules.reconcile(
+            windows: windows,
+            focusedWindowID: 1,
+            displayID: display1,
+            config: config,
+            ourParkedWindowIDs: [],
+            state: &state
+        )
+
+        XCTAssertEqual(state.sets.count, 2)
+        XCTAssertFalse(state.sets.flatMap(\.windowIDs).contains(3))
+        XCTAssertEqual(state.activeSet?.primaryBundleID, "com.apple.Safari")
+        XCTAssertEqual(state.recentSets.map(\.primaryBundleID), ["com.apple.Terminal"])
+    }
+
+    func testSmartHybridUsesHideAppForSingleDisplayAndFallbackForSharedApp() {
+        let frame1 = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        let frame2 = CGRect(x: 1920, y: 0, width: 1728, height: 1117)
+
+        // App 100 (Terminal) is ONLY on display 1 -> should hide app cleanly.
+        // App 200 (Chrome) has Window 2 on display 1 AND Window 3 on display 2 -> must NOT hide app!
+        let winTerminal = makeWindow(id: 1, pid: 100, bundleID: "com.apple.Terminal", appName: "Terminal", displayID: display1)
+        let winChrome1 = makeWindow(id: 2, pid: 200, bundleID: "com.google.Chrome", appName: "Chrome", displayID: display1)
+        let winChrome2 = makeWindow(id: 3, pid: 200, bundleID: "com.google.Chrome", appName: "Chrome",
+                                    frame: CGRect(x: 2020, y: 120, width: 1000, height: 700), displayID: display2)
+
+        let methods = StageManagerRules.parkingMethods(
+            for: [winTerminal, winChrome1],
+            allWindows: [winTerminal, winChrome1, winChrome2],
+            targetDisplayFrame: frame1,
+            allDisplayFrames: [frame1, frame2],
+            stripEdge: .left,
+            fallback: .cornerTuck
+        )
+
+        XCTAssertTrue(methods.contains(.hideApp(100)))
+        XCTAssertFalse(methods.contains(.hideApp(200)))
+        let chromeTuck = methods.first {
+            if case .tuckCorner(2, _) = $0 { return true }
+            return false
+        }
+        XCTAssertNotNil(chromeTuck)
+    }
+
+    func testSafeCornerTuckAvoidsBorderingSecondDisplay() {
+        let leftScreen = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        let rightScreen = CGRect(x: 1920, y: 0, width: 1728, height: 1117)
+
+        // Left screen has a neighbor on its RIGHT edge -> must tuck on its LEFT outer edge instead of bleeding into rightScreen!
+        let origin = StageManagerRules.safeCornerTuckOrigin(
+            windowSize: CGSize(width: 800, height: 600),
+            displayFrame: leftScreen,
+            allDisplayFrames: [leftScreen, rightScreen],
+            edge: .left
+        )
+        XCTAssertLessThan(origin.x, leftScreen.minX)
+        XCTAssertFalse(rightScreen.contains(origin))
+    }
+
+    func testMergeAndSplitMultiAppStageSets() {
+        let config = StageManagerConfig()
+        let t0 = Date(timeIntervalSince1970: 1000)
+        let winA = makeWindow(id: 10, pid: 10, bundleID: "com.apple.dt.Xcode", appName: "Xcode", displayID: display1)
+        let winB = makeWindow(id: 20, pid: 20, bundleID: "com.apple.Terminal", appName: "Terminal", displayID: display1)
+
+        var state = StageDisplayState(displayID: display1)
+        StageManagerRules.reconcile(
+            windows: [winA, winB],
+            focusedWindowID: 10,
+            displayID: display1,
+            config: config,
+            ourParkedWindowIDs: [],
+            state: &state,
+            now: t0
+        )
+
+        guard let terminalSet = state.recentSets.first else {
+            XCTFail("Expected Terminal set in recent strip")
+            return
+        }
+
+        let mergePlan = StageManagerRules.mergeIntoActiveStage(sourceSetID: terminalSet.id, state: &state, now: t0.addingTimeInterval(5))
+        XCTAssertEqual(mergePlan?.showWindowIDs, [20])
+        XCTAssertEqual(state.sets.count, 1)
+        XCTAssertEqual(Set(state.activeSet?.windowIDs ?? []), Set([10, 20]))
+
+        let splitPlan = StageManagerRules.sendWindowToStrip(windowID: 20, windowInfo: winB, state: &state, now: t0.addingTimeInterval(10))
+        XCTAssertEqual(splitPlan?.parkWindowIDs, [20])
+        XCTAssertEqual(state.sets.count, 2)
+        XCTAssertEqual(state.activeSet?.windowIDs, [10])
+        XCTAssertEqual(state.recentSets.first?.windowIDs, [20])
+    }
+
+    func testRespectsPinnedExcludedBuiltInAndUserMinimizedWindows() {
+        var config = StageManagerConfig()
+        config.pinnedBundleIDs = ["com.spotify.client"]
+        config.excludedBundleIDs = ["com.example.excluded"]
+
+        let mpt = makeWindow(id: 1, pid: 1, bundleID: "com.surajmandal.macpowertoys", appName: "MacPowerToys", displayID: display1)
+        let raycast = makeWindow(id: 2, pid: 2, bundleID: "com.raycast.macos", appName: "Raycast", displayID: display1)
+        let spotify = makeWindow(id: 3, pid: 3, bundleID: "com.spotify.client", appName: "Spotify", displayID: display1)
+        let excluded = makeWindow(id: 4, pid: 4, bundleID: "com.example.excluded", appName: "Excluded", displayID: display1)
+        let userMin = makeWindow(id: 5, pid: 5, bundleID: "com.apple.Safari", appName: "Safari", displayID: display1, isMinimized: true)
+        let ourMin = makeWindow(id: 6, pid: 6, bundleID: "com.apple.Notes", appName: "Notes", displayID: display1, isMinimized: true)
+        let tinySheet = makeWindow(id: 7, pid: 7, bundleID: "com.apple.Finder", appName: "Finder",
+                                   frame: CGRect(x: 0, y: 0, width: 80, height: 40), displayID: display1)
+
+        XCTAssertFalse(StageManagerRules.shouldManage(window: mpt, config: config, ourParkedWindowIDs: []))
+        XCTAssertFalse(StageManagerRules.shouldManage(window: raycast, config: config, ourParkedWindowIDs: []))
+        XCTAssertFalse(StageManagerRules.shouldManage(window: spotify, config: config, ourParkedWindowIDs: []))
+        XCTAssertFalse(StageManagerRules.shouldManage(window: excluded, config: config, ourParkedWindowIDs: []))
+        XCTAssertFalse(StageManagerRules.shouldManage(window: userMin, config: config, ourParkedWindowIDs: [6]))
+        XCTAssertTrue(StageManagerRules.shouldManage(window: ourMin, config: config, ourParkedWindowIDs: [6]))
+        XCTAssertFalse(StageManagerRules.shouldManage(window: tinySheet, config: config, ourParkedWindowIDs: []))
+    }
+
+    func testDetectsFullScreenAndLeagueGameForAutoPause() {
+        let screen = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        let normal = makeWindow(id: 1, pid: 1, bundleID: "com.apple.Safari", appName: "Safari", displayID: display1)
+        let full = makeWindow(id: 2, pid: 2, bundleID: "com.apple.Safari", appName: "Safari", frame: screen, displayID: display1, isFullScreen: true)
+
+        XCTAssertFalse(StageManagerRules.isFullScreenOrGameActive(windowsOnDisplay: [normal], displayFrame: screen, runningProcessNames: ["Safari"]))
+        XCTAssertTrue(StageManagerRules.isFullScreenOrGameActive(windowsOnDisplay: [normal], displayFrame: screen, runningProcessNames: ["LeagueofLegends"]))
+        XCTAssertTrue(StageManagerRules.isFullScreenOrGameActive(windowsOnDisplay: [full], displayFrame: screen, runningProcessNames: ["Safari"]))
+    }
+
+    func testAutoHideOverlapAndEdgeHoverRules() {
+        let strip = CGRect(x: 6, y: 40, width: 192, height: 960)
+        let clearWin = CGRect(x: 240, y: 80, width: 1200, height: 800)
+        let overlapWin = CGRect(x: 80, y: 80, width: 1200, height: 800)
+
+        XCTAssertFalse(StageManagerRules.shouldHideStrip(activeWindowFrames: [clearWin], stripFrame: strip, autoHide: .smartOverlap,
+                                                         isPointerAtEdge: false, isHoveringStrip: false, isDraggingWindowOverEdge: false))
+        XCTAssertTrue(StageManagerRules.shouldHideStrip(activeWindowFrames: [overlapWin], stripFrame: strip, autoHide: .smartOverlap,
+                                                        isPointerAtEdge: false, isHoveringStrip: false, isDraggingWindowOverEdge: false))
+        XCTAssertFalse(StageManagerRules.shouldHideStrip(activeWindowFrames: [overlapWin], stripFrame: strip, autoHide: .smartOverlap,
+                                                         isPointerAtEdge: true, isHoveringStrip: false, isDraggingWindowOverEdge: false))
+        XCTAssertFalse(StageManagerRules.shouldHideStrip(activeWindowFrames: [overlapWin], stripFrame: strip, autoHide: .alwaysShow,
+                                                         isPointerAtEdge: false, isHoveringStrip: false, isDraggingWindowOverEdge: false))
+        XCTAssertTrue(StageManagerRules.shouldHideStrip(activeWindowFrames: [clearWin], stripFrame: strip, autoHide: .alwaysHide,
+                                                        isPointerAtEdge: false, isHoveringStrip: false, isDraggingWindowOverEdge: false))
+    }
+
+    func testAppKitAndAXCoordinateRoundTrip() {
+        let rect = CGRect(x: -1440, y: 200, width: 900, height: 640)
+        let primaryMaxY: CGFloat = 1080
+        let ax = StageDisplayTracker.appKitToAX(rect, primaryMaxY: primaryMaxY)
+        let back = StageDisplayTracker.axToAppKit(ax, primaryMaxY: primaryMaxY)
+        XCTAssertEqual(back, rect)
+    }
+}

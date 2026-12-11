@@ -1,0 +1,459 @@
+import CoreGraphics
+import Foundation
+
+nonisolated struct StageWindowInfo: Identifiable, Equatable, Hashable, Sendable {
+    let windowID: CGWindowID
+    let pid: pid_t
+    let bundleID: String
+    let appName: String
+    let title: String
+    let frame: CGRect
+    let displayID: StageDisplayID
+    let isMinimized: Bool
+    let isStandard: Bool
+    let isFullScreen: Bool
+
+    var id: CGWindowID { windowID }
+}
+
+nonisolated struct StageSet: Identifiable, Equatable, Sendable {
+    let id: UUID
+    let displayID: StageDisplayID
+    var windowIDs: [CGWindowID]
+    var bundleIDs: [String]
+    var primaryBundleID: String
+    var primaryAppName: String
+    var primaryTitle: String
+    var lastActiveAt: Date
+
+    var windowCount: Int { windowIDs.count }
+
+    func contains(windowID: CGWindowID) -> Bool {
+        windowIDs.contains(windowID)
+    }
+
+    func contains(bundleID: String) -> Bool {
+        bundleIDs.contains(bundleID)
+    }
+}
+
+nonisolated struct StageDisplayState: Equatable, Sendable {
+    let displayID: StageDisplayID
+    var activeSetID: UUID?
+    var sets: [StageSet] = []
+    var isDesktopRevealed: Bool = false
+
+    var activeSet: StageSet? {
+        guard let activeSetID else { return nil }
+        return sets.first { $0.id == activeSetID }
+    }
+
+    var recentSets: [StageSet] {
+        sets
+            .filter { $0.id != activeSetID || isDesktopRevealed }
+            .sorted { $0.lastActiveAt > $1.lastActiveAt }
+    }
+}
+
+nonisolated enum StageParkingMethod: Equatable, Sendable {
+    case hideApp(pid_t)
+    case tuckCorner(CGWindowID, CGPoint)
+    case minimizeWindow(CGWindowID)
+}
+
+nonisolated struct StageTransitionPlan: Equatable, Sendable {
+    let displayID: StageDisplayID
+    let showWindowIDs: [CGWindowID]
+    let parkWindowIDs: [CGWindowID]
+    let outgoingSet: StageSet?
+    let incomingSet: StageSet?
+}
+
+nonisolated enum StageManagerRules {
+    static let minimumManagedWindowWidth: CGFloat = 120
+    static let minimumManagedWindowHeight: CGFloat = 80
+
+    private static let builtInIgnoredBundlePrefixes: [String] = [
+        "com.surajmandal.macpowertoys",
+        "com.apple.dock",
+        "com.apple.Spotlight",
+        "com.apple.notificationcenterui",
+        "com.apple.WindowManager",
+        "com.apple.controlcenter",
+        "com.apple.SystemUIServer",
+        "com.apple.loginwindow",
+        "com.apple.ScreenContinuityShell",
+        "com.apple.PIPViewService",
+        "com.raycast.macos",
+        "com.runningwithcrayons.Alfred"
+    ]
+
+    private static let builtInGameProcessNames: Set<String> = [
+        "LeagueofLegends"
+    ]
+
+    static func isBuiltInIgnored(bundleID: String) -> Bool {
+        guard !bundleID.isEmpty else { return true }
+        return builtInIgnoredBundlePrefixes.contains { prefix in
+            bundleID == prefix || bundleID.hasPrefix(prefix + ".")
+        }
+    }
+
+    static func shouldManage(
+        window: StageWindowInfo,
+        config: StageManagerConfig,
+        ourParkedWindowIDs: Set<CGWindowID>
+    ) -> Bool {
+        guard window.isStandard, !window.isFullScreen else { return false }
+        guard window.frame.width >= minimumManagedWindowWidth,
+              window.frame.height >= minimumManagedWindowHeight else { return false }
+        guard !isBuiltInIgnored(bundleID: window.bundleID) else { return false }
+        if config.excludedBundleIDs.contains(window.bundleID) { return false }
+        if config.pinnedBundleIDs.contains(window.bundleID) { return false }
+        // Respect windows the user explicitly minimized (Cmd+M), while keeping windows WE minimized parked.
+        if window.isMinimized && !ourParkedWindowIDs.contains(window.windowID) { return false }
+        return true
+    }
+
+    /// Reconciles live windows on one managed display into coherent stage sets while preserving
+    /// user-created multi-app sets and ordering.
+    static func reconcile(
+        windows: [StageWindowInfo],
+        focusedWindowID: CGWindowID?,
+        displayID: StageDisplayID,
+        config: StageManagerConfig,
+        ourParkedWindowIDs: Set<CGWindowID>,
+        state: inout StageDisplayState,
+        now: Date = Date()
+    ) {
+        let eligible = windows.filter {
+            $0.displayID == displayID && shouldManage(window: $0, config: config, ourParkedWindowIDs: ourParkedWindowIDs)
+        }
+        let byID = Dictionary(uniqueKeysWithValues: eligible.map { ($0.windowID, $0) })
+        let validIDs = Set(byID.keys)
+
+        // 1. Prune closed or migrated windows from existing sets, updating titles/metadata.
+        var assignedWindowIDs = Set<CGWindowID>()
+        var updatedSets: [StageSet] = []
+        for var set in state.sets {
+            let kept = set.windowIDs.filter { validIDs.contains($0) && assignedWindowIDs.insert($0).inserted }
+            guard !kept.isEmpty else { continue }
+            set.windowIDs = kept
+            let keptWindows = kept.compactMap { byID[$0] }
+            set.bundleIDs = orderedUnique(keptWindows.map(\.bundleID))
+            if let primary = keptWindows.first {
+                set.primaryBundleID = primary.bundleID
+                set.primaryAppName = primary.appName
+                set.primaryTitle = primary.title.isEmpty ? primary.appName : primary.title
+            }
+            updatedSets.append(set)
+        }
+
+        // 2. Attach newly discovered windows to matching sets (for oneAppAtATime) or create new sets.
+        let unassigned = eligible.filter { !assignedWindowIDs.contains($0.windowID) }
+        for window in unassigned {
+            if config.groupingMode == .oneAppAtATime,
+               let index = updatedSets.firstIndex(where: { $0.primaryBundleID == window.bundleID || $0.contains(bundleID: window.bundleID) }) {
+                updatedSets[index].windowIDs.append(window.windowID)
+                updatedSets[index].bundleIDs = orderedUnique(updatedSets[index].bundleIDs + [window.bundleID])
+                if !window.title.isEmpty {
+                    updatedSets[index].primaryTitle = window.title
+                }
+            } else {
+                let newSet = StageSet(
+                    id: UUID(),
+                    displayID: displayID,
+                    windowIDs: [window.windowID],
+                    bundleIDs: [window.bundleID],
+                    primaryBundleID: window.bundleID,
+                    primaryAppName: window.appName,
+                    primaryTitle: window.title.isEmpty ? window.appName : window.title,
+                    lastActiveAt: now
+                )
+                updatedSets.append(newSet)
+            }
+            assignedWindowIDs.insert(window.windowID)
+        }
+
+        state.sets = updatedSets
+
+        // 3. Ensure activeSetID remains valid (and follows focused window on this display when unparked).
+        if let focusedWindowID,
+           let focusedSetIndex = state.sets.firstIndex(where: { $0.contains(windowID: focusedWindowID) }) {
+            state.activeSetID = state.sets[focusedSetIndex].id
+            state.sets[focusedSetIndex].lastActiveAt = now
+            state.isDesktopRevealed = false
+        } else if let currentID = state.activeSetID, !state.sets.contains(where: { $0.id == currentID }) {
+            state.activeSetID = state.sets.max(by: { $0.lastActiveAt < $1.lastActiveAt })?.id
+            if state.activeSetID == nil { state.isDesktopRevealed = false }
+        } else if state.activeSetID == nil && !state.isDesktopRevealed {
+            state.activeSetID = state.sets.max(by: { $0.lastActiveAt < $1.lastActiveAt })?.id
+        }
+    }
+
+    static func switchToSet(
+        setID: UUID,
+        state: inout StageDisplayState,
+        now: Date = Date()
+    ) -> StageTransitionPlan? {
+        guard let targetIndex = state.sets.firstIndex(where: { $0.id == setID }) else { return nil }
+        let outgoing = state.isDesktopRevealed ? nil : state.activeSet
+        if outgoing?.id == setID && !state.isDesktopRevealed { return nil }
+
+        state.sets[targetIndex].lastActiveAt = now
+        let incoming = state.sets[targetIndex]
+        state.activeSetID = setID
+        state.isDesktopRevealed = false
+
+        let showIDs = incoming.windowIDs
+        let showSet = Set(showIDs)
+        let parkIDs = state.sets
+            .filter { $0.id != setID }
+            .flatMap(\.windowIDs)
+            .filter { !showSet.contains($0) }
+
+        return StageTransitionPlan(
+            displayID: state.displayID,
+            showWindowIDs: showIDs,
+            parkWindowIDs: parkIDs,
+            outgoingSet: outgoing,
+            incomingSet: incoming
+        )
+    }
+
+    /// Merges a strip set into the currently active stage set (Shift+click or drag-to-stage).
+    static func mergeIntoActiveStage(
+        sourceSetID: UUID,
+        state: inout StageDisplayState,
+        now: Date = Date()
+    ) -> StageTransitionPlan? {
+        guard let sourceIndex = state.sets.firstIndex(where: { $0.id == sourceSetID }) else { return nil }
+        guard !state.isDesktopRevealed,
+              let activeID = state.activeSetID,
+              activeID != sourceSetID,
+              let activeIndex = state.sets.firstIndex(where: { $0.id == activeID }) else {
+            return switchToSet(setID: sourceSetID, state: &state, now: now)
+        }
+
+        let source = state.sets[sourceIndex]
+        let combinedWindows = orderedUnique(state.sets[activeIndex].windowIDs + source.windowIDs)
+        let combinedBundles = orderedUnique(state.sets[activeIndex].bundleIDs + source.bundleIDs)
+        state.sets[activeIndex].windowIDs = combinedWindows
+        state.sets[activeIndex].bundleIDs = combinedBundles
+        state.sets[activeIndex].lastActiveAt = now
+        let updatedActive = state.sets[activeIndex]
+        state.sets.remove(at: sourceIndex)
+
+        return StageTransitionPlan(
+            displayID: state.displayID,
+            showWindowIDs: source.windowIDs,
+            parkWindowIDs: [],
+            outgoingSet: nil,
+            incomingSet: updatedActive
+        )
+    }
+
+    /// Removes one window from a multi-window active stage and places it into its own strip set.
+    static func sendWindowToStrip(
+        windowID: CGWindowID,
+        windowInfo: StageWindowInfo,
+        state: inout StageDisplayState,
+        now: Date = Date()
+    ) -> StageTransitionPlan? {
+        guard let activeID = state.activeSetID,
+              let activeIndex = state.sets.firstIndex(where: { $0.id == activeID }),
+              state.sets[activeIndex].contains(windowID: windowID) else { return nil }
+
+        if state.sets[activeIndex].windowIDs.count == 1 {
+            // Only window in the active set -> reveal desktop or switch to most recent strip set.
+            if let nextSet = state.recentSets.first {
+                return switchToSet(setID: nextSet.id, state: &state, now: now)
+            }
+            return toggleDesktopReveal(state: &state)
+        }
+
+        state.sets[activeIndex].windowIDs.removeAll { $0 == windowID }
+        let splitSet = StageSet(
+            id: UUID(),
+            displayID: state.displayID,
+            windowIDs: [windowID],
+            bundleIDs: [windowInfo.bundleID],
+            primaryBundleID: windowInfo.bundleID,
+            primaryAppName: windowInfo.appName,
+            primaryTitle: windowInfo.title.isEmpty ? windowInfo.appName : windowInfo.title,
+            lastActiveAt: now.addingTimeInterval(-1)
+        )
+        state.sets.append(splitSet)
+
+        return StageTransitionPlan(
+            displayID: state.displayID,
+            showWindowIDs: [],
+            parkWindowIDs: [windowID],
+            outgoingSet: splitSet,
+            incomingSet: state.sets[activeIndex]
+        )
+    }
+
+    static func toggleDesktopReveal(state: inout StageDisplayState) -> StageTransitionPlan? {
+        if state.isDesktopRevealed {
+            guard let active = state.activeSet else {
+                state.isDesktopRevealed = false
+                return nil
+            }
+            state.isDesktopRevealed = false
+            return StageTransitionPlan(
+                displayID: state.displayID,
+                showWindowIDs: active.windowIDs,
+                parkWindowIDs: [],
+                outgoingSet: nil,
+                incomingSet: active
+            )
+        } else {
+            guard let active = state.activeSet else { return nil }
+            state.isDesktopRevealed = true
+            return StageTransitionPlan(
+                displayID: state.displayID,
+                showWindowIDs: [],
+                parkWindowIDs: active.windowIDs,
+                outgoingSet: active,
+                incomingSet: nil
+            )
+        }
+    }
+
+    static func nextSetID(in state: StageDisplayState, forward: Bool) -> UUID? {
+        let recent = state.recentSets
+        guard !recent.isEmpty else { return nil }
+        return forward ? recent.first?.id : recent.last?.id
+    }
+
+    /// Smart Hybrid parking decision:
+    /// - If ALL standard visible windows of `pid` belong to `windowsToPark` (none live on unmanaged displays
+    ///   or stay active on another display), hide the app cleanly with zero Dock icons and zero Dock animation.
+    /// - Otherwise park ONLY the specific windows on this display using the user's per-window fallback
+    ///   (corner tuck or minimize) so windows on other monitors are never disturbed!
+    static func parkingMethods(
+        for windowsToPark: [StageWindowInfo],
+        allWindows: [StageWindowInfo],
+        targetDisplayFrame: CGRect,
+        allDisplayFrames: [CGRect],
+        stripEdge: StageStripEdge,
+        fallback: StageMultiMonitorFallback
+    ) -> [StageParkingMethod] {
+        let parkIDs = Set(windowsToPark.map(\.windowID))
+        let groupedByPID = Dictionary(grouping: windowsToPark, by: \.pid)
+        var methods: [StageParkingMethod] = []
+
+        for (pid, pidParkWindows) in groupedByPID.sorted(by: { $0.key < $1.key }) {
+            let otherVisibleWindowsOfApp = allWindows.filter { window in
+                window.pid == pid && window.isStandard && !window.isMinimized && !parkIDs.contains(window.windowID)
+            }
+            if otherVisibleWindowsOfApp.isEmpty {
+                methods.append(.hideApp(pid))
+            } else {
+                for window in pidParkWindows {
+                    switch fallback {
+                    case .cornerTuck:
+                        let origin = safeCornerTuckOrigin(
+                            windowSize: window.frame.size,
+                            displayFrame: targetDisplayFrame,
+                            allDisplayFrames: allDisplayFrames,
+                            edge: stripEdge
+                        )
+                        methods.append(.tuckCorner(window.windowID, origin))
+                    case .minimize:
+                        methods.append(.minimizeWindow(window.windowID))
+                    }
+                }
+            }
+        }
+        return methods
+    }
+
+    /// Computes a 1-pixel outer corner position in global top-left AX coordinates that does NOT border
+    /// any adjacent monitor, preventing a tucked window from bleeding onto a second display.
+    static func safeCornerTuckOrigin(
+        windowSize: CGSize,
+        displayFrame: CGRect,
+        allDisplayFrames: [CGRect],
+        edge: StageStripEdge
+    ) -> CGPoint {
+        let others = allDisplayFrames.filter { $0 != displayFrame }
+        let probeSize: CGFloat = 12
+        let hasRightNeighbor = others.contains {
+            $0.intersects(CGRect(x: displayFrame.maxX + 1, y: displayFrame.minY, width: probeSize, height: displayFrame.height))
+        }
+        let hasLeftNeighbor = others.contains {
+            $0.intersects(CGRect(x: displayFrame.minX - probeSize - 1, y: displayFrame.minY, width: probeSize, height: displayFrame.height))
+        }
+        let hasBottomNeighbor = others.contains {
+            $0.intersects(CGRect(x: displayFrame.minX, y: displayFrame.maxY + 1, width: displayFrame.width, height: probeSize))
+        }
+
+        // Prefer bottom corner on the side OPPOSITE the strip edge if it has no neighboring display.
+        let preferRight = (edge == .left)
+        let useRight: Bool
+        if preferRight && !hasRightNeighbor {
+            useRight = true
+        } else if !preferRight && !hasLeftNeighbor {
+            useRight = false
+        } else if !hasRightNeighbor {
+            useRight = true
+        } else if !hasLeftNeighbor {
+            useRight = false
+        } else {
+            useRight = preferRight
+        }
+
+        let inset: CGFloat = 2
+        let x = useRight
+            ? (displayFrame.maxX - inset)
+            : (displayFrame.minX - windowSize.width + inset)
+        let y = hasBottomNeighbor
+            ? (displayFrame.minY + 36)
+            : (displayFrame.maxY - inset)
+        return CGPoint(x: x, y: y)
+    }
+
+    static func shouldHideStrip(
+        activeWindowFrames: [CGRect],
+        stripFrame: CGRect,
+        autoHide: StageAutoHideMode,
+        isPointerAtEdge: Bool,
+        isHoveringStrip: Bool,
+        isDraggingWindowOverEdge: Bool
+    ) -> Bool {
+        if isDraggingWindowOverEdge || isHoveringStrip || isPointerAtEdge {
+            return false
+        }
+        switch autoHide {
+        case .alwaysShow:
+            return false
+        case .alwaysHide:
+            return true
+        case .smartOverlap:
+            return activeWindowFrames.contains { $0.intersects(stripFrame) }
+        }
+    }
+
+    static func isFullScreenOrGameActive(
+        windowsOnDisplay: [StageWindowInfo],
+        displayFrame: CGRect,
+        runningProcessNames: Set<String>
+    ) -> Bool {
+        if !runningProcessNames.isDisjoint(with: builtInGameProcessNames) {
+            return true
+        }
+        let areaThreshold = displayFrame.width * displayFrame.height * 0.96
+        return windowsOnDisplay.contains { window in
+            if window.isFullScreen { return true }
+            let intersection = window.frame.intersection(displayFrame)
+            return !intersection.isNull && (intersection.width * intersection.height) >= areaThreshold
+        }
+    }
+
+    private static func orderedUnique<T: Hashable>(_ items: [T]) -> [T] {
+        var seen = Set<T>()
+        return items.filter { seen.insert($0).inserted }
+    }
+}

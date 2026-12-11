@@ -65,6 +65,7 @@ typeset -A guards=(
   Services/ColorPickerService.swift     'DemoMode.blocks("'
   Views/Logs/LogsWindowView.swift       'DemoMode.blocks("'
   Views/Rclone/RemoteBrowserView.swift  'DemoMode.blocks("'
+  StageManager/StageParkingEngine.swift 'DemoMode.blocks("'
 )
 for line in ${(f)"$(sites '(\.write\(to:|\.write\(toFile:|FileManager\.default\.(removeItem|moveItem|trashItem|copyItem|createFile|setAttributes|createSymbolicLink)|CGEvent\.tapCreate)')"}; do
   [[ -z $line ]] && continue
