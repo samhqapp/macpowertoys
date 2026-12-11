@@ -92,6 +92,8 @@ enum GlobalShortcutAction: UInt32, CaseIterable, Identifiable {
     case colorPickerQuick = 7
     case colorPickerCopyLast = 8
     case colorPickerWindow = 9
+    case stageManagerToggle = 10
+    case stageManagerNext = 11
 
     var id: UInt32 { rawValue }
     var defaultsName: String {
@@ -103,6 +105,8 @@ enum GlobalShortcutAction: UInt32, CaseIterable, Identifiable {
         case .colorPickerQuick: "color-picker.quick"
         case .colorPickerCopyLast: "color-picker.copy-last"
         case .colorPickerWindow: "color-picker.window"
+        case .stageManagerToggle: "stage-manager.toggle"
+        case .stageManagerNext: "stage-manager.next"
         }
     }
     var title: String {
@@ -114,6 +118,8 @@ enum GlobalShortcutAction: UInt32, CaseIterable, Identifiable {
         case .colorPickerQuick: "Color Quick Panel"
         case .colorPickerCopyLast: "Copy Last Color"
         case .colorPickerWindow: "Color Picker Window"
+        case .stageManagerToggle: "Toggle Stage Manager"
+        case .stageManagerNext: "Next Stage Set"
         }
     }
     var defaultShortcut: GlobalShortcut {
@@ -136,7 +142,7 @@ enum GlobalShortcutAction: UInt32, CaseIterable, Identifiable {
                 carbonModifiers: UInt32(optionKey | cmdKey),
                 keyLabel: "P"
             )
-        case .mainPanel, .colorPickerQuick, .colorPickerCopyLast, .colorPickerWindow: .unset
+        case .mainPanel, .colorPickerQuick, .colorPickerCopyLast, .colorPickerWindow, .stageManagerToggle, .stageManagerNext: .unset
         }
     }
     var toolAction: ToolActionID? {
@@ -148,6 +154,8 @@ enum GlobalShortcutAction: UInt32, CaseIterable, Identifiable {
         case .colorPickerQuick: .colorPickerQuick
         case .colorPickerCopyLast: .colorPickerCopyLast
         case .colorPickerWindow: .colorPickerHistory
+        case .stageManagerToggle: .stageManagerToggle
+        case .stageManagerNext: .stageManagerNext
         }
     }
     var toolID: String { toolAction?.toolID ?? "main" }

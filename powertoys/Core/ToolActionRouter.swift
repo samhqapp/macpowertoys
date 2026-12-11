@@ -47,7 +47,7 @@ final class ToolActionRouter {
             LogManager.shared.info("Ignored page route for tool: \(resolved)", source: "ToolActionRouter")
             return
         }
-        if resolved == "awake" || (page == "settings" && Self.mainPageSettingsToolIDs.contains(resolved)) {
+        if resolved == "awake" || resolved == "stage-manager" || (page == "settings" && Self.mainPageSettingsToolIDs.contains(resolved)) {
             openMainPage(toolID: resolved, activateApp: activateApp)
             return
         }
@@ -81,6 +81,7 @@ final class ToolActionRouter {
         switch resolved {
         case "ruler": return .ruler
         case "awake": return .mainPage("tool/awake")
+        case "stage-manager": return .mainPage("tool/stage-manager")
         case _ where ProPackage.tools.contains { $0.id == resolved }: return .mainPage("tool/\(resolved)")
         case "portman": return .portmanPanel
         case _ where windowIDs.contains(resolved): return .window(resolved)
@@ -194,6 +195,19 @@ final class ToolActionRouter {
 
         if request.action == .portmanOpen {
             open(toolID: "portman", activateApp: request.activateApp)
+            return
+        }
+
+        if request.action == .stageManagerToggle {
+            StageManagerService.shared.toggleCurrentMonitor()
+            return
+        }
+        if request.action == .stageManagerNext {
+            StageManagerService.shared.cycleStageOnCurrentMonitor(forward: true)
+            return
+        }
+        if request.action == .stageManagerPrevious {
+            StageManagerService.shared.cycleStageOnCurrentMonitor(forward: false)
             return
         }
 
