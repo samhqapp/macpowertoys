@@ -16,8 +16,9 @@ final class ToolOpenRoutingTests: XCTestCase {
         "mac-tweaks": .window("mac-tweaks"),
         "ruler": .ruler,
         "portman": .portmanPanel,
-        // Awake has no window: its main-window page is the explicit fallback.
-        "awake": .mainPage("tool/awake")
+        // Awake and Stage Manager have no standalone settings window: their main-window page is the explicit fallback.
+        "awake": .mainPage("tool/awake"),
+        "stage-manager": .mainPage("tool/stage-manager")
     ]
 
     func testEveryBuiltInToolOpensItsOwnSurface() {
@@ -53,7 +54,7 @@ final class ToolOpenRoutingTests: XCTestCase {
 
     /// The main window tool page's Open tile and Command-O open the tool, never a settings page.
     func testMainWindowOpenButtonsOpenTheToolNotAPage() {
-        for tool in ToolRegistry.builtInTools where tool.id != "awake" {
+        for tool in ToolRegistry.builtInTools where !["awake", "stage-manager"].contains(tool.id) {
             let target = ToolActionRouter.openTarget(for: tool.id, isEnabled: enabled)
             if case .mainPage = target { XCTFail("\(tool.id) Open must not show a main-window page") }
         }
@@ -62,6 +63,7 @@ final class ToolOpenRoutingTests: XCTestCase {
     func testPanelArrowOpensTheSelectedTool() {
         let tabs: [TrayTab: ToolActionRouter.OpenTarget] = [
             .home: .window("main"), .cloudSync: .window("rclone"), .inputDevices: .window("input-devices"),
+            .stageManager: .mainPage("tool/stage-manager"),
             .openWith: .marketplace("open-with")
         ]
         for tab in TrayTab.allCases {
@@ -70,7 +72,7 @@ final class ToolOpenRoutingTests: XCTestCase {
         let separate: [IndividualMenuBarTool: ToolActionRouter.OpenTarget] = [
             .cloudSync: .window("rclone"), .colorPicker: .window("color-picker"),
             .textExtractor: .window("text-extractor"), .inputDevices: .window("input-devices"),
-            .awake: .mainPage("tool/awake")
+            .awake: .mainPage("tool/awake"), .stageManager: .mainPage("tool/stage-manager")
         ]
         for tool in IndividualMenuBarTool.allCases {
             XCTAssertEqual(ToolActionRouter.panelOpenTarget(for: tool.id, isEnabled: enabled), separate[tool], tool.id)

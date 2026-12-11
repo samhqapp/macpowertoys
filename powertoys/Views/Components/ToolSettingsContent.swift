@@ -17,6 +17,7 @@ struct ToolSettingsContent: View {
         case "input-devices": InputDevicesSettingsContent()
         case "portman": ProPackage.gate(toolID, AnyView(PortmanSettingsView()))
         case "logs": LogsSettingsView()
+        case "stage-manager": StageManagerSettingsView()
         default:
             if let settings = ProPackage.settingsView(for: toolID) { settings }
             else { SamEmptyState("No settings available", systemImage: "slider.horizontal.3") }
