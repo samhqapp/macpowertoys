@@ -56,7 +56,8 @@ nonisolated enum StageStripLook {
     static let defaultCardWidth: CGFloat = 152
     static let cardWidthRange: ClosedRange<CGFloat> = 96...220
     /// A card's slot; each window fits inside it at its own shape, like macOS (a wide Finder, a tall terminal).
-    static let cardAspect: CGFloat = 124.0 / 152.0
+    /// Owner pick "Shortest" (2026-12-13): a low slot keeps tall windows from towering over wide ones.
+    static let cardAspect: CGFloat = 82.0 / 152.0
     /// Shape of a window that has no thumbnail yet.
     static let placeholderWindowAspect: CGFloat = 3.0 / 2.0
     /// Room around a card for its tilt and the app icon that hangs past the card edge.
@@ -67,15 +68,11 @@ nonisolated enum StageStripLook {
     /// The bar that shows mid-edge while the pointer is on the resize edge (owner pick: "Grabber on hover").
     static let grabberSize = CGSize(width: 4, height: 44)
 
-    /// macOS turns the windows far but keeps their edges almost parallel (owner pick "More turn", 2026-12-13).
-    static let tiltDegrees: Double = 48
-    static let hoverTiltDegrees: Double = 36
-    static let hoverScale: CGFloat = 1.04
     static let perspective: CGFloat = 0.1
-    /// Back windows keep their full size and peek out on alternate sides of the front one.
-    static let backWindowShift: CGFloat = 10
-    static let hoverBackWindowShift: CGFloat = 14
     static let backWindowDimming: Double = 0.08
+    static let defaultWindowOpacity: Double = 0.9
+    static let windowOpacityRange: ClosedRange<Double> = 0.4...1
+    static let windowOpacityStep: Double = 0.1
     static let shadowOpacity: Float = 0.32
     static let hoverShadowOpacity: Float = 0.45
     static let shadowRadius: CGFloat = 10
@@ -84,7 +81,10 @@ nonisolated enum StageStripLook {
     static let hoverShadowDrop: CGFloat = 8
 
     /// Switch: windows fly between the stage and the strip on an ease-in-out curve (owner pick, 2026-12-13).
-    static let flyDuration: TimeInterval = 0.45
+    static let flyDuration: TimeInterval = 0.55
+    /// After the real window is back on screen, the flying copy stays this long so the swap is never seen.
+    static let landingHandoff: Duration = .milliseconds(34)
+    static let landingWaitLimit: Duration = .milliseconds(300)
     static let flyCurve: (Float, Float, Float, Float) = (0.65, 0, 0.35, 1)
     static let reducedFlyDuration: TimeInterval = 0.15
     static let stripSlideDuration: TimeInterval = 0.3
@@ -113,6 +113,24 @@ nonisolated enum StageStripLook {
     static func spacing(cardWidth: CGFloat) -> CGFloat { max(8, (cardWidth * 16 / 152).rounded()) }
     static func badgeSize(cardWidth: CGFloat) -> CGFloat { max(22, (cardWidth * 34 / 152).rounded()) }
     static func cornerRadius(cardWidth: CGFloat) -> CGFloat { cardWidth < 130 ? 8 : 10 }
+}
+
+/// How the strip draws its windows. "Match macOS" uses Apple's look; otherwise the owner's choices apply.
+nonisolated struct StageStripStyle: Equatable, Sendable {
+    /// macOS turns the windows far but keeps their edges almost parallel (owner pick "More turn", 2026-12-13).
+    var tiltDegrees: Double = 48
+    /// macOS only grows a hovered set; it does not turn it toward you.
+    var hoverTiltDegrees: Double = 48
+    var hoverScale: CGFloat = 1.06
+    /// Back windows peek out toward the screen and up, never past the strip's outer edge.
+    var backWindowShift: CGFloat = 10
+    var hoverBackWindowShift: CGFloat = 10
+    var windowOpacity: Double = 1
+
+    static let macOS = StageStripStyle()
+
+    func tilt(hovered: Bool) -> Double { hovered ? hoverTiltDegrees : tiltDegrees }
+    func backShift(hovered: Bool) -> CGFloat { hovered ? hoverBackWindowShift : backWindowShift }
 }
 
 /// A card in the strip: its place in the stack and whether the pointer is on the strip.
@@ -161,8 +179,20 @@ nonisolated struct StageManagerConfig: Codable, Equatable, Sendable {
     var multiMonitorFallback: StageMultiMonitorFallback = .cornerTuck
     var pinnedBundleIDs: [String] = []
     var excludedBundleIDs: [String] = []
+    /// Optional so older saved configs still decode. On: Apple's strip look, and only the strip size stays adjustable.
+    var matchesMacOS: Bool?
+    var stripWindowOpacity: Double?
 
     var cardWidth: CGFloat { StageStripLook.clampedCardWidth(stripCardWidth ?? StageStripLook.defaultCardWidth) }
+    var isMacOSLook: Bool { matchesMacOS ?? false }
+    var windowOpacity: Double { stripWindowOpacity ?? StageStripLook.defaultWindowOpacity }
+
+    var stripStyle: StageStripStyle {
+        guard !isMacOSLook else { return .macOS }
+        var style = StageStripStyle.macOS
+        style.windowOpacity = windowOpacity
+        return style
+    }
 
     func displayConfig(for displayID: StageDisplayID, name: String) -> StageDisplayConfig {
         if var existing = displays[displayID] {
@@ -181,6 +211,10 @@ nonisolated struct StageManagerConfig: Codable, Equatable, Sendable {
     mutating func clamped() {
         maxVisibleSets = min(max(maxVisibleSets, Self.minVisibleSets), Self.maxVisibleSetsLimit)
         if let width = stripCardWidth { stripCardWidth = StageStripLook.clampedCardWidth(width) }
+        if let opacity = stripWindowOpacity {
+            let range = StageStripLook.windowOpacityRange
+            stripWindowOpacity = min(max(opacity, range.lowerBound), range.upperBound)
+        }
         pinnedBundleIDs = Array(NSOrderedSet(array: pinnedBundleIDs).compactMap { $0 as? String })
         excludedBundleIDs = Array(NSOrderedSet(array: excludedBundleIDs).compactMap { $0 as? String })
     }
