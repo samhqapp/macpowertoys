@@ -60,8 +60,10 @@ nonisolated enum StageStripLook {
     static let cardAspect: CGFloat = 82.0 / 152.0
     /// Shape of a window that has no thumbnail yet.
     static let placeholderWindowAspect: CGFloat = 3.0 / 2.0
-    /// Room around a card for its tilt and the app icon that hangs past the card edge.
+    /// Room on each side of the turned windows: the app icon hangs past the outer edge, the shadow and
+    /// resize handle sit past the inner one.
     static let stripChrome: CGFloat = 34
+    static var outerPadding: CGFloat { stripChrome / 2 }
     static let screenInset: CGFloat = 6
     static let verticalMargin: CGFloat = 14
     static let resizeHandleWidth: CGFloat = 8
@@ -75,16 +77,17 @@ nonisolated enum StageStripLook {
     static let backWindowBlur: CGFloat = 0.5
     static let backWindowLift: CGFloat = 0.75
     /// macOS fades strip windows toward gray rather than darkening them: a dark window background of 30
-    /// shows as about 45 in Apple's strip, which is 85% contrast (measured 2026-12-13). Hover shows full color.
-    static let defaultWindowContrast: Double = 0.85
+    /// shows as about 45 in Apple's strip (measured 2026-12-13). Owner pick 80%. Hover shows full color.
+    static let defaultWindowContrast: Double = 0.8
     static let windowContrastRange: ClosedRange<Double> = 0.4...1
     static let windowContrastStep: Double = 0.05
-    static let shadowOpacity: Float = 0.32
-    static let hoverShadowOpacity: Float = 0.45
-    static let shadowRadius: CGFloat = 10
+    /// Owner pick "Soft and large", 2026-12-13.
+    static let shadowOpacity: Float = 0.38
+    static let hoverShadowOpacity: Float = 0.5
+    static let shadowRadius: CGFloat = 12
     static let hoverShadowRadius: CGFloat = 16
-    static let shadowDrop: CGFloat = 5
-    static let hoverShadowDrop: CGFloat = 8
+    static let shadowDrop: CGFloat = 10
+    static let hoverShadowDrop: CGFloat = 14
 
     /// Switch: windows fly between the stage and the strip on an ease-in-out curve (owner pick, 2026-12-13).
     static let flyDuration: TimeInterval = 0.55
@@ -96,6 +99,8 @@ nonisolated enum StageStripLook {
     static let stripSlideDuration: TimeInterval = 0.3
     static let hoverDuration: TimeInterval = 0.2
     static let reorderDuration: TimeInterval = 0.3
+    /// How long macOS takes to finish a title-bar zoom before the window is moved beside the strip.
+    static let zoomSettleDelay: Duration = .milliseconds(350)
 
     static func clampedCardWidth(_ width: CGFloat) -> CGFloat {
         min(max(width.rounded(), cardWidthRange.lowerBound), cardWidthRange.upperBound)
@@ -115,7 +120,13 @@ nonisolated enum StageStripLook {
                       width: size.width, height: size.height)
     }
 
-    static func stripWidth(cardWidth: CGFloat) -> CGFloat { cardWidth + stripChrome }
+    /// How wide a hovered card looks once turned. Its inner edge swings away from the screen, so the strip needs
+    /// only this much room, not the card's flat width (perspective makes the real width a little smaller still).
+    static func visibleCardWidth(cardWidth: CGFloat, style: StageStripStyle = .macOS) -> CGFloat {
+        cardWidth * cos(style.tiltDegrees * .pi / 180) * style.hoverScale
+    }
+
+    static func stripWidth(cardWidth: CGFloat) -> CGFloat { visibleCardWidth(cardWidth: cardWidth).rounded(.up) + stripChrome }
     static func spacing(cardWidth: CGFloat) -> CGFloat { max(8, (cardWidth * 16 / 152).rounded()) }
     static func badgeSize(cardWidth: CGFloat) -> CGFloat { max(22, (cardWidth * 34 / 152).rounded()) }
     static func cornerRadius(cardWidth: CGFloat) -> CGFloat { cardWidth < 130 ? 8 : 10 }
@@ -123,10 +134,11 @@ nonisolated enum StageStripLook {
 
 /// How the strip draws its windows. "Match macOS" uses Apple's look; otherwise the owner's choices apply.
 nonisolated struct StageStripStyle: Equatable, Sendable {
-    /// macOS turns the windows far but keeps their edges almost parallel (owner pick "More turn", 2026-12-13).
-    var tiltDegrees: Double = 48
+    /// macOS turns the windows but keeps their edges almost parallel. Apple's Finder card shows about
+    /// 67 x 49 pt, which fits a turn of about 31-37° (estimate from a screenshot, 2026-12-13; owner: "a little less").
+    var tiltDegrees: Double = 38
     /// macOS only grows a hovered set; it does not turn it toward you.
-    var hoverTiltDegrees: Double = 48
+    var hoverTiltDegrees: Double = 38
     /// Owner pick "Grow more", 2026-12-13.
     var hoverScale: CGFloat = 1.12
     /// Back windows peek out toward the screen and up, never past the strip's outer edge.
