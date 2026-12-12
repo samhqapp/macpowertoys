@@ -1,130 +1,138 @@
 import AppKit
 import CoreGraphics
 import QuartzCore
+import SamUI
 
 /// Reusable, on-demand GPU Core Animation overlay that flies a window snapshot in true 3D perspective
-/// between its stage frame and its strip card rect (1:1 macOS Stage Manager fly effect).
+/// between its stage frame and its strip card (1:1 macOS Stage Manager fly effect).
 /// Ordered out immediately once the transition ends so zero full-screen overlay stays resident.
 @MainActor
 final class StageFlyAnimator {
     private var overlaysByDisplay: [StageDisplayID: NSWindow] = [:]
-    private var activeGenerations: [StageDisplayID: UInt64] = [:]
 
+    /// The strip end matches the card exactly (same spot, shape, turn, opacity, and shadow), so the swap is invisible.
+    /// `holdsAtEnd` keeps the copy on its landing spot until `release` is called, once the real window is drawn under it.
+    @discardableResult
     func animate(
         image: CGImage,
-        from startAppKitRect: CGRect,
-        to endAppKitRect: CGRect,
+        stageFrame: CGRect,
+        stripSlot: CGRect,
+        isHovered: Bool,
+        style: StageStripStyle,
         on display: StageConnectedDisplay,
         edge: StageStripEdge,
-        tiltDegrees: Double,
         isEnteringStrip: Bool,
-        motion: StageMotionStyle
-    ) {
-        guard !DemoMode.blocks("stage-manager.animate") else { return }
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        let duration: TimeInterval = reduceMotion ? 0.10 : motion.flyDuration
-        guard duration > 0.01 else { return }
+        holdsAtEnd: Bool = false,
+        onLanded: (@MainActor () -> Void)? = nil
+    ) -> CALayer? {
+        guard !DemoMode.blocks("stage-manager.animate") else { return nil }
+        let reduceMotion = SamMotion.reducesMotion
 
         let overlay = overlayWindow(for: display)
         overlay.setFrame(display.frame, display: false)
-        guard let rootLayer = overlay.contentView?.layer else { return }
+        guard let rootLayer = overlay.contentView?.layer else { return nil }
 
-        let generation = (activeGenerations[display.id] ?? 0) &+ 1
-        activeGenerations[display.id] = generation
+        let toLocal = { (rect: CGRect) in
+            CGRect(x: rect.minX - display.frame.minX, y: rect.minY - display.frame.minY,
+                   width: max(24, rect.width), height: max(24, rect.height))
+        }
+        let stageRect = toLocal(stageFrame)
+        let stripRect = toLocal(StageStripLook.windowFrame(inSlot: stripSlot, windowSize: stageFrame.size, edge: edge))
+        let slotRect = toLocal(stripSlot)
+        let startRect = isEnteringStrip ? stageRect : stripRect
+        let endRect = isEnteringStrip ? stripRect : stageRect
 
-        // Convert global AppKit rects into overlay-local coordinates.
-        let localStart = CGRect(
-            x: startAppKitRect.minX - display.frame.minX,
-            y: startAppKitRect.minY - display.frame.minY,
-            width: max(24, startAppKitRect.width),
-            height: max(24, startAppKitRect.height)
-        )
-        let localEnd = CGRect(
-            x: endAppKitRect.minX - display.frame.minX,
-            y: endAppKitRect.minY - display.frame.minY,
-            width: max(24, endAppKitRect.width),
-            height: max(24, endAppKitRect.height)
-        )
+        // The card turns and grows about the middle of its slot's outer edge, so the copy uses that same point.
+        let anchor = CGPoint(x: edge == .left ? 0 : 1,
+                             y: stripRect.height > 0 ? (slotRect.midY - stripRect.minY) / stripRect.height : 0.5)
+        let anchoredPosition = { (rect: CGRect) in
+            CGPoint(x: rect.minX + anchor.x * rect.width, y: rect.minY + anchor.y * rect.height)
+        }
 
-        let cardLayer = CALayer()
-        cardLayer.contents = image
-        cardLayer.contentsGravity = .resizeAspectFill
-        cardLayer.masksToBounds = true
-        cardLayer.cornerRadius = isEnteringStrip ? 12 : 10
-        cardLayer.borderColor = NSColor.white.withAlphaComponent(0.14).cgColor
-        cardLayer.borderWidth = 0.75
-        cardLayer.frame = localStart
+        // The captured window already has its rounded, transparent corners, so its shadow follows them.
+        let layer = CALayer()
+        layer.contents = image
+        layer.contentsGravity = .resize
+        layer.anchorPoint = anchor
+        layer.shadowColor = NSColor.black.cgColor
+        rootLayer.addSublayer(layer)
 
-        let shadowLayer = CALayer()
-        shadowLayer.shadowColor = NSColor.black.cgColor
-        shadowLayer.shadowOpacity = 0.42
-        shadowLayer.shadowRadius = 18
-        shadowLayer.shadowOffset = CGSize(width: 0, height: -8)
-        shadowLayer.bounds = CGRect(origin: .zero, size: localStart.size)
-        shadowLayer.position = CGPoint(x: localStart.midX, y: localStart.midY)
-        cardLayer.frame = shadowLayer.bounds
-        shadowLayer.addSublayer(cardLayer)
-        rootLayer.addSublayer(shadowLayer)
+        let stripPose = reduceMotion ? CATransform3DIdentity
+            : stripTransform(edge: edge, isHovered: isHovered, style: style, slotSize: stripSlot.size)
+        // The card lowers its contrast (SwiftUI `contrast`): mid gray over the window's own shape at
+        // 1 - contrast opacity gives the same colors.
+        let stripDim = Float(1 - style.contrast(hovered: isHovered))
+        let (startDim, endDim): (Float, Float) = isEnteringStrip ? (0, stripDim) : (stripDim, 0)
+        let shape = CALayer()
+        shape.contents = image
+        shape.contentsGravity = .resize
+        let dim = CALayer()
+        dim.backgroundColor = NSColor(white: 0.5, alpha: 1).cgColor
+        dim.mask = shape
+        layer.addSublayer(dim)
+        let stageShadow = (opacity: Self.stageShadowOpacity, radius: Self.stageShadowRadius, drop: Self.stageShadowDrop)
+        let stripShadow = isHovered
+            ? (opacity: StageStripLook.hoverShadowOpacity, radius: StageStripLook.hoverShadowRadius, drop: StageStripLook.hoverShadowDrop)
+            : (opacity: StageStripLook.shadowOpacity, radius: StageStripLook.shadowRadius, drop: StageStripLook.shadowDrop)
+        let (startPose, endPose) = isEnteringStrip ? (CATransform3DIdentity, stripPose) : (stripPose, CATransform3DIdentity)
+        let (startShadow, endShadow) = isEnteringStrip ? (stageShadow, stripShadow) : (stripShadow, stageShadow)
 
-        let tiltSign: CGFloat = (edge == .left) ? 1 : -1
-        let use3D = !reduceMotion && tiltDegrees > 0
-        let stripTransform = use3D ? perspectiveTransform(degrees: tiltDegrees * Double(tiltSign)) : CATransform3DIdentity
-        let startTransform = isEnteringStrip ? CATransform3DIdentity : stripTransform
-        let endTransform = isEnteringStrip ? stripTransform : CATransform3DIdentity
-
-        shadowLayer.transform = startTransform
         overlay.orderFrontRegardless()
 
         CATransaction.begin()
-        CATransaction.setAnimationDuration(duration)
-        CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0))
-        CATransaction.setCompletionBlock { [weak self, weak shadowLayer] in
-            shadowLayer?.removeFromSuperlayer()
+        CATransaction.setDisableActions(true)
+        CATransaction.setCompletionBlock { [weak self, weak layer] in
             Task { @MainActor [weak self] in
-                guard let self, self.activeGenerations[display.id] == generation else { return }
-                if let sublayers = self.overlaysByDisplay[display.id]?.contentView?.layer?.sublayers,
-                   sublayers.isEmpty {
-                    self.overlaysByDisplay[display.id]?.orderOut(nil)
-                }
+                onLanded?()
+                guard !holdsAtEnd else { return }
+                // One more frame so the strip has drawn the card before the copy goes.
+                try? await Task.sleep(for: StageStripLook.landingHandoff)
+                self?.release(layer, on: display.id)
             }
         }
 
-        let posAnim = CABasicAnimation(keyPath: "position")
-        posAnim.fromValue = NSValue(point: CGPoint(x: localStart.midX, y: localStart.midY))
-        posAnim.toValue = NSValue(point: CGPoint(x: localEnd.midX, y: localEnd.midY))
+        layer.bounds = CGRect(origin: .zero, size: endRect.size)
+        layer.position = anchoredPosition(endRect)
+        layer.transform = endPose
+        layer.shadowOpacity = endShadow.opacity
+        layer.shadowRadius = endShadow.radius
+        layer.shadowOffset = CGSize(width: 0, height: -endShadow.drop)
 
-        let boundsAnim = CABasicAnimation(keyPath: "bounds")
-        boundsAnim.fromValue = NSValue(rect: CGRect(origin: .zero, size: localStart.size))
-        boundsAnim.toValue = NSValue(rect: CGRect(origin: .zero, size: localEnd.size))
-
-        let transformAnim = CABasicAnimation(keyPath: "transform")
-        transformAnim.fromValue = NSValue(caTransform3D: startTransform)
-        transformAnim.toValue = NSValue(caTransform3D: endTransform)
-
-        let opacityAnim = CABasicAnimation(keyPath: "opacity")
-        opacityAnim.fromValue = isEnteringStrip ? 1.0 : 0.92
-        opacityAnim.toValue = isEnteringStrip ? 0.95 : 1.0
-
+        let pairs: [(String, Any, Any)] = [
+            ("bounds", NSValue(rect: CGRect(origin: .zero, size: startRect.size)), NSValue(rect: layer.bounds)),
+            ("position", NSValue(point: anchoredPosition(startRect)), NSValue(point: layer.position)),
+            ("transform", NSValue(caTransform3D: startPose), NSValue(caTransform3D: endPose)),
+            ("shadowOpacity", startShadow.opacity, endShadow.opacity),
+            ("shadowRadius", startShadow.radius, endShadow.radius),
+            ("shadowOffset", NSValue(size: CGSize(width: 0, height: -startShadow.drop)), NSValue(size: layer.shadowOffset)),
+        ]
         let group = CAAnimationGroup()
-        group.animations = [posAnim, boundsAnim, transformAnim, opacityAnim]
-        group.duration = duration
-        group.fillMode = .forwards
-        group.isRemovedOnCompletion = false
+        group.animations = pairs.map { keyPath, from, to in
+            let animation = Self.flyAnimation(keyPath, reduceMotion: reduceMotion)
+            animation.fromValue = from
+            animation.toValue = to
+            return animation
+        }
+        group.duration = reduceMotion ? StageStripLook.reducedFlyDuration : StageStripLook.flyDuration
+        layer.add(group, forKey: "stageFly")
 
-        shadowLayer.position = CGPoint(x: localEnd.midX, y: localEnd.midY)
-        shadowLayer.bounds = CGRect(origin: .zero, size: localEnd.size)
-        shadowLayer.transform = endTransform
-        shadowLayer.add(group, forKey: "stageFly")
-
-        let cardBoundsAnim = CABasicAnimation(keyPath: "bounds")
-        cardBoundsAnim.fromValue = NSValue(rect: CGRect(origin: .zero, size: localStart.size))
-        cardBoundsAnim.toValue = NSValue(rect: CGRect(origin: .zero, size: localEnd.size))
-        cardBoundsAnim.duration = duration
-        cardLayer.bounds = CGRect(origin: .zero, size: localEnd.size)
-        cardLayer.position = CGPoint(x: localEnd.width / 2, y: localEnd.height / 2)
-        cardLayer.add(cardBoundsAnim, forKey: "stageCardBounds")
+        // The dim layer and its window-shaped mask resize with the copy.
+        dim.opacity = endDim
+        dim.add(Self.flyAnimation("opacity", from: startDim, to: endDim, reduceMotion: reduceMotion), forKey: "dim")
+        for sublayer in [dim, shape] {
+            Self.fill(sublayer, from: startRect.size, to: endRect.size, reduceMotion: reduceMotion)
+        }
 
         CATransaction.commit()
+        return layer
+    }
+
+    /// Removes a landed copy; the overlay leaves the screen once nothing is flying on it.
+    func release(_ layer: CALayer?, on displayID: StageDisplayID) {
+        layer?.removeFromSuperlayer()
+        guard let overlay = overlaysByDisplay[displayID],
+              overlay.contentView?.layer?.sublayers?.isEmpty ?? true else { return }
+        overlay.orderOut(nil)
     }
 
     func tearDown(displayID: StageDisplayID) {
@@ -132,7 +140,6 @@ final class StageFlyAnimator {
             win.orderOut(nil)
             win.close()
         }
-        activeGenerations.removeValue(forKey: displayID)
     }
 
     func tearDownAll() {
@@ -166,10 +173,48 @@ final class StageFlyAnimator {
         return window
     }
 
-    private func perspectiveTransform(degrees: Double) -> CATransform3D {
+    /// A window on the stage casts the same soft shadow macOS draws under it.
+    private static let stageShadowOpacity: Float = 0.42
+    private static let stageShadowRadius: CGFloat = 18
+    private static let stageShadowDrop: CGFloat = 8
+
+    private static let flyTiming: CAMediaTimingFunction = {
+        let c = StageStripLook.flyCurve
+        return CAMediaTimingFunction(controlPoints: c.0, c.1, c.2, c.3)
+    }()
+
+    /// Reduce Motion: a short ease-out with no tilt.
+    private static func flyAnimation(_ keyPath: String, reduceMotion: Bool) -> CABasicAnimation {
+        let animation = CABasicAnimation(keyPath: keyPath)
+        animation.duration = reduceMotion ? StageStripLook.reducedFlyDuration : StageStripLook.flyDuration
+        animation.timingFunction = reduceMotion ? SamMotion.easeOutTiming : flyTiming
+        return animation
+    }
+
+    private static func flyAnimation(_ keyPath: String, from: Any, to: Any, reduceMotion: Bool) -> CABasicAnimation {
+        let animation = flyAnimation(keyPath, reduceMotion: reduceMotion)
+        animation.fromValue = from
+        animation.toValue = to
+        return animation
+    }
+
+    /// Keeps a sublayer covering its whole superlayer while the superlayer's size animates.
+    private static func fill(_ sublayer: CALayer, from: CGSize, to: CGSize, reduceMotion: Bool) {
+        let center = { (size: CGSize) in NSValue(point: CGPoint(x: size.width / 2, y: size.height / 2)) }
+        sublayer.bounds = CGRect(origin: .zero, size: to)
+        sublayer.position = center(to).pointValue
+        sublayer.add(flyAnimation("bounds", from: NSValue(rect: CGRect(origin: .zero, size: from)),
+                                  to: NSValue(rect: sublayer.bounds), reduceMotion: reduceMotion), forKey: "fillBounds")
+        sublayer.add(flyAnimation("position", from: center(from), to: center(to), reduceMotion: reduceMotion), forKey: "fillPosition")
+    }
+
+    /// The card's own pose: SwiftUI's `rotation3DEffect` puts its camera at `perspective / max(width, height)`.
+    private func stripTransform(edge: StageStripEdge, isHovered: Bool, style: StageStripStyle, slotSize: CGSize) -> CATransform3D {
         var transform = CATransform3DIdentity
-        transform.m34 = -1.0 / 900.0
-        let radians = CGFloat(degrees * .pi / 180.0)
-        return CATransform3DRotate(transform, radians, 0, 1, 0)
+        transform.m34 = -StageStripLook.perspective / max(slotSize.width, slotSize.height)
+        let degrees = style.tilt(hovered: isHovered) * (edge == .left ? 1 : -1)
+        transform = CATransform3DRotate(transform, CGFloat(degrees * .pi / 180), 0, 1, 0)
+        guard isHovered else { return transform }
+        return CATransform3DConcat(transform, CATransform3DMakeScale(style.hoverScale, style.hoverScale, 1))
     }
 }
