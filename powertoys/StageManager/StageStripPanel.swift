@@ -58,6 +58,7 @@ final class StageStripController {
     private(set) var isHiddenOffEdge = false
     private(set) var isPointerHovering = false
     private var restingFrame: CGRect = .zero
+    private var isFadingOut = false
 
     var onHoverChanged: ((Bool) -> Void)?
 
@@ -99,11 +100,17 @@ final class StageStripController {
 
         guard let panel else { return }
         let placed = frameForVisibility(hidden: shouldHide, edge: displayConfig.stripEdge, base: targetFrame)
-        if !panel.isVisible {
-            panel.setFrame(placed, display: false)
-            panel.alphaValue = shouldHide ? 0 : 1
+        if !panel.isVisible || isFadingOut {
+            if panel.isVisible {
+                panel.setFrame(placed, display: true)
+            } else {
+                panel.setFrame(placed, display: false)
+                panel.alphaValue = 0
+                panel.orderFrontRegardless()
+            }
+            isFadingOut = false
             isHiddenOffEdge = shouldHide
-            panel.orderFrontRegardless()
+            if !shouldHide { fade(to: 1) }
         } else if isHiddenOffEdge != shouldHide {
             applyVisibility(hidden: shouldHide, target: placed)
         } else if !panel.frame.equalTo(placed) {
@@ -125,8 +132,26 @@ final class StageStripController {
         return CGRect(x: restingFrame.midX - size.width / 2, y: cardY, width: size.width, height: size.height)
     }
 
+    /// Fades the strip out, then takes it off screen; a show during the fade cancels it.
     func hideCompletely() {
-        panel?.orderOut(nil)
+        guard let panel, panel.isVisible, !isFadingOut else { return }
+        isFadingOut = true
+        fade(to: 0) { [weak self] in
+            guard let self, self.isFadingOut else { return }
+            self.isFadingOut = false
+            self.panel?.orderOut(nil)
+        }
+    }
+
+    private func fade(to alpha: CGFloat, then completion: (@MainActor () -> Void)? = nil) {
+        guard let panel else { return }
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = SamMotion.reducesMotion ? StageStripLook.reducedFlyDuration : StageStripLook.stripSlideDuration
+            ctx.timingFunction = alpha > 0 ? SamMotion.easeOutTiming : SamMotion.easeInTiming
+            panel.animator().alphaValue = alpha
+        }, completionHandler: {
+            Task { @MainActor in completion?() }
+        })
     }
 
     func tearDown() {
@@ -137,6 +162,7 @@ final class StageStripController {
         hostView = nil
         isHiddenOffEdge = false
         isPointerHovering = false
+        isFadingOut = false
     }
 
     private func applyVisibility(hidden: Bool, target: CGRect) {
@@ -199,7 +225,6 @@ private struct StageStripView: View {
                         cardStack(sets: recentSets, size: size, spacing: spacing)
                     }
                 }
-                .background(dropHighlight)
             }
             Spacer(minLength: 0)
         }
@@ -213,16 +238,6 @@ private struct StageStripView: View {
         }
         .animation(SamMotion.reducesMotion ? nil : .spring(duration: StageStripLook.reorderDuration, bounce: 0),
                    value: recentSets.map(\.id))
-    }
-
-    @ViewBuilder
-    private var dropHighlight: some View {
-        if isDropTarget {
-            RoundedRectangle(cornerRadius: StageStripLook.cornerRadius(cardWidth: service.stripCardWidth) + 4,
-                             style: .continuous)
-                .strokeBorder(SamLinearColor.accent, lineWidth: 2)
-                .padding(-StageStripLook.screenInset)
-        }
     }
 
     private func cardStack(sets: [StageSet], size: CGSize, spacing: CGFloat) -> some View {
@@ -329,7 +344,7 @@ private struct StageStripCard: View {
     var body: some View {
         ZStack(alignment: edge == .left ? .bottomLeading : .bottomTrailing) {
             windowStack
-                .colorMultiply(Color(white: style.brightness(hovered: isHovered)))
+                .contrast(style.contrast(hovered: isHovered))
                 .rotation3DEffect(
                     .degrees(sign * style.tilt(hovered: isHovered)),
                     axis: (x: 0, y: 1, z: 0),
@@ -374,8 +389,10 @@ private struct StageStripCard: View {
             // Every window shares the outer bottom corner; back ones step toward the screen and up, so none sticks out.
             ForEach(Array(stride(from: backCount, through: 1, by: -1)), id: \.self) { depth in
                 windowImage(thumbnail(depth))
-                    .brightness(-StageStripLook.backWindowDimming * Double(depth))
-                    .offset(x: sign * shift * CGFloat(depth), y: -shift / 2 * CGFloat(depth))
+                    .colorMultiply(Color(white: pow(StageStripLook.backWindowColor, Double(depth))))
+                    .blur(radius: StageStripLook.backWindowBlur)
+                    .scaleEffect(pow(StageStripLook.backWindowScale, CGFloat(depth)), anchor: windowAnchor)
+                    .offset(x: sign * shift * CGFloat(depth), y: -shift * StageStripLook.backWindowLift * CGFloat(depth))
             }
             windowImage(thumbnail(0))
         }
@@ -384,6 +401,7 @@ private struct StageStripCard: View {
 
     /// Windows sit on the slot's outer bottom corner, so the app icon always hangs off the window itself.
     private var windowAlignment: Alignment { edge == .left ? .bottomLeading : .bottomTrailing }
+    private var windowAnchor: UnitPoint { edge == .left ? .bottomLeading : .bottomTrailing }
 
     /// Fits the window at its own shape inside the card slot, never cropped or stretched.
     @ViewBuilder

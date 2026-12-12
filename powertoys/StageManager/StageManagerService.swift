@@ -37,6 +37,8 @@ final class StageManagerService {
     @ObservationIgnored private var reconcileTask: Task<Void, Never>?
     @ObservationIgnored private var latestWindows: [StageWindowInfo] = []
     @ObservationIgnored private var isDraggingWindow = false
+    /// Only a drag that began on a title bar moves a window; a drag on a window edge resizes it.
+    @ObservationIgnored private var isMovingWindow = false
     @ObservationIgnored private var isTransitioning = false
     @ObservationIgnored private var liveStripCardWidth: CGFloat?
     @ObservationIgnored private var edgeRevealedDisplayIDs: Set<StageDisplayID> = []
@@ -449,11 +451,12 @@ final class StageManagerService {
 
         case .leftMouseDragged:
             isDraggingWindow = true
-            updateDragDropHighlight(at: NSEvent.mouseLocation)
+            if isMovingWindow { updateDragDropHighlight(at: NSEvent.mouseLocation) }
 
         case .leftMouseUp:
             let wasDragging = isDraggingWindow
             isDraggingWindow = false
+            isMovingWindow = false
             let dropDisplay = dropHighlightedDisplayID
             dropHighlightedDisplayID = nil
             if wasDragging {
@@ -465,6 +468,7 @@ final class StageManagerService {
             }
 
         case .leftMouseDown:
+            isMovingWindow = pressIsOnTitleBar(NSEvent.mouseLocation)
             if config.clickDesktopToShowDesktop {
                 handlePotentialDesktopClick(at: NSEvent.mouseLocation)
             }
@@ -490,6 +494,20 @@ final class StageManagerService {
             }
         }
         if changed { updateAllStripPanels() }
+    }
+
+    /// The front window under the press decides: CGWindowList lists on-screen windows front to back.
+    private func pressIsOnTitleBar(_ appKitPoint: CGPoint) -> Bool {
+        let point = CGPoint(x: appKitPoint.x, y: StageDisplayTracker.primaryScreenMaxY - appKitPoint.y)
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]] ?? []
+        for info in list where (info[kCGWindowLayer as String] as? Int) == 0 {
+            guard let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+                  let frame = CGRect(dictionaryRepresentation: bounds),
+                  frame.contains(point) else { continue }
+            return StageManagerRules.isTitleBarPress(point, windowFrame: frame)
+        }
+        return false
     }
 
     private func updateDragDropHighlight(at point: CGPoint) {

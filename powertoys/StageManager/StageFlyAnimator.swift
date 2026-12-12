@@ -59,14 +59,15 @@ final class StageFlyAnimator {
 
         let stripPose = reduceMotion ? CATransform3DIdentity
             : stripTransform(edge: edge, isHovered: isHovered, style: style, slotSize: stripSlot.size)
-        // The card dims its colors (SwiftUI colorMultiply); black over the window's own shape gives the same result.
-        let stripDim = Float(1 - style.brightness(hovered: isHovered))
+        // The card lowers its contrast (SwiftUI `contrast`): mid gray over the window's own shape at
+        // 1 - contrast opacity gives the same colors.
+        let stripDim = Float(1 - style.contrast(hovered: isHovered))
         let (startDim, endDim): (Float, Float) = isEnteringStrip ? (0, stripDim) : (stripDim, 0)
         let shape = CALayer()
         shape.contents = image
         shape.contentsGravity = .resize
         let dim = CALayer()
-        dim.backgroundColor = NSColor.black.cgColor
+        dim.backgroundColor = NSColor(white: 0.5, alpha: 1).cgColor
         dim.mask = shape
         layer.addSublayer(dim)
         let stageShadow = (opacity: Self.stageShadowOpacity, radius: Self.stageShadowRadius, drop: Self.stageShadowDrop)

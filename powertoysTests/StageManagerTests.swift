@@ -176,8 +176,17 @@ final class StageManagerTests: XCTestCase {
     func testAutoHideOverlapAndEdgeHoverRules() {
         let strip = CGRect(x: 6, y: 40, width: 192, height: 960)
         let clearWin = CGRect(x: 240, y: 80, width: 1200, height: 800)
-        let overlapWin = CGRect(x: 80, y: 80, width: 1200, height: 800)
+        let overlapWin = CGRect(x: 20, y: 40, width: 1200, height: 960)
+        let partWin = CGRect(x: 80, y: 40, width: 1200, height: 960)
+        let topHalf = CGRect(x: 0, y: 40, width: 1200, height: 480)
+        let bottomHalf = CGRect(x: 0, y: 520, width: 1200, height: 480)
 
+        XCTAssertFalse(StageManagerRules.shouldHideStrip(activeWindowFrames: [partWin], stripFrame: strip, autoHide: .smartOverlap,
+                                                         isPointerAtEdge: false, isHoveringStrip: false, isDraggingWindowOverEdge: false))
+        XCTAssertFalse(StageManagerRules.shouldHideStrip(activeWindowFrames: [topHalf], stripFrame: strip, autoHide: .smartOverlap,
+                                                         isPointerAtEdge: false, isHoveringStrip: false, isDraggingWindowOverEdge: false))
+        XCTAssertTrue(StageManagerRules.shouldHideStrip(activeWindowFrames: [topHalf, bottomHalf], stripFrame: strip, autoHide: .smartOverlap,
+                                                        isPointerAtEdge: false, isHoveringStrip: false, isDraggingWindowOverEdge: false))
         XCTAssertFalse(StageManagerRules.shouldHideStrip(activeWindowFrames: [clearWin], stripFrame: strip, autoHide: .smartOverlap,
                                                          isPointerAtEdge: false, isHoveringStrip: false, isDraggingWindowOverEdge: false))
         XCTAssertTrue(StageManagerRules.shouldHideStrip(activeWindowFrames: [overlapWin], stripFrame: strip, autoHide: .smartOverlap,
@@ -188,6 +197,14 @@ final class StageManagerTests: XCTestCase {
                                                          isPointerAtEdge: false, isHoveringStrip: false, isDraggingWindowOverEdge: false))
         XCTAssertTrue(StageManagerRules.shouldHideStrip(activeWindowFrames: [clearWin], stripFrame: strip, autoHide: .alwaysHide,
                                                         isPointerAtEdge: false, isHoveringStrip: false, isDraggingWindowOverEdge: false))
+    }
+
+    func testOnlyTitleBarPressMovesAWindow() {
+        let window = CGRect(x: 100, y: 100, width: 800, height: 600)
+        XCTAssertTrue(StageManagerRules.isTitleBarPress(CGPoint(x: 400, y: 120), windowFrame: window))
+        XCTAssertFalse(StageManagerRules.isTitleBarPress(CGPoint(x: 400, y: 101), windowFrame: window), "top resize edge")
+        XCTAssertFalse(StageManagerRules.isTitleBarPress(CGPoint(x: 102, y: 120), windowFrame: window), "left resize edge")
+        XCTAssertFalse(StageManagerRules.isTitleBarPress(CGPoint(x: 400, y: 500), windowFrame: window), "window body")
     }
 
     func testAppKitAndAXCoordinateRoundTrip() {
@@ -232,16 +249,16 @@ final class StageManagerTests: XCTestCase {
         saved.maxVisibleSets = 6
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(saved)) as? [String: Any])
         json["matchesMacOS"] = nil
-        json["stripWindowBrightness"] = nil
+        json["stripWindowContrast"] = nil
         let old = try JSONDecoder().decode(StageManagerConfig.self, from: JSONSerialization.data(withJSONObject: json))
         XCTAssertEqual(old.maxVisibleSets, 6)
-        XCTAssertEqual(old.stripStyle.windowBrightness, 0.9)
+        XCTAssertEqual(old.stripStyle.windowContrast, 0.85)
 
         var config = StageManagerConfig()
-        config.stripWindowBrightness = 0.1
+        config.stripWindowContrast = 0.1
         config.clamped()
-        XCTAssertEqual(config.stripStyle.windowBrightness, 0.4)
-        XCTAssertEqual(config.stripStyle.brightness(hovered: true), 1)
+        XCTAssertEqual(config.stripStyle.windowContrast, 0.4)
+        XCTAssertEqual(config.stripStyle.contrast(hovered: true), 1)
         config.matchesMacOS = true
         XCTAssertEqual(config.stripStyle, .macOS)
         XCTAssertEqual(config.stripStyle.tilt(hovered: true), config.stripStyle.tilt(hovered: false))
