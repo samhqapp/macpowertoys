@@ -227,6 +227,17 @@ final class StageManagerTests: XCTestCase {
         XCTAssertGreaterThan(visible.width, large)
     }
 
+    func testFlyingWindowLandsOnItsCardSpot() {
+        let slot = CGRect(x: 10, y: 200, width: 152, height: 124)
+        let tall = StageStripLook.windowFrame(inSlot: slot, windowSize: CGSize(width: 400, height: 800), edge: .left)
+        XCTAssertEqual(tall, CGRect(x: 10, y: 200, width: 62, height: 124))
+        let wide = StageStripLook.windowFrame(inSlot: slot, windowSize: CGSize(width: 1520, height: 760), edge: .left)
+        XCTAssertEqual(wide, CGRect(x: 10, y: 200, width: 152, height: 76))
+        let rightStrip = StageStripLook.windowFrame(inSlot: slot, windowSize: CGSize(width: 600, height: 800), edge: .right)
+        XCTAssertEqual(rightStrip, CGRect(x: 69, y: 200, width: 93, height: 124))
+        XCTAssertEqual(StageStripLook.windowFrame(inSlot: slot, windowSize: .zero, edge: .left), slot)
+    }
+
     @MainActor
     func testReadingThumbnailNeverInvalidatesObservation() {
         let store = StageThumbnailStore()

@@ -234,6 +234,7 @@ private struct StageStripView: View {
                     edge: edge,
                     thumbnails: service.thumbnails,
                     isHovered: hoveredSetID == set.id,
+                    isLanding: service.landingSetID == set.id,
                     onActivate: {
                         if NSEvent.modifierFlags.contains(.shift) {
                             service.addSetToCurrentStage(setID: set.id, on: displayID)
@@ -305,6 +306,8 @@ private struct StageStripCard: View {
     let edge: StageStripEdge
     let thumbnails: StageThumbnailStore
     let isHovered: Bool
+    /// Its window is still flying in; the card shows the moment it lands.
+    let isLanding: Bool
     let onActivate: () -> Void
     let onAddToStage: () -> Void
     let onPinApp: () -> Void
@@ -330,7 +333,9 @@ private struct StageStripCard: View {
                     anchor: edge == .left ? .leading : .trailing,
                     perspective: StageStripLook.perspective
                 )
-                .shadow(color: .black.opacity(isHovered ? 0.45 : 0.32), radius: isHovered ? 16 : 10, y: isHovered ? 8 : 5)
+                .shadow(color: .black.opacity(Double(isHovered ? StageStripLook.hoverShadowOpacity : StageStripLook.shadowOpacity)),
+                        radius: isHovered ? StageStripLook.hoverShadowRadius : StageStripLook.shadowRadius,
+                        y: isHovered ? StageStripLook.hoverShadowDrop : StageStripLook.shadowDrop)
 
             Image(nsImage: appIcon)
                 .resizable()
@@ -341,6 +346,8 @@ private struct StageStripCard: View {
         }
         .frame(width: cardSize.width, height: cardSize.height)
         .scaleEffect(isHovered ? StageStripLook.hoverScale : 1, anchor: edge == .left ? .leading : .trailing)
+        .opacity(isLanding ? 0 : 1)
+        .transaction(value: isLanding) { $0.animation = nil }
         .contentShape(Rectangle())
         .onTapGesture(perform: onActivate)
         .accessibilityElement(children: .ignore)
