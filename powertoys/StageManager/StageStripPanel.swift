@@ -300,7 +300,7 @@ private struct StageStripResizeHandle: View {
 }
 
 /// One window set, drawn like macOS Stage Manager: the windows lean in toward the screen with a soft shadow,
-/// the app icon hangs off the outer bottom corner, and hover only grows the set a little, like macOS.
+/// the app icon hangs off the outer bottom corner, and hover grows the set a little and brings back full color, like macOS.
 private struct StageStripCard: View {
     let set: StageSet
     let cardSize: CGSize
@@ -329,6 +329,7 @@ private struct StageStripCard: View {
     var body: some View {
         ZStack(alignment: edge == .left ? .bottomLeading : .bottomTrailing) {
             windowStack
+                .colorMultiply(Color(white: style.brightness(hovered: isHovered)))
                 .rotation3DEffect(
                     .degrees(sign * style.tilt(hovered: isHovered)),
                     axis: (x: 0, y: 1, z: 0),
@@ -338,7 +339,6 @@ private struct StageStripCard: View {
                 .shadow(color: .black.opacity(Double(isHovered ? StageStripLook.hoverShadowOpacity : StageStripLook.shadowOpacity)),
                         radius: isHovered ? StageStripLook.hoverShadowRadius : StageStripLook.shadowRadius,
                         y: isHovered ? StageStripLook.hoverShadowDrop : StageStripLook.shadowDrop)
-                .opacity(style.windowOpacity)
 
             Image(nsImage: appIcon)
                 .resizable()

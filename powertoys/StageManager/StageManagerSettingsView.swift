@@ -222,14 +222,14 @@ struct StageManagerSettingsView: View {
             }
 
             SamLinearAppletSliderRow(
-                "Window opacity",
+                "Window brightness",
                 value: Binding(
-                    get: { service.config.stripStyle.windowOpacity },
-                    set: { value in service.updateConfig { $0.stripWindowOpacity = value } }
+                    get: { service.config.stripStyle.windowBrightness },
+                    set: { value in service.updateConfig { $0.stripWindowBrightness = value } }
                 ),
-                in: StageStripLook.windowOpacityRange,
-                step: StageStripLook.windowOpacityStep,
-                systemImage: "circle.lefthalf.filled"
+                in: StageStripLook.windowBrightnessRange,
+                step: StageStripLook.windowBrightnessStep,
+                systemImage: "sun.min"
             )
             .disabled(service.config.isMacOSLook)
 
