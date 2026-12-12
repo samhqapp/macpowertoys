@@ -198,23 +198,33 @@ final class StageManagerTests: XCTestCase {
         XCTAssertEqual(back, rect)
     }
 
-    func testStripStylesStackStylesAndMotionDefaultsMatchOwnerPicks() {
-        let config = StageManagerConfig()
-        XCTAssertEqual(config.stripStyle, .nativeFloating)
-        XCTAssertEqual(config.stackStyle, .fanned)
-        XCTAssertEqual(config.motionStyle, .nativeGlide)
-        XCTAssertEqual(StageStripStyle.allCases, [.nativeFloating, .compactRail, .flatMinimal, .compactStrip])
-        XCTAssertEqual(StageStackStyle.allCases, [.fanned, .cascade])
-        XCTAssertEqual(StageMotionStyle.allCases, [.nativeGlide, .snappy])
-        XCTAssertEqual(StageMotionStyle.nativeGlide.flyDuration, 0.22, accuracy: 0.001)
-        XCTAssertEqual(StageMotionStyle.snappy.flyDuration, 0.14, accuracy: 0.001)
+    func testStripWidthIsClampedAndOldConfigsStillDecode() throws {
+        XCTAssertEqual(StageManagerConfig().cardWidth, StageStripLook.defaultCardWidth)
 
-        // Compact Rail and Compact Strip are slimmer than Native Floating.
-        let nativeWidth = StageStripStyle.nativeFloating.effectiveStripWidth(base: .standard)
-        XCTAssertLessThan(StageStripStyle.compactRail.effectiveStripWidth(base: .standard), nativeWidth)
-        XCTAssertLessThan(StageStripStyle.compactStrip.effectiveStripWidth(base: .standard), nativeWidth)
-        XCTAssertTrue(StageStripStyle.flatMinimal.forcesFlatTilt)
-        XCTAssertTrue(StageStripStyle.compactRail.showsBackingRail)
+        var config = StageManagerConfig()
+        config.stripCardWidth = 10
+        config.clamped()
+        XCTAssertEqual(config.cardWidth, StageStripLook.cardWidthRange.lowerBound)
+        config.stripCardWidth = 900
+        config.clamped()
+        XCTAssertEqual(config.cardWidth, StageStripLook.cardWidthRange.upperBound)
+
+        // A config saved before the one-look change still has its display enables, so they must survive.
+        let old = #"{"displays":{"d1":{"displayID":"d1","lastKnownName":"Studio","isEnabled":true,"stripEdge":"right","autoHide":"smartOverlap","reserveStripSpace":false}},"groupingMode":"oneAppAtATime","stripStyle":"compactRail","cardSize":"large","maxVisibleSets":6,"tiltStyle":"deep","stackStyle":"cascade","motionStyle":"snappy","showAppBadges":true,"showTitlesOnHover":true,"showWindowCountBadge":true,"liveThumbnails":true,"clickDesktopToShowDesktop":true,"autoPauseForFullScreenAndGames":true,"automaticCrossMonitorHandoff":true,"multiMonitorFallback":"cornerTuck","pinnedBundleIDs":[],"excludedBundleIDs":[]}"#
+        let decoded = try JSONDecoder().decode(StageManagerConfig.self, from: Data(old.utf8))
+        XCTAssertEqual(decoded.displays["d1"]?.isEnabled, true)
+        XCTAssertEqual(decoded.displays["d1"]?.stripEdge, .right)
+        XCTAssertEqual(decoded.maxVisibleSets, 6)
+        XCTAssertNil(decoded.stripCardWidth)
+    }
+
+    func testStripFrameGrowsWithCardWidthAndHugsItsEdge() {
+        let visible = CGRect(x: 0, y: 0, width: 1728, height: 1080)
+        let small = StageStripLook.stripWidth(cardWidth: 100)
+        let large = StageStripLook.stripWidth(cardWidth: 200)
+        XCTAssertLessThan(small, large)
+        XCTAssertEqual(StageStripLook.cardSize(width: 152).height, 102)
+        XCTAssertGreaterThan(visible.width, large)
     }
 
     @MainActor

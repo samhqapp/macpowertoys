@@ -36,12 +36,13 @@ struct StageManagerTrayView: View {
 
             if showsOpenKey {
                 SamLinearActionBar([
-                    SamLinearAction("Stage Manager Settings", systemImage: ToolGlyph.stageManager.symbol, id: "tray.action.stage-manager") {
-                        ToolActionRouter.shared.openFromPanel(toolID: "main", page: "tool/stage-manager")
+                    SamLinearAction("Open Stage Manager", systemImage: TrayTab.stageManager.symbol, id: "tray.action.stage-manager") {
+                        ToolActionRouter.shared.openFromPanel(toolID: TrayTab.stageManager.rawValue)
                     }
                 ])
             }
         }
+        .modifier(MainPanelReveal(.stageManager))
         .onChange(of: isVisible, initial: true) { _, visible in
             if visible { service.refreshStatus() }
         }
@@ -54,20 +55,15 @@ struct StageManagerTrayView: View {
                 SamLinearControlRow(
                     display.name,
                     systemImage: display.isMain ? "display" : "rectangle.on.rectangle",
+                    status: cfg.isEnabled ? "Strip \(cfg.stripEdge.title.lowercased())" : nil,
                     titleWidth: nil
                 ) {
-                    HStack(spacing: 8) {
-                        if cfg.isEnabled {
-                            Text(cfg.stripEdge.title)
-                                .linearText(SamLinearMetrics.caption, color: SamLinearColor.muted)
-                        }
-                        Toggle("Stage Manager on \(display.name)", isOn: Binding(
-                            get: { cfg.isEnabled },
-                            set: { service.toggleDisplay(display, enabled: $0) }
-                        ))
-                        .toggleStyle(SamLinearSwitchStyle())
-                        .labelsHidden()
-                    }
+                    Toggle("Stage Manager on \(display.name)", isOn: Binding(
+                        get: { cfg.isEnabled },
+                        set: { service.toggleDisplay(display, enabled: $0) }
+                    ))
+                    .toggleStyle(SamLinearSwitchStyle())
+                    .labelsHidden()
                 }
             }
         }
@@ -81,12 +77,9 @@ struct StageManagerTrayView: View {
         let orderedSets: [StageSet] = (active.map { [$0] } ?? []) + recent.filter { $0.id != active?.id }
 
         if !orderedSets.isEmpty {
-            VStack(alignment: .leading, spacing: 5) {
-                if managedDisplays.count > 1 {
-                    Text(display.name)
-                        .linearText(SamLinearMetrics.caption, weight: .medium, color: SamLinearColor.muted)
-                        .padding(.horizontal, 4)
-                }
+            VStack(spacing: 0) {
+                SamLinearPanelHeader(managedDisplays.count > 1 ? "Stages on \(display.name)" : "Stages",
+                                     columns: [("Windows", SamLinearMetrics.cpuColumn), ("", SamLinearMetrics.memoryColumn)])
                 SamLinearList(style: .panel) {
                     ForEach(orderedSets.prefix(6)) { set in
                         let isActive = (active?.id == set.id)
@@ -105,36 +98,23 @@ struct StageManagerTrayView: View {
                 service.activateSet(setID: set.id, on: displayID)
             }
         } label: {
-            HStack(spacing: 8) {
-                Image(nsImage: appIcon(for: set.primaryBundleID))
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: 16, height: 16)
-
-                Text(set.primaryAppName)
-                    .linearText(SamLinearMetrics.control, weight: isActive ? .semibold : .regular, color: SamLinearColor.ink)
-                    .lineLimit(1)
-
-                if set.windowCount > 1 {
-                    Text("\(set.windowCount)")
-                        .linearText(SamLinearMetrics.caption, color: SamLinearColor.muted)
-                        .monospacedDigit()
-                }
-
-                Spacer(minLength: 4)
-
-                Text(isActive ? "Active" : set.primaryTitle)
-                    .linearText(SamLinearMetrics.caption, color: isActive ? SamLinearColor.accent : SamLinearColor.muted)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: 110, alignment: .trailing)
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 30)
-            .contentShape(Rectangle())
+            SamLinearProcessRow(set.primaryAppName, icon: Image(nsImage: appIcon(for: set.primaryBundleID)),
+                                cpu: "\(set.windowCount)", memory: isActive ? "Active" : "",
+                                color: SamLinearColor.panelMuted, selected: isActive)
         }
-        .buttonStyle(.plain)
-        .help(isActive ? "\(set.primaryAppName) is active on this display" : "Click to switch · Shift+Click to add to active stage")
+        .buttonStyle(SamLinearPlainRowStyle())
+        .help(isActive ? "\(set.primaryAppName) is active on this display" : "Click to switch. Shift-click to add to the active stage.")
+        .contextMenu {
+            SamNativeMenuItem("Switch to \(set.primaryAppName)", systemImage: "arrow.right.square") {
+                service.activateSet(setID: set.id, on: displayID)
+            }.disabled(isActive)
+            SamNativeMenuItem("Add to Current Stage", systemImage: "plus.square.on.square") {
+                service.addSetToCurrentStage(setID: set.id, on: displayID)
+            }.disabled(isActive)
+            Divider()
+            SamNativeMenuItem("Pin \(set.primaryAppName)", systemImage: "pin") { service.pinBundleID(set.primaryBundleID) }
+            SamNativeMenuItem("Exclude \(set.primaryAppName)", systemImage: "nosign") { service.excludeBundleID(set.primaryBundleID) }
+        }
     }
 
     private var controlsList: some View {

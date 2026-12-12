@@ -49,7 +49,7 @@ final class StageStripWindow: NSPanel {
     }
 }
 
-/// Manages one display's Stage Strip panel, smooth off-edge auto-hide slide, and card rect lookup.
+/// Manages one display's Stage Strip panel, its off-edge auto-hide slide, and card rect lookup.
 @MainActor
 final class StageStripController {
     let displayID: StageDisplayID
@@ -72,11 +72,7 @@ final class StageStripController {
         shouldHide: Bool,
         isDropHighlighted: Bool
     ) {
-        let targetFrame = display.stripPanelFrame(
-            edge: displayConfig.stripEdge,
-            cardSize: service.config.cardSize,
-            stripStyle: service.config.stripStyle
-        )
+        let targetFrame = display.stripPanelFrame(edge: displayConfig.stripEdge, cardWidth: service.stripCardWidth)
         restingFrame = targetFrame
 
         if panel == nil {
@@ -102,43 +98,31 @@ final class StageStripController {
         }
 
         guard let panel else { return }
+        let placed = frameForVisibility(hidden: shouldHide, edge: displayConfig.stripEdge, base: targetFrame)
         if !panel.isVisible {
-            panel.setFrame(frameForVisibility(hidden: shouldHide, edge: displayConfig.stripEdge, base: targetFrame), display: false)
+            panel.setFrame(placed, display: false)
             panel.alphaValue = shouldHide ? 0 : 1
             isHiddenOffEdge = shouldHide
             panel.orderFrontRegardless()
-        } else if isHiddenOffEdge != shouldHide
-            || abs(panel.frame.width - targetFrame.width) > 1
-            || abs(panel.frame.height - targetFrame.height) > 1
-            || abs(panel.frame.minX - frameForVisibility(hidden: shouldHide, edge: displayConfig.stripEdge, base: targetFrame).minX) > 1 {
-            applyVisibility(
-                hidden: shouldHide,
-                edge: displayConfig.stripEdge,
-                base: targetFrame,
-                motion: service.config.motionStyle
-            )
+        } else if isHiddenOffEdge != shouldHide {
+            applyVisibility(hidden: shouldHide, target: placed)
+        } else if !panel.frame.equalTo(placed) {
+            // A width drag or display change follows at once; only the auto-hide slide animates.
+            panel.setFrame(placed, display: true)
         }
         panel.ignoresMouseEvents = shouldHide && !isDropHighlighted
     }
 
-    /// Estimates the global AppKit rect of the Nth strip card for exact 3D fly-to-strip targeting.
-    func cardAppKitFrame(
-        at index: Int,
-        visibleCount: Int,
-        cardSize: StageCardSize,
-        stripStyle: StageStripStyle
-    ) -> CGRect {
+    /// The global AppKit rect of the Nth strip card, where a window flies to or from.
+    func cardAppKitFrame(at index: Int, visibleCount: Int, cardWidth: CGFloat) -> CGRect {
         let count = max(1, visibleCount)
         let clamped = min(max(0, index), count - 1)
-        let dims = stripStyle.effectiveCardSize(base: cardSize)
-        let spacing = stripStyle.effectiveSpacing(base: cardSize)
-        let labelAllowance: CGFloat = stripStyle.showsPersistentAppLabel ? 16 : 0
-        let cellHeight = dims.height + labelAllowance
-        let totalHeight = CGFloat(count) * cellHeight + CGFloat(max(0, count - 1)) * spacing
+        let size = StageStripLook.cardSize(width: cardWidth)
+        let spacing = StageStripLook.spacing(cardWidth: cardWidth)
+        let totalHeight = CGFloat(count) * size.height + CGFloat(count - 1) * spacing
         let topY = restingFrame.midY + totalHeight / 2
-        let cardY = topY - CGFloat(clamped + 1) * cellHeight - CGFloat(clamped) * spacing + labelAllowance
-        let cardX = restingFrame.midX - dims.width / 2
-        return CGRect(x: cardX, y: cardY, width: dims.width, height: dims.height)
+        let cardY = topY - CGFloat(clamped + 1) * size.height - CGFloat(clamped) * spacing
+        return CGRect(x: restingFrame.midX - size.width / 2, y: cardY, width: size.width, height: size.height)
     }
 
     func hideCompletely() {
@@ -155,16 +139,12 @@ final class StageStripController {
         isPointerHovering = false
     }
 
-    private func applyVisibility(hidden: Bool, edge: StageStripEdge, base: CGRect, motion: StageMotionStyle) {
+    private func applyVisibility(hidden: Bool, target: CGRect) {
         guard let panel else { return }
         isHiddenOffEdge = hidden
-        let target = frameForVisibility(hidden: hidden, edge: edge, base: base)
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        let duration = reduceMotion ? 0.08 : motion.stripSlideDuration
-
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = duration
-            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+            ctx.duration = SamMotion.reducesMotion ? StageStripLook.reducedFlyDuration : StageStripLook.stripSlideDuration
+            ctx.timingFunction = hidden ? SamMotion.easeInTiming : SamMotion.easeOutTiming
             panel.animator().setFrame(target, display: true)
             panel.animator().alphaValue = hidden ? 0.0 : 1.0
         }
@@ -172,9 +152,8 @@ final class StageStripController {
 
     private func frameForVisibility(hidden: Bool, edge: StageStripEdge, base: CGRect) -> CGRect {
         guard hidden else { return base }
-        let slideOut = base.width + 18
-        let offsetX: CGFloat = (edge == .left) ? -slideOut : slideOut
-        return base.offsetBy(dx: offsetX, dy: 0)
+        let slideOut = base.width + StageStripLook.screenInset * 3
+        return base.offsetBy(dx: edge == .left ? -slideOut : slideOut, dy: 0)
     }
 }
 
@@ -187,9 +166,9 @@ private struct StageStripView: View {
 
     @State private var hoveredSetID: UUID?
 
-    private var displayConfig: StageDisplayConfig {
+    private var edge: StageStripEdge {
         let name = service.displayTracker.display(for: displayID)?.name ?? "Display"
-        return service.config.displayConfig(for: displayID, name: name)
+        return service.config.displayConfig(for: displayID, name: name).stripEdge
     }
 
     private var recentSets: [StageSet] {
@@ -200,129 +179,118 @@ private struct StageStripView: View {
         service.dropHighlightedDisplayID == displayID
     }
 
-    private var effectiveMaxSets: Int {
-        if service.config.stripStyle == .compactStrip {
-            return max(service.config.maxVisibleSets, 7)
-        }
-        return service.config.maxVisibleSets
-    }
-
     var body: some View {
-        let cardSize = service.config.cardSize
-        let stripStyle = service.config.stripStyle
-        let dims = stripStyle.effectiveCardSize(base: cardSize)
-        let spacing = stripStyle.effectiveSpacing(base: cardSize)
-        let visibleSets = Array(recentSets.prefix(effectiveMaxSets))
-        let overflowSets = recentSets.count > effectiveMaxSets
+        let cardWidth = service.stripCardWidth
+        let size = StageStripLook.cardSize(width: cardWidth)
+        let spacing = StageStripLook.spacing(cardWidth: cardWidth)
+        let maxSets = service.config.maxVisibleSets
 
         VStack(spacing: 0) {
             Spacer(minLength: 0)
-            if isDropTarget {
-                dropIndicator
-            }
-            if !visibleSets.isEmpty {
+            if !recentSets.isEmpty || isDropTarget {
                 Group {
-                    if overflowSets {
+                    if recentSets.count > maxSets {
                         ScrollView(.vertical) {
-                            cardStack(sets: recentSets, dims: dims, spacing: spacing)
+                            cardStack(sets: recentSets, size: size, spacing: spacing)
                         }
                         .thinScrollIndicators()
-                        .frame(maxHeight: CGFloat(effectiveMaxSets) * (dims.height + spacing + (stripStyle.showsPersistentAppLabel ? 16 : 0)) + 20)
+                        .frame(maxHeight: CGFloat(maxSets) * (size.height + spacing) + spacing)
                     } else {
-                        cardStack(sets: visibleSets, dims: dims, spacing: spacing)
+                        cardStack(sets: recentSets, size: size, spacing: spacing)
                     }
                 }
-                .padding(.vertical, stripStyle.showsBackingRail ? 8 : 6)
-                .padding(.horizontal, stripStyle.showsBackingRail ? 7 : 6)
-                .background(railBackground(style: stripStyle))
+                .background(dropHighlight)
             }
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
+        .overlay(alignment: edge == .left ? .trailing : .leading) {
+            StageStripResizeHandle(edge: edge, service: service)
+        }
         .onHover { hovering in
             onHoverChanged(hovering)
         }
-        .animation(
-            NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .easeOut(duration: 0.16),
-            value: recentSets.map(\.id)
-        )
+        .animation(SamMotion.reducesMotion ? nil : .spring(duration: StageStripLook.reorderDuration, bounce: 0),
+                   value: recentSets.map(\.id))
     }
 
     @ViewBuilder
-    private func railBackground(style: StageStripStyle) -> some View {
-        if style.showsBackingRail || isDropTarget {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color(nsColor: NSColor(white: 0.10, alpha: isDropTarget ? 0.88 : 0.84)))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(
-                            isDropTarget ? SamLinearColor.accent.opacity(0.9) : Color.white.opacity(0.14),
-                            lineWidth: isDropTarget ? 1.5 : 1
-                        )
-                )
-                .shadow(color: .black.opacity(0.36), radius: 16, y: 6)
+    private var dropHighlight: some View {
+        if isDropTarget {
+            RoundedRectangle(cornerRadius: StageStripLook.cornerRadius(cardWidth: service.stripCardWidth) + 4,
+                             style: .continuous)
+                .strokeBorder(SamLinearColor.accent, lineWidth: 2)
+                .padding(-StageStripLook.screenInset)
         }
     }
 
-    private var dropIndicator: some View {
-        Text("Drop to Stage Strip")
-            .font(.system(size: 10.5, weight: .semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4)
-            .background(
-                Capsule(style: .continuous)
-                    .fill(SamLinearColor.accent)
-            )
-            .padding(.bottom, 6)
-    }
-
-    private func cardStack(sets: [StageSet], dims: CGSize, spacing: CGFloat) -> some View {
+    private func cardStack(sets: [StageSet], size: CGSize, spacing: CGFloat) -> some View {
         VStack(spacing: spacing) {
             ForEach(sets) { set in
                 StageStripCard(
                     set: set,
-                    config: service.config,
-                    cardDims: dims,
-                    edge: displayConfig.stripEdge,
+                    cardSize: size,
+                    edge: edge,
                     thumbnails: service.thumbnails,
                     isHovered: hoveredSetID == set.id,
                     onActivate: {
-                        let shiftHeld = NSEvent.modifierFlags.contains(.shift)
-                        if shiftHeld {
+                        if NSEvent.modifierFlags.contains(.shift) {
                             service.addSetToCurrentStage(setID: set.id, on: displayID)
                         } else {
                             service.activateSet(setID: set.id, on: displayID)
                         }
                     },
-                    onAddToStage: {
-                        service.addSetToCurrentStage(setID: set.id, on: displayID)
-                    },
-                    onPinApp: {
-                        service.pinBundleID(set.primaryBundleID)
-                    },
-                    onExcludeApp: {
-                        service.excludeBundleID(set.primaryBundleID)
-                    }
+                    onAddToStage: { service.addSetToCurrentStage(setID: set.id, on: displayID) },
+                    onPinApp: { service.pinBundleID(set.primaryBundleID) },
+                    onExcludeApp: { service.excludeBundleID(set.primaryBundleID) }
                 )
                 .onHover { isOver in
                     hoveredSetID = isOver ? set.id : (hoveredSetID == set.id ? nil : hoveredSetID)
-                    if isOver {
-                        service.refreshThumbnailsOnHover(for: set)
-                    }
+                    if isOver { service.refreshThumbnailsOnHover(for: set) }
                 }
             }
         }
-        .padding(.vertical, 3)
-        .padding(.horizontal, 4)
+        .padding(.vertical, spacing / 2)
     }
 }
 
+/// The strip's inner edge: drag it to make the window sets smaller or larger.
+private struct StageStripResizeHandle: View {
+    let edge: StageStripEdge
+    let service: StageManagerService
+    @State private var dragStart: (mouseX: CGFloat, width: CGFloat)?
+
+    var body: some View {
+        Color.clear
+            .frame(width: StageStripLook.resizeHandleWidth)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .pointerStyle(.columnResize)
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { _ in
+                        // Screen coordinates: the panel moves under the pointer while a right-edge strip widens.
+                        let mouseX = NSEvent.mouseLocation.x
+                        let start = dragStart ?? (mouseX, service.stripCardWidth)
+                        dragStart = start
+                        let delta = (mouseX - start.mouseX) * (edge == .left ? 1 : -1)
+                        service.resizeStrip(cardWidth: start.width + delta, commit: false)
+                    }
+                    .onEnded { _ in
+                        dragStart = nil
+                        service.resizeStrip(cardWidth: service.stripCardWidth, commit: true)
+                    }
+            )
+            .help("Drag to resize the strip")
+    }
+}
+
+/// One window set, drawn like macOS Stage Manager: the windows lean in toward the screen with a soft shadow,
+/// the app icon hangs off the outer bottom corner, and hover straightens and slightly grows the set.
 private struct StageStripCard: View {
     let set: StageSet
-    let config: StageManagerConfig
-    let cardDims: CGSize
+    let cardSize: CGSize
     let edge: StageStripEdge
     let thumbnails: StageThumbnailStore
     let isHovered: Bool
@@ -331,128 +299,44 @@ private struct StageStripCard: View {
     let onPinApp: () -> Void
     let onExcludeApp: () -> Void
 
-    private var primaryThumbnail: NSImage? {
+    private var sign: Double { edge == .left ? 1 : -1 }
+    private var cornerRadius: CGFloat { StageStripLook.cornerRadius(cardWidth: cardSize.width) }
+    private var badgeSize: CGFloat { StageStripLook.badgeSize(cardWidth: cardSize.width) }
+    private var appIcon: NSImage { StageAppIconCache.icon(for: set.primaryBundleID) }
+
+    private func thumbnail(_ index: Int) -> NSImage? {
         _ = thumbnails.revision
-        guard let firstID = set.windowIDs.first else { return nil }
-        return thumbnails.image(for: firstID)
-    }
-
-    private var secondaryThumbnail: NSImage? {
-        _ = thumbnails.revision
-        guard set.windowIDs.count > 1 else { return nil }
-        return thumbnails.image(for: set.windowIDs[1])
-    }
-
-    private var appIcon: NSImage {
-        StageAppIconCache.icon(for: set.primaryBundleID)
-    }
-
-    private var effectiveTiltDegrees: Double {
-        if config.stripStyle.forcesFlatTilt { return 0 }
-        let base = config.tiltStyle.degrees
-        let styleMultiplier: Double = switch config.stripStyle {
-        case .nativeFloating: 1.0
-        case .compactRail: 0.45
-        case .flatMinimal: 0.0
-        case .compactStrip: 0.85
-        }
-        let signed = (edge == .left ? 1.0 : -1.0) * base * styleMultiplier
-        // Native Stage Manager straightens on hover (and Cascade flattens cleanly).
-        if isHovered { return config.stackStyle == .fanned ? 0 : signed * 0.15 }
-        return signed
-    }
-
-    private var badgeSize: CGFloat {
-        config.stripStyle.effectiveBadgeSize(base: config.cardSize)
-    }
-
-    private var cornerRadius: CGFloat {
-        config.stripStyle == .compactStrip || config.stripStyle == .compactRail
-            ? max(6, config.cardSize.cornerRadius - 2)
-            : config.cardSize.cornerRadius
+        guard set.windowIDs.indices.contains(index) else { return nil }
+        return thumbnails.image(for: set.windowIDs[index])
     }
 
     var body: some View {
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        ZStack(alignment: edge == .left ? .bottomLeading : .bottomTrailing) {
+            windowStack
+                .rotation3DEffect(
+                    .degrees(sign * (isHovered ? StageStripLook.hoverTiltDegrees : StageStripLook.tiltDegrees)),
+                    axis: (x: 0, y: 1, z: 0),
+                    anchor: edge == .left ? .leading : .trailing,
+                    perspective: StageStripLook.perspective
+                )
+                .shadow(color: .black.opacity(isHovered ? 0.45 : 0.32), radius: isHovered ? 16 : 10, y: isHovered ? 8 : 5)
 
-        VStack(spacing: config.stripStyle.showsPersistentAppLabel ? 3 : 4) {
-            ZStack(alignment: edge == .left ? .bottomLeading : .bottomTrailing) {
-                cardPreview
-                    .rotation3DEffect(
-                        .degrees(effectiveTiltDegrees),
-                        axis: (x: 0, y: 1, z: 0),
-                        anchor: edge == .left ? .leading : .trailing,
-                        perspective: 0.48
-                    )
-                    .shadow(
-                        color: .black.opacity(isHovered ? 0.50 : 0.34),
-                        radius: isHovered ? 14 : 8,
-                        x: edge == .left ? 4 : -4,
-                        y: isHovered ? 6 : 4
-                    )
-
-                if config.showAppBadges {
-                    Image(nsImage: appIcon)
-                        .resizable()
-                        .interpolation(.high)
-                        .frame(width: badgeSize, height: badgeSize)
-                        .shadow(color: .black.opacity(0.35), radius: 3, y: 2)
-                        .offset(
-                            x: config.stripStyle == .flatMinimal ? (edge == .left ? 4 : -4) : (edge == .left ? -5 : 5),
-                            y: config.stripStyle == .flatMinimal ? -4 : 5
-                        )
-                }
-
-                if config.showWindowCountBadge && set.windowCount > 1 {
-                    Text("\(set.windowCount)")
-                        .font(.system(size: 9.5, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1.5)
-                        .background(
-                            Capsule(style: .continuous)
-                                .fill(Color(nsColor: NSColor(white: 0.13, alpha: 0.94)))
-                                .overlay(Capsule(style: .continuous).strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75))
-                        )
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edge == .left ? .topTrailing : .topLeading)
-                        .padding(4)
-                }
-
-                if isHovered {
-                    Button(action: onAddToStage) {
-                        Image(systemName: "plus")
-                            .font(.system(size: 9.5, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 20, height: 20)
-                            .background(
-                                Circle()
-                                    .fill(Color(nsColor: NSColor(white: 0.14, alpha: 0.94)))
-                                    .overlay(Circle().strokeBorder(Color.white.opacity(0.24), lineWidth: 0.75))
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .help("Add \(set.primaryAppName) to current stage (Shift+Click)")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edge == .left ? .bottomTrailing : .bottomLeading)
-                    .padding(5)
-                }
-            }
-            .frame(width: cardDims.width, height: cardDims.height)
-            .contentShape(Rectangle())
-            .onTapGesture(perform: onActivate)
-
-            if config.stripStyle.showsPersistentAppLabel {
-                Text(set.primaryAppName)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(isHovered ? 0.98 : 0.76))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: cardDims.width)
-            } else if config.showTitlesOnHover && isHovered {
-                hoverPill
-            }
+            Image(nsImage: appIcon)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: badgeSize, height: badgeSize)
+                .shadow(color: .black.opacity(0.3), radius: 3, y: 2)
+                .offset(x: sign * -badgeSize / 4, y: badgeSize / 4)
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isHovered)
+        .frame(width: cardSize.width, height: cardSize.height)
+        .scaleEffect(isHovered ? StageStripLook.hoverScale : 1, anchor: edge == .left ? .leading : .trailing)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onActivate)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(set.primaryAppName)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(named: "Add to Current Stage", onAddToStage)
+        .animation(SamMotion.reducesMotion ? nil : .spring(duration: StageStripLook.hoverDuration, bounce: 0), value: isHovered)
         .contextMenu {
             Button("Switch to \(set.primaryAppName)") { onActivate() }
             Button("Add to Current Stage") { onAddToStage() }
@@ -462,90 +346,36 @@ private struct StageStripCard: View {
         }
     }
 
-    private var hoverPill: some View {
-        let label = config.stackStyle == .cascade && set.windowCount > 1
-            ? "\(set.primaryAppName) · \(set.windowCount)"
-            : set.primaryTitle
-        return Text(label)
-            .font(.system(size: 10, weight: .medium))
-            .foregroundStyle(.white)
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2.5)
-            .background(
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(Color(nsColor: NSColor(white: 0.11, alpha: 0.92)))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75)
-                    )
-            )
-            .frame(maxWidth: cardDims.width + 10)
-    }
-
-    private var cardPreview: some View {
-        let backOffsetX: CGFloat
-        let backOffsetY: CGFloat
-        switch config.stackStyle {
-        case .fanned:
-            // Fanned at rest; straightens & aligns cleanly on hover like macOS Stage Manager.
-            let spread: CGFloat = isHovered ? 4 : 8
-            backOffsetX = (edge == .left ? spread : -spread)
-            backOffsetY = isHovered ? -4 : -7
-        case .cascade:
-            // Deck offset at rest; spreads slightly wider on hover so both windows peek clearly.
-            let spread: CGFloat = isHovered ? 12 : 8
-            backOffsetX = (edge == .left ? spread : -spread)
-            backOffsetY = isHovered ? -11 : -8
-        }
-
+    private var windowStack: some View {
+        let offset = isHovered ? StageStripLook.hoverBackWindowOffset : StageStripLook.backWindowOffset
+        let backCount = min(set.windowCount, 3) - 1
         return ZStack {
-            if set.windowCount > 1 {
-                thumbnailOrFallback(image: secondaryThumbnail)
-                    .frame(width: cardDims.width - 8, height: cardDims.height - 8)
-                    .clipShape(RoundedRectangle(cornerRadius: max(5, cornerRadius - 2), style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: max(5, cornerRadius - 2), style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75)
-                    )
-                    .offset(x: backOffsetX, y: backOffsetY)
-                    .opacity(isHovered ? 0.90 : 0.78)
+            ForEach(Array(stride(from: backCount, through: 1, by: -1)), id: \.self) { depth in
+                let inset = CGFloat(depth) * 8
+                windowImage(thumbnail(depth))
+                    .frame(width: cardSize.width - inset, height: cardSize.height - inset)
+                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                    .offset(x: sign * offset.width * CGFloat(depth), y: offset.height * CGFloat(depth))
             }
-
-            thumbnailOrFallback(image: primaryThumbnail)
-                .frame(width: cardDims.width, height: cardDims.height)
+            windowImage(thumbnail(0))
+                .frame(width: cardSize.width, height: cardSize.height)
                 .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .strokeBorder(
-                            isHovered ? Color.white.opacity(0.42) : Color.white.opacity(0.18),
-                            lineWidth: isHovered ? 1.25 : 0.75
-                        )
-                )
         }
     }
 
     @ViewBuilder
-    private func thumbnailOrFallback(image: NSImage?) -> some View {
+    private func windowImage(_ image: NSImage?) -> some View {
         if let image {
             Image(nsImage: image)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
         } else {
             ZStack {
-                Color(nsColor: NSColor(white: 0.16, alpha: 0.96))
-                VStack(spacing: 5) {
-                    Image(nsImage: appIcon)
-                        .resizable()
-                        .interpolation(.high)
-                        .frame(width: 28, height: 28)
-                    Text(set.primaryAppName)
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.84))
-                        .lineLimit(1)
-                        .padding(.horizontal, 6)
-                }
+                SamLinearColor.window
+                Image(nsImage: appIcon)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: badgeSize, height: badgeSize)
             }
         }
     }

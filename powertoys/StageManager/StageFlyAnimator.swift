@@ -1,6 +1,7 @@
 import AppKit
 import CoreGraphics
 import QuartzCore
+import SamUI
 
 /// Reusable, on-demand GPU Core Animation overlay that flies a window snapshot in true 3D perspective
 /// between its stage frame and its strip card rect (1:1 macOS Stage Manager fly effect).
@@ -16,14 +17,10 @@ final class StageFlyAnimator {
         to endAppKitRect: CGRect,
         on display: StageConnectedDisplay,
         edge: StageStripEdge,
-        tiltDegrees: Double,
-        isEnteringStrip: Bool,
-        motion: StageMotionStyle
+        isEnteringStrip: Bool
     ) {
         guard !DemoMode.blocks("stage-manager.animate") else { return }
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        let duration: TimeInterval = reduceMotion ? 0.10 : motion.flyDuration
-        guard duration > 0.01 else { return }
+        let reduceMotion = SamMotion.reducesMotion
 
         let overlay = overlayWindow(for: display)
         overlay.setFrame(display.frame, display: false)
@@ -50,9 +47,7 @@ final class StageFlyAnimator {
         cardLayer.contents = image
         cardLayer.contentsGravity = .resizeAspectFill
         cardLayer.masksToBounds = true
-        cardLayer.cornerRadius = isEnteringStrip ? 12 : 10
-        cardLayer.borderColor = NSColor.white.withAlphaComponent(0.14).cgColor
-        cardLayer.borderWidth = 0.75
+        cardLayer.cornerRadius = StageStripLook.cornerRadius(cardWidth: min(localStart.width, localEnd.width))
         cardLayer.frame = localStart
 
         let shadowLayer = CALayer()
@@ -67,8 +62,8 @@ final class StageFlyAnimator {
         rootLayer.addSublayer(shadowLayer)
 
         let tiltSign: CGFloat = (edge == .left) ? 1 : -1
-        let use3D = !reduceMotion && tiltDegrees > 0
-        let stripTransform = use3D ? perspectiveTransform(degrees: tiltDegrees * Double(tiltSign)) : CATransform3DIdentity
+        let stripTransform = reduceMotion ? CATransform3DIdentity
+            : perspectiveTransform(degrees: StageStripLook.tiltDegrees * Double(tiltSign))
         let startTransform = isEnteringStrip ? CATransform3DIdentity : stripTransform
         let endTransform = isEnteringStrip ? stripTransform : CATransform3DIdentity
 
@@ -76,8 +71,6 @@ final class StageFlyAnimator {
         overlay.orderFrontRegardless()
 
         CATransaction.begin()
-        CATransaction.setAnimationDuration(duration)
-        CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0))
         CATransaction.setCompletionBlock { [weak self, weak shadowLayer] in
             shadowLayer?.removeFromSuperlayer()
             Task { @MainActor [weak self] in
@@ -89,25 +82,21 @@ final class StageFlyAnimator {
             }
         }
 
-        let posAnim = CABasicAnimation(keyPath: "position")
+        let posAnim = Self.flyAnimation("position", reduceMotion: reduceMotion)
         posAnim.fromValue = NSValue(point: CGPoint(x: localStart.midX, y: localStart.midY))
         posAnim.toValue = NSValue(point: CGPoint(x: localEnd.midX, y: localEnd.midY))
 
-        let boundsAnim = CABasicAnimation(keyPath: "bounds")
+        let boundsAnim = Self.flyAnimation("bounds", reduceMotion: reduceMotion)
         boundsAnim.fromValue = NSValue(rect: CGRect(origin: .zero, size: localStart.size))
         boundsAnim.toValue = NSValue(rect: CGRect(origin: .zero, size: localEnd.size))
 
-        let transformAnim = CABasicAnimation(keyPath: "transform")
+        let transformAnim = Self.flyAnimation("transform", reduceMotion: reduceMotion)
         transformAnim.fromValue = NSValue(caTransform3D: startTransform)
         transformAnim.toValue = NSValue(caTransform3D: endTransform)
 
-        let opacityAnim = CABasicAnimation(keyPath: "opacity")
-        opacityAnim.fromValue = isEnteringStrip ? 1.0 : 0.92
-        opacityAnim.toValue = isEnteringStrip ? 0.95 : 1.0
-
         let group = CAAnimationGroup()
-        group.animations = [posAnim, boundsAnim, transformAnim, opacityAnim]
-        group.duration = duration
+        group.animations = [posAnim, boundsAnim, transformAnim]
+        group.duration = [posAnim, boundsAnim, transformAnim].map(\.duration).max() ?? StageStripLook.flyDuration
         group.fillMode = .forwards
         group.isRemovedOnCompletion = false
 
@@ -116,10 +105,9 @@ final class StageFlyAnimator {
         shadowLayer.transform = endTransform
         shadowLayer.add(group, forKey: "stageFly")
 
-        let cardBoundsAnim = CABasicAnimation(keyPath: "bounds")
+        let cardBoundsAnim = Self.flyAnimation("bounds", reduceMotion: reduceMotion)
         cardBoundsAnim.fromValue = NSValue(rect: CGRect(origin: .zero, size: localStart.size))
         cardBoundsAnim.toValue = NSValue(rect: CGRect(origin: .zero, size: localEnd.size))
-        cardBoundsAnim.duration = duration
         cardLayer.bounds = CGRect(origin: .zero, size: localEnd.size)
         cardLayer.position = CGPoint(x: localEnd.width / 2, y: localEnd.height / 2)
         cardLayer.add(cardBoundsAnim, forKey: "stageCardBounds")
@@ -164,6 +152,21 @@ final class StageFlyAnimator {
         window.contentView = hostView
         overlaysByDisplay[display.id] = window
         return window
+    }
+
+    /// macOS moves windows between the stage and the strip on a critically damped spring (no bounce).
+    /// Reduce Motion: a short ease-out with no tilt.
+    private static func flyAnimation(_ keyPath: String, reduceMotion: Bool) -> CABasicAnimation {
+        guard !reduceMotion else {
+            let animation = CABasicAnimation(keyPath: keyPath)
+            animation.duration = StageStripLook.reducedFlyDuration
+            animation.timingFunction = SamMotion.easeOutTiming
+            return animation
+        }
+        let spring = CASpringAnimation(perceptualDuration: StageStripLook.flyDuration, bounce: 0)
+        spring.keyPath = keyPath
+        spring.duration = spring.settlingDuration
+        return spring
     }
 
     private func perspectiveTransform(degrees: Double) -> CATransform3D {
