@@ -55,7 +55,10 @@ nonisolated enum StageGroupingMode: String, CaseIterable, Codable, Identifiable,
 nonisolated enum StageStripLook {
     static let defaultCardWidth: CGFloat = 152
     static let cardWidthRange: ClosedRange<CGFloat> = 96...220
-    static let cardAspect: CGFloat = 102.0 / 152.0
+    /// A card's slot; each window fits inside it at its own shape, like macOS (a wide Finder, a tall terminal).
+    static let cardAspect: CGFloat = 124.0 / 152.0
+    /// Shape of a window that has no thumbnail yet.
+    static let placeholderWindowAspect: CGFloat = 3.0 / 2.0
     /// Room around a card for its tilt and the app icon that hangs past the card edge.
     static let stripChrome: CGFloat = 34
     static let screenInset: CGFloat = 6
@@ -64,13 +67,15 @@ nonisolated enum StageStripLook {
     /// The bar that shows mid-edge while the pointer is on the resize edge (owner pick: "Grabber on hover").
     static let grabberSize = CGSize(width: 4, height: 44)
 
-    static let tiltDegrees: Double = 22
-    static let hoverTiltDegrees: Double = 7
-    static let hoverScale: CGFloat = 1.05
-    static let perspective: CGFloat = 0.48
-    /// Back windows of a set peek out above and toward the screen center.
-    static let backWindowOffset = CGSize(width: 8, height: -7)
-    static let hoverBackWindowOffset = CGSize(width: 12, height: -10)
+    /// macOS turns the windows far but keeps their edges almost parallel: the far edge is only ~4% shorter.
+    static let tiltDegrees: Double = 40
+    static let hoverTiltDegrees: Double = 30
+    static let hoverScale: CGFloat = 1.04
+    static let perspective: CGFloat = 0.1
+    /// Back windows keep their full size and peek out on alternate sides of the front one.
+    static let backWindowShift: CGFloat = 10
+    static let hoverBackWindowShift: CGFloat = 14
+    static let backWindowDimming: Double = 0.08
 
     /// Switch: windows fly between the stage and the strip on an ease-in-out curve (owner pick, 2026-12-13).
     static let flyDuration: TimeInterval = 0.45

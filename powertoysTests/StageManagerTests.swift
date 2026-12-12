@@ -223,7 +223,7 @@ final class StageManagerTests: XCTestCase {
         let small = StageStripLook.stripWidth(cardWidth: 100)
         let large = StageStripLook.stripWidth(cardWidth: 200)
         XCTAssertLessThan(small, large)
-        XCTAssertEqual(StageStripLook.cardSize(width: 152).height, 102)
+        XCTAssertEqual(StageStripLook.cardSize(width: 152).height, 124)
         XCTAssertGreaterThan(visible.width, large)
     }
 

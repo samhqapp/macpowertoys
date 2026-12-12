@@ -136,7 +136,8 @@ final class StageThumbnailStore {
             config.height = targetHeight
             config.showsCursor = false
             config.scalesToFit = true
-            config.ignoreShadowsSingleWindow = false
+            // The window shadow adds an empty transparent margin around the thumbnail.
+            config.ignoreShadowsSingleWindow = true
             if let image = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config) {
                 captured[scWindow.windowID] = image
             }
