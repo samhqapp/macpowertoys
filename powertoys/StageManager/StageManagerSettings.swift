@@ -61,6 +61,8 @@ nonisolated enum StageStripLook {
     static let screenInset: CGFloat = 6
     static let verticalMargin: CGFloat = 14
     static let resizeHandleWidth: CGFloat = 8
+    /// The bar that shows mid-edge while the pointer is on the resize edge (owner pick: "Grabber on hover").
+    static let grabberSize = CGSize(width: 4, height: 44)
 
     static let tiltDegrees: Double = 22
     static let hoverTiltDegrees: Double = 7
@@ -70,8 +72,9 @@ nonisolated enum StageStripLook {
     static let backWindowOffset = CGSize(width: 8, height: -7)
     static let hoverBackWindowOffset = CGSize(width: 12, height: -10)
 
-    /// Switch: windows fly between the stage and the strip on a critically damped spring, like macOS.
+    /// Switch: windows fly between the stage and the strip on an ease-in-out curve (owner pick, 2026-12-13).
     static let flyDuration: TimeInterval = 0.45
+    static let flyCurve: (Float, Float, Float, Float) = (0.65, 0, 0.35, 1)
     static let reducedFlyDuration: TimeInterval = 0.15
     static let stripSlideDuration: TimeInterval = 0.3
     static let hoverDuration: TimeInterval = 0.2

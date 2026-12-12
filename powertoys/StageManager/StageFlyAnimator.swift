@@ -154,19 +154,17 @@ final class StageFlyAnimator {
         return window
     }
 
-    /// macOS moves windows between the stage and the strip on a critically damped spring (no bounce).
+    private static let flyTiming: CAMediaTimingFunction = {
+        let c = StageStripLook.flyCurve
+        return CAMediaTimingFunction(controlPoints: c.0, c.1, c.2, c.3)
+    }()
+
     /// Reduce Motion: a short ease-out with no tilt.
     private static func flyAnimation(_ keyPath: String, reduceMotion: Bool) -> CABasicAnimation {
-        guard !reduceMotion else {
-            let animation = CABasicAnimation(keyPath: keyPath)
-            animation.duration = StageStripLook.reducedFlyDuration
-            animation.timingFunction = SamMotion.easeOutTiming
-            return animation
-        }
-        let spring = CASpringAnimation(perceptualDuration: StageStripLook.flyDuration, bounce: 0)
-        spring.keyPath = keyPath
-        spring.duration = spring.settlingDuration
-        return spring
+        let animation = CABasicAnimation(keyPath: keyPath)
+        animation.duration = reduceMotion ? StageStripLook.reducedFlyDuration : StageStripLook.flyDuration
+        animation.timingFunction = reduceMotion ? SamMotion.easeOutTiming : flyTiming
+        return animation
     }
 
     private func perspectiveTransform(degrees: Double) -> CATransform3D {
