@@ -8,8 +8,14 @@ struct StageManagerSettingsView: View {
     @State private var settings = SettingsManager.shared
     @State private var permissions = PermissionCenter.shared
     @State private var selectedDisplayID: StageDisplayID?
-    @State private var showingAppPickerForPin = false
-    @State private var showingAppPickerForExclude = false
+    @State private var isConfirmingReset = false
+    @State private var clearingList: AppList?
+
+    private enum AppList: String, Identifiable {
+        case pinned, excluded
+        var id: String { rawValue }
+        var keyPath: WritableKeyPath<StageManagerConfig, [String]> { self == .pinned ? \.pinnedBundleIDs : \.excludedBundleIDs }
+    }
 
     private var activeDisplay: StageConnectedDisplay? {
         if let selectedDisplayID, let found = service.displayTracker.display(for: selectedDisplayID) {
@@ -23,20 +29,35 @@ struct StageManagerSettingsView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: SamLinearEditorialMetrics.blockGap) {
-            statusBanners
-            displaysSection
-            stripAppearanceSection
-            behaviorSection
-            appRulesSection
-            shortcutsSection
-            Button("Reset Stage Manager Settings", role: .destructive) {
-                service.updateConfig { $0 = StageManagerConfig() }
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: SamLinearMetrics.appletSectionGap) {
+                statusBanners.samLinearAppletRailIndent()
+                displaysSection
+                stripSection
+                behaviorSection
+                appRulesSection
+                shortcutsSection
             }
-            .buttonStyle(SamLinearButtonStyle(.resetBlock))
+            Button("Reset Stage Manager Settings", role: .destructive) { isConfirmingReset = true }
+                .buttonStyle(SamLinearButtonStyle(.resetBlock))
+                .padding(.top, SamLinearMetrics.appletFooterGap)
+                .samLinearAppletRailIndent()
         }
+        .samLinearAppletRailPage()
         .transformEnvironment(\.samLinearControlLook) { if $0 == nil { $0 = .quietRaised } }
         .disabled(isToolDisabled)
+        .confirmationDialog("Reset Stage Manager settings?", isPresented: $isConfirmingReset) {
+            Button("Reset", role: .destructive) { service.updateConfig { $0 = StageManagerConfig() } }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("Turns Stage Manager off on every display and clears strip size, app rules, and behavior choices.") }
+        .confirmationDialog("Clear \(clearingList?.rawValue ?? "") apps?", isPresented: Binding(
+            get: { clearingList != nil }, set: { if !$0 { clearingList = nil } }
+        ), presenting: clearingList) { list in
+            Button("Clear", role: .destructive) { service.updateConfig { $0[keyPath: list.keyPath].removeAll() } }
+            Button("Cancel", role: .cancel) {}
+        } message: { list in
+            Text(list == .pinned ? "Pinned apps go back to switching with their stage." : "Excluded apps join stages again.")
+        }
         .onAppear {
             service.refreshStatus()
             if selectedDisplayID == nil {
@@ -88,24 +109,23 @@ struct StageManagerSettingsView: View {
     // MARK: - Per-Monitor Visual Map & Controls
 
     private var displaysSection: some View {
-        SamLinearAppletSection("Displays") {
+        SamLinearAppletSection("Displays", systemImage: "display.2") {
             StageDisplayMapCanvas(
                 displays: service.displayTracker.displays,
                 config: service.config,
                 selectedDisplayID: selectedDisplayID ?? activeDisplay?.id,
                 onSelect: { selectedDisplayID = $0 }
             )
-            .padding(.horizontal, SamLinearMetrics.appletRowPadding)
-            .padding(.vertical, 12)
+            .padding(SamLinearMetrics.appletRowPadding)
 
             if let display = activeDisplay {
                 let dConfig = service.displayConfig(for: display)
                 SamLinearAppletRow(
-                    "Enable on \(display.name)",
-                    detail: display.isMain ? "Main display · \(Int(display.frame.width))×\(Int(display.frame.height))" : "\(Int(display.frame.width))×\(Int(display.frame.height))",
+                    "Stage Manager",
+                    detail: "Arranges your recent windows on \(display.name) into a single strip for less clutter and quick access.",
                     systemImage: "display"
                 ) {
-                    Toggle("Enable on \(display.name)", isOn: Binding(
+                    Toggle("Stage Manager on \(display.name)", isOn: Binding(
                         get: { dConfig.isEnabled },
                         set: { service.toggleDisplay(display, enabled: $0) }
                     ))
@@ -115,6 +135,27 @@ struct StageManagerSettingsView: View {
                 }
 
                 if dConfig.isEnabled {
+                    SamLinearAppletRow(
+                        "Show recent apps in Stage Manager",
+                        detail: dConfig.autoHide == .alwaysHide ? "The strip shows when you move the pointer to the screen edge." : nil,
+                        systemImage: "rectangle.leftthird.inset.filled"
+                    ) {
+                        Toggle("Show recent apps in Stage Manager", isOn: Binding(
+                            get: { dConfig.autoHide != .alwaysHide },
+                            set: { show in setAutoHide(show ? .smartOverlap : .alwaysHide, for: display) }
+                        ))
+                        .toggleStyle(SamLinearSwitchStyle())
+                        .labelsHidden()
+                    }
+
+                    SamLinearAppletRow("Show windows from an application", systemImage: "macwindow.on.rectangle") {
+                        SamLinearSelect(
+                            choices: StageGroupingMode.allCases.map { ($0, $0.title) },
+                            selection: configBinding(\.groupingMode),
+                            accessibilityLabel: "Show windows from an application"
+                        )
+                    }
+
                     SamLinearAppletRow("Strip edge", systemImage: "sidebar.left") {
                         SamLinearSegmented(
                             choices: StageStripEdge.allCases.map { ($0, $0.title) },
@@ -124,13 +165,19 @@ struct StageManagerSettingsView: View {
                         )
                     }
 
-                    SamLinearAppletRow("Auto-hide strip", detail: dConfig.autoHide.summary, systemImage: "eye.slash") {
-                        SamLinearSegmented(
-                            choices: StageAutoHideMode.allCases.map { ($0, $0.title) },
-                            selection: displayBinding(for: display, keyPath: \.autoHide),
-                            accessibilityLabel: "Auto-hide strip",
-                            sizing: .fitted
-                        )
+                    if dConfig.autoHide != .alwaysHide {
+                        SamLinearAppletRow(
+                            "Hide strip when a window covers it",
+                            detail: "Slides the strip away while the active window overlaps it.",
+                            systemImage: "eye.slash"
+                        ) {
+                            Toggle("Hide strip when a window covers it", isOn: Binding(
+                                get: { dConfig.autoHide == .smartOverlap },
+                                set: { setAutoHide($0 ? .smartOverlap : .alwaysShow, for: display) }
+                            ))
+                            .toggleStyle(SamLinearSwitchStyle())
+                            .labelsHidden()
+                        }
                     }
 
                     if dConfig.autoHide == .alwaysShow {
@@ -146,80 +193,66 @@ struct StageManagerSettingsView: View {
                     }
 
                     if display.dockSharesEdge(dConfig.stripEdge) {
-                        SamLinearBanner(
-                            .info,
-                            title: "Dock shares this edge",
-                            message: "Stage Strip automatically stays inside the Dock margin so both stay usable."
-                        )
-                        .padding(.horizontal, SamLinearMetrics.appletRowPadding)
-                        .padding(.vertical, 8)
+                        SamLinearAppletRow(
+                            "Dock shares this edge",
+                            detail: "The strip stays inside the Dock margin, so both stay usable.",
+                            systemImage: "dock.rectangle"
+                        ) { EmptyView() }
                     }
                 }
             }
         }
     }
 
-    // MARK: - Strip Appearance
+    // MARK: - Strip
 
-    private var stripAppearanceSection: some View {
-        SamLinearAppletSection("Strip appearance") {
-            SamLinearAppletRow("Strip style", detail: service.config.stripStyle.summary, systemImage: "rectangle.leftthird.inset.filled") {
-                SamLinearSelect(
-                    choices: StageStripStyle.allCases.map { ($0, $0.title) },
-                    selection: configBinding(\.stripStyle),
-                    accessibilityLabel: "Strip style"
-                )
+    private var stripSection: some View {
+        SamLinearAppletSection("Strip", systemImage: "rectangle.leftthird.inset.filled") {
+            SamLinearAppletRow(
+                "Match macOS",
+                detail: "Draws the strip exactly like Apple's Stage Manager. Only the strip size stays adjustable.",
+                systemImage: "apple.logo"
+            ) {
+                Toggle("Match macOS", isOn: Binding(
+                    get: { service.config.isMacOSLook },
+                    set: { on in service.updateConfig { $0.matchesMacOS = on } }
+                ))
+                .toggleStyle(SamLinearSwitchStyle())
+                .labelsHidden()
             }
 
-            SamLinearAppletRow("Card size", systemImage: "rectangle.resize.vertical") {
-                SamLinearSegmented(
-                    choices: StageCardSize.allCases.map { ($0, $0.title) },
-                    selection: configBinding(\.cardSize),
-                    accessibilityLabel: "Card size",
-                    sizing: .fitted
-                )
+            SamLinearAppletSliderRow(
+                "Window contrast",
+                value: Binding(
+                    get: { service.config.stripStyle.windowContrast },
+                    set: { value in service.updateConfig { $0.stripWindowContrast = value } }
+                ),
+                in: StageStripLook.windowContrastRange,
+                step: StageStripLook.windowContrastStep,
+                systemImage: "circle.lefthalf.filled"
+            )
+            .disabled(service.config.isMacOSLook)
+
+            SamLinearAppletRow(
+                "Strip size",
+                detail: "Drag the strip's inner edge to make window sets smaller or larger.",
+                systemImage: "arrow.left.and.right"
+            ) {
+                Button("Default Size") { service.updateConfig { $0.stripCardWidth = nil } }
+                    .buttonStyle(SamLinearButtonStyle(.gray))
+                    .disabled(service.config.stripCardWidth == nil)
             }
 
-            SamLinearAppletRow("Visible sets", detail: "Extra sets scroll smoothly inside the strip.", systemImage: "square.stack") {
+            SamLinearAppletRow("Visible sets", detail: "Extra sets scroll inside the strip.", systemImage: "square.stack") {
                 SamStepperField(
-                    "Sets",
+                    "Visible sets",
                     value: configBinding(\.maxVisibleSets),
-                    in: StageManagerConfig.minVisibleSets...StageManagerConfig.maxVisibleSetsLimit
+                    in: StageManagerConfig.minVisibleSets...StageManagerConfig.maxVisibleSetsLimit,
+                    unit: "sets"
                 )
+                .fixedSize()
             }
 
-            if !service.config.stripStyle.forcesFlatTilt {
-                SamLinearAppletRow("3D perspective tilt", systemImage: "rotate.3d") {
-                    SamLinearSegmented(
-                        choices: StageTiltStyle.allCases.map { ($0, $0.title) },
-                        selection: configBinding(\.tiltStyle),
-                        accessibilityLabel: "3D perspective tilt",
-                        sizing: .fitted
-                    )
-                }
-            }
-
-            SamLinearAppletRow("Window sets & hover", detail: service.config.stackStyle.summary, systemImage: "square.on.square") {
-                SamLinearSegmented(
-                    choices: StageStackStyle.allCases.map { ($0, $0.title) },
-                    selection: configBinding(\.stackStyle),
-                    accessibilityLabel: "Window sets and hover",
-                    sizing: .fitted
-                )
-            }
-
-            SamLinearAppletRow("Switch & hide motion", systemImage: "sparkles") {
-                SamLinearSegmented(
-                    choices: StageMotionStyle.allCases.map { ($0, $0.title) },
-                    selection: configBinding(\.motionStyle),
-                    accessibilityLabel: "Switch and hide motion",
-                    sizing: .fitted
-                )
-            }
-
-            toggleRow("Show app icon badges", systemImage: "app.badge", keyPath: \.showAppBadges)
-            toggleRow("Show window title on hover", systemImage: "text.bubble", keyPath: \.showTitlesOnHover)
-            toggleRow("Show window count on groups", systemImage: "number.circle", keyPath: \.showWindowCountBadge)
             toggleRow(
                 "Live strip thumbnail refresh",
                 detail: "Refreshes visible strip cards every 3 seconds. Off uses snapshots on switch for lowest battery use.",
@@ -232,15 +265,7 @@ struct StageManagerSettingsView: View {
     // MARK: - Behavior
 
     private var behaviorSection: some View {
-        SamLinearAppletSection("Behavior") {
-            SamLinearAppletRow("Window grouping", systemImage: "macwindow.on.rectangle") {
-                SamLinearSelect(
-                    choices: StageGroupingMode.allCases.map { ($0, $0.title) },
-                    selection: configBinding(\.groupingMode),
-                    accessibilityLabel: "Window grouping"
-                )
-            }
-
+        SamLinearAppletSection("Behavior", systemImage: "gearshape") {
             toggleRow(
                 "Click wallpaper to show desktop",
                 detail: "Click empty wallpaper on a managed display to clear the active stage; click again to bring it back.",
@@ -280,7 +305,7 @@ struct StageManagerSettingsView: View {
     // MARK: - Pinned & Excluded Apps
 
     private var appRulesSection: some View {
-        SamLinearAppletSection("App rules") {
+        SamLinearAppletSection("App rules", systemImage: "app.badge.checkmark") {
             SamLinearAppletRow(
                 "Pinned apps (always visible)",
                 detail: service.config.pinnedBundleIDs.isEmpty
@@ -288,19 +313,7 @@ struct StageManagerSettingsView: View {
                     : service.config.pinnedBundleIDs.map(appDisplayName).joined(separator: ", "),
                 systemImage: "pin"
             ) {
-                Menu("Add App") {
-                    ForEach(runningAppChoices(excluding: service.config.pinnedBundleIDs), id: \.bundleID) { app in
-                        Button(app.name) { service.pinBundleID(app.bundleID) }
-                    }
-                    if !service.config.pinnedBundleIDs.isEmpty {
-                        Divider()
-                        Button("Clear Pinned Apps", role: .destructive) {
-                            service.updateConfig { $0.pinnedBundleIDs.removeAll() }
-                        }
-                    }
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
+                appMenu(.pinned) { service.pinBundleID($0) }
             }
 
             SamLinearAppletRow(
@@ -310,27 +323,30 @@ struct StageManagerSettingsView: View {
                     : service.config.excludedBundleIDs.map(appDisplayName).joined(separator: ", "),
                 systemImage: "nosign"
             ) {
-                Menu("Add App") {
-                    ForEach(runningAppChoices(excluding: service.config.excludedBundleIDs), id: \.bundleID) { app in
-                        Button(app.name) { service.excludeBundleID(app.bundleID) }
-                    }
-                    if !service.config.excludedBundleIDs.isEmpty {
-                        Divider()
-                        Button("Clear Excluded Apps", role: .destructive) {
-                            service.updateConfig { $0.excludedBundleIDs.removeAll() }
-                        }
-                    }
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
+                appMenu(.excluded) { service.excludeBundleID($0) }
             }
+        }
+    }
+
+    private func appMenu(_ list: AppList, add: @escaping (String) -> Void) -> some View {
+        SamMenuButton("Add App", systemImage: "plus", variant: .raised) {
+            let current = service.config[keyPath: list.keyPath]
+            var items: [SamPopupMenuEntry] = runningAppChoices(excluding: current).map { app in
+                .item(SamPopupMenuItem(app.name, image: StageAppIconCache.icon(for: app.bundleID)) { add(app.bundleID) })
+            }
+            if !current.isEmpty {
+                items.append(.separator())
+                items.append(.item(SamPopupMenuItem(list == .pinned ? "Clear Pinned Apps" : "Clear Excluded Apps",
+                                                    role: .destructive) { clearingList = list }))
+            }
+            return items
         }
     }
 
     // MARK: - Global Shortcuts
 
     private var shortcutsSection: some View {
-        SamLinearAppletSection("Shortcuts") {
+        SamLinearAppletSection("Shortcuts", systemImage: "command") {
             SamLinearAppletRow("Toggle current display", systemImage: "keyboard") {
                 ShortcutRecorderField(action: .stageManagerToggle)
             }
@@ -355,6 +371,10 @@ struct StageManagerSettingsView: View {
             get: { service.config[keyPath: keyPath] },
             set: { newValue in service.updateConfig { $0[keyPath: keyPath] = newValue } }
         )
+    }
+
+    private func setAutoHide(_ mode: StageAutoHideMode, for display: StageConnectedDisplay) {
+        displayBinding(for: display, keyPath: \.autoHide).wrappedValue = mode
     }
 
     private func displayBinding<Value>(

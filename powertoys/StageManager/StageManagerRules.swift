@@ -432,8 +432,39 @@ nonisolated enum StageManagerRules {
         case .alwaysHide:
             return true
         case .smartOverlap:
-            return activeWindowFrames.contains { $0.intersects(stripFrame) }
+            return coveredFraction(of: stripFrame, by: activeWindowFrames) >= smartHideCoverage
         }
+    }
+
+    /// A press that can move a window: inside its title bar or toolbar, away from the resize edges.
+    /// Top-left coordinates, as CGWindowList and AX report them.
+    static func isTitleBarPress(_ point: CGPoint, windowFrame frame: CGRect) -> Bool {
+        let titleBarDepth: CGFloat = 52
+        let resizeGrip: CGFloat = 6
+        return frame.insetBy(dx: resizeGrip, dy: 0).contains(point)
+            && point.y >= frame.minY + resizeGrip
+            && point.y <= frame.minY + titleBarDepth
+    }
+
+    /// Like macOS, a window may overlap the strip; it hides once less than about 18% is still uncovered
+    /// (owner: "when 20% or 15% of it is left", 2026-12-13).
+    static let smartHideCoverage = 0.82
+    private static let coverageGrid = (columns: 12, rows: 40)
+
+    /// Share of the strip that the windows cover together, sampled on a grid so overlapping windows count once.
+    static func coveredFraction(of strip: CGRect, by windows: [CGRect]) -> Double {
+        let hits = windows.filter { $0.intersects(strip) }
+        guard !hits.isEmpty, strip.width > 0, strip.height > 0 else { return 0 }
+        let (columns, rows) = coverageGrid
+        var covered = 0
+        for row in 0..<rows {
+            let y = strip.minY + (CGFloat(row) + 0.5) * strip.height / CGFloat(rows)
+            for column in 0..<columns {
+                let x = strip.minX + (CGFloat(column) + 0.5) * strip.width / CGFloat(columns)
+                if hits.contains(where: { $0.contains(CGPoint(x: x, y: y)) }) { covered += 1 }
+            }
+        }
+        return Double(covered) / Double(columns * rows)
     }
 
     static func isFullScreenOrGameActive(

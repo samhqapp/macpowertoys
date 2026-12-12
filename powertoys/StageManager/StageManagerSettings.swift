@@ -29,7 +29,7 @@ nonisolated enum StageAutoHideMode: String, CaseIterable, Codable, Identifiable,
 
     var summary: String {
         switch self {
-        case .smartOverlap: "Hides automatically when an active window overlaps the strip."
+        case .smartOverlap: "Windows may overlap the strip; it hides only when they cover nearly all of it."
         case .alwaysShow: "Keeps the strip visible on this display at all times."
         case .alwaysHide: "Keeps the strip tucked away until you touch the screen edge."
         }
@@ -44,195 +44,109 @@ nonisolated enum StageGroupingMode: String, CaseIterable, Codable, Identifiable,
 
     var title: String {
         switch self {
-        case .oneAppAtATime: "All Windows of App"
-        case .oneWindowAtATime: "One Window at a Time"
+        case .oneAppAtATime: "All at Once"
+        case .oneWindowAtATime: "One at a Time"
         }
     }
 }
 
-nonisolated enum StageCardSize: String, CaseIterable, Codable, Identifiable, Sendable {
-    case compact
-    case standard
-    case large
+/// The one strip look, macOS Stage Manager's: window sets float tilted on the wallpaper with the app icon
+/// hanging off the outer bottom corner. Only the card width changes, by dragging the strip's inner edge.
+nonisolated enum StageStripLook {
+    static let defaultCardWidth: CGFloat = 152
+    static let cardWidthRange: ClosedRange<CGFloat> = 96...220
+    /// A card's slot; each window fits inside it at its own shape, like macOS (a wide Finder, a tall terminal).
+    /// Owner pick "Shortest" (2026-12-13): a low slot keeps tall windows from towering over wide ones.
+    static let cardAspect: CGFloat = 82.0 / 152.0
+    /// Shape of a window that has no thumbnail yet.
+    static let placeholderWindowAspect: CGFloat = 3.0 / 2.0
+    /// Room around a card for its tilt and the app icon that hangs past the card edge.
+    static let stripChrome: CGFloat = 34
+    static let screenInset: CGFloat = 6
+    static let verticalMargin: CGFloat = 14
+    static let resizeHandleWidth: CGFloat = 8
+    /// The bar that shows mid-edge while the pointer is on the resize edge (owner pick: "Grabber on hover").
+    static let grabberSize = CGSize(width: 4, height: 44)
 
-    var id: String { rawValue }
+    static let perspective: CGFloat = 0.1
+    /// Back windows sit a little smaller, darker, and softer than the front one (owner pick "Soft", 2026-12-13).
+    static let backWindowColor: Double = 0.72
+    static let backWindowScale: CGFloat = 0.94
+    static let backWindowBlur: CGFloat = 0.5
+    static let backWindowLift: CGFloat = 0.75
+    /// macOS fades strip windows toward gray rather than darkening them: a dark window background of 30
+    /// shows as about 45 in Apple's strip, which is 85% contrast (measured 2026-12-13). Hover shows full color.
+    static let defaultWindowContrast: Double = 0.85
+    static let windowContrastRange: ClosedRange<Double> = 0.4...1
+    static let windowContrastStep: Double = 0.05
+    static let shadowOpacity: Float = 0.32
+    static let hoverShadowOpacity: Float = 0.45
+    static let shadowRadius: CGFloat = 10
+    static let hoverShadowRadius: CGFloat = 16
+    static let shadowDrop: CGFloat = 5
+    static let hoverShadowDrop: CGFloat = 8
 
-    var title: String {
-        switch self {
-        case .compact: "Compact"
-        case .standard: "Standard"
-        case .large: "Large"
-        }
+    /// Switch: windows fly between the stage and the strip on an ease-in-out curve (owner pick, 2026-12-13).
+    static let flyDuration: TimeInterval = 0.55
+    /// After the real window is back on screen, the flying copy stays this long so the swap is never seen.
+    static let landingHandoff: Duration = .milliseconds(34)
+    static let landingWaitLimit: Duration = .milliseconds(300)
+    static let flyCurve: (Float, Float, Float, Float) = (0.65, 0, 0.35, 1)
+    static let reducedFlyDuration: TimeInterval = 0.15
+    static let stripSlideDuration: TimeInterval = 0.3
+    static let hoverDuration: TimeInterval = 0.2
+    static let reorderDuration: TimeInterval = 0.3
+
+    static func clampedCardWidth(_ width: CGFloat) -> CGFloat {
+        min(max(width.rounded(), cardWidthRange.lowerBound), cardWidthRange.upperBound)
     }
 
-    var cardWidth: CGFloat {
-        switch self {
-        case .compact: 124
-        case .standard: 152
-        case .large: 184
-        }
+    static func cardSize(width: CGFloat) -> CGSize {
+        CGSize(width: width, height: (width * cardAspect).rounded())
     }
 
-    var cardHeight: CGFloat {
-        switch self {
-        case .compact: 82
-        case .standard: 102
-        case .large: 124
-        }
+    /// Where a window sits in its card slot: fitted at its own shape on the slot's outer bottom corner.
+    /// AppKit coordinates, so the bottom is `minY`.
+    static func windowFrame(inSlot slot: CGRect, windowSize: CGSize, edge: StageStripEdge) -> CGRect {
+        guard windowSize.width > 0, windowSize.height > 0 else { return slot }
+        let scale = min(slot.width / windowSize.width, slot.height / windowSize.height)
+        let size = CGSize(width: windowSize.width * scale, height: windowSize.height * scale)
+        return CGRect(x: edge == .left ? slot.minX : slot.maxX - size.width, y: slot.minY,
+                      width: size.width, height: size.height)
     }
 
-    var stripWidth: CGFloat { cardWidth + 40 }
-    var cardSpacing: CGFloat { self == .compact ? 12 : 16 }
-    var badgeSize: CGFloat { self == .compact ? 28 : (self == .standard ? 34 : 38) }
-    var cornerRadius: CGFloat { self == .compact ? 8 : 10 }
+    static func stripWidth(cardWidth: CGFloat) -> CGFloat { cardWidth + stripChrome }
+    static func spacing(cardWidth: CGFloat) -> CGFloat { max(8, (cardWidth * 16 / 152).rounded()) }
+    static func badgeSize(cardWidth: CGFloat) -> CGFloat { max(22, (cardWidth * 34 / 152).rounded()) }
+    static func cornerRadius(cardWidth: CGFloat) -> CGFloat { cardWidth < 130 ? 8 : 10 }
 }
 
-nonisolated enum StageTiltStyle: String, CaseIterable, Codable, Identifiable, Sendable {
-    case flat
-    case subtle
-    case native
-    case deep
+/// How the strip draws its windows. "Match macOS" uses Apple's look; otherwise the owner's choices apply.
+nonisolated struct StageStripStyle: Equatable, Sendable {
+    /// macOS turns the windows far but keeps their edges almost parallel (owner pick "More turn", 2026-12-13).
+    var tiltDegrees: Double = 48
+    /// macOS only grows a hovered set; it does not turn it toward you.
+    var hoverTiltDegrees: Double = 48
+    /// Owner pick "Grow more", 2026-12-13.
+    var hoverScale: CGFloat = 1.12
+    /// Back windows peek out toward the screen and up, never past the strip's outer edge.
+    var backWindowShift: CGFloat = 8
+    var hoverBackWindowShift: CGFloat = 8
+    /// Contrast of a set the pointer is not on; a hovered set always shows full color.
+    var windowContrast: Double = StageStripLook.defaultWindowContrast
 
-    var id: String { rawValue }
+    static let macOS = StageStripStyle()
 
-    var title: String {
-        switch self {
-        case .flat: "Flat"
-        case .subtle: "Subtle"
-        case .native: "Native"
-        case .deep: "Deep"
-        }
-    }
-
-    var degrees: Double {
-        switch self {
-        case .flat: 0
-        case .subtle: 12
-        case .native: 22
-        case .deep: 30
-        }
-    }
+    func tilt(hovered: Bool) -> Double { hovered ? hoverTiltDegrees : tiltDegrees }
+    func contrast(hovered: Bool) -> Double { hovered ? 1 : windowContrast }
+    func backShift(hovered: Bool) -> CGFloat { hovered ? hoverBackWindowShift : backWindowShift }
 }
 
-nonisolated enum StageStripStyle: String, CaseIterable, Codable, Identifiable, Sendable {
-    case nativeFloating
-    case compactRail
-    case flatMinimal
-    case compactStrip
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .nativeFloating: "Native Floating"
-        case .compactRail: "Compact Rail"
-        case .flatMinimal: "Flat Minimal"
-        case .compactStrip: "Compact Strip"
-        }
-    }
-
-    var summary: String {
-        switch self {
-        case .nativeFloating: "Tilted 3D window cards float directly on the wallpaper like macOS."
-        case .compactRail: "Compact dark edge rail with slimmer cards and app labels underneath."
-        case .flatMinimal: "Small flat 0° cards with no rail and a small corner app icon."
-        case .compactStrip: "High-density strip that fits up to 7-8 sets with more room for your active stage."
-        }
-    }
-
-    var cardScale: CGFloat {
-        switch self {
-        case .nativeFloating: 1.0
-        case .compactRail: 0.84
-        case .flatMinimal: 0.88
-        case .compactStrip: 0.78
-        }
-    }
-
-    var spacingScale: CGFloat {
-        switch self {
-        case .nativeFloating: 1.0
-        case .compactRail: 0.72
-        case .flatMinimal: 0.78
-        case .compactStrip: 0.62
-        }
-    }
-
-    var forcesFlatTilt: Bool { self == .flatMinimal }
-    var showsBackingRail: Bool { self == .compactRail }
-    var showsPersistentAppLabel: Bool { self == .compactRail }
-
-    func effectiveCardSize(base: StageCardSize) -> CGSize {
-        CGSize(width: (base.cardWidth * cardScale).rounded(), height: (base.cardHeight * cardScale).rounded())
-    }
-
-    func effectiveSpacing(base: StageCardSize) -> CGFloat {
-        max(8, (base.cardSpacing * spacingScale).rounded())
-    }
-
-    func effectiveBadgeSize(base: StageCardSize) -> CGFloat {
-        switch self {
-        case .nativeFloating: base.badgeSize
-        case .compactRail: max(20, (base.badgeSize * 0.70).rounded())
-        case .flatMinimal: max(18, (base.badgeSize * 0.62).rounded())
-        case .compactStrip: max(22, (base.badgeSize * 0.76).rounded())
-        }
-    }
-
-    func effectiveStripWidth(base: StageCardSize) -> CGFloat {
-        let cardW = effectiveCardSize(base: base).width
-        let horizontalChrome: CGFloat = showsBackingRail ? 28 : 34
-        return cardW + horizontalChrome
-    }
-}
-
-nonisolated enum StageStackStyle: String, CaseIterable, Codable, Identifiable, Sendable {
-    case fanned
-    case cascade
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .fanned: "Native Fanned"
-        case .cascade: "Cascade Deck"
-        }
-    }
-
-    var summary: String {
-        switch self {
-        case .fanned: "Windows sit fanned and tilted; hover straightens the set and aligns them."
-        case .cascade: "Windows offset like a card deck; hover spreads the stack and shows a title pill."
-        }
-    }
-}
-
-nonisolated enum StageMotionStyle: String, CaseIterable, Codable, Identifiable, Sendable {
-    case nativeGlide
-    case snappy
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .nativeGlide: "Native Glide (220 ms)"
-        case .snappy: "Snappy (140 ms)"
-        }
-    }
-
-    var flyDuration: TimeInterval {
-        switch self {
-        case .nativeGlide: 0.22
-        case .snappy: 0.14
-        }
-    }
-
-    var stripSlideDuration: TimeInterval {
-        switch self {
-        case .nativeGlide: 0.18
-        case .snappy: 0.12
-        }
-    }
+/// A card in the strip: its place in the stack and whether the pointer is on the strip.
+nonisolated struct StageStripSlot: Equatable, Sendable {
+    let index: Int
+    let count: Int
+    let isHovered: Bool
 }
 
 nonisolated enum StageMultiMonitorFallback: String, CaseIterable, Codable, Identifiable, Sendable {
@@ -264,15 +178,9 @@ nonisolated struct StageManagerConfig: Codable, Equatable, Sendable {
 
     var displays: [StageDisplayID: StageDisplayConfig] = [:]
     var groupingMode: StageGroupingMode = .oneAppAtATime
-    var stripStyle: StageStripStyle = .nativeFloating
-    var cardSize: StageCardSize = .standard
     var maxVisibleSets: Int = 5
-    var tiltStyle: StageTiltStyle = .native
-    var stackStyle: StageStackStyle = .fanned
-    var motionStyle: StageMotionStyle = .nativeGlide
-    var showAppBadges: Bool = true
-    var showTitlesOnHover: Bool = true
-    var showWindowCountBadge: Bool = true
+    /// Optional so configs saved before the strip could be resized still decode.
+    var stripCardWidth: CGFloat?
     var liveThumbnails: Bool = false
     var clickDesktopToShowDesktop: Bool = true
     var autoPauseForFullScreenAndGames: Bool = true
@@ -280,6 +188,19 @@ nonisolated struct StageManagerConfig: Codable, Equatable, Sendable {
     var multiMonitorFallback: StageMultiMonitorFallback = .cornerTuck
     var pinnedBundleIDs: [String] = []
     var excludedBundleIDs: [String] = []
+    /// Optional so older saved configs still decode. On: Apple's strip look, and only the strip size stays adjustable.
+    var matchesMacOS: Bool?
+    var stripWindowContrast: Double?
+
+    var cardWidth: CGFloat { StageStripLook.clampedCardWidth(stripCardWidth ?? StageStripLook.defaultCardWidth) }
+    var isMacOSLook: Bool { matchesMacOS ?? false }
+
+    var stripStyle: StageStripStyle {
+        guard !isMacOSLook else { return .macOS }
+        var style = StageStripStyle.macOS
+        style.windowContrast = stripWindowContrast ?? StageStripLook.defaultWindowContrast
+        return style
+    }
 
     func displayConfig(for displayID: StageDisplayID, name: String) -> StageDisplayConfig {
         if var existing = displays[displayID] {
@@ -297,6 +218,11 @@ nonisolated struct StageManagerConfig: Codable, Equatable, Sendable {
 
     mutating func clamped() {
         maxVisibleSets = min(max(maxVisibleSets, Self.minVisibleSets), Self.maxVisibleSetsLimit)
+        if let width = stripCardWidth { stripCardWidth = StageStripLook.clampedCardWidth(width) }
+        if let contrast = stripWindowContrast {
+            let range = StageStripLook.windowContrastRange
+            stripWindowContrast = min(max(contrast, range.lowerBound), range.upperBound)
+        }
         pinnedBundleIDs = Array(NSOrderedSet(array: pinnedBundleIDs).compactMap { $0 as? String })
         excludedBundleIDs = Array(NSOrderedSet(array: excludedBundleIDs).compactMap { $0 as? String })
     }

@@ -176,8 +176,17 @@ final class StageManagerTests: XCTestCase {
     func testAutoHideOverlapAndEdgeHoverRules() {
         let strip = CGRect(x: 6, y: 40, width: 192, height: 960)
         let clearWin = CGRect(x: 240, y: 80, width: 1200, height: 800)
-        let overlapWin = CGRect(x: 80, y: 80, width: 1200, height: 800)
+        let overlapWin = CGRect(x: 20, y: 40, width: 1200, height: 960)
+        let partWin = CGRect(x: 80, y: 40, width: 1200, height: 960)
+        let topHalf = CGRect(x: 0, y: 40, width: 1200, height: 480)
+        let bottomHalf = CGRect(x: 0, y: 520, width: 1200, height: 480)
 
+        XCTAssertFalse(StageManagerRules.shouldHideStrip(activeWindowFrames: [partWin], stripFrame: strip, autoHide: .smartOverlap,
+                                                         isPointerAtEdge: false, isHoveringStrip: false, isDraggingWindowOverEdge: false))
+        XCTAssertFalse(StageManagerRules.shouldHideStrip(activeWindowFrames: [topHalf], stripFrame: strip, autoHide: .smartOverlap,
+                                                         isPointerAtEdge: false, isHoveringStrip: false, isDraggingWindowOverEdge: false))
+        XCTAssertTrue(StageManagerRules.shouldHideStrip(activeWindowFrames: [topHalf, bottomHalf], stripFrame: strip, autoHide: .smartOverlap,
+                                                        isPointerAtEdge: false, isHoveringStrip: false, isDraggingWindowOverEdge: false))
         XCTAssertFalse(StageManagerRules.shouldHideStrip(activeWindowFrames: [clearWin], stripFrame: strip, autoHide: .smartOverlap,
                                                          isPointerAtEdge: false, isHoveringStrip: false, isDraggingWindowOverEdge: false))
         XCTAssertTrue(StageManagerRules.shouldHideStrip(activeWindowFrames: [overlapWin], stripFrame: strip, autoHide: .smartOverlap,
@@ -190,6 +199,14 @@ final class StageManagerTests: XCTestCase {
                                                         isPointerAtEdge: false, isHoveringStrip: false, isDraggingWindowOverEdge: false))
     }
 
+    func testOnlyTitleBarPressMovesAWindow() {
+        let window = CGRect(x: 100, y: 100, width: 800, height: 600)
+        XCTAssertTrue(StageManagerRules.isTitleBarPress(CGPoint(x: 400, y: 120), windowFrame: window))
+        XCTAssertFalse(StageManagerRules.isTitleBarPress(CGPoint(x: 400, y: 101), windowFrame: window), "top resize edge")
+        XCTAssertFalse(StageManagerRules.isTitleBarPress(CGPoint(x: 102, y: 120), windowFrame: window), "left resize edge")
+        XCTAssertFalse(StageManagerRules.isTitleBarPress(CGPoint(x: 400, y: 500), windowFrame: window), "window body")
+    }
+
     func testAppKitAndAXCoordinateRoundTrip() {
         let rect = CGRect(x: -1440, y: 200, width: 900, height: 640)
         let primaryMaxY: CGFloat = 1080
@@ -198,23 +215,64 @@ final class StageManagerTests: XCTestCase {
         XCTAssertEqual(back, rect)
     }
 
-    func testStripStylesStackStylesAndMotionDefaultsMatchOwnerPicks() {
-        let config = StageManagerConfig()
-        XCTAssertEqual(config.stripStyle, .nativeFloating)
-        XCTAssertEqual(config.stackStyle, .fanned)
-        XCTAssertEqual(config.motionStyle, .nativeGlide)
-        XCTAssertEqual(StageStripStyle.allCases, [.nativeFloating, .compactRail, .flatMinimal, .compactStrip])
-        XCTAssertEqual(StageStackStyle.allCases, [.fanned, .cascade])
-        XCTAssertEqual(StageMotionStyle.allCases, [.nativeGlide, .snappy])
-        XCTAssertEqual(StageMotionStyle.nativeGlide.flyDuration, 0.22, accuracy: 0.001)
-        XCTAssertEqual(StageMotionStyle.snappy.flyDuration, 0.14, accuracy: 0.001)
+    func testStripWidthIsClampedAndOldConfigsStillDecode() throws {
+        XCTAssertEqual(StageManagerConfig().cardWidth, StageStripLook.defaultCardWidth)
 
-        // Compact Rail and Compact Strip are slimmer than Native Floating.
-        let nativeWidth = StageStripStyle.nativeFloating.effectiveStripWidth(base: .standard)
-        XCTAssertLessThan(StageStripStyle.compactRail.effectiveStripWidth(base: .standard), nativeWidth)
-        XCTAssertLessThan(StageStripStyle.compactStrip.effectiveStripWidth(base: .standard), nativeWidth)
-        XCTAssertTrue(StageStripStyle.flatMinimal.forcesFlatTilt)
-        XCTAssertTrue(StageStripStyle.compactRail.showsBackingRail)
+        var config = StageManagerConfig()
+        config.stripCardWidth = 10
+        config.clamped()
+        XCTAssertEqual(config.cardWidth, StageStripLook.cardWidthRange.lowerBound)
+        config.stripCardWidth = 900
+        config.clamped()
+        XCTAssertEqual(config.cardWidth, StageStripLook.cardWidthRange.upperBound)
+
+        // A config saved before the one-look change still has its display enables, so they must survive.
+        let old = #"{"displays":{"d1":{"displayID":"d1","lastKnownName":"Studio","isEnabled":true,"stripEdge":"right","autoHide":"smartOverlap","reserveStripSpace":false}},"groupingMode":"oneAppAtATime","stripStyle":"compactRail","cardSize":"large","maxVisibleSets":6,"tiltStyle":"deep","stackStyle":"cascade","motionStyle":"snappy","showAppBadges":true,"showTitlesOnHover":true,"showWindowCountBadge":true,"liveThumbnails":true,"clickDesktopToShowDesktop":true,"autoPauseForFullScreenAndGames":true,"automaticCrossMonitorHandoff":true,"multiMonitorFallback":"cornerTuck","pinnedBundleIDs":[],"excludedBundleIDs":[]}"#
+        let decoded = try JSONDecoder().decode(StageManagerConfig.self, from: Data(old.utf8))
+        XCTAssertEqual(decoded.displays["d1"]?.isEnabled, true)
+        XCTAssertEqual(decoded.displays["d1"]?.stripEdge, .right)
+        XCTAssertEqual(decoded.maxVisibleSets, 6)
+        XCTAssertNil(decoded.stripCardWidth)
+    }
+
+    func testStripFrameGrowsWithCardWidthAndHugsItsEdge() {
+        let visible = CGRect(x: 0, y: 0, width: 1728, height: 1080)
+        let small = StageStripLook.stripWidth(cardWidth: 100)
+        let large = StageStripLook.stripWidth(cardWidth: 200)
+        XCTAssertLessThan(small, large)
+        XCTAssertEqual(StageStripLook.cardSize(width: 152).height, 82)
+        XCTAssertGreaterThan(visible.width, large)
+    }
+
+    func testMatchMacOSOverridesStripLook() throws {
+        var saved = StageManagerConfig()
+        saved.maxVisibleSets = 6
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(saved)) as? [String: Any])
+        json["matchesMacOS"] = nil
+        json["stripWindowContrast"] = nil
+        let old = try JSONDecoder().decode(StageManagerConfig.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertEqual(old.maxVisibleSets, 6)
+        XCTAssertEqual(old.stripStyle.windowContrast, 0.85)
+
+        var config = StageManagerConfig()
+        config.stripWindowContrast = 0.1
+        config.clamped()
+        XCTAssertEqual(config.stripStyle.windowContrast, 0.4)
+        XCTAssertEqual(config.stripStyle.contrast(hovered: true), 1)
+        config.matchesMacOS = true
+        XCTAssertEqual(config.stripStyle, .macOS)
+        XCTAssertEqual(config.stripStyle.tilt(hovered: true), config.stripStyle.tilt(hovered: false))
+    }
+
+    func testFlyingWindowLandsOnItsCardSpot() {
+        let slot = CGRect(x: 10, y: 200, width: 152, height: 124)
+        let tall = StageStripLook.windowFrame(inSlot: slot, windowSize: CGSize(width: 400, height: 800), edge: .left)
+        XCTAssertEqual(tall, CGRect(x: 10, y: 200, width: 62, height: 124))
+        let wide = StageStripLook.windowFrame(inSlot: slot, windowSize: CGSize(width: 1520, height: 760), edge: .left)
+        XCTAssertEqual(wide, CGRect(x: 10, y: 200, width: 152, height: 76))
+        let rightStrip = StageStripLook.windowFrame(inSlot: slot, windowSize: CGSize(width: 600, height: 800), edge: .right)
+        XCTAssertEqual(rightStrip, CGRect(x: 69, y: 200, width: 93, height: 124))
+        XCTAssertEqual(StageStripLook.windowFrame(inSlot: slot, windowSize: .zero, edge: .left), slot)
     }
 
     @MainActor
