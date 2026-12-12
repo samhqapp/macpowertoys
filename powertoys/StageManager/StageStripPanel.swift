@@ -358,28 +358,32 @@ private struct StageStripCard: View {
     }
 
     private var windowStack: some View {
-        let offset = isHovered ? StageStripLook.hoverBackWindowOffset : StageStripLook.backWindowOffset
+        let shift = isHovered ? StageStripLook.hoverBackWindowShift : StageStripLook.backWindowShift
         let backCount = min(set.windowCount, 3) - 1
         return ZStack {
             ForEach(Array(stride(from: backCount, through: 1, by: -1)), id: \.self) { depth in
-                let inset = CGFloat(depth) * 8
                 windowImage(thumbnail(depth))
-                    .frame(width: cardSize.width - inset, height: cardSize.height - inset)
-                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                    .offset(x: sign * offset.width * CGFloat(depth), y: offset.height * CGFloat(depth))
+                    .brightness(-StageStripLook.backWindowDimming * Double(depth))
+                    .offset(x: (depth == 1 ? sign : -sign) * shift)
             }
             windowImage(thumbnail(0))
-                .frame(width: cardSize.width, height: cardSize.height)
-                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         }
+        .frame(width: cardSize.width, height: cardSize.height)
     }
 
+    /// Windows sit on the slot's outer bottom corner, so the app icon always hangs off the window itself.
+    private var windowAlignment: Alignment { edge == .left ? .bottomLeading : .bottomTrailing }
+
+    /// Fits the window at its own shape inside the card slot, never cropped or stretched.
     @ViewBuilder
     private func windowImage(_ image: NSImage?) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         if let image {
             Image(nsImage: image)
                 .resizable()
-                .aspectRatio(contentMode: .fill)
+                .aspectRatio(contentMode: .fit)
+                .clipShape(shape)
+                .frame(width: cardSize.width, height: cardSize.height, alignment: windowAlignment)
         } else {
             ZStack {
                 SamLinearColor.window
@@ -388,6 +392,9 @@ private struct StageStripCard: View {
                     .interpolation(.high)
                     .frame(width: badgeSize, height: badgeSize)
             }
+            .aspectRatio(StageStripLook.placeholderWindowAspect, contentMode: .fit)
+            .clipShape(shape)
+            .frame(width: cardSize.width, height: cardSize.height, alignment: windowAlignment)
         }
     }
 }
