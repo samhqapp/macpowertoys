@@ -446,6 +446,12 @@ nonisolated enum StageManagerRules {
             && point.y <= frame.minY + titleBarDepth
     }
 
+    /// A title-bar double-click zoomed the window to the screen's full width, so it now sits under the strip.
+    static func isZoomedOverStrip(_ frame: CGRect, visibleFrame: CGRect, stripFrame: CGRect) -> Bool {
+        let zoomTolerance: CGFloat = 24
+        return frame.width >= visibleFrame.width - zoomTolerance && frame.intersects(stripFrame)
+    }
+
     /// Like macOS, a window may overlap the strip; it hides once less than about 18% is still uncovered
     /// (owner: "when 20% or 15% of it is left", 2026-12-13).
     static let smartHideCoverage = 0.82
