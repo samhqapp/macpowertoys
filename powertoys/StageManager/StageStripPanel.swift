@@ -260,12 +260,23 @@ private struct StageStripResizeHandle: View {
     let edge: StageStripEdge
     let service: StageManagerService
     @State private var dragStart: (mouseX: CGFloat, width: CGFloat)?
+    @State private var isHovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Color.clear
             .frame(width: StageStripLook.resizeHandleWidth)
             .frame(maxHeight: .infinity)
+            .overlay {
+                Capsule()
+                    .fill(SamLinearColor.quietKnob)
+                    .shadow(color: SamLinearColor.quietKnobShadow, radius: 2, y: 1)
+                    .frame(width: StageStripLook.grabberSize.width, height: StageStripLook.grabberSize.height)
+                    .opacity(isHovered || dragStart != nil ? 1 : 0)
+                    .animation(reduceMotion ? nil : .easeOut(duration: StageStripLook.hoverDuration), value: isHovered || dragStart != nil)
+            }
             .contentShape(Rectangle())
+            .onHover { isHovered = $0 }
             .pointerStyle(.columnResize)
             .gesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .global)
