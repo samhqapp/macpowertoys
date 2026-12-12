@@ -19,6 +19,8 @@ final class StageManagerService {
     private(set) var displayStates: [StageDisplayID: StageDisplayState] = [:]
     private(set) var dropHighlightedDisplayID: StageDisplayID?
     private(set) var pausedByFullScreenDisplayIDs: Set<StageDisplayID> = []
+    /// The set whose window is still flying into the strip; its card stays hidden until the window lands.
+    private(set) var landingSetID: UUID?
 
     let displayTracker = StageDisplayTracker()
     let thumbnails = StageThumbnailStore()
@@ -234,24 +236,36 @@ final class StageManagerService {
         guard isRunning, !isPaused, !isTransitioning else { return }
         guard var state = displayStates[displayID],
               let plan = StageManagerRules.switchToSet(setID: setID, state: &state) else { return }
-        displayStates[displayID] = state
-        Task { await executeTransition(plan) }
+        beginTransition(plan, state: state, from: stripSlot(of: setID, on: displayID))
     }
 
     func addSetToCurrentStage(setID: UUID, on displayID: StageDisplayID) {
         guard isRunning, !isPaused, !isTransitioning else { return }
         guard var state = displayStates[displayID],
               let plan = StageManagerRules.mergeIntoActiveStage(sourceSetID: setID, state: &state) else { return }
-        displayStates[displayID] = state
-        Task { await executeTransition(plan) }
+        beginTransition(plan, state: state, from: stripSlot(of: setID, on: displayID))
     }
 
     func toggleDesktopReveal(on displayID: StageDisplayID) {
         guard isRunning, !isPaused, !isTransitioning else { return }
         guard var state = displayStates[displayID],
               let plan = StageManagerRules.toggleDesktopReveal(state: &state) else { return }
-        displayStates[displayID] = state
-        Task { await executeTransition(plan) }
+        beginTransition(plan, state: state, from: nil)
+    }
+
+    /// The card a set sits in right now, read before the switch reorders the strip.
+    private func stripSlot(of setID: UUID, on displayID: StageDisplayID) -> StageStripSlot? {
+        let recent = recentSets(for: displayID)
+        guard let index = recent.firstIndex(where: { $0.id == setID }) else { return nil }
+        return StageStripSlot(index: index, count: min(recent.count, config.maxVisibleSets),
+                              isHovered: stripControllers[displayID]?.isPointerHovering ?? false)
+    }
+
+    /// The strip reorders at once, so the outgoing card hides in the same update; it shows when its window lands.
+    private func beginTransition(_ plan: StageTransitionPlan, state: StageDisplayState, from slot: StageStripSlot?) {
+        landingSetID = plan.outgoingSet?.id
+        displayStates[plan.displayID] = state
+        Task { await executeTransition(plan, incomingSlot: slot) }
     }
 
     func cycleStageOnCurrentMonitor(forward: Bool) {
@@ -505,8 +519,7 @@ final class StageManagerService {
                 scheduleReconcile(debounceMilliseconds: 100)
                 return
             }
-            displayStates[displayID] = state
-            await executeTransition(plan)
+            beginTransition(plan, state: state, from: nil)
         }
     }
 
@@ -688,8 +701,11 @@ final class StageManagerService {
         }
     }
 
-    private func executeTransition(_ plan: StageTransitionPlan) async {
-        guard let display = displayTracker.display(for: plan.displayID) else { return }
+    private func executeTransition(_ plan: StageTransitionPlan, incomingSlot: StageStripSlot?) async {
+        guard let display = displayTracker.display(for: plan.displayID) else {
+            landingSetID = nil
+            return
+        }
         let cfg = config.displayConfig(for: display.id, name: display.name)
         isTransitioning = true
         defer {
@@ -701,26 +717,48 @@ final class StageManagerService {
         let primaryMaxY = StageDisplayTracker.primaryScreenMaxY
         let stripCtrl = stripController(for: display.id)
         let recentList = recentSets(for: display.id)
+        let visibleCount = max(1, min(recentList.count, config.maxVisibleSets))
+        let flyTime = SamMotion.reducesMotion ? StageStripLook.reducedFlyDuration : StageStripLook.flyDuration
+        let flightStart = ContinuousClock.now
+        var incomingFlies = false
 
-        // 1. Capture crisp snapshot of outgoing lead window BEFORE parking, then fly it into the strip!
-        if let outgoing = plan.outgoingSet,
-           let leadID = outgoing.windowIDs.first,
-           let leadInfo = byID[leadID] {
-            let snapshot = await thumbnails.capture(windowID: leadID, force: true)
-            let startAppKit = StageDisplayTracker.axToAppKit(leadInfo.frame, primaryMaxY: primaryMaxY)
-            let slotIndex = recentList.firstIndex(where: { $0.id == outgoing.id }) ?? 0
-            let endAppKit = stripCtrl.cardAppKitFrame(
-                at: slotIndex,
-                visibleCount: min(max(1, recentList.count), config.maxVisibleSets),
-                cardWidth: stripCardWidth
+        // 1. The incoming window leaves the card it sat in (read before the strip reordered), so nothing jumps.
+        if let incoming = plan.incomingSet,
+           let leadID = incoming.windowIDs.first,
+           let targetAXFrame = parkingEngine.parkedRecord(for: leadID)?.originalFrame ?? byID[leadID]?.frame,
+           let cachedImage = thumbnails.cgImage(for: leadID) {
+            let slot = incomingSlot ?? StageStripSlot(index: 0, count: visibleCount, isHovered: false)
+            flyAnimator.animate(
+                image: cachedImage,
+                stageFrame: StageDisplayTracker.axToAppKit(targetAXFrame, primaryMaxY: primaryMaxY),
+                stripSlot: stripCtrl.cardAppKitFrame(at: slot.index, visibleCount: slot.count, cardWidth: stripCardWidth),
+                isHovered: slot.isHovered, on: display, edge: cfg.stripEdge, isEnteringStrip: false
             )
-            if let snapshot {
-                flyAnimator.animate(image: snapshot, from: startAppKit, to: endAppKit, on: display,
-                                    edge: cfg.stripEdge, isEnteringStrip: true)
-            }
+            incomingFlies = true
         }
 
-        // 2. Park outgoing windows (Smart Hybrid: instant hideApp for single-monitor apps, fallback for shared apps).
+        // 2. The outgoing window flies into its new card, which stays hidden until it lands.
+        if let outgoing = plan.outgoingSet,
+           let leadID = outgoing.windowIDs.first,
+           let leadInfo = byID[leadID],
+           let snapshot = await thumbnails.capture(windowID: leadID, force: true) {
+            let slotIndex = recentList.firstIndex(where: { $0.id == outgoing.id }) ?? 0
+            flyAnimator.animate(
+                image: snapshot,
+                stageFrame: StageDisplayTracker.axToAppKit(leadInfo.frame, primaryMaxY: primaryMaxY),
+                stripSlot: stripCtrl.cardAppKitFrame(at: slotIndex, visibleCount: visibleCount, cardWidth: stripCardWidth),
+                isHovered: false, on: display, edge: cfg.stripEdge, isEnteringStrip: true
+            )
+            let landingID = outgoing.id
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(flyTime))
+                if self?.landingSetID == landingID { self?.landingSetID = nil }
+            }
+        } else {
+            landingSetID = nil
+        }
+
+        // 3. Park outgoing windows (Smart Hybrid: instant hideApp for single-monitor apps, fallback for shared apps).
         let windowsToPark = plan.parkWindowIDs.compactMap { byID[$0] }
         if !windowsToPark.isEmpty {
             let methods = StageManagerRules.parkingMethods(
@@ -734,23 +772,11 @@ final class StageManagerService {
             await parkingEngine.park(windows: windowsToPark, methods: methods, displayID: display.id)
         }
 
-        // 3. Fly incoming lead window smoothly OUT of the strip to its target stage frame, then unpark!
-        if let incoming = plan.incomingSet,
-           let leadID = incoming.windowIDs.first {
-            let targetAXFrame = parkingEngine.parkedRecord(for: leadID)?.originalFrame ?? byID[leadID]?.frame
-            if let targetAXFrame, let cachedImage = thumbnails.cgImage(for: leadID) {
-                let startAppKit = stripCtrl.cardAppKitFrame(
-                    at: 0,
-                    visibleCount: max(1, recentList.count),
-                    cardWidth: stripCardWidth
-                )
-                let endAppKit = StageDisplayTracker.axToAppKit(targetAXFrame, primaryMaxY: primaryMaxY)
-                flyAnimator.animate(image: cachedImage, from: startAppKit, to: endAppKit, on: display,
-                                    edge: cfg.stripEdge, isEnteringStrip: false)
-                // The real window comes back under the flying snapshot as it lands, so the two never show apart.
-                let landing = SamMotion.reducesMotion ? StageStripLook.reducedFlyDuration : StageStripLook.flyDuration * 0.75
-                try? await Task.sleep(for: .seconds(landing))
-            }
+        // 4. The real window comes back under the flying snapshot as it lands, so the two never show apart.
+        if incomingFlies {
+            let landing = SamMotion.reducesMotion ? flyTime : flyTime * 0.75
+            let left = Duration.seconds(landing) - (ContinuousClock.now - flightStart)
+            if left > .zero { try? await Task.sleep(for: left) }
         }
 
         if !plan.showWindowIDs.isEmpty {

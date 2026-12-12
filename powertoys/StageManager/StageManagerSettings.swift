@@ -44,8 +44,8 @@ nonisolated enum StageGroupingMode: String, CaseIterable, Codable, Identifiable,
 
     var title: String {
         switch self {
-        case .oneAppAtATime: "All Windows of App"
-        case .oneWindowAtATime: "One Window at a Time"
+        case .oneAppAtATime: "All at Once"
+        case .oneWindowAtATime: "One at a Time"
         }
     }
 }
@@ -67,15 +67,21 @@ nonisolated enum StageStripLook {
     /// The bar that shows mid-edge while the pointer is on the resize edge (owner pick: "Grabber on hover").
     static let grabberSize = CGSize(width: 4, height: 44)
 
-    /// macOS turns the windows far but keeps their edges almost parallel: the far edge is only ~4% shorter.
-    static let tiltDegrees: Double = 40
-    static let hoverTiltDegrees: Double = 30
+    /// macOS turns the windows far but keeps their edges almost parallel (owner pick "More turn", 2026-12-13).
+    static let tiltDegrees: Double = 48
+    static let hoverTiltDegrees: Double = 36
     static let hoverScale: CGFloat = 1.04
     static let perspective: CGFloat = 0.1
     /// Back windows keep their full size and peek out on alternate sides of the front one.
     static let backWindowShift: CGFloat = 10
     static let hoverBackWindowShift: CGFloat = 14
     static let backWindowDimming: Double = 0.08
+    static let shadowOpacity: Float = 0.32
+    static let hoverShadowOpacity: Float = 0.45
+    static let shadowRadius: CGFloat = 10
+    static let hoverShadowRadius: CGFloat = 16
+    static let shadowDrop: CGFloat = 5
+    static let hoverShadowDrop: CGFloat = 8
 
     /// Switch: windows fly between the stage and the strip on an ease-in-out curve (owner pick, 2026-12-13).
     static let flyDuration: TimeInterval = 0.45
@@ -93,10 +99,27 @@ nonisolated enum StageStripLook {
         CGSize(width: width, height: (width * cardAspect).rounded())
     }
 
+    /// Where a window sits in its card slot: fitted at its own shape on the slot's outer bottom corner.
+    /// AppKit coordinates, so the bottom is `minY`.
+    static func windowFrame(inSlot slot: CGRect, windowSize: CGSize, edge: StageStripEdge) -> CGRect {
+        guard windowSize.width > 0, windowSize.height > 0 else { return slot }
+        let scale = min(slot.width / windowSize.width, slot.height / windowSize.height)
+        let size = CGSize(width: windowSize.width * scale, height: windowSize.height * scale)
+        return CGRect(x: edge == .left ? slot.minX : slot.maxX - size.width, y: slot.minY,
+                      width: size.width, height: size.height)
+    }
+
     static func stripWidth(cardWidth: CGFloat) -> CGFloat { cardWidth + stripChrome }
     static func spacing(cardWidth: CGFloat) -> CGFloat { max(8, (cardWidth * 16 / 152).rounded()) }
     static func badgeSize(cardWidth: CGFloat) -> CGFloat { max(22, (cardWidth * 34 / 152).rounded()) }
     static func cornerRadius(cardWidth: CGFloat) -> CGFloat { cardWidth < 130 ? 8 : 10 }
+}
+
+/// A card in the strip: its place in the stack and whether the pointer is on the strip.
+nonisolated struct StageStripSlot: Equatable, Sendable {
+    let index: Int
+    let count: Int
+    let isHovered: Bool
 }
 
 nonisolated enum StageMultiMonitorFallback: String, CaseIterable, Codable, Identifiable, Sendable {

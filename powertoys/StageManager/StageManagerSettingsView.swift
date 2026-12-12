@@ -121,11 +121,11 @@ struct StageManagerSettingsView: View {
             if let display = activeDisplay {
                 let dConfig = service.displayConfig(for: display)
                 SamLinearAppletRow(
-                    "Enable on \(display.name)",
-                    detail: display.isMain ? "Main display · \(Int(display.frame.width))×\(Int(display.frame.height))" : "\(Int(display.frame.width))×\(Int(display.frame.height))",
+                    "Stage Manager",
+                    detail: "Arranges your recent windows on \(display.name) into a single strip for less clutter and quick access.",
                     systemImage: "display"
                 ) {
-                    Toggle("Enable on \(display.name)", isOn: Binding(
+                    Toggle("Stage Manager on \(display.name)", isOn: Binding(
                         get: { dConfig.isEnabled },
                         set: { service.toggleDisplay(display, enabled: $0) }
                     ))
@@ -135,6 +135,27 @@ struct StageManagerSettingsView: View {
                 }
 
                 if dConfig.isEnabled {
+                    SamLinearAppletRow(
+                        "Show recent apps in Stage Manager",
+                        detail: dConfig.autoHide == .alwaysHide ? "The strip shows when you move the pointer to the screen edge." : nil,
+                        systemImage: "rectangle.leftthird.inset.filled"
+                    ) {
+                        Toggle("Show recent apps in Stage Manager", isOn: Binding(
+                            get: { dConfig.autoHide != .alwaysHide },
+                            set: { show in setAutoHide(show ? .smartOverlap : .alwaysHide, for: display) }
+                        ))
+                        .toggleStyle(SamLinearSwitchStyle())
+                        .labelsHidden()
+                    }
+
+                    SamLinearAppletRow("Show windows from an application", systemImage: "macwindow.on.rectangle") {
+                        SamLinearSelect(
+                            choices: StageGroupingMode.allCases.map { ($0, $0.title) },
+                            selection: configBinding(\.groupingMode),
+                            accessibilityLabel: "Show windows from an application"
+                        )
+                    }
+
                     SamLinearAppletRow("Strip edge", systemImage: "sidebar.left") {
                         SamLinearSegmented(
                             choices: StageStripEdge.allCases.map { ($0, $0.title) },
@@ -144,13 +165,19 @@ struct StageManagerSettingsView: View {
                         )
                     }
 
-                    SamLinearAppletRow("Auto-hide strip", detail: dConfig.autoHide.summary, systemImage: "eye.slash") {
-                        SamLinearSegmented(
-                            choices: StageAutoHideMode.allCases.map { ($0, $0.title) },
-                            selection: displayBinding(for: display, keyPath: \.autoHide),
-                            accessibilityLabel: "Auto-hide strip",
-                            sizing: .fitted
-                        )
+                    if dConfig.autoHide != .alwaysHide {
+                        SamLinearAppletRow(
+                            "Hide strip when a window covers it",
+                            detail: "Slides the strip away while the active window overlaps it.",
+                            systemImage: "eye.slash"
+                        ) {
+                            Toggle("Hide strip when a window covers it", isOn: Binding(
+                                get: { dConfig.autoHide == .smartOverlap },
+                                set: { setAutoHide($0 ? .smartOverlap : .alwaysShow, for: display) }
+                            ))
+                            .toggleStyle(SamLinearSwitchStyle())
+                            .labelsHidden()
+                        }
                     }
 
                     if dConfig.autoHide == .alwaysShow {
@@ -214,14 +241,6 @@ struct StageManagerSettingsView: View {
 
     private var behaviorSection: some View {
         SamLinearAppletSection("Behavior", systemImage: "gearshape") {
-            SamLinearAppletRow("Window grouping", systemImage: "macwindow.on.rectangle") {
-                SamLinearSelect(
-                    choices: StageGroupingMode.allCases.map { ($0, $0.title) },
-                    selection: configBinding(\.groupingMode),
-                    accessibilityLabel: "Window grouping"
-                )
-            }
-
             toggleRow(
                 "Click wallpaper to show desktop",
                 detail: "Click empty wallpaper on a managed display to clear the active stage; click again to bring it back.",
@@ -327,6 +346,10 @@ struct StageManagerSettingsView: View {
             get: { service.config[keyPath: keyPath] },
             set: { newValue in service.updateConfig { $0[keyPath: keyPath] = newValue } }
         )
+    }
+
+    private func setAutoHide(_ mode: StageAutoHideMode, for display: StageConnectedDisplay) {
+        displayBinding(for: display, keyPath: \.autoHide).wrappedValue = mode
     }
 
     private func displayBinding<Value>(
