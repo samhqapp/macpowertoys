@@ -235,6 +235,7 @@ private struct StageStripView: View {
                     thumbnails: service.thumbnails,
                     isHovered: hoveredSetID == set.id,
                     isLanding: service.landingSetID == set.id,
+                    style: service.config.stripStyle,
                     onActivate: {
                         if NSEvent.modifierFlags.contains(.shift) {
                             service.addSetToCurrentStage(setID: set.id, on: displayID)
@@ -299,7 +300,7 @@ private struct StageStripResizeHandle: View {
 }
 
 /// One window set, drawn like macOS Stage Manager: the windows lean in toward the screen with a soft shadow,
-/// the app icon hangs off the outer bottom corner, and hover straightens and slightly grows the set.
+/// the app icon hangs off the outer bottom corner, and hover only grows the set a little, like macOS.
 private struct StageStripCard: View {
     let set: StageSet
     let cardSize: CGSize
@@ -308,6 +309,7 @@ private struct StageStripCard: View {
     let isHovered: Bool
     /// Its window is still flying in; the card shows the moment it lands.
     let isLanding: Bool
+    let style: StageStripStyle
     let onActivate: () -> Void
     let onAddToStage: () -> Void
     let onPinApp: () -> Void
@@ -328,7 +330,7 @@ private struct StageStripCard: View {
         ZStack(alignment: edge == .left ? .bottomLeading : .bottomTrailing) {
             windowStack
                 .rotation3DEffect(
-                    .degrees(sign * (isHovered ? StageStripLook.hoverTiltDegrees : StageStripLook.tiltDegrees)),
+                    .degrees(sign * style.tilt(hovered: isHovered)),
                     axis: (x: 0, y: 1, z: 0),
                     anchor: edge == .left ? .leading : .trailing,
                     perspective: StageStripLook.perspective
@@ -336,6 +338,7 @@ private struct StageStripCard: View {
                 .shadow(color: .black.opacity(Double(isHovered ? StageStripLook.hoverShadowOpacity : StageStripLook.shadowOpacity)),
                         radius: isHovered ? StageStripLook.hoverShadowRadius : StageStripLook.shadowRadius,
                         y: isHovered ? StageStripLook.hoverShadowDrop : StageStripLook.shadowDrop)
+                .opacity(style.windowOpacity)
 
             Image(nsImage: appIcon)
                 .resizable()
@@ -345,7 +348,7 @@ private struct StageStripCard: View {
                 .offset(x: sign * -badgeSize / 4, y: badgeSize / 4)
         }
         .frame(width: cardSize.width, height: cardSize.height)
-        .scaleEffect(isHovered ? StageStripLook.hoverScale : 1, anchor: edge == .left ? .leading : .trailing)
+        .scaleEffect(isHovered ? style.hoverScale : 1, anchor: edge == .left ? .leading : .trailing)
         .opacity(isLanding ? 0 : 1)
         .transaction(value: isLanding) { $0.animation = nil }
         .contentShape(Rectangle())
@@ -365,13 +368,14 @@ private struct StageStripCard: View {
     }
 
     private var windowStack: some View {
-        let shift = isHovered ? StageStripLook.hoverBackWindowShift : StageStripLook.backWindowShift
+        let shift = style.backShift(hovered: isHovered)
         let backCount = min(set.windowCount, 3) - 1
         return ZStack {
+            // Every window shares the outer bottom corner; back ones step toward the screen and up, so none sticks out.
             ForEach(Array(stride(from: backCount, through: 1, by: -1)), id: \.self) { depth in
                 windowImage(thumbnail(depth))
                     .brightness(-StageStripLook.backWindowDimming * Double(depth))
-                    .offset(x: (depth == 1 ? sign : -sign) * shift)
+                    .offset(x: sign * shift * CGFloat(depth), y: -shift / 2 * CGFloat(depth))
             }
             windowImage(thumbnail(0))
         }

@@ -720,21 +720,24 @@ final class StageManagerService {
         let visibleCount = max(1, min(recentList.count, config.maxVisibleSets))
         let flyTime = SamMotion.reducesMotion ? StageStripLook.reducedFlyDuration : StageStripLook.flyDuration
         let flightStart = ContinuousClock.now
-        var incomingFlies = false
+        let style = config.stripStyle
+        let reservesSpace = cfg.reserveStripSpace && cfg.autoHide == .alwaysShow
+        var landingCopy: CALayer?
 
         // 1. The incoming window leaves the card it sat in (read before the strip reordered), so nothing jumps.
         if let incoming = plan.incomingSet,
            let leadID = incoming.windowIDs.first,
-           let targetAXFrame = parkingEngine.parkedRecord(for: leadID)?.originalFrame ?? byID[leadID]?.frame,
+           let savedAXFrame = parkingEngine.parkedRecord(for: leadID)?.originalFrame ?? byID[leadID]?.frame,
            let cachedImage = thumbnails.cgImage(for: leadID) {
             let slot = incomingSlot ?? StageStripSlot(index: 0, count: visibleCount, isHovered: false)
-            flyAnimator.animate(
+            let targetAXFrame = reservesSpace ? reservedFrame(for: savedAXFrame, on: display, cfg: cfg) : savedAXFrame
+            landingCopy = flyAnimator.animate(
                 image: cachedImage,
                 stageFrame: StageDisplayTracker.axToAppKit(targetAXFrame, primaryMaxY: primaryMaxY),
                 stripSlot: stripCtrl.cardAppKitFrame(at: slot.index, visibleCount: slot.count, cardWidth: stripCardWidth),
-                isHovered: slot.isHovered, on: display, edge: cfg.stripEdge, isEnteringStrip: false
+                isHovered: slot.isHovered, style: style, on: display, edge: cfg.stripEdge,
+                isEnteringStrip: false, holdsAtEnd: true
             )
-            incomingFlies = true
         }
 
         // 2. The outgoing window flies into its new card, which stays hidden until it lands.
@@ -747,13 +750,11 @@ final class StageManagerService {
                 image: snapshot,
                 stageFrame: StageDisplayTracker.axToAppKit(leadInfo.frame, primaryMaxY: primaryMaxY),
                 stripSlot: stripCtrl.cardAppKitFrame(at: slotIndex, visibleCount: visibleCount, cardWidth: stripCardWidth),
-                isHovered: false, on: display, edge: cfg.stripEdge, isEnteringStrip: true
+                isHovered: false, style: style, on: display, edge: cfg.stripEdge, isEnteringStrip: true,
+                onLanded: { [weak self, landingID = outgoing.id] in
+                    if self?.landingSetID == landingID { self?.landingSetID = nil }
+                }
             )
-            let landingID = outgoing.id
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .seconds(flyTime))
-                if self?.landingSetID == landingID { self?.landingSetID = nil }
-            }
         } else {
             landingSetID = nil
         }
@@ -772,38 +773,61 @@ final class StageManagerService {
             await parkingEngine.park(windows: windowsToPark, methods: methods, displayID: display.id)
         }
 
-        // 4. The real window comes back under the flying snapshot as it lands, so the two never show apart.
-        if incomingFlies {
-            let landing = SamMotion.reducesMotion ? flyTime : flyTime * 0.75
-            let left = Duration.seconds(landing) - (ContinuousClock.now - flightStart)
+        // 4. The copy lands and holds still; the real window comes back under it, then the copy goes.
+        //    Showing the window mid-flight let the still-moving copy slide over it, which read as a jump.
+        if landingCopy != nil {
+            let left = Duration.seconds(flyTime) - (ContinuousClock.now - flightStart)
             if left > .zero { try? await Task.sleep(for: left) }
         }
 
         if !plan.showWindowIDs.isEmpty {
             await parkingEngine.unpark(windowIDs: plan.showWindowIDs, focusLeadWindow: true)
-            if cfg.reserveStripSpace && cfg.autoHide == .alwaysShow {
+            if reservesSpace {
                 await reserveStripSpaceIfNeeded(windowIDs: plan.showWindowIDs, on: display, cfg: cfg)
             }
+            if let leadID = plan.showWindowIDs.first, landingCopy != nil {
+                await Self.waitUntilDrawn(leadID)
+            }
         }
+        flyAnimator.release(landingCopy, on: display.id)
+    }
+
+    /// Waits until the window server shows the window, plus a couple of frames so it is really drawn.
+    private static func waitUntilDrawn(_ windowID: CGWindowID) async {
+        let deadline = ContinuousClock.now + StageStripLook.landingWaitLimit
+        while ContinuousClock.now < deadline {
+            let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, windowID) as? [[String: Any]]
+            if info?.first?[kCGWindowIsOnscreen as String] as? Bool == true { break }
+            try? await Task.sleep(for: .milliseconds(16))
+        }
+        try? await Task.sleep(for: StageStripLook.landingHandoff)
+    }
+
+    /// Where a window goes when it must stay clear of an always-shown strip.
+    private func reservedFrame(for frame: CGRect, on display: StageConnectedDisplay, cfg: StageDisplayConfig) -> CGRect {
+        let stripAX = display.axStripFrame(edge: cfg.stripEdge, cardWidth: stripCardWidth)
+        guard frame.intersects(stripAX) else { return frame }
+        var adjusted = frame
+        if cfg.stripEdge == .left {
+            let minX = stripAX.maxX + 10
+            adjusted.origin.x = minX
+            adjusted.size.width = min(adjusted.size.width, max(320, display.axVisibleFrame.maxX - minX - 10))
+        } else {
+            let maxX = stripAX.minX - 10
+            if adjusted.maxX > maxX {
+                adjusted.origin.x = max(display.axVisibleFrame.minX + 10, maxX - adjusted.width)
+                adjusted.size.width = min(adjusted.size.width, max(320, maxX - adjusted.origin.x))
+            }
+        }
+        return adjusted
     }
 
     private func reserveStripSpaceIfNeeded(windowIDs: [CGWindowID], on display: StageConnectedDisplay, cfg: StageDisplayConfig) async {
-        let stripAX = display.axStripFrame(edge: cfg.stripEdge, cardWidth: stripCardWidth)
         let byID = Dictionary(uniqueKeysWithValues: latestWindows.map { ($0.windowID, $0) })
         for winID in windowIDs {
-            guard let win = byID[winID], win.frame.intersects(stripAX) else { continue }
-            var adjusted = win.frame
-            if cfg.stripEdge == .left {
-                let minX = stripAX.maxX + 10
-                adjusted.origin.x = minX
-                adjusted.size.width = min(adjusted.size.width, max(320, display.axVisibleFrame.maxX - minX - 10))
-            } else {
-                let maxX = stripAX.minX - 10
-                if adjusted.maxX > maxX {
-                    adjusted.origin.x = max(display.axVisibleFrame.minX + 10, maxX - adjusted.width)
-                    adjusted.size.width = min(adjusted.size.width, max(320, maxX - adjusted.origin.x))
-                }
-            }
+            guard let win = byID[winID] else { continue }
+            let adjusted = reservedFrame(for: win.frame, on: display, cfg: cfg)
+            guard adjusted != win.frame else { continue }
             _ = await StageAXBridge.setWindowFrame(pid: win.pid, windowID: winID, frame: adjusted)
         }
     }

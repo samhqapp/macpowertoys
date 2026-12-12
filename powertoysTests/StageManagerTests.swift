@@ -223,8 +223,27 @@ final class StageManagerTests: XCTestCase {
         let small = StageStripLook.stripWidth(cardWidth: 100)
         let large = StageStripLook.stripWidth(cardWidth: 200)
         XCTAssertLessThan(small, large)
-        XCTAssertEqual(StageStripLook.cardSize(width: 152).height, 124)
+        XCTAssertEqual(StageStripLook.cardSize(width: 152).height, 82)
         XCTAssertGreaterThan(visible.width, large)
+    }
+
+    func testMatchMacOSOverridesStripLook() throws {
+        var saved = StageManagerConfig()
+        saved.maxVisibleSets = 6
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(saved)) as? [String: Any])
+        json["matchesMacOS"] = nil
+        json["stripWindowOpacity"] = nil
+        let old = try JSONDecoder().decode(StageManagerConfig.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertEqual(old.maxVisibleSets, 6)
+        XCTAssertEqual(old.stripStyle.windowOpacity, 0.9)
+
+        var config = StageManagerConfig()
+        config.stripWindowOpacity = 0.1
+        config.clamped()
+        XCTAssertEqual(config.stripStyle.windowOpacity, 0.4)
+        config.matchesMacOS = true
+        XCTAssertEqual(config.stripStyle, .macOS)
+        XCTAssertEqual(config.stripStyle.tilt(hovered: true), config.stripStyle.tilt(hovered: false))
     }
 
     func testFlyingWindowLandsOnItsCardSpot() {
