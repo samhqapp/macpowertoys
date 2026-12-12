@@ -121,7 +121,7 @@ final class StageStripController {
     }
 
     /// The global AppKit rect of the Nth strip card, where a window flies to or from.
-    func cardAppKitFrame(at index: Int, visibleCount: Int, cardWidth: CGFloat) -> CGRect {
+    func cardAppKitFrame(at index: Int, visibleCount: Int, cardWidth: CGFloat, edge: StageStripEdge) -> CGRect {
         let count = max(1, visibleCount)
         let clamped = min(max(0, index), count - 1)
         let size = StageStripLook.cardSize(width: cardWidth)
@@ -129,7 +129,9 @@ final class StageStripController {
         let totalHeight = CGFloat(count) * size.height + CGFloat(count - 1) * spacing
         let topY = restingFrame.midY + totalHeight / 2
         let cardY = topY - CGFloat(clamped + 1) * size.height - CGFloat(clamped) * spacing
-        return CGRect(x: restingFrame.midX - size.width / 2, y: cardY, width: size.width, height: size.height)
+        let cardX = edge == .left ? restingFrame.minX + StageStripLook.outerPadding
+                                  : restingFrame.maxX - StageStripLook.outerPadding - size.width
+        return CGRect(x: cardX, y: cardY, width: size.width, height: size.height)
     }
 
     /// Fades the strip out, then takes it off screen; a show during the fade cancels it.
@@ -228,7 +230,8 @@ private struct StageStripView: View {
             }
             Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(edge == .left ? .leading : .trailing, StageStripLook.outerPadding)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edge == .left ? .leading : .trailing)
         .contentShape(Rectangle())
         .overlay(alignment: edge == .left ? .trailing : .leading) {
             StageStripResizeHandle(edge: edge, service: service)

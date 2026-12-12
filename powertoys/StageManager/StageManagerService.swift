@@ -468,7 +468,11 @@ final class StageManagerService {
             }
 
         case .leftMouseDown:
-            isMovingWindow = pressIsOnTitleBar(NSEvent.mouseLocation)
+            let pressedWindow = titleBarWindow(at: NSEvent.mouseLocation)
+            isMovingWindow = pressedWindow != nil
+            if event.clickCount == 2, let pressedWindow {
+                fitZoomedWindowBesideStrip(pressedWindow, pressedAt: NSEvent.mouseLocation)
+            }
             if config.clickDesktopToShowDesktop {
                 handlePotentialDesktopClick(at: NSEvent.mouseLocation)
             }
@@ -496,8 +500,9 @@ final class StageManagerService {
         if changed { updateAllStripPanels() }
     }
 
-    /// The front window under the press decides: CGWindowList lists on-screen windows front to back.
-    private func pressIsOnTitleBar(_ appKitPoint: CGPoint) -> Bool {
+    /// The window whose title bar is under the press. The front window under the press decides:
+    /// CGWindowList lists on-screen windows front to back.
+    private func titleBarWindow(at appKitPoint: CGPoint) -> (id: CGWindowID, pid: pid_t)? {
         let point = CGPoint(x: appKitPoint.x, y: StageDisplayTracker.primaryScreenMaxY - appKitPoint.y)
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
             as? [[String: Any]] ?? []
@@ -505,9 +510,30 @@ final class StageManagerService {
             guard let bounds = info[kCGWindowBounds as String] as? NSDictionary,
                   let frame = CGRect(dictionaryRepresentation: bounds),
                   frame.contains(point) else { continue }
-            return StageManagerRules.isTitleBarPress(point, windowFrame: frame)
+            guard StageManagerRules.isTitleBarPress(point, windowFrame: frame),
+                  let id = info[kCGWindowNumber as String] as? CGWindowID,
+                  let pid = info[kCGWindowOwnerPID as String] as? pid_t else { return nil }
+            return (id, pid)
         }
-        return false
+        return nil
+    }
+
+    /// Like macOS, a title-bar double-click zooms a window beside the strip, not under it. A window the user
+    /// drags or resizes over the strip stays where they put it.
+    private func fitZoomedWindowBesideStrip(_ window: (id: CGWindowID, pid: pid_t), pressedAt point: CGPoint) {
+        guard let display = displayTracker.display(containingAppKitPoint: point) else { return }
+        let cfg = config.displayConfig(for: display.id, name: display.name)
+        guard cfg.isEnabled, cfg.autoHide != .alwaysHide else { return }
+        Task { [weak self] in
+            try? await Task.sleep(for: StageStripLook.zoomSettleDelay)
+            guard let self, let zoomed = await StageAXBridge.focusedWindow(for: window.pid),
+                  zoomed.windowID == window.id else { return }
+            let stripFrame = display.axStripFrame(edge: cfg.stripEdge, cardWidth: self.stripCardWidth)
+            guard StageManagerRules.isZoomedOverStrip(zoomed.frame, visibleFrame: display.axVisibleFrame,
+                                                      stripFrame: stripFrame) else { return }
+            let fitted = self.reservedFrame(for: zoomed.frame, on: display, cfg: cfg)
+            _ = await StageAXBridge.setWindowFrame(pid: window.pid, windowID: window.id, frame: fitted)
+        }
     }
 
     private func updateDragDropHighlight(at point: CGPoint) {
@@ -752,7 +778,8 @@ final class StageManagerService {
             landingCopy = flyAnimator.animate(
                 image: cachedImage,
                 stageFrame: StageDisplayTracker.axToAppKit(targetAXFrame, primaryMaxY: primaryMaxY),
-                stripSlot: stripCtrl.cardAppKitFrame(at: slot.index, visibleCount: slot.count, cardWidth: stripCardWidth),
+                stripSlot: stripCtrl.cardAppKitFrame(at: slot.index, visibleCount: slot.count, cardWidth: stripCardWidth,
+                                                     edge: cfg.stripEdge),
                 isHovered: slot.isHovered, style: style, on: display, edge: cfg.stripEdge,
                 isEnteringStrip: false, holdsAtEnd: true
             )
@@ -767,7 +794,8 @@ final class StageManagerService {
             flyAnimator.animate(
                 image: snapshot,
                 stageFrame: StageDisplayTracker.axToAppKit(leadInfo.frame, primaryMaxY: primaryMaxY),
-                stripSlot: stripCtrl.cardAppKitFrame(at: slotIndex, visibleCount: visibleCount, cardWidth: stripCardWidth),
+                stripSlot: stripCtrl.cardAppKitFrame(at: slotIndex, visibleCount: visibleCount, cardWidth: stripCardWidth,
+                                                     edge: cfg.stripEdge),
                 isHovered: false, style: style, on: display, edge: cfg.stripEdge, isEnteringStrip: true,
                 onLanded: { [weak self, landingID = outgoing.id] in
                     if self?.landingSetID == landingID { self?.landingSetID = nil }

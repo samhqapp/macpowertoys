@@ -207,6 +207,16 @@ final class StageManagerTests: XCTestCase {
         XCTAssertFalse(StageManagerRules.isTitleBarPress(CGPoint(x: 400, y: 500), windowFrame: window), "window body")
     }
 
+    func testOnlyAFullWidthZoomMovesBesideTheStrip() {
+        let visible = CGRect(x: 0, y: 25, width: 1728, height: 1050)
+        let strip = CGRect(x: 6, y: 39, width: 120, height: 1022)
+        XCTAssertTrue(StageManagerRules.isZoomedOverStrip(visible, visibleFrame: visible, stripFrame: strip))
+        XCTAssertFalse(StageManagerRules.isZoomedOverStrip(CGRect(x: 60, y: 25, width: 1200, height: 1050),
+                                                           visibleFrame: visible, stripFrame: strip), "user resized over it")
+        XCTAssertFalse(StageManagerRules.isZoomedOverStrip(CGRect(x: 160, y: 25, width: 1568, height: 1050),
+                                                           visibleFrame: visible, stripFrame: strip), "already beside it")
+    }
+
     func testAppKitAndAXCoordinateRoundTrip() {
         let rect = CGRect(x: -1440, y: 200, width: 900, height: 640)
         let primaryMaxY: CGFloat = 1080
@@ -240,6 +250,8 @@ final class StageManagerTests: XCTestCase {
         let small = StageStripLook.stripWidth(cardWidth: 100)
         let large = StageStripLook.stripWidth(cardWidth: 200)
         XCTAssertLessThan(small, large)
+        XCTAssertLessThan(large, 200 + StageStripLook.stripChrome, "a turned card needs less than its flat width")
+        XCTAssertGreaterThanOrEqual(large, StageStripLook.visibleCardWidth(cardWidth: 200) + StageStripLook.stripChrome)
         XCTAssertEqual(StageStripLook.cardSize(width: 152).height, 82)
         XCTAssertGreaterThan(visible.width, large)
     }
@@ -252,7 +264,7 @@ final class StageManagerTests: XCTestCase {
         json["stripWindowContrast"] = nil
         let old = try JSONDecoder().decode(StageManagerConfig.self, from: JSONSerialization.data(withJSONObject: json))
         XCTAssertEqual(old.maxVisibleSets, 6)
-        XCTAssertEqual(old.stripStyle.windowContrast, 0.85)
+        XCTAssertEqual(old.stripStyle.windowContrast, 0.8)
 
         var config = StageManagerConfig()
         config.stripWindowContrast = 0.1
