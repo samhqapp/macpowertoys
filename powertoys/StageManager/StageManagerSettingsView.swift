@@ -222,14 +222,14 @@ struct StageManagerSettingsView: View {
             }
 
             SamLinearAppletSliderRow(
-                "Window brightness",
+                "Window contrast",
                 value: Binding(
-                    get: { service.config.stripStyle.windowBrightness },
-                    set: { value in service.updateConfig { $0.stripWindowBrightness = value } }
+                    get: { service.config.stripStyle.windowContrast },
+                    set: { value in service.updateConfig { $0.stripWindowContrast = value } }
                 ),
-                in: StageStripLook.windowBrightnessRange,
-                step: StageStripLook.windowBrightnessStep,
-                systemImage: "sun.min"
+                in: StageStripLook.windowContrastRange,
+                step: StageStripLook.windowContrastStep,
+                systemImage: "circle.lefthalf.filled"
             )
             .disabled(service.config.isMacOSLook)
 
