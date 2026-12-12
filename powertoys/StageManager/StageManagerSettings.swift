@@ -70,9 +70,10 @@ nonisolated enum StageStripLook {
 
     static let perspective: CGFloat = 0.1
     static let backWindowDimming: Double = 0.08
-    static let defaultWindowOpacity: Double = 0.9
-    static let windowOpacityRange: ClosedRange<Double> = 0.4...1
-    static let windowOpacityStep: Double = 0.1
+    /// macOS dims the colors of strip windows a little; a hovered set shows full color (estimate, not measured).
+    static let defaultWindowBrightness: Double = 0.9
+    static let windowBrightnessRange: ClosedRange<Double> = 0.4...1
+    static let windowBrightnessStep: Double = 0.1
     static let shadowOpacity: Float = 0.32
     static let hoverShadowOpacity: Float = 0.45
     static let shadowRadius: CGFloat = 10
@@ -125,11 +126,13 @@ nonisolated struct StageStripStyle: Equatable, Sendable {
     /// Back windows peek out toward the screen and up, never past the strip's outer edge.
     var backWindowShift: CGFloat = 10
     var hoverBackWindowShift: CGFloat = 10
-    var windowOpacity: Double = 1
+    /// Color strength of a set the pointer is not on; a hovered set always shows full color.
+    var windowBrightness: Double = StageStripLook.defaultWindowBrightness
 
     static let macOS = StageStripStyle()
 
     func tilt(hovered: Bool) -> Double { hovered ? hoverTiltDegrees : tiltDegrees }
+    func brightness(hovered: Bool) -> Double { hovered ? 1 : windowBrightness }
     func backShift(hovered: Bool) -> CGFloat { hovered ? hoverBackWindowShift : backWindowShift }
 }
 
@@ -181,16 +184,15 @@ nonisolated struct StageManagerConfig: Codable, Equatable, Sendable {
     var excludedBundleIDs: [String] = []
     /// Optional so older saved configs still decode. On: Apple's strip look, and only the strip size stays adjustable.
     var matchesMacOS: Bool?
-    var stripWindowOpacity: Double?
+    var stripWindowBrightness: Double?
 
     var cardWidth: CGFloat { StageStripLook.clampedCardWidth(stripCardWidth ?? StageStripLook.defaultCardWidth) }
     var isMacOSLook: Bool { matchesMacOS ?? false }
-    var windowOpacity: Double { stripWindowOpacity ?? StageStripLook.defaultWindowOpacity }
 
     var stripStyle: StageStripStyle {
         guard !isMacOSLook else { return .macOS }
         var style = StageStripStyle.macOS
-        style.windowOpacity = windowOpacity
+        style.windowBrightness = stripWindowBrightness ?? StageStripLook.defaultWindowBrightness
         return style
     }
 
@@ -211,9 +213,9 @@ nonisolated struct StageManagerConfig: Codable, Equatable, Sendable {
     mutating func clamped() {
         maxVisibleSets = min(max(maxVisibleSets, Self.minVisibleSets), Self.maxVisibleSetsLimit)
         if let width = stripCardWidth { stripCardWidth = StageStripLook.clampedCardWidth(width) }
-        if let opacity = stripWindowOpacity {
-            let range = StageStripLook.windowOpacityRange
-            stripWindowOpacity = min(max(opacity, range.lowerBound), range.upperBound)
+        if let brightness = stripWindowBrightness {
+            let range = StageStripLook.windowBrightnessRange
+            stripWindowBrightness = min(max(brightness, range.lowerBound), range.upperBound)
         }
         pinnedBundleIDs = Array(NSOrderedSet(array: pinnedBundleIDs).compactMap { $0 as? String })
         excludedBundleIDs = Array(NSOrderedSet(array: excludedBundleIDs).compactMap { $0 as? String })

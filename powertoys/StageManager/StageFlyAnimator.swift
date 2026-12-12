@@ -59,8 +59,16 @@ final class StageFlyAnimator {
 
         let stripPose = reduceMotion ? CATransform3DIdentity
             : stripTransform(edge: edge, isHovered: isHovered, style: style, slotSize: stripSlot.size)
-        let stripOpacity = Float(style.windowOpacity)
-        let (startOpacity, endOpacity): (Float, Float) = isEnteringStrip ? (1, stripOpacity) : (stripOpacity, 1)
+        // The card dims its colors (SwiftUI colorMultiply); black over the window's own shape gives the same result.
+        let stripDim = Float(1 - style.brightness(hovered: isHovered))
+        let (startDim, endDim): (Float, Float) = isEnteringStrip ? (0, stripDim) : (stripDim, 0)
+        let shape = CALayer()
+        shape.contents = image
+        shape.contentsGravity = .resize
+        let dim = CALayer()
+        dim.backgroundColor = NSColor.black.cgColor
+        dim.mask = shape
+        layer.addSublayer(dim)
         let stageShadow = (opacity: Self.stageShadowOpacity, radius: Self.stageShadowRadius, drop: Self.stageShadowDrop)
         let stripShadow = isHovered
             ? (opacity: StageStripLook.hoverShadowOpacity, radius: StageStripLook.hoverShadowRadius, drop: StageStripLook.hoverShadowDrop)
@@ -85,7 +93,6 @@ final class StageFlyAnimator {
         layer.bounds = CGRect(origin: .zero, size: endRect.size)
         layer.position = anchoredPosition(endRect)
         layer.transform = endPose
-        layer.opacity = endOpacity
         layer.shadowOpacity = endShadow.opacity
         layer.shadowRadius = endShadow.radius
         layer.shadowOffset = CGSize(width: 0, height: -endShadow.drop)
@@ -94,7 +101,6 @@ final class StageFlyAnimator {
             ("bounds", NSValue(rect: CGRect(origin: .zero, size: startRect.size)), NSValue(rect: layer.bounds)),
             ("position", NSValue(point: anchoredPosition(startRect)), NSValue(point: layer.position)),
             ("transform", NSValue(caTransform3D: startPose), NSValue(caTransform3D: endPose)),
-            ("opacity", startOpacity, endOpacity),
             ("shadowOpacity", startShadow.opacity, endShadow.opacity),
             ("shadowRadius", startShadow.radius, endShadow.radius),
             ("shadowOffset", NSValue(size: CGSize(width: 0, height: -startShadow.drop)), NSValue(size: layer.shadowOffset)),
@@ -108,6 +114,13 @@ final class StageFlyAnimator {
         }
         group.duration = reduceMotion ? StageStripLook.reducedFlyDuration : StageStripLook.flyDuration
         layer.add(group, forKey: "stageFly")
+
+        // The dim layer and its window-shaped mask resize with the copy.
+        dim.opacity = endDim
+        dim.add(Self.flyAnimation("opacity", from: startDim, to: endDim, reduceMotion: reduceMotion), forKey: "dim")
+        for sublayer in [dim, shape] {
+            Self.fill(sublayer, from: startRect.size, to: endRect.size, reduceMotion: reduceMotion)
+        }
 
         CATransaction.commit()
         return layer
@@ -175,6 +188,23 @@ final class StageFlyAnimator {
         animation.duration = reduceMotion ? StageStripLook.reducedFlyDuration : StageStripLook.flyDuration
         animation.timingFunction = reduceMotion ? SamMotion.easeOutTiming : flyTiming
         return animation
+    }
+
+    private static func flyAnimation(_ keyPath: String, from: Any, to: Any, reduceMotion: Bool) -> CABasicAnimation {
+        let animation = flyAnimation(keyPath, reduceMotion: reduceMotion)
+        animation.fromValue = from
+        animation.toValue = to
+        return animation
+    }
+
+    /// Keeps a sublayer covering its whole superlayer while the superlayer's size animates.
+    private static func fill(_ sublayer: CALayer, from: CGSize, to: CGSize, reduceMotion: Bool) {
+        let center = { (size: CGSize) in NSValue(point: CGPoint(x: size.width / 2, y: size.height / 2)) }
+        sublayer.bounds = CGRect(origin: .zero, size: to)
+        sublayer.position = center(to).pointValue
+        sublayer.add(flyAnimation("bounds", from: NSValue(rect: CGRect(origin: .zero, size: from)),
+                                  to: NSValue(rect: sublayer.bounds), reduceMotion: reduceMotion), forKey: "fillBounds")
+        sublayer.add(flyAnimation("position", from: center(from), to: center(to), reduceMotion: reduceMotion), forKey: "fillPosition")
     }
 
     /// The card's own pose: SwiftUI's `rotation3DEffect` puts its camera at `perspective / max(width, height)`.
