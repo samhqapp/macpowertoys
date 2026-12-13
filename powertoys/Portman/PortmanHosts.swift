@@ -27,7 +27,6 @@ nonisolated struct PortmanForwardSpec: Codable, Hashable, Sendable {
 nonisolated struct PortmanHost: Codable, Identifiable, Hashable, Sendable {
     var destination: String
     var mode: PortmanHostMode
-    // shortcut: only the monitor passes -p; scans and tunnels still use the ssh config port. Wire it there when a host needs it.
     var port: UInt16?
     var forwards: [PortmanForwardSpec]
 

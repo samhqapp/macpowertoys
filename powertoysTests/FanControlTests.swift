@@ -137,6 +137,24 @@ final class FanControlTests: XCTestCase {
         XCTAssertEqual(fanReads.withLock { $0 }, 0)
     }
 
+    /// Retry while the fans are read only reads them again instead of a selection that would do nothing.
+    @MainActor
+    func testRetryWhileReadOnlyReadsAgainAndNeverWrites() async throws {
+        let applied = Mutex<[FanPreset]>([])
+        let reads = Mutex(0)
+        let service = FanControlService(readSnapshot: {
+            reads.withLock { $0 += 1 }
+            return nil
+        }, applyPreset: { preset, completion in applied.withLock { $0.append(preset) }; completion(nil) })
+        XCTAssertFalse(service.canControl)
+        XCTAssertFalse(service.canRestoreAutomatic)
+        service.retry()
+        for _ in 0..<400 where reads.withLock({ $0 }) == 0 { try await Task.sleep(for: .milliseconds(25)) }
+        XCTAssertEqual(reads.withLock { $0 }, 1)
+        XCTAssertFalse(service.isChanging)
+        XCTAssertEqual(applied.withLock { $0 }, [])
+    }
+
     @MainActor
     func testPendingManualCommandIsQueuedBeforeExitAuto() async throws {
         let requests = Mutex<[(FanPreset, @Sendable (String?) -> Void)]>([])

@@ -123,6 +123,8 @@ class Prefs: NSObject {
 
         super.init()
 
+        // Removing a missing key is a no-op, so this needs no one-time flag.
+        Prefs.retiredRulerKeys.forEach(defaults.removeObject(forKey:))
         addObservers()
     }
 
@@ -178,6 +180,7 @@ class Prefs: NSObject {
 
 extension Prefs {
     static let rulerSetStateKey = "rulerSetState"
+    static let lastClosedRulerKey = "lastClosedRuler"
 
     static var defaultUnit: Unit {
         return .pixels
@@ -343,7 +346,26 @@ extension Prefs {
     }
 
     func loadRulerSetState() -> StoredRulerSetState? {
-        guard let data = defaults.data(forKey: Self.rulerSetStateKey),
+        loadStoredRulerSet(forKey: Self.rulerSetStateKey)
+    }
+
+    func clearRulerSetState() {
+        defaults.removeObject(forKey: Self.rulerSetStateKey)
+    }
+
+    /// The ruler closed last, so reopening the tool puts it back where it was.
+    func saveLastClosedRuler(_ ruler: RulerInstanceState) {
+        guard ruler.hasVisibleWing,
+              let data = try? JSONEncoder().encode(StoredRulerSetState(rulers: [ruler], activeRulerID: ruler.id)) else { return }
+        defaults.set(data, forKey: Self.lastClosedRulerKey)
+    }
+
+    func loadLastClosedRuler() -> RulerInstanceState? {
+        loadStoredRulerSet(forKey: Self.lastClosedRulerKey)?.rulers.first
+    }
+
+    private func loadStoredRulerSet(forKey key: String) -> StoredRulerSetState? {
+        guard let data = defaults.data(forKey: key),
               let state = try? JSONDecoder().decode(StoredRulerSetState.self, from: data),
               state.schemaVersion == StoredRulerSetState.currentSchemaVersion else {
             return nil
@@ -352,7 +374,9 @@ extension Prefs {
         return state.sanitizedForRestore()
     }
 
-    func clearRulerSetState() {
-        defaults.removeObject(forKey: Self.rulerSetStateKey)
-    }
+    // Left by the pre-FreeRuler ruler and the removed Ruler Settings and Defaults windows.
+    static let retiredRulerKeys = [
+        "ruler.states.v1", "ruler.layoutVersion", "ruler.style.v1", "ruler.measurements.v1", "windowState.ruler",
+        "NSWindow Frame preferencesWindow", "NSWindow Frame rulerSettingsWindow",
+    ]
 }

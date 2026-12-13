@@ -169,6 +169,10 @@ final class RcloneJobManager {
         return false
     }
 
+    var rcloneIsMissing: Bool {
+        daemon.state == .failed(RcloneRCError.binaryNotFound.errorDescription ?? "")
+    }
+
     var activeJobs: [TransferJob] { jobs.filter { $0.state.isActive } }
 
     var pollingOwnerCount: Int { pollTask == nil ? 0 : 1 }
@@ -292,7 +296,7 @@ final class RcloneJobManager {
             let message = (error as? LocalizedError)?.errorDescription ?? "Could not start rclone."
             engineFailureBanner = message
             errorBanner = message
-            LogManager.shared.error("rclone start failed: \(error)", source: "RcloneJobManager")
+            LogManager.shared.warning("rclone start failed: \(message)", source: "RcloneJobManager")
             if runtimeIsNeeded, RcloneRCError.engineRetryHelps(error) { scheduleEngineRetry() }
         }
     }
@@ -666,7 +670,7 @@ final class RcloneJobManager {
 
         guard authGeneration == generation else { return }
         guard let binary else {
-            finishAuth(generation: generation, state: .failed("rclone binary not found."))
+            finishAuth(generation: generation, state: .failed(RcloneRCError.binaryNotFound.errorDescription ?? ""))
             return
         }
 
@@ -925,6 +929,7 @@ final class RcloneJobManager {
         startSourceWatcher(for: job)
         persistJobsSoon()
         LogManager.shared.info("Queued \(operation.displayName): \(sourceDisplay) → \(destinationDisplay)", source: "RcloneJobManager")
+        isGloballyPaused = false
         promoteQueuedJobsIfReady()
         return job
     }
@@ -1083,6 +1088,8 @@ final class RcloneJobManager {
     func resume(_ job: TransferJob) {
         guard job.canResume else { return }
         if DemoMode.blocks("rclone.resume") { job.state = .running; return }
+        // Pause all left every other job paused, so lifting it here starts only this one.
+        isGloballyPaused = false
         job.state = .queued
         job.errorMessage = nil
         job.nextRetryAt = nil
@@ -1265,12 +1272,13 @@ final class RcloneJobManager {
     }
 
     func clearFinished() {
-        let finished = jobs.filter(\.state.isTerminal)
+        let finished = jobs.filter { $0.state.isTerminal && !$0.continuousSync }
         for job in finished {
             stopSourceWatcher(for: job)
         }
-        LocalChangeHistory.shared.removeEntries(for: Set(finished.map(\.id)))
-        jobs.removeAll { $0.state.isTerminal }
+        let finishedIDs = Set(finished.map(\.id))
+        LocalChangeHistory.shared.removeEntries(for: finishedIDs)
+        jobs.removeAll { finishedIDs.contains($0.id) }
         persistJobsSoon()
     }
 

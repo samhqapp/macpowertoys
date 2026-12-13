@@ -168,7 +168,7 @@ final class SystemLogReaderTests: XCTestCase {
         defer { preferences.removePersistentDomain(forName: suite) }
         preferences.set("source", forKey: "logs.sortColumn")
         preferences.set("ascending", forKey: "logs.sortDirection")
-        preferences.set("settings", forKey: "logs.page")
+        preferences.set("system", forKey: "logs.page")
         let reopened = try XCTUnwrap(UserDefaults(suiteName: suite))
         let savedSort = try XCTUnwrap(LogsPresentation.sortOrder(
             column: reopened.string(forKey: "logs.sortColumn") ?? "time",
@@ -176,7 +176,7 @@ final class SystemLogReaderTests: XCTestCase {
         ).first)
         XCTAssertEqual(savedSort.keyPath, \LogsRow.source)
         XCTAssertEqual(savedSort.order, .forward)
-        XCTAssertEqual(LogsPage.restored(reopened.string(forKey: "logs.page") ?? "internal"), .internalLogs)
+        XCTAssertEqual(LogsPage.restored(reopened.string(forKey: "logs.page") ?? "internal"), .systemIssues)
         var buddhist = Calendar(identifier: .buddhist)
         buddhist.timeZone = timeZone
         let buddhistSpan = LogsPresentation.span(from: first, to: last, locale: Locale(identifier: "en_US"),
@@ -184,7 +184,7 @@ final class SystemLogReaderTests: XCTestCase {
         XCTAssertTrue(buddhistSpan.contains("2569"), buddhistSpan)
 
         XCTAssertEqual(LogsPage.restored("system"), .systemIssues)
-        XCTAssertEqual(LogsPage.restored("settings"), .internalLogs)
+        XCTAssertEqual(LogsPage.restored("settings"), .internalLogs, "Settings live on the main window page")
         XCTAssertEqual(LogsPage.restored("removed"), .internalLogs)
     }
 }

@@ -15,8 +15,8 @@ enum TrayTab: String, CaseIterable, Identifiable {
         switch self {
         case .home: "Home"
         case .cloudSync: "RSync UI"
-        case .inputDevices: "Input Devices"
-        case .stageManager: "Stage Manager"
+        case .inputDevices: "Input Control"
+        case .stageManager: "Window Control"
         case .openWith: "Open With"
         }
     }
