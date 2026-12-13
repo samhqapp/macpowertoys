@@ -27,7 +27,7 @@ struct InputDevicesTrayView: View {
                                    profile: profileBinding(\.trackpad), isExpanded: $trackpadExpanded)
             scrollDeviceGroup
             if showsOpenKey {
-                SamLinearActionBar([SamLinearAction("Open Input Devices", systemImage: TrayTab.inputDevices.symbol,
+                SamLinearActionBar([SamLinearAction("Open Input Control", systemImage: TrayTab.inputDevices.symbol,
                                                             id: "tray.action.input-devices") {
                     ToolActionRouter.shared.openFromPanel(toolID: TrayTab.inputDevices.rawValue)
                 }])

@@ -153,7 +153,7 @@ enum GlobalShortcutAction: UInt32, CaseIterable, Identifiable {
         case .colorPickerQuick: "Color Quick Panel"
         case .colorPickerCopyLast: "Copy Last Color"
         case .colorPickerWindow: "Color Picker Window"
-        case .stageManagerToggle: "Toggle Stage Manager"
+        case .stageManagerToggle: "Toggle Window Control"
         case .stageManagerNext: "Next Stage Set"
         default: windowAction?.title ?? ""
         }
