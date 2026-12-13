@@ -66,7 +66,8 @@ final class StageFlyAnimator {
         rootLayer.addSublayer(flight)
 
         let stripPose = reduceMotion ? CATransform3DIdentity
-            : Self.stripTransform(edge: edge, isHovered: isHovered, style: style, windowWidth: stripRect.width)
+            : Self.stripTransform(edge: edge, isHovered: isHovered, style: style,
+                                  slotWidth: slotRect.width * (isHovered ? style.hoverScale : 1))
         // The card lowers its contrast (SwiftUI `contrast`): mid gray over the window's own shape at
         // 1 - contrast opacity gives the same colors.
         let stripDim = Float(1 - style.contrast(hovered: isHovered))
@@ -331,11 +332,11 @@ final class StageFlyAnimator {
         sublayer.add(flyAnimation("position", from: center(from), to: center(to), reduceMotion: reduceMotion), forKey: "fillPosition")
     }
 
-    /// The card's own pose: the camera distance follows each window's width, so every far edge shrinks by the same
-    /// share whatever the window's shape.
-    nonisolated static func stripTransform(edge: StageStripEdge, isHovered: Bool, style: StageStripStyle, windowWidth: CGFloat) -> CATransform3D {
+    /// The card's own pose. Every card uses the same camera, set from the slot width, so cards of the same height
+    /// show the same edge angles. A camera per window width made narrow windows tilt steeper.
+    nonisolated static func stripTransform(edge: StageStripEdge, isHovered: Bool, style: StageStripStyle, slotWidth: CGFloat) -> CATransform3D {
         var transform = CATransform3DIdentity
-        transform.m34 = -StageStripLook.perspective / max(1, windowWidth)
+        transform.m34 = -StageStripLook.perspective / max(1, slotWidth)
         let degrees = style.tilt(hovered: isHovered) * (edge == .left ? 1 : -1)
         return CATransform3DRotate(transform, CGFloat(degrees * .pi / 180), 0, 1, 0)
     }

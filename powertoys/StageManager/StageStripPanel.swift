@@ -445,8 +445,8 @@ private struct StageStripCard: View {
             .degrees(sign * style.tilt(hovered: isHovered)),
             axis: (x: 0, y: 1, z: 0),
             anchor: edge == .left ? .leading : .trailing,
-            // SwiftUI sets the camera from the larger side; scaled so it follows the width, as the flight copy does.
-            perspective: StageStripLook.perspective * max(fitted.width, fitted.height) / max(1, fitted.width)
+            // SwiftUI sets the camera from the larger side; scaled to the slot width, as the flight copy does.
+            perspective: StageStripLook.perspective * max(fitted.width, fitted.height) / max(1, cardSize.width)
         )
         .frame(width: cardSize.width, height: cardSize.height, alignment: windowAlignment)
     }
