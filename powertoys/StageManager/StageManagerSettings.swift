@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Observation
+import SamUI
 
 typealias StageDisplayID = String
 
@@ -81,6 +82,7 @@ nonisolated enum StageStripLook {
     /// Back windows sit a little smaller, darker, and softer than the front one (owner pick "Soft", 2026-12-13).
     static let backWindowColor: Double = 0.72
     static let backWindowScale: CGFloat = 0.94
+    static let maxStackedWindows = 3
     static let backWindowBlur: CGFloat = 0.5
     static let backWindowLift: CGFloat = 0.75
     /// macOS fades strip windows toward gray rather than darkening them: a dark window background of 30
@@ -146,6 +148,24 @@ nonisolated enum StageStripLook {
     }
 
     static func stripWidth(cardWidth: CGFloat) -> CGFloat { visibleCardWidth(cardWidth: cardWidth).rounded(.up) + stripChrome }
+
+    /// Gap between the resting cards and the windows beside them.
+    static let windowGap: CGFloat = SamMetrics.spacing[3]
+
+    /// How far the resting cards reach from their outer edge: the turned front window, or a back window that is
+    /// smaller but shifted inward.
+    static func restingCardReach(cardWidth: CGFloat, style: StageStripStyle = .macOS) -> CGFloat {
+        let front = cardWidth * cos(style.tiltDegrees * .pi / 180)
+        return (0..<maxStackedWindows).map { depth in
+            pow(backWindowScale, CGFloat(depth)) * front + style.backWindowShift * CGFloat(depth)
+        }.max() ?? front
+    }
+
+    /// The band beside the screen edge that windows keep clear of an always-shown strip. It ends at the resting
+    /// cards, not at the strip panel, which stays wide enough for a hovered card; a hovered card may float over a window.
+    static func windowBandWidth(cardWidth: CGFloat) -> CGFloat {
+        screenInset + outerPadding + restingCardReach(cardWidth: cardWidth) + windowGap
+    }
     static func spacing(cardWidth: CGFloat) -> CGFloat { max(8, cardWidth * 16 / 152) }
     /// Owner: app icons 25% smaller (2026-12-13), so 25.5 pt on the default 152 pt card.
     static func badgeSize(cardWidth: CGFloat) -> CGFloat { max(16, cardWidth * 25.5 / 152) }
