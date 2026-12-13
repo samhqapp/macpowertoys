@@ -254,7 +254,7 @@ final class DeepLinkHandler {
         return arguments.first { $0.hasPrefix("\(flag)=") }.map { String($0.dropFirst(flag.count + 1)) }
     }
 
-    private static func parseDate(_ value: String) -> Date? {
+    static func parseDate(_ value: String) -> Date? {
         iso8601Formatter.date(from: value) ?? localizedDateFormatter.date(from: value)
     }
 
