@@ -87,8 +87,9 @@ struct MacPowerToysApp: App {
         window.animationBehavior = .none
         window.setFrame(.init(origin: window.frame.origin, size: canvas.size), display: false)
         window.center()
-        window.prepareContent()
+        // Mounting keeps the current top-left, so the saved frame must be in place first.
         WindowStateManager.shared.restoreState(for: window)
+        window.prepareContent()
         return window
     }
 
