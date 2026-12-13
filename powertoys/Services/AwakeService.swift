@@ -156,12 +156,14 @@ final class AwakeService {
            ContinuousClock.now >= timedDeadline {
             configuration.mode = .passive
             configuration.expiresAt = nil
+            configuration.attachedProcessID = nil
             self.timedDeadline = nil
         }
 
         if configuration.mode == .until, let expiry = configuration.expiresAt, expiry <= Date() {
             configuration.mode = .passive
             configuration.expiresAt = nil
+            configuration.attachedProcessID = nil
         }
 
         guard configuration.mode != .passive else {
