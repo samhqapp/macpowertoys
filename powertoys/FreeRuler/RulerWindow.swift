@@ -285,7 +285,6 @@ class RulerWindow: NSPanel {
 
         let styleMask: NSWindow.StyleMask = [
             .borderless,
-            .resizable,
             .fullSizeContentView,
         ]
 
@@ -308,10 +307,12 @@ class RulerWindow: NSPanel {
 
         isOpaque = false
         backgroundColor = .clear
-        isFloatingPanel = settings.floatRulers
+        isFloatingPanel = prefs.floatRulers
+        // Over every Space and full-screen app, so a floating ruler stays where you measure.
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         hidesOnDeactivate = false
         isMovableByWindowBackground = true
-        hasShadow = settings.rulerShadow
+        hasShadow = prefs.rulerShadow
 
         horizontalRule.setAccessibilityElement(true)
         verticalRule.setAccessibilityElement(true)
@@ -383,8 +384,8 @@ class RulerWindow: NSPanel {
     func apply(settings: RulerSettings) {
         self.settings = settings
         alphaValue = windowAlphaValue(settings.foregroundOpacity)
-        isFloatingPanel = settings.floatRulers
-        hasShadow = settings.rulerShadow
+        isFloatingPanel = prefs.floatRulers
+        hasShadow = prefs.rulerShadow
         horizontalRule.settingsOverride = settings
         verticalRule.settingsOverride = settings
         rulerContentView.color = RulerColors(customFill: settings.rulerColor)
@@ -1139,9 +1140,8 @@ final class RulerContentView: NSView {
 }
 
 #if !SNAPSHOT_GENERATOR
-final class RulerController: NSWindowController, NSWindowDelegate, NotificationObserver {
+final class RulerController: NSWindowController, NSWindowDelegate {
     var observers: [NSKeyValueObservation] = []
-    var notificationObservers: [NSObjectProtocol] = []
 
     let rulerWindow: RulerWindow
     var state: RulerInstanceState
@@ -1154,16 +1154,10 @@ final class RulerController: NSWindowController, NSWindowDelegate, NotificationO
     private var keyListener: Any?
     private var mouseInteraction: RulerMouseInteractionState!
     private var isMouseTickDrawingEnabled = true
-    private let rulerInteractionSuspensionOwners = NSHashTable<AnyObject>.weakObjects()
     private let followsDefaultPreferences: Bool
 
     var isLeftMouseButtonPressed = {
         return NSEvent.pressedMouseButtons & 1 == 1
-    }
-
-    var isRulerInteractionSuspended: Bool {
-        guard rulerInteractionSuspensionOwners.count > 0 else { return false }
-        return rulerInteractionSuspensionOwners.anyObject != nil
     }
 
     var opacity = 0 {
@@ -1214,7 +1208,6 @@ final class RulerController: NSWindowController, NSWindowDelegate, NotificationO
         super.init(window: rulerWindow)
 
         opacity = state.settings.foregroundOpacity
-        createObservers()
         subscribeToPrefs()
 
         rulerWindow.delegate = self
@@ -1231,7 +1224,6 @@ final class RulerController: NSWindowController, NSWindowDelegate, NotificationO
 
     deinit {
         mouseInteraction?.invalidate()
-        removeObservers(&notificationObservers)
         stopKeyListener()
     }
 
@@ -1334,31 +1326,13 @@ final class RulerController: NSWindowController, NSWindowDelegate, NotificationO
         opacity = state.settings.backgroundOpacity
     }
 
-    func suspendRulerInteraction(owner: AnyObject) {
-        guard !rulerInteractionSuspensionOwners.contains(owner) else { return }
-
-        rulerInteractionSuspensionOwners.add(owner)
-        updateIsFloatingPanel()
-    }
-
-    func resumeRulerInteraction(owner: AnyObject) {
-        guard rulerInteractionSuspensionOwners.contains(owner) else { return }
-
-        rulerInteractionSuspensionOwners.remove(owner)
-        updateIsFloatingPanel()
-
-        if !isRulerInteractionSuspended {
-            opacity = state.settings.foregroundOpacity
-        }
-    }
-
+    // Never write ignoresMouseEvents: any explicit value turns off the window server's click-through on clear pixels.
     func updateIsFloatingPanel() {
-        rulerWindow.isFloatingPanel = isRulerInteractionSuspended ? false : state.settings.floatRulers
-        rulerWindow.ignoresMouseEvents = isRulerInteractionSuspended
+        rulerWindow.isFloatingPanel = prefs.floatRulers
     }
 
     func updateHasShadow() {
-        rulerWindow.hasShadow = state.settings.rulerShadow
+        rulerWindow.hasShadow = prefs.rulerShadow
     }
 
     func redrawForPreferenceChange() {
@@ -1558,19 +1532,6 @@ final class RulerController: NSWindowController, NSWindowDelegate, NotificationO
         return nil
     }
 
-    private func createObservers() {
-        notificationObservers = [
-            addObserver(.preferencesWindowOpened) { [weak self] notification in
-                guard let owner = notification.object else { return }
-                self?.suspendRulerInteraction(owner: owner as AnyObject)
-            },
-            addObserver(.preferencesWindowClosed) { [weak self] notification in
-                guard let owner = notification.object else { return }
-                self?.resumeRulerInteraction(owner: owner as AnyObject)
-            },
-        ]
-    }
-
     private func subscribeToPrefs() {
         guard followsDefaultPreferences else {
             observers = []
@@ -1615,8 +1576,7 @@ extension RulerController {
         let shift = event.modifierFlags.contains(.shift)
         let keyboardModifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
 
-        guard !isRulerInteractionSuspended,
-              rulerWindow.isKeyWindow else { return event }
+        guard rulerWindow.isKeyWindow else { return event }
 
         if let appDelegate = AppDelegate.current,
            appDelegate.performRulerHotkey(
@@ -1790,6 +1750,7 @@ final class RulerManager {
 
         controller.hide()
         controllers.removeAll { $0 === controller }
+        if controllers.isEmpty { prefs.saveLastClosedRuler(controller.state) }
 
         if wasActiveController {
             activeRulerID = controllers.last?.state.id
