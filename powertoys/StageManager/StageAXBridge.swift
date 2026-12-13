@@ -94,6 +94,10 @@ final class StageAXBridge {
         }
     }
 
+    /// False until Accessibility is granted and the running apps are attached.
+    @MainActor
+    var isObservingApps: Bool { !observers.isEmpty }
+
     @MainActor
     func attachObserver(for app: NSRunningApplication) {
         guard Self.isAccessibilityGranted, app.activationPolicy == .regular else { return }
@@ -369,8 +373,20 @@ private nonisolated func stageAXObserverCallback(
     _ refcon: UnsafeMutableRawPointer?
 ) {
     guard let refcon else { return }
-    let bridge = Unmanaged<StageAXBridge>.fromOpaque(refcon).takeUnretainedValue()
     var pid: pid_t = 0
     AXUIElementGetPid(element, &pid)
+    // The app element reports title changes and teardown for every element (tabs, rows, labels); only windows matter.
+    // A destroyed window often cannot answer anymore, so only a readable non-window role is dropped. Our own elements
+    // are not asked: this runs on main, and an AX call into ourselves from main only times out.
+    if pid != ProcessInfo.processInfo.processIdentifier,
+       notification as String == kAXTitleChangedNotification || notification as String == kAXUIElementDestroyedNotification {
+        var role: CFTypeRef?
+        AXUIElementSetMessagingTimeout(element, StageAXBridge.axMessagingTimeoutSeconds)
+        if AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role) == .success,
+           role as? String != kAXWindowRole {
+            return
+        }
+    }
+    let bridge = Unmanaged<StageAXBridge>.fromOpaque(refcon).takeUnretainedValue()
     bridge.dispatchObserverEvent(pid: pid, notification: notification as String)
 }

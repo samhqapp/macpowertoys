@@ -52,6 +52,10 @@ final class StageManagerService {
     @ObservationIgnored private var lastDesktopClickAt: Date = .distantPast
     @ObservationIgnored private var reconcileWindowStart: Date = .distantPast
     @ObservationIgnored private var reconcileBurstCount = 0
+    /// The oldest request no pass has served yet; steady title churn must not push the pass back forever.
+    @ObservationIgnored private var reconcilePendingSince: Date?
+    @ObservationIgnored private var runningReconcileTask: Task<Void, Never>?
+    private static let reconcileMaxWaitMilliseconds = 500
 
     private init() {
         config = StageManagerPersistence.load()
@@ -110,6 +114,8 @@ final class StageManagerService {
     func stop() {
         reconcileTask?.cancel()
         reconcileTask = nil
+        runningReconcileTask?.cancel()
+        reconcilePendingSince = nil
         liveRefreshTask?.cancel()
         liveRefreshTask = nil
         tileCheckTasks.values.forEach { $0.cancel() }
@@ -129,6 +135,7 @@ final class StageManagerService {
 
     func shutdownForTermination() {
         reconcileTask?.cancel()
+        runningReconcileTask?.cancel()
         liveRefreshTask?.cancel()
         tearDownEventMonitors()
         axBridge.stopObserving()
@@ -642,16 +649,30 @@ final class StageManagerService {
             reconcileBurstCount += 1
         }
         // Circuit-breaker: if a noisy external app floods AX events (>15/sec), coalesce cleanly for 500 ms.
-        let delayMs = reconcileBurstCount > 15 ? max(debounceMilliseconds, 500) : debounceMilliseconds
+        let requestedMs = reconcileBurstCount > 15 ? max(debounceMilliseconds, 500) : debounceMilliseconds
+        let pendingSince = reconcilePendingSince ?? now
+        reconcilePendingSince = pendingSince
+        let delayMs = Self.reconcileDelayMilliseconds(requested: requestedMs,
+                                                      pendingMilliseconds: Int(now.timeIntervalSince(pendingSince) * 1000))
 
+        // Only a waiting pass is replaced; a pass already scanning finishes, so churn cannot throw every scan away.
         reconcileTask?.cancel()
         reconcileTask = Task { [weak self] in
             if delayMs > 0 {
                 try? await Task.sleep(for: .milliseconds(delayMs))
             }
+            await self?.runningReconcileTask?.value
             guard let self, !Task.isCancelled else { return }
+            self.reconcilePendingSince = nil
+            self.runningReconcileTask = self.reconcileTask
+            self.reconcileTask = nil
             await self.reconcileNow()
         }
+    }
+
+    /// A request waits its own debounce, but never past the max wait since the oldest unserved request.
+    static func reconcileDelayMilliseconds(requested: Int, pendingMilliseconds: Int) -> Int {
+        min(requested, max(0, reconcileMaxWaitMilliseconds - pendingMilliseconds))
     }
 
     private func reconcileNow() async {
@@ -659,6 +680,12 @@ final class StageManagerService {
         guard StageAXBridge.isAccessibilityGranted else {
             tearDownAllStrips()
             return
+        }
+        // Started before Accessibility was granted: the apps already running were never attached.
+        if !axBridge.isObservingApps {
+            axBridge.startObserving { [weak self] event in
+                self?.handleAXEvent(event)
+            }
         }
 
         let runningRegular = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
