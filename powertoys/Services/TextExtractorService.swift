@@ -192,19 +192,17 @@ final class TextExtractorService {
     private func captureAndRecognize(selection: CGRect, screen: NSScreen) async {
         state = .recognizing
         do {
-            let content: SCShareableContent
+            var content: SCShareableContent?
             if let task = shareableContentTask {
                 shareableContentTask = nil
-                do {
-                    content = try await task.value
-                } catch {
-                    content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-                }
-            } else {
+                content = try? await task.value
+            }
+            guard let displayID = screen.displayID else { throw ExtractorError.displayUnavailable }
+            // The prepared list predates a display attached since then; fetch once more before giving up.
+            if content?.displays.contains(where: { $0.displayID == displayID }) != true {
                 content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             }
-            guard let displayID = screen.displayID,
-                  let display = content.displays.first(where: { $0.displayID == displayID })
+            guard let display = content?.displays.first(where: { $0.displayID == displayID })
             else { throw ExtractorError.displayUnavailable }
 
             let filter = SCContentFilter(display: display, excludingApplications: [], exceptingWindows: [])
