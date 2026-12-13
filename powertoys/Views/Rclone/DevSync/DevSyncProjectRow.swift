@@ -12,16 +12,27 @@ struct DevSyncProjectRow: View {
     let manager: DevSyncManager
 
     @State private var isShowingDrift = false
-    @State private var pendingOverwritePath: String?
+    @State private var pendingDrift: (path: String, resolution: DevDriftResolution)?
     @State private var isConfirmingExternalDelete = false
 
     private var driftPaths: [String] { manager.driftPaths[project.id] ?? [] }
 
-    private var safetyRetentionText: String {
+    private func replacedCopy(_ resolution: DevDriftResolution?) -> String {
+        resolution == .adoptExternal ? "Mac" : "external"
+    }
+
+    private func safetyRetentionText(_ copy: String) -> String {
         let days = pair.configuration.safety.retainDeletesDays
         return days > 0
-            ? "The external copy stays in the Safety Store for \(DevSyncFormat.count(days, singular: "day", plural: "days"))."
+            ? "The \(copy) copy stays in the Safety Store for \(DevSyncFormat.count(days, singular: "day", plural: "days"))."
             : "Safety Store retention is 0 days, so nothing is kept to recover."
+    }
+
+    private func driftMessage(_ path: String, _ resolution: DevDriftResolution) -> String {
+        let replacement = resolution == .adoptExternal
+            ? "\(path) on this Mac is replaced with the external version."
+            : "\(path) on the external drive is replaced with the Mac version."
+        return "\(replacement) \(safetyRetentionText(replacedCopy(resolution)))"
     }
 
     private var linkNeedsRepair: Bool {
@@ -47,19 +58,19 @@ struct DevSyncProjectRow: View {
         .frame(minHeight: SamLinearEditorialMetrics.toolRow)
         .linearGroupRowHover()
         .overlay(alignment: .bottom) { SamLinearColor.lineSoft.frame(height: 1) }
-        .confirmationDialog("Overwrite the external copy in \"\(project.displayName)\"?", isPresented: Binding(
-            get: { pendingOverwritePath != nil }, set: { if !$0 { pendingOverwritePath = nil } }
-        ), presenting: pendingOverwritePath) { path in
-            Button("Overwrite", role: .destructive) { resolveDrift(path, .overwriteExternal) }
+        .confirmationDialog("Replace the \(replacedCopy(pendingDrift?.resolution)) copy in \"\(project.displayName)\"?", isPresented: Binding(
+            get: { pendingDrift != nil }, set: { if !$0 { pendingDrift = nil } }
+        ), presenting: pendingDrift) { drift in
+            Button(drift.resolution.displayName, role: .destructive) { resolveDrift(drift.path, drift.resolution) }
             Button("Cancel", role: .cancel) {}
-        } message: { path in
-            Text("\(path) on the external drive is replaced with the Mac version. \(safetyRetentionText)")
+        } message: { drift in
+            Text(driftMessage(drift.path, drift.resolution))
         }
         .confirmationDialog("Delete the external copy of \"\(project.displayName)\"?", isPresented: $isConfirmingExternalDelete) {
             Button("Delete External Copy", role: .destructive) { decideMissingProject(.deleteExternalToHistory) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("The project is already gone from the Mac. \(safetyRetentionText)")
+            Text("The project is already gone from the Mac. \(safetyRetentionText("external"))")
         }
     }
 
@@ -173,12 +184,8 @@ struct DevSyncProjectRow: View {
                     HStack(spacing: 8) {
                         ForEach(DevDriftResolution.allCases, id: \.self) { resolution in
                             Button(resolution.displayName) {
-                                if resolution == .overwriteExternal {
-                                    isShowingDrift = false
-                                    pendingOverwritePath = path
-                                } else {
-                                    resolveDrift(path, resolution)
-                                }
+                                isShowingDrift = false
+                                pendingDrift = (path, resolution)
                             }
                             .controlSize(.small)
                         }
