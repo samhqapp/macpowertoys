@@ -200,21 +200,46 @@ final class DeepLinkHandler {
 
         if SettingsManager.shared.isToolEnabled("awake")
             && (args.contains("--awake") || args.contains("--time-limit") || args.contains("--expire-at")) {
-            let displayOn = value(after: "--display-on", in: args).flatMap(Bool.init) ?? false
-            AwakeService.shared.setKeepDisplayOn(displayOn)
-            if let seconds = value(after: "--time-limit", in: args).flatMap(TimeInterval.init) {
-                AwakeService.shared.setMode(.timed, duration: seconds)
-            } else if let value = value(after: "--expire-at", in: args), let date = Self.parseDate(value) {
-                AwakeService.shared.setMode(.until, until: date)
-            } else {
-                AwakeService.shared.setMode(.indefinite)
-            }
-            if let process = value(after: "--pid", in: args).flatMap(Int32.init) {
-                AwakeService.shared.attach(to: process)
-            } else if args.contains("--use-parent-pid") {
-                AwakeService.shared.attach(to: getppid())
-            }
+            applyAwakeArguments(args)
         }
+    }
+
+    /// Checks every value before changing anything, so bad input leaves the session and display setting as they are.
+    private func applyAwakeArguments(_ args: [String]) {
+        let timeLimit = value(after: "--time-limit", in: args)
+        let expireAt = value(after: "--expire-at", in: args)
+        let displayOn = value(after: "--display-on", in: args)
+        var processID = value(after: "--pid", in: args).map { Int32($0) ?? 0 }
+        if processID == nil, args.contains("--use-parent-pid") { processID = getppid() }
+        guard Self.awakeArgumentsAreValid(timeLimit: timeLimit, expireAt: expireAt, displayOn: displayOn) else {
+            LogManager.shared.warning("Ignored Awake arguments with an invalid time, date, or display value.",
+                                      source: "DeepLinkHandler")
+            return
+        }
+        let service = AwakeService.shared
+        if let processID, !service.attach(to: processID) {
+            LogManager.shared.warning("Ignored Awake arguments: process \(processID) is not running or never exits.",
+                                      source: "DeepLinkHandler")
+            return
+        }
+        if let displayOn = displayOn.flatMap(Bool.init) { service.setKeepDisplayOn(displayOn) }
+        if let seconds = timeLimit.flatMap(TimeInterval.init) {
+            service.setMode(.timed, duration: seconds)
+        } else if let date = expireAt.flatMap(Self.parseDate) {
+            service.setMode(.until, until: date)
+        } else {
+            service.setMode(.indefinite)
+        }
+    }
+
+    /// A given time must be a positive duration, a date must lie ahead, and the display flag must read true or false.
+    static func awakeArgumentsAreValid(timeLimit: String?, expireAt: String?, displayOn: String?,
+                                       now: Date = Date()) -> Bool {
+        let seconds = timeLimit.flatMap(TimeInterval.init)
+        let date = expireAt.flatMap(Self.parseDate)
+        return (timeLimit == nil || seconds.map { $0 > 0 && AwakeService.isValidDuration($0) } == true)
+            && (expireAt == nil || date.map { $0 > now } == true)
+            && (displayOn == nil || displayOn.flatMap(Bool.init) != nil)
     }
 
     private func value(after flag: String, in arguments: [String]) -> String? {
@@ -224,7 +249,7 @@ final class DeepLinkHandler {
         return arguments.first { $0.hasPrefix("\(flag)=") }.map { String($0.dropFirst(flag.count + 1)) }
     }
 
-    private static func parseDate(_ value: String) -> Date? {
+    static func parseDate(_ value: String) -> Date? {
         iso8601Formatter.date(from: value) ?? localizedDateFormatter.date(from: value)
     }
 
