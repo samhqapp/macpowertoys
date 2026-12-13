@@ -748,6 +748,8 @@ struct MacTweaksWindowView: View {
     private func showNotice(_ newNotice: MacTweaksNotice) {
         noticeTask?.cancel()
         notice = newNotice
+        // A restart action or an error stays until it is dismissed or replaced.
+        guard newNotice.actionTitle == nil, !newNotice.isError else { return }
         noticeTask = Task { @MainActor in
             do { try await Task.sleep(for: .seconds(4)) } catch { return }
             notice = nil
@@ -932,7 +934,10 @@ struct MacTweaksWindowView: View {
     }
 
     private func setAwakeMode(_ mode: AwakeMode, duration: TimeInterval? = nil) {
-        if mode != .passive { SettingsManager.shared.setToolEnabled(true, for: "awake") }
+        if mode != .passive, !SettingsManager.shared.isToolEnabled("awake") {
+            SettingsManager.shared.setToolEnabled(true, for: "awake")
+            showNotice(.init(message: "Turned on Awake in MacPowerToys to keep this Mac awake."))
+        }
         awake.setMode(mode, duration: duration)
     }
 
