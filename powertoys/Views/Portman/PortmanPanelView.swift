@@ -216,6 +216,7 @@ struct PortmanPanelView: View {
     @State private var pendingCleanupPorts: [PortmanLocalPort] = []
     @State private var pendingKill: KillRequest?
     @State private var pendingRestart: PortmanLocalPort?
+    @State private var pendingRemoveHost: String?
     @State private var reveal: Double = PortmanEntrance.pending && !SamMotion.reducesMotion ? 0 : 1
     @Environment(\.samMenuMaximumHeight) private var suppliedCeiling
     @AppStorage("portman.detail.showDetails") private var showingMore = false
@@ -270,6 +271,10 @@ struct PortmanPanelView: View {
 
     private var showingRestartConfirmation: Binding<Bool> {
         Binding(get: { pendingRestart != nil }, set: { if !$0 { pendingRestart = nil } })
+    }
+
+    private var showingRemoveHostConfirmation: Binding<Bool> {
+        Binding(get: { pendingRemoveHost != nil }, set: { if !$0 { pendingRemoveHost = nil } })
     }
 
     private var showingCleanupConfirmation: Binding<Bool> {
@@ -504,6 +509,12 @@ struct PortmanPanelView: View {
             Button("Restart PID \(String(port.pid))") { service.restartLocal(port) }
         } message: { port in
             Text("Port \(String(port.port)) will stop, then Portman will run its saved command in the same folder. Output goes to Library/Logs/MacPowerToys/Portman.")
+        }
+        .confirmationDialog("Remove this host?", isPresented: showingRemoveHostConfirmation,
+                            titleVisibility: .visible, presenting: pendingRemoveHost) { destination in
+            Button("Remove \(destination)", role: .destructive) { removeHost(destination) }
+        } message: { _ in
+            Text("Its forwards stop and leave Portman.")
         }
         .confirmationDialog("Stop selected server processes?", isPresented: showingCleanupConfirmation,
                             titleVisibility: .visible) {
@@ -1134,8 +1145,15 @@ struct PortmanPanelView: View {
                         else { hostList.add(group.host.destination, mode: mode) }
                     }
                 }
-                if group.saved { Button("Remove host") { hostList.remove(group.host.destination) } }
+                if group.saved { Button("Remove host…") { pendingRemoveHost = destination } }
             }
+    }
+
+    /// Stops the host's tunnels first; a live tunnel would bring the card back as an unsaved host.
+    private func removeHost(_ destination: String) {
+        for tunnel in service.tunnels where tunnel.host == destination { service.stopTunnel(tunnel.id) }
+        service.sshPasswords[destination] = nil
+        hostList.remove(destination)
     }
 
     /// Re-forwards one down forward, or every down forward of the host when `child` is nil. An auth failure asks
