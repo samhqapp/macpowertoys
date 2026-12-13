@@ -763,33 +763,27 @@ final class StageManagerService {
         let recentList = recentSets(for: display.id)
         let visibleCount = max(1, min(recentList.count, config.maxVisibleSets))
         let flyTime = SamMotion.reducesMotion ? StageStripLook.reducedFlyDuration : StageStripLook.flyDuration
-        let flightStart = ContinuousClock.now
         let style = config.stripStyle
         let reservesSpace = cfg.reserveStripSpace && cfg.autoHide == .alwaysShow
+        let incomingLeadID = plan.incomingSet?.windowIDs.first
         var landingCopy: CALayer?
 
-        // 1. The incoming window leaves the card it sat in (read before the strip reordered), so nothing jumps.
-        if let incoming = plan.incomingSet,
-           let leadID = incoming.windowIDs.first,
-           let savedAXFrame = parkingEngine.parkedRecord(for: leadID)?.originalFrame ?? byID[leadID]?.frame,
-           let cachedImage = thumbnails.cgImage(for: leadID) {
-            let slot = incomingSlot ?? StageStripSlot(index: 0, count: visibleCount, isHovered: false)
-            let targetAXFrame = reservesSpace ? reservedFrame(for: savedAXFrame, on: display, cfg: cfg) : savedAXFrame
-            landingCopy = flyAnimator.animate(
-                image: cachedImage,
-                stageFrame: StageDisplayTracker.axToAppKit(targetAXFrame, primaryMaxY: primaryMaxY),
-                stripSlot: stripCtrl.cardAppKitFrame(at: slot.index, visibleCount: slot.count, cardWidth: stripCardWidth,
-                                                     edge: cfg.stripEdge),
-                isHovered: slot.isHovered, style: style, on: display, edge: cfg.stripEdge,
-                isEnteringStrip: false, holdsAtEnd: true
-            )
+        // 1. The incoming window gets its final size and spot while still parked, so its copy flies to exactly
+        //    the frame the real window shows. Both windows are then captured at full size in one pass.
+        var landingFrame: CGRect?
+        if let incomingLeadID {
+            landingFrame = await prepareLanding(incomingLeadID, current: byID[incomingLeadID], on: display, cfg: cfg,
+                                                reservesSpace: reservesSpace)
         }
+        let flightImages = await thumbnails.flightImages(
+            windowIDs: [incomingLeadID, plan.outgoingSet?.windowIDs.first].compactMap { $0 })
+        let flightStart = ContinuousClock.now
 
-        // 2. The outgoing window flies into its new card, which stays hidden until it lands.
+        // 2. Both windows fly at once. The outgoing one goes into its new card, which stays hidden until it lands.
         if let outgoing = plan.outgoingSet,
            let leadID = outgoing.windowIDs.first,
            let leadInfo = byID[leadID],
-           let snapshot = await thumbnails.capture(windowID: leadID, force: true) {
+           let snapshot = flightImages[leadID] ?? thumbnails.cgImage(for: leadID) {
             let slotIndex = recentList.firstIndex(where: { $0.id == outgoing.id }) ?? 0
             flyAnimator.animate(
                 image: snapshot,
@@ -803,6 +797,21 @@ final class StageManagerService {
             )
         } else {
             landingSetID = nil
+        }
+
+        // The incoming window becomes the front window, so its copy flies above the outgoing one.
+        // It leaves the card it sat in (read before the strip reordered), so nothing jumps.
+        if let incomingLeadID, let landingFrame,
+           let image = flightImages[incomingLeadID] ?? thumbnails.cgImage(for: incomingLeadID) {
+            let slot = incomingSlot ?? StageStripSlot(index: 0, count: visibleCount, isHovered: false)
+            landingCopy = flyAnimator.animate(
+                image: image,
+                stageFrame: StageDisplayTracker.axToAppKit(landingFrame, primaryMaxY: primaryMaxY),
+                stripSlot: stripCtrl.cardAppKitFrame(at: slot.index, visibleCount: slot.count, cardWidth: stripCardWidth,
+                                                     edge: cfg.stripEdge),
+                isHovered: slot.isHovered, style: style, on: display, edge: cfg.stripEdge,
+                isEnteringStrip: false, holdsAtEnd: true
+            )
         }
 
         // 3. Park outgoing windows (Smart Hybrid: instant hideApp for single-monitor apps, fallback for shared apps).
@@ -819,21 +828,26 @@ final class StageManagerService {
             await parkingEngine.park(windows: windowsToPark, methods: methods, displayID: display.id)
         }
 
-        // 4. The copy lands and holds still; the real window comes back under it, then the copy goes.
-        //    Showing the window mid-flight let the still-moving copy slide over it, which read as a jump.
+        // 4. The real window comes back under the copy just before it lands; the copy holds still until the
+        //    window is drawn, then goes. The copy already has the window's exact frame, so nothing moves.
+        let flightEnd = flightStart + .seconds(flyTime)
         if landingCopy != nil {
-            let left = Duration.seconds(flyTime) - (ContinuousClock.now - flightStart)
-            if left > .zero { try? await Task.sleep(for: left) }
+            try? await Task.sleep(until: flightEnd - StageStripLook.unparkLead, clock: .continuous)
         }
 
         if !plan.showWindowIDs.isEmpty {
             await parkingEngine.unpark(windowIDs: plan.showWindowIDs, focusLeadWindow: true)
             if reservesSpace {
-                await reserveStripSpaceIfNeeded(windowIDs: plan.showWindowIDs, on: display, cfg: cfg)
+                let prepared = landingFrame == nil ? [] : [incomingLeadID]
+                await reserveStripSpaceIfNeeded(windowIDs: plan.showWindowIDs.filter { !prepared.contains($0) },
+                                                on: display, cfg: cfg)
             }
             if let leadID = plan.showWindowIDs.first, landingCopy != nil {
                 await Self.waitUntilDrawn(leadID)
             }
+        }
+        if landingCopy != nil {
+            try? await Task.sleep(until: flightEnd, clock: .continuous)
         }
         flyAnimator.release(landingCopy, on: display.id)
     }
@@ -847,6 +861,35 @@ final class StageManagerService {
             try? await Task.sleep(for: .milliseconds(16))
         }
         try? await Task.sleep(for: StageStripLook.landingHandoff)
+    }
+
+    /// Where the incoming window will really show: its live size at its saved spot, moved clear of an
+    /// always-shown strip. A needed resize or move happens now, while the window is still parked, so nothing
+    /// changes after it lands (apps may also refuse a size, so the result is read back).
+    private func prepareLanding(
+        _ windowID: CGWindowID,
+        current: StageWindowInfo?,
+        on display: StageConnectedDisplay,
+        cfg: StageDisplayConfig,
+        reservesSpace: Bool
+    ) async -> CGRect? {
+        guard let record = parkingEngine.parkedRecord(for: windowID) else { return current?.frame }
+        let live = await StageAXBridge.windowFrame(pid: record.pid, windowID: windowID)
+        let saved = CGRect(origin: record.originalFrame.origin, size: live?.size ?? record.originalFrame.size)
+        let target = reservesSpace ? reservedFrame(for: saved, on: display, cfg: cfg) : saved
+        if target.size != saved.size {
+            _ = await StageAXBridge.setWindowSize(pid: record.pid, windowID: windowID, size: target.size)
+        }
+        // A tucked window keeps its corner spot until unpark moves it to the saved origin.
+        if record.kind != .tuckedCorner, let live, live.origin != target.origin {
+            _ = await StageAXBridge.setWindowPosition(pid: record.pid, windowID: windowID, origin: target.origin)
+        }
+        let size = target.size == saved.size
+            ? target.size
+            : await StageAXBridge.windowFrame(pid: record.pid, windowID: windowID)?.size ?? target.size
+        let landing = CGRect(origin: target.origin, size: size)
+        parkingEngine.retarget(windowID, to: landing)
+        return landing
     }
 
     /// Where a window goes when it must stay clear of an always-shown strip.
