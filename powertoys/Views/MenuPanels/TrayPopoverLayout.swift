@@ -11,9 +11,7 @@ enum TrayPopoverLayout {
     static let chromeHeight = style.bodyTopUnderBar + SamLinearMetrics.panelBodyBottom + style.bar
     static let heightFraction = SamMenuMetrics.heightFraction
     static let homeToolIDs = ["color-picker", "text-extractor", "awake", "ruler"]
-    static let defaultComplexTabs: [TrayTab] = [
-        .cloudSync, .inputDevices, .stageManager, .openWith,
-    ]
+    static let defaultComplexTabs = TrayTab.allCases.filter { $0 != .home }
 
     /// The tallest body that keeps the whole panel inside its display ceiling.
     static func maximumBodyHeight(panelCeiling: CGFloat) -> CGFloat {

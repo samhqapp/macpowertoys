@@ -146,10 +146,12 @@ struct MacPowerToysApp: App {
             }
         case "input-devices":
             SamWindowContent {
-                InputDevicesWindowView()
-                    .utilityMotionPolicy()
-                    .samFixedCanvas(.inputDevicesWindow)
-                    .onToolWindowURL("input-devices")
+                if AppletHooks.find("input-devices") == nil, SettingsManager.shared.isToolEnabled("input-devices") {
+                    InputDevicesWindowView()
+                        .utilityMotionPolicy()
+                        .samFixedCanvas(.inputDevicesWindow)
+                        .onToolWindowURL("input-devices")
+                }
             }
         case "mac-tweaks":
             SamWindowContent {

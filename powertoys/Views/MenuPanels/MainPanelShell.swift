@@ -1,28 +1,34 @@
 import SamUI
 import SwiftUI
 
-enum TrayTab: String, CaseIterable, Identifiable {
-    case home
-    case cloudSync = "rclone"
-    case inputDevices = "input-devices"
-    case stageManager = "stage-manager"
+nonisolated struct TrayTab: RegisteredID, Identifiable, Sendable {
+    let rawValue: String
+    private init(_ id: String) { rawValue = id }
+    static let home = Self("home")
+    static let cloudSync = Self("rclone")
+    static let inputDevices = Self("input-devices")
+    static let stageManager = Self("stage-manager")
     /// Pro only: the tab shows when the Pro build registers Open With and it is on.
-    case openWith = "open-with"
+    static let openWith = Self("open-with")
+    private static let builtIns: [Self] = [.home, .cloudSync, .inputDevices, .stageManager, .openWith]
+    static let allCases = builtIns + AppletHooks.all.filter { $0.panel != nil }
+        .map { Self($0.id) }.filter { !builtIns.contains($0) }
 
     var id: String { rawValue }
 
-    var title: String {
+    @MainActor var title: String {
         switch self {
         case .home: "Home"
         case .cloudSync: "RSync UI"
         case .inputDevices: "Input Control"
         case .stageManager: "Window Control"
         case .openWith: "Open With"
+        default: ToolRegistry.tool(for: rawValue)?.name ?? rawValue
         }
     }
 
-    var symbol: String {
-        ToolGlyph(rawValue: rawValue)?.symbol ?? "square.grid.2x2"
+    @MainActor var symbol: String {
+        ToolGlyph(rawValue: rawValue)?.symbol ?? ToolRegistry.tool(for: rawValue)?.icon ?? "square.grid.2x2"
     }
 
     var toolID: String? { self == .home ? nil : rawValue }
@@ -85,7 +91,11 @@ struct TrayPopoverView: View {
     }
 
     private var tabs: [TrayTab] { preparedTabs }
-    private var selectedTab: TrayTab { TrayTab(rawValue: selectedTabID) ?? .home }
+    private var selectedTab: TrayTab {
+        guard let tab = TrayTab(rawValue: selectedTabID), tabs.contains(tab),
+              tab.toolID.map(SettingsManager.shared.isToolEnabled) ?? true else { return .home }
+        return tab
+    }
     private var panelCeiling: CGFloat {
         suppliedCeiling ?? (NSScreen.main?.visibleFrame.height ?? 800) * TrayPopoverLayout.heightFraction
     }
@@ -112,6 +122,15 @@ struct TrayPopoverView: View {
 
     @ViewBuilder
     private var tabContent: some View {
+        if let panel = AppletHooks.find(selectedTab.rawValue)?.panel {
+            panel(false)
+        } else {
+            builtInTab
+        }
+    }
+
+    @ViewBuilder
+    private var builtInTab: some View {
         switch selectedTab {
         case .home:
             TrayHomeView(toolIDs: preparedHomeTools)
@@ -123,6 +142,7 @@ struct TrayPopoverView: View {
             StageManagerTrayView()
         case .openWith:
             ProPackage.trayView(for: TrayTab.openWith.rawValue)
+        default: EmptyView()
         }
     }
 
@@ -151,7 +171,7 @@ struct TrayPopoverView: View {
         let available = [.home] + Self.complexTabs(order: storedTabOrder)
         if preparedHomeTools != home { preparedHomeTools = home }
         if preparedTabs != available { preparedTabs = available }
-        guard !tabs.contains(selectedTab) else { return }
+        guard !tabs.contains(where: { $0.rawValue == selectedTabID }) else { return }
         selectedTabID = TrayTab.home.rawValue
     }
 
@@ -299,7 +319,10 @@ struct IndividualToolMenuPanel: View {
                 .accessibilityIdentifier("tray.\(tool.id).open-app")
             }
         } content: {
-            content
+            if SettingsManager.shared.isToolEnabled(tool.id) {
+                if let panel = AppletHooks.find(tool.id)?.panel { panel(true) }
+                else { content }
+            }
         }
         .samPanelTimings(panel: tool.id, tab: tool.id)
         .focusedValue(\.appOpenSettings) {
@@ -326,6 +349,7 @@ struct IndividualToolMenuPanel: View {
             InputDevicesTrayView(showsOpenKey: false)
         case .stageManager:
             StageManagerTrayView()
+        default: EmptyView()
         }
     }
 

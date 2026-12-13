@@ -39,18 +39,22 @@ NOTARY_ZIP := $(DERIVED_DATA)/MacPowerToys-notarize.zip
 # MacPowerToys Pro: with the private ../macpowertoys-pro checkout here, its sources are copied into the ignored
 # powertoys/Pro folder and MPT_PRO turns on the hook in Core/ProPackage.swift. Builds and releases include Pro
 # whenever that checkout exists; PRO=0 builds the free app, as a public clone does.
-PRO_SOURCES := $(abspath ../macpowertoys-pro/Sources/MacPowerToysPro)
+PRO_ROOT ?= ../macpowertoys-pro
+PRO_SOURCES := $(abspath $(PRO_ROOT)/Sources/MacPowerToysPro)
 # The Notes strips run in the Pro helper app, which the private checkout builds and embeds in Contents/Helpers.
-PRO_AGENT := $(abspath ../macpowertoys-pro/Agent)
+PRO_AGENT := $(abspath $(PRO_ROOT)/Agent)
 PRO ?= $(if $(wildcard $(PRO_SOURCES)),1,0)
+PRO_COMMIT := $(if $(filter 1,$(PRO)),$(shell git -C "$(PRO_ROOT)" rev-parse HEAD))
+XCODEBUILD += MPT_PRO_SOURCE_COMMIT=$(PRO_COMMIT)
 
 # make install never drops Pro by accident: a checkout with no Pro beside it (an Orca worktree, a tmp clone) must say PRO=0.
 pro-guard:
-	@test "$(PRO)" = 1 || test "$(origin PRO)" != file || (echo "Refusing to install without Pro: no Pro sources at $(PRO_SOURCES). Clone macpowertoys and macpowertoys-pro side by side and run make install ALLOW_INSTALL=1 in the app clone, or pass PRO_SOURCES=<pro>/Sources/MacPowerToysPro PRO_AGENT=<pro>/Agent. Pass PRO=0 only to install the free app on purpose." && exit 1)
+	@test "$(PRO)" = 1 || test "$(origin PRO)" != file || (echo "Refusing to install without Pro. Pass PRO_ROOT=<pro checkout> or PRO=0 to install the free app on purpose." && exit 1)
 
 PRO_INFO_PLIST := $(abspath $(DERIVED_DATA))/OpenWith-Info.plist
 
 pro-sources:
+	@test "$(PRO)" != 1 || { test -n "$(PRO_COMMIT)" && test "$(PRO_SOURCES)" = "$(abspath $(PRO_ROOT)/Sources/MacPowerToysPro)" && test "$(PRO_AGENT)" = "$(abspath $(PRO_ROOT)/Agent)"; } || (echo "Set PRO_ROOT to one Pro checkout for both sources and helper." && exit 1)
 	@if [ "$(PRO)" = 1 ]; then rsync -a --delete "$(PRO_SOURCES)/" "$(CURDIR)/powertoys/Pro/"; \
 	else rm -rf "$(CURDIR)/powertoys/Pro"; fi
 
@@ -103,7 +107,14 @@ raycast: raycast-assets
 raycast-install: raycast
 	sh raycast/reload-local.sh
 
-install-preflight: pro-guard pro-sources
+# embed.zsh resolves the helper's dependencies from the host's exact pins, rewriting Agent/Package.resolved.
+check-pro-source:
+	@if [ "$(PRO)" = 1 ]; then \
+		changes=$$(git -C "$(PRO_ROOT)" status --porcelain -- Sources Agent ':!Agent/Package.resolved') && \
+		test -z "$$changes" && test "$(PRO_COMMIT)" = "$$(git -C "$(PRO_ROOT)" rev-parse HEAD)" || \
+		{ echo "Pro sources changed. Commit them and rebuild from the intended PRO_ROOT."; exit 1; }; fi
+
+install-preflight: pro-guard check-pro-source pro-sources
 	@zsh scripts/test-pro-guard.sh
 	@test "$(ALLOW_INSTALL)" = "1" || (echo "Refusing to install. Re-run with ALLOW_INSTALL=1 after all RSync UI transfers finish." && exit 1)
 	@test -z "$$(git status --porcelain)" || (echo "Refusing to install from a dirty worktree. Commit the complete source state first." && exit 1)
@@ -117,10 +128,17 @@ ifeq ($(NOTARIZE),1)
 endif
 
 verify-app:
+	@$(MAKE) check-pro-source PRO_COMMIT="$(PRO_COMMIT)"
 	@test -z "$$(git status --porcelain)" || (echo "Refusing to install because the worktree changed during the build." && exit 1)
 	@CURRENT_COMMIT="$$(git rev-parse HEAD)"; BUILT_COMMIT="$$(plutil -extract MPTSourceCommit raw "$(INSTALL_APP)/Contents/Info.plist" 2>/dev/null)"; test "$(SOURCE_COMMIT)" = "$$CURRENT_COMMIT" && test "$$BUILT_COMMIT" = "$$CURRENT_COMMIT" || (echo "Refusing to install a stale build. Re-run make install from the current HEAD." && exit 1)
 	@codesign --verify --deep --strict "$(INSTALL_APP)"
 	@test "$(PRO)" != 1 || test -d "$(INSTALL_APP)/Contents/Helpers/MacPowerToys Pro.app" || (echo "Refusing to install a Pro build without Contents/Helpers/MacPowerToys Pro.app." && exit 1)
+	@test "$$(plutil -extract MPTProSourceCommit raw "$(INSTALL_APP)/Contents/Info.plist")" = "$(PRO_COMMIT)" || (echo "Wrong Pro revision in app. Rebuild with the intended PRO_ROOT." && exit 1)
+	@if [ "$(PRO)" = 1 ]; then \
+		info="$(INSTALL_APP)/Contents/Helpers/MacPowerToys Pro.app/Contents/Info.plist"; \
+		test "$$(plutil -extract MPTSourceCommit raw "$$info")" = "$(SOURCE_COMMIT)" && \
+		test "$$(plutil -extract MPTProSourceCommit raw "$$info")" = "$(PRO_COMMIT)" || \
+		{ echo "Stale Pro helper. Rebuild with the intended PRO_ROOT."; exit 1; }; fi
 	@! strings "$(INSTALL_APP)/Contents/MacOS/MacPowerToys" | grep -q 'macpowertoys\.demo' || (echo "Refusing to install a build that contains demo code." && exit 1)
 	@test "$$(codesign -dv --verbose=4 "$(INSTALL_APP)" 2>&1 | sed -n 's/^TeamIdentifier=//p')" = "GF57JXJF5A" || (echo "Refusing to install an app without the configured signing team." && exit 1)
 	@HELPER="$(INSTALL_APP)/Contents/Library/LaunchServices/com.surajmandal.macpowertoys.helper"; launchctl plist __TEXT,__info_plist "$$HELPER" 2>/dev/null | grep -q "\"MPTSourceCommit\" = \"$(SOURCE_COMMIT)\"" && codesign --verify --strict -R='identifier "com.surajmandal.macpowertoys.helper" and anchor apple generic and certificate leaf[subject.OU] = "GF57JXJF5A"' "$$HELPER" && codesign --verify --strict -R='identifier "com.surajmandal.macpowertoys" and anchor apple generic and certificate leaf[subject.OU] = "GF57JXJF5A"' "$(INSTALL_APP)" || (echo "Refusing to install a stale helper or one whose signature does not match SMPrivilegedExecutables and SMAuthorizedClients." && exit 1)
@@ -143,7 +161,7 @@ install: raycast-assets install-preflight raycast-install $(INSTALL_BUILD) verif
 # make notes: puts a new Notes helper in the installed app in seconds, with no app rebuild or restart. The running
 # helper saves and ProAgent starts the new one. A change to the app's own code (or to ProAgent) still needs make install.
 notes:
-	@test -f "$(PRO_AGENT)/update-installed.zsh" || (echo "No Pro helper at $(PRO_AGENT). Pass PRO_AGENT=<pro>/Agent." && exit 1)
+	@test -f "$(PRO_AGENT)/update-installed.zsh" || (echo "No Pro helper at $(PRO_AGENT). Pass PRO_ROOT=<pro checkout>." && exit 1)
 	@zsh "$(PRO_AGENT)/update-installed.zsh" "$(CURDIR)"
 
 # make release: a notarized, stapled MacPowerToys-<version>.dmg and its .sha256 in RELEASE_DIR, built from a clean HEAD.

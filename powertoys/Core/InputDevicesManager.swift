@@ -75,6 +75,12 @@ nonisolated struct InputDevicesSettings: Codable, Equatable, Sendable {
     }
 
     var encoded: Data? { try? JSONEncoder().encode(self) }
+
+    var tracksScrolling: Bool {
+        scrollControlEnabled && [InputDeviceDescriptor.Kind.mouse, .trackpad].contains {
+            InputScrollPolicy.profile(for: $0, settings: self).enabled
+        }
+    }
 }
 
 nonisolated struct InputScrollResult: Equatable, Sendable {
@@ -309,8 +315,21 @@ nonisolated struct InputDeviceDescriptor: Identifiable, Equatable, Sendable {
 @Observable
 @MainActor
 final class InputDevicesManager {
-    static let shared = InputDevicesManager()
-    static weak var current: InputDevicesManager?
+    static private(set) var current: InputDevicesManager?
+    static var shared: InputDevicesManager {
+        if let current { return current }
+        let manager = InputDevicesManager()
+        current = manager
+        return manager
+    }
+
+    /// Device discovery belongs to visible lists. Only a saved scroll profile needs a tap at launch.
+    static func startTrackingIfNeeded() {
+        guard AppletHooks.find("input-devices") == nil, SettingsManager.shared.isToolEnabled("input-devices"),
+              InputDevicesSettings.decoded(from: UserDefaults.standard.data(forKey: settingsKey)).tracksScrolling
+        else { return }
+        shared.applyInterceptionState()
+    }
 
     private static let settingsKey = "inputDevices.settings"
 
@@ -324,6 +343,7 @@ final class InputDevicesManager {
     private var runLoopSource: CFRunLoopSource?
     private var refreshTask: Task<Void, Never>?
     private var screenObserver: NSObjectProtocol?
+    private var permissionObserver: NSObjectProtocol?
     private var tapRetries = 0
     private var deviceWatchers = Set<UUID>()
     private var watchesDevices = false
@@ -337,8 +357,7 @@ final class InputDevicesManager {
 
     private init() {
         settings = .decoded(from: UserDefaults.standard.data(forKey: Self.settingsKey))
-        Self.current = self
-        NotificationCenter.default.addObserver(forName: .permissionsChanged, object: nil, queue: .main) { _ in
+        permissionObserver = NotificationCenter.default.addObserver(forName: .permissionsChanged, object: nil, queue: .main) { _ in
             Task { @MainActor in InputDevicesManager.current?.followPermission() }
         }
     }
@@ -360,6 +379,7 @@ final class InputDevicesManager {
     }
 
     func refresh() {
+        guard Self.current === self, SettingsManager.shared.isToolEnabled("input-devices") else { return }
         if DemoMode.blocks("input-devices.hardware-scan") { return }
         permissionGranted = PermissionCenter.shared.isGranted(.accessibility)
         applyInterceptionState()
@@ -441,6 +461,10 @@ final class InputDevicesManager {
     }
 
     func stop() {
+        guard Self.current === self else { return }
+        Self.current = nil
+        if let permissionObserver { NotificationCenter.default.removeObserver(permissionObserver) }
+        deviceWatchers.removeAll()
         refreshTask?.cancel()
         refreshTask = nil
         rescanQueued = false
@@ -451,13 +475,11 @@ final class InputDevicesManager {
 
     /// Custom scrolling is on for at least one profile, so it needs Accessibility.
     var wantsScrollTap: Bool {
-        settings.scrollControlEnabled && SettingsManager.shared.isToolEnabled("input-devices")
-            && [InputDeviceDescriptor.Kind.mouse, .trackpad].contains {
-                InputScrollPolicy.profile(for: $0, settings: settings).enabled
-            }
+        settings.tracksScrolling && SettingsManager.shared.isToolEnabled("input-devices")
     }
 
     private func applyInterceptionState() {
+        guard Self.current === self else { return }
         let current = settings
         scrollTap.snapshot.withLockUnchecked { $0.settings = current }
         let wantsTap = wantsScrollTap

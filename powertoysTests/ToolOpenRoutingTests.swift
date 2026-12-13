@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import powertoys
 
@@ -5,6 +6,30 @@ import XCTest
 /// `ToolActionRouterTests` (`presentSingleWindow`).
 @MainActor
 final class ToolOpenRoutingTests: XCTestCase {
+    func testRegisteredAppletOpensOnlyWhenEnabled() throws {
+        let id = "fixture-applet"
+        let settings = SettingsManager.shared
+        let wasEnabled = settings.isToolEnabled(id)
+        defer { settings.setToolEnabled(wasEnabled, for: id) }
+        var opens: [Bool] = []
+        var received: URL?
+        let fake = AppletHooks(id: id, openWindow: { opens.append($0) }, handleURL: { received = $0 },
+                               settings: { XCTFail("Routing created settings"); return AnyView(EmptyView()) })
+        let router = ToolActionRouter(applets: [fake])
+        let open = try XCTUnwrap(URL(string: "macpowertoys://open/\(id)"))
+        let raw = try XCTUnwrap(URL(string: "macpowertoys://\(id)/start?value=a%2Bb"))
+        settings.setToolEnabled(false, for: id)
+        XCTAssertTrue(router.execute(url: open))
+        XCTAssertFalse(router.execute(url: raw))
+        XCTAssertTrue(opens.isEmpty)
+        XCTAssertNil(received)
+        settings.setToolEnabled(true, for: id)
+        XCTAssertTrue(router.execute(url: open))
+        XCTAssertEqual(opens, [false])
+        XCTAssertTrue(router.execute(url: raw))
+        XCTAssertEqual(received, raw)
+    }
+
     private let enabled: (String) -> Bool = { _ in true }
     private let expected: [String: ToolActionRouter.OpenTarget] = [
         "main": .window("main"),

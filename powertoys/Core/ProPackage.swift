@@ -38,7 +38,51 @@ enum ProPackage {
 }
 #endif
 
-extension ProPackage {
+/// Register metadata and factories only. A nil tool reuses the public catalog entry and its preferences.
+nonisolated struct AppletHooks: Sendable {
+    let id: String
+    var tool: (@MainActor @Sendable () -> any Tool)?
+    var openWindow: (@MainActor @Sendable (_ activate: Bool) -> Void)?
+    var closeWindows: (@MainActor @Sendable () -> Void)?
+    /// Receives the original URL without activation. The applet validates its path, query and authorization.
+    var handleURL: (@MainActor @Sendable (URL) -> Void)?
+    var settings: (@MainActor @Sendable () -> AnyView)?
+    var panel: (@MainActor @Sendable (_ separate: Bool) -> AnyView)?
+    var glyph: String?
+    var image: (@MainActor @Sendable () -> NSImage?)?
+    var actions: [AppletAction] = []
+    /// Only restore tracking the user has turned on. Stop must release existing resources without creating any.
+    var startTracking: (@MainActor @Sendable () -> Void)?
+    var stop: (@MainActor @Sendable () -> Void)?
+
+    static let all = ProPackage.applets
+    static func find(_ id: String) -> Self? { all.first { $0.id == id } }
+    static let actions = all.flatMap { applet in
+        applet.actions.map { (id: "\(applet.id).\($0.name)", action: $0) }
+    }
+}
+
+nonisolated struct AppletAction: Sendable {
+    /// Local name. The host prefixes it with the tool ID for URLs and saved shortcuts.
+    let name: String
+    var onClick = false
+    var allowsURL = false
+    var shortcutTitle: String?
+    var defaultShortcut: GlobalShortcut = .unset
+    let run: @MainActor @Sendable (ToolActionRequest) -> Void
+}
+
+nonisolated protocol AppletProvider {
+    static var applets: [AppletHooks] { get }
+}
+
+extension AppletProvider {
+    nonisolated static var applets: [AppletHooks] { [] }
+}
+
+extension ProPackage: AppletProvider {
+    static let settingsIDs = Set(tools.map(\.id) + AppletHooks.all.filter { $0.settings != nil }.map(\.id))
+
     /// Every Pro tool, whether its code ships in Pro or is gated here (RSync UI, Portman).
     @MainActor static func sells(_ toolID: String) -> Bool {
         #if MPT_PRO

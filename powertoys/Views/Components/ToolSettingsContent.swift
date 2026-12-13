@@ -9,6 +9,18 @@ struct ToolSettingsContent: View {
 
     @ViewBuilder
     var body: some View {
+        if !SettingsManager.shared.isToolEnabled(toolID),
+           toolID == "input-devices" || ProPackage.settingsIDs.contains(toolID) {
+            SamEmptyState("Enable this tool to change settings", systemImage: "slider.horizontal.3")
+        } else if let settings = AppletHooks.find(toolID)?.settings {
+            settings()
+        } else {
+            builtInSettings
+        }
+    }
+
+    @ViewBuilder
+    private var builtInSettings: some View {
         switch toolID {
         case "rclone": ProPackage.gate(toolID, AnyView(RcloneSettingsView()))
         case "ruler": RulerLauncherSettingsView()
