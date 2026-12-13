@@ -177,6 +177,7 @@ enum TweakPreferenceError: LocalizedError {
 
 nonisolated final class TweakPreferenceStore {
     static let shared = TweakPreferenceStore()
+    static let didChange = Notification.Name("TweakPreferenceStore.didChange")
 
     private struct StoredValue: Codable, Equatable {
         let data: Data?
@@ -321,6 +322,7 @@ nonisolated final class TweakPreferenceStore {
             }
             try persist(committed)
             records = committed
+            NotificationCenter.default.post(name: Self.didChange, object: self)
         } catch {
             for (field, oldValue) in before { set(oldValue, for: field) }
             do {
@@ -369,6 +371,7 @@ nonisolated final class TweakPreferenceStore {
             for identity in cleared { next.removeValue(forKey: identity) }
             try persist(next)
             records = next
+            NotificationCenter.default.post(name: Self.didChange, object: self)
         } catch {
             for (field, previous) in before { set(previous, for: field) }
             try? synchronizeAndCheck(before)

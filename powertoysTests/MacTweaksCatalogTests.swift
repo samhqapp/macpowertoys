@@ -114,7 +114,9 @@ final class MacTweaksCatalogTests: XCTestCase {
         try store.apply([field], selections: [field.identity: -1])
         XCTAssertFalse(store.hasBackup(for: [field]), "A no-op must not create recovery state")
 
+        let changed = expectation(forNotification: TweakPreferenceStore.didChange, object: store)
         try store.apply([field], selections: [field.identity: 0])
+        wait(for: [changed], timeout: 1)
         XCTAssertEqual(store.value(for: field) as? Bool, true)
         XCTAssertTrue(store.hasBackup(for: [field]))
         XCTAssertEqual(store.storedOriginalChoices(for: [field])[field.identity], -1)
