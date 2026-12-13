@@ -242,16 +242,13 @@ final class TextExtractorService {
                 let requests: [VNRequest] = [textRequest] + (barcodeRequest.map { [$0] } ?? [])
                 let handler = VNImageRequestHandler(cgImage: recognitionImage, options: [:])
                 try handler.perform(requests)
-                if let payload = barcodeRequest?.results?.compactMap(\.payloadStringValue).first,
-                   !payload.isEmpty {
-                    return payload
-                }
-                let observations = (textRequest.results ?? []).sorted { left, right in
-                    let verticalDifference = abs(left.boundingBox.midY - right.boundingBox.midY)
-                    if verticalDifference > 0.015 { return left.boundingBox.midY > right.boundingBox.midY }
-                    return left.boundingBox.minX < right.boundingBox.minX
-                }
-                return observations.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+                let codes = (barcodeRequest?.results ?? []).filter { $0.payloadStringValue?.isEmpty == false }
+                // OCR reads noise inside a code's modules; only text outside every code counts.
+                let observations = (textRequest.results ?? [])
+                    .filter { line in !codes.contains { $0.boundingBox.contains(CGPoint(x: line.boundingBox.midX, y: line.boundingBox.midY)) } }
+                    .sorted { Self.readsBefore($0.boundingBox, $1.boundingBox) }
+                let text = observations.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+                return Self.extractedText(text, codePayload: codes.first?.payloadStringValue)
             }
 
             let level: VNRequestTextRecognitionLevel = settings.speed == .accurate ? .accurate : .fast
@@ -263,6 +260,17 @@ final class TextExtractorService {
             }
             return try recognize(level: .accurate)
         }.value
+    }
+
+    // Same row by line height: a fixed share of the image height merged neighbouring lines in tall selections.
+    nonisolated static func readsBefore(_ left: CGRect, _ right: CGRect) -> Bool {
+        if abs(left.midY - right.midY) >= min(left.height, right.height) / 2 { return left.midY > right.midY }
+        return left.minX < right.minX
+    }
+
+    nonisolated static func extractedText(_ text: String, codePayload: String?) -> String {
+        guard let codePayload, !codePayload.isEmpty, !text.contains(codePayload) else { return text }
+        return text.isEmpty ? codePayload : text + "\n" + codePayload
     }
 
     nonisolated static func captureRect(selection: CGRect, screenFrame: CGRect) -> CGRect {
