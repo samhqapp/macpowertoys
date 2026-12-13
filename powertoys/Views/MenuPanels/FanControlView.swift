@@ -59,19 +59,22 @@ struct FanControlView: View {
             Text(detail)
                 .linearText(SamLinearMetrics.caption, color: SamLinearColor.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: SamLinearMetrics.pushButtonGap) {
-                if display.canRestoreAutomatic && !display.canControl {
-                    Button("Restore Auto") { service.select(.auto) }
-                        .buttonStyle(SamLinearButtonStyle(.push))
-                        .disabled(display.isChanging)
-                        .help("Return fan control to macOS")
+            // The build's signature cannot change while it runs, so no key here could ever act on it.
+            if !display.isUnsupportedBuild {
+                HStack(spacing: SamLinearMetrics.pushButtonGap) {
+                    if display.canRestoreAutomatic && !display.canControl {
+                        Button("Restore Auto") { service.select(.auto) }
+                            .buttonStyle(SamLinearButtonStyle(.push))
+                            .disabled(display.isChanging)
+                            .help("Return fan control to macOS")
+                    }
+                    Button("Retry") {
+                        showsSetup = false
+                        service.retry()
+                    }
+                    .buttonStyle(SamLinearButtonStyle(.pushProminent))
+                    .disabled(display.isChanging)
                 }
-                Button("Retry") {
-                    showsSetup = false
-                    service.retry()
-                }
-                .buttonStyle(SamLinearButtonStyle(.pushProminent))
-                .disabled(display.isChanging)
             }
         }
         .padding(SamLinearMetrics.appletRowPadding)
