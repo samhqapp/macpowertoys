@@ -32,6 +32,7 @@ struct InputDevicesSettingsContent: View {
             trackpadProfile
             InputScrollDeviceBar()
         }
+        .inputDevicesWatch()
     }
 
     private var linearScrollControl: some View {
@@ -61,8 +62,8 @@ struct InputDevicesSettingsContent: View {
     private var mouseProfile: some View {
         InputScrollProfileCard(
             title: "Mouse",
-            icon: InputDeviceDescriptor.Kind.mouse.icon,
             deviceCount: deviceCount(of: .mouse),
+            scrollControlEnabled: manager.settings.scrollControlEnabled,
             profile: profileBinding(\.mouse)
         )
     }
@@ -70,8 +71,8 @@ struct InputDevicesSettingsContent: View {
     private var trackpadProfile: some View {
         InputScrollProfileCard(
             title: "Trackpad",
-            icon: InputDeviceDescriptor.Kind.trackpad.icon,
             deviceCount: deviceCount(of: .trackpad),
+            scrollControlEnabled: manager.settings.scrollControlEnabled,
             profile: profileBinding(\.trackpad)
         )
     }
@@ -94,5 +95,25 @@ struct InputDevicesSettingsContent: View {
         _ keyPath: WritableKeyPath<InputDevicesSettings, InputScrollProfile>
     ) -> Binding<InputScrollProfile> {
         setting(get: { $0[keyPath: keyPath] }, set: { $0[keyPath: keyPath] = $1 })
+    }
+}
+
+extension View {
+    /// Refreshes the device list when this view comes on screen and on every HID add or remove while it stays there.
+    func inputDevicesWatch() -> some View {
+        background(InputDevicesWatcher().samLiveUpdates())
+    }
+}
+
+private struct InputDevicesWatcher: View {
+    @Environment(\.samIsVisible) private var isVisible
+    @State private var id = UUID()
+
+    var body: some View {
+        Color.clear
+            .onChange(of: isVisible, initial: true) { _, visible in
+                InputDevicesManager.shared.watchDevices(id, visible: visible)
+            }
+            .onDisappear { InputDevicesManager.shared.watchDevices(id, visible: false) }
     }
 }

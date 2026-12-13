@@ -37,10 +37,7 @@ struct InputDevicesWindowView: View {
             LinearToolPane(page: $page, title: page.title) { toolbarActions } content: { pageContent }
         }
         .background(WindowAccessor(identifier: "input-devices"))
-        .task {
-            await Task.yield()
-            manager.refresh()
-        }
+        .inputDevicesWatch()
         .onOpenToolPage("input-devices") { pageID in
             if let destination = InputDevicesPage(rawValue: pageID) {
                 page = destination
@@ -67,7 +64,7 @@ struct InputDevicesWindowView: View {
             .keyboardShortcut(",")
             navRow(.about)
         }
-        .linearSidebarTitle("Input Devices")
+        .linearSidebarTitle("Input Control")
     }
 
     private func navRow(_ destination: InputDevicesPage) -> some View {
@@ -114,7 +111,7 @@ struct InputDevicesWindowView: View {
 
     private var aboutPage: some View {
         SamLinearPaneBody {
-            SamLinearAppletSection("Input Devices") {
+            SamLinearAppletSection("Input Control") {
                 SamLinearAppletRow("Profiles", detail: "Mouse and trackpad settings stay independent.") {
                     SamStatus("Saved locally")
                 }

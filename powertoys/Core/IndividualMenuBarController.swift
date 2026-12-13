@@ -70,8 +70,8 @@ enum IndividualMenuBarTool: String, CaseIterable, Identifiable {
         case .awake: "Awake"
         case .colorPicker: "Color Picker"
         case .textExtractor: "Text Extractor"
-        case .inputDevices: "Input Devices"
-        case .stageManager: "Stage Manager"
+        case .inputDevices: "Input Control"
+        case .stageManager: "Window Control"
         }
     }
 

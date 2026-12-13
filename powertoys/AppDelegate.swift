@@ -68,30 +68,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var freeRulerKeyMonitor: Any?
     lazy var rulerManager: RulerManager = {
         let manager = RulerManager()
-        manager.onActiveControllerChanged = { [weak self] controller in
-            guard let self else { return }
-
-            updateDisplay()
-            guard let settingsController = rulerSettingsController,
-                  settingsController.window?.isVisible == true else { return }
-
-            if let controller {
-                settingsController.show(attachedTo: controller, sender: self, activateApp: NSApp.isActive)
-            } else {
-                settingsController.close()
-            }
-        }
-        manager.onStateChanged = { [weak self] manager in
-            guard let self else { return }
-
-            updateDisplay()
-            saveRulerSetState()
-            let activeController = manager.activeController
-            guard let settingsController = rulerSettingsController,
-                  settingsController.currentRulerController === activeController,
-                  settingsController.window?.isVisible == true else { return }
-
-            settingsController.updateView()
+        manager.onActiveControllerChanged = { [weak self] _ in self?.updateDisplay() }
+        manager.onStateChanged = { [weak self] _ in
+            self?.updateDisplay()
+            self?.saveRulerSetState()
         }
         return manager
     }()
@@ -105,8 +85,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         foregroundInterval: foregroundTimerInterval,
         backgroundInterval: backgroundTimerInterval
     )
-    var preferencesController: PreferencesController?
-    var rulerSettingsController: RulerSettingsController?
     let hotkeyBezel = HotkeyBezel()
 
     override init() {
@@ -119,9 +97,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         "rclone": "CloudSyncLogo",
         "logs": "LogsLogo",
         "ruler-window": "RulerLogo",
-        "ruler-settings-window": "RulerLogo",
-        "preferences-window": "RulerLogo",
-        "ruler-color-panel": "RulerLogo",
         "color-picker": "ColorPickerLogo",
         "text-extractor": "TextExtractorLogo",
         "input-devices": "InputDevicesLogoA",
