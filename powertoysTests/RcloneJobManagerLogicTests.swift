@@ -126,6 +126,28 @@ final class RcloneJobManagerLogicTests: XCTestCase {
         XCTAssertEqual(manager.filteredJobs.map(\.id), [running.id, second.id])
     }
 
+    func testClearFinishedKeepsContinuousSyncJobs() {
+        let manager = RcloneJobManager()
+        let completed = makeJob()
+        completed.state = .completed
+        let watching = makeJob()
+        watching.state = .completed
+        watching.continuousSync = true
+        let running = makeJob()
+        running.state = .running
+        manager.jobs = [completed, watching, running]
+
+        manager.clearFinished()
+
+        XCTAssertEqual(manager.jobs.map(\.id), [watching.id, running.id])
+    }
+
+    func testRcloneStderrLevelFollowsRcloneLogPrefix() {
+        XCTAssertEqual(RcloneDaemon.logLevel(forStderrLine: "2026/12/13 10:00:00 ERROR : file.txt: Failed to copy"), .error)
+        XCTAssertEqual(RcloneDaemon.logLevel(forStderrLine: "2026/12/13 10:00:00 NOTICE: Serving remote control on http://127.0.0.1:5572/"), .info)
+        XCTAssertEqual(RcloneDaemon.logLevel(forStderrLine: "2026/12/13 10:00:00 INFO  : file.txt: Copied (new)"), .debug)
+    }
+
     func testRuntimeNeedFollowsWindowTransferContinuousAndBackgroundOwners() {
         let completed = makeJob()
         completed.state = .completed

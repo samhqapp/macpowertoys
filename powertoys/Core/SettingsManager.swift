@@ -39,6 +39,7 @@ final class SettingsManager {
         guard !AppRuntime.isRunningTests else { return }
         postEnablementChange(enabled, toolID: toolID)
         applyLifecycle(enabled: enabled, toolID: toolID)
+        if !enabled { AppDelegate.closeAllToolWindows(toolID) }
     }
 
     private func persistToolEnabled(_ enabled: Bool, toolID: String) {
@@ -68,6 +69,8 @@ final class SettingsManager {
             enabled ? MicLockService.shared.startIfNeeded() : MicLockService.shared.stop()
         case "stage-manager":
             enabled ? StageManagerService.shared.startIfNeeded() : StageManagerService.shared.stop()
+        case "text-extractor":
+            if enabled { TextExtractorService.shared.prewarm() }
         case "rclone":
             transitioningToolIDs.insert(toolID)
             Task {

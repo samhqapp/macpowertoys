@@ -39,7 +39,7 @@ struct StageManagerSettingsView: View {
                 shortcutsSection
                 StageWindowShortcutsSection()
             }
-            Button("Reset Stage Manager Settings", role: .destructive) { isConfirmingReset = true }
+            Button("Reset Window Control Settings", role: .destructive) { isConfirmingReset = true }
                 .buttonStyle(SamLinearButtonStyle(.resetBlock))
                 .padding(.top, SamLinearMetrics.appletFooterGap)
                 .samLinearAppletRailIndent()
@@ -47,10 +47,10 @@ struct StageManagerSettingsView: View {
         .samLinearAppletRailPage()
         .transformEnvironment(\.samLinearControlLook) { if $0 == nil { $0 = .quietRaised } }
         .disabled(isToolDisabled)
-        .confirmationDialog("Reset Stage Manager settings?", isPresented: $isConfirmingReset) {
+        .confirmationDialog("Reset Window Control settings?", isPresented: $isConfirmingReset) {
             Button("Reset", role: .destructive) { service.updateConfig { $0 = StageManagerConfig() } }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("Turns Stage Manager off on every display and clears strip size, app rules, and behavior choices.") }
+        } message: { Text("Turns Window Control off on every display and clears strip size, app rules, and behavior choices.") }
         .confirmationDialog("Clear \(clearingList?.rawValue ?? "") apps?", isPresented: Binding(
             get: { clearingList != nil }, set: { if !$0 { clearingList = nil } }
         ), presenting: clearingList) { list in
@@ -75,7 +75,7 @@ struct StageManagerSettingsView: View {
             SamLinearBanner(
                 .warning,
                 title: "Accessibility access needed",
-                message: "Stage Manager needs Accessibility to read, group, and switch windows on each display."
+                message: "Window Control needs Accessibility to read, group, and switch windows on each display."
             ) {
                 Button("Fix") { permissions.fixAccessibility() }
                     .buttonStyle(SamLinearKeyButtonStyle.compact)
@@ -122,11 +122,11 @@ struct StageManagerSettingsView: View {
             if let display = activeDisplay {
                 let dConfig = service.displayConfig(for: display)
                 SamLinearAppletRow(
-                    "Stage Manager",
+                    "Window Control",
                     detail: "Arranges your recent windows on \(display.name) into a single strip for less clutter and quick access.",
                     systemImage: "display"
                 ) {
-                    Toggle("Stage Manager on \(display.name)", isOn: Binding(
+                    Toggle("Window Control on \(display.name)", isOn: Binding(
                         get: { dConfig.isEnabled },
                         set: { service.toggleDisplay(display, enabled: $0) }
                     ))
@@ -137,11 +137,11 @@ struct StageManagerSettingsView: View {
 
                 if dConfig.isEnabled {
                     SamLinearAppletRow(
-                        "Show recent apps in Stage Manager",
+                        "Show recent apps in Window Control",
                         detail: dConfig.autoHide == .alwaysHide ? "The strip shows when you move the pointer to the screen edge." : nil,
                         systemImage: "rectangle.leftthird.inset.filled"
                     ) {
-                        Toggle("Show recent apps in Stage Manager", isOn: Binding(
+                        Toggle("Show recent apps in Window Control", isOn: Binding(
                             get: { dConfig.autoHide != .alwaysHide },
                             set: { show in setAutoHide(show ? .smartOverlap : .alwaysHide, for: display) }
                         ))
@@ -313,7 +313,7 @@ struct StageManagerSettingsView: View {
             SamLinearAppletRow(
                 "Excluded apps",
                 detail: service.config.excludedBundleIDs.isEmpty
-                    ? "None excluded. Excluded apps are completely ignored by Stage Manager."
+                    ? "None excluded. Excluded apps are completely ignored by Window Control."
                     : service.config.excludedBundleIDs.map(appDisplayName).joined(separator: ", "),
                 systemImage: "nosign"
             ) {

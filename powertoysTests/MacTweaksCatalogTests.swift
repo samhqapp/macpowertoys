@@ -10,6 +10,8 @@ final class MacTweaksCatalogTests: XCTestCase {
         XCTAssertEqual(TweakSearch.results(for: "screnshot format").first?.id, "screenshots.format")
         XCTAssertEqual(TweakSearch.results(for: "dotfiles").first?.id, "finder.hidden-files")
         XCTAssertEqual(TweakSearch.results(for: "dock gap").first?.id, "dock.spacers")
+        XCTAssertEqual(TweakSearch.results(for: "press and hold").first?.id, "input.press-hold")
+        XCTAssertEqual(TweakSearch.results(for: "make the dock appear faster").first?.id, "dock.reveal-delay")
         XCTAssertTrue(TweakSearch.results(for: "quiteunlikelyquery").isEmpty)
         XCTAssertFalse(TweakPreferences.supportsWrites(for: "finder.hidden-files", on: .init(majorVersion: 28, minorVersion: 0, patchVersion: 0)))
         XCTAssertFalse(TweakPreferences.fields(for: "finder.hidden-files").isEmpty)
@@ -51,7 +53,7 @@ final class MacTweaksCatalogTests: XCTestCase {
         XCTAssertTrue(revealDelay.differsFromDefault(0))
 
         let menuSpacing = TweakPreferences.fields(for: "menubar.spacing")[0]
-        XCTAssertEqual(menuSpacing.defaultLabel, "Always")
+        XCTAssertEqual(menuSpacing.defaultLabel, "System")
         XCTAssertFalse(menuSpacing.differsFromDefault(-1))
         XCTAssertTrue(menuSpacing.differsFromDefault(0))
         XCTAssertTrue(hiddenFiles.needsReset(1, hasBackup: true), "An original custom value must remain restorable at the declared default")
@@ -59,7 +61,7 @@ final class MacTweaksCatalogTests: XCTestCase {
         XCTAssertFalse(hiddenFiles.needsReset(1, hasBackup: false))
     }
 
-    func testResetPreflightsManagedAndExternalChangesAndClearsUntrackedValues() throws {
+    func testResetPreflightsManagedKeysFollowsOutsideChangesAndClearsUntrackedValues() throws {
         let domain = "com.macpowertoys.tweak-test.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(ManagedTweakTestDefaults(suiteName: domain))
         let fields = ["First", "Second"].map { TweakPreferenceField.flag($0, domain, $0) }
@@ -84,14 +86,11 @@ final class MacTweaksCatalogTests: XCTestCase {
 
         defaults.forcedKeys = []
         set("changed elsewhere" as CFString, for: fields[1])
-        XCTAssertThrowsError(try store.restore(fields, includingUntracked: true)) { error in
-            guard case TweakPreferenceError.changedElsewhere = error else { return XCTFail("Expected external-change protection") }
-        }
-        XCTAssertEqual(store.value(for: fields[0]) as? Bool, true)
-        XCTAssertEqual(store.value(for: fields[1]) as? String, "changed elsewhere")
-        set(true as CFPropertyList, for: fields[1])
+        try store.apply([fields[1]], selections: [fields[1].identity: 0])
+        XCTAssertEqual(store.value(for: fields[1]) as? Bool, true, "A value changed elsewhere must not lock its row")
+        set("changed elsewhere" as CFString, for: fields[1])
         try store.restore(fields)
-        XCTAssertTrue(fields.allSatisfy { store.value(for: $0) == nil })
+        XCTAssertTrue(fields.allSatisfy { store.value(for: $0) == nil }, "Reset must reach the saved originals after an outside change")
 
         set("custom value" as CFString, for: fields[0])
         try store.restore(fields)
@@ -117,7 +116,9 @@ final class MacTweaksCatalogTests: XCTestCase {
         try store.apply([field], selections: [field.identity: -1])
         XCTAssertFalse(store.hasBackup(for: [field]), "A no-op must not create recovery state")
 
+        let changed = expectation(forNotification: TweakPreferenceStore.didChange, object: store)
         try store.apply([field], selections: [field.identity: 0])
+        wait(for: [changed], timeout: 1)
         XCTAssertEqual(store.value(for: field) as? Bool, true)
         XCTAssertTrue(store.hasBackup(for: [field]))
         XCTAssertEqual(store.storedOriginalChoices(for: [field])[field.identity], -1)

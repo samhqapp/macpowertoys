@@ -202,8 +202,6 @@ struct PortmanPanelView: View {
     @State private var remoteScanTask: Task<Void, Never>?
     @State private var remoteDetailTask: Task<Void, Never>?
     @State private var refreshTask: Task<Void, Never>?
-    @State private var sshPassword: String?
-    @State private var sshPasswordHost = ""
     @State private var passwordPromptHost: String?
     @State private var passwordPromptError: String?
     @State private var retryAfterPassword: PortmanTunnel?
@@ -218,6 +216,7 @@ struct PortmanPanelView: View {
     @State private var pendingCleanupPorts: [PortmanLocalPort] = []
     @State private var pendingKill: KillRequest?
     @State private var pendingRestart: PortmanLocalPort?
+    @State private var pendingRemoveHost: String?
     @State private var reveal: Double = PortmanEntrance.pending && !SamMotion.reducesMotion ? 0 : 1
     @Environment(\.samMenuMaximumHeight) private var suppliedCeiling
     @AppStorage("portman.detail.showDetails") private var showingMore = false
@@ -272,6 +271,10 @@ struct PortmanPanelView: View {
 
     private var showingRestartConfirmation: Binding<Bool> {
         Binding(get: { pendingRestart != nil }, set: { if !$0 { pendingRestart = nil } })
+    }
+
+    private var showingRemoveHostConfirmation: Binding<Bool> {
+        Binding(get: { pendingRemoveHost != nil }, set: { if !$0 { pendingRemoveHost = nil } })
     }
 
     private var showingCleanupConfirmation: Binding<Bool> {
@@ -424,7 +427,6 @@ struct PortmanPanelView: View {
             scanSheetHost = nil
             pendingScanHost = nil
             if addStep == .setup { addStep = .pick }
-            sshPassword = nil
             passwordPromptHost = nil
             retryAfterPassword = nil
         }
@@ -448,7 +450,6 @@ struct PortmanPanelView: View {
                 lastSelectedRemotePort = nil
                 localPortInputs = [:]
                 manualPort = ""
-                sshPassword = nil
                 expandedRemotePort = nil
                 passwordPromptHost = nil
                 retryAfterPassword = nil
@@ -463,7 +464,6 @@ struct PortmanPanelView: View {
             lastSelectedRemotePort = nil
             localPortInputs = [:]
             service.forwardingError = nil
-            sshPassword = nil
             expandedRemotePort = nil
             if pendingScanHost == host {
                 pendingScanHost = nil
@@ -509,6 +509,12 @@ struct PortmanPanelView: View {
             Button("Restart PID \(String(port.pid))") { service.restartLocal(port) }
         } message: { port in
             Text("Port \(String(port.port)) will stop, then Portman will run its saved command in the same folder. Output goes to Library/Logs/MacPowerToys/Portman.")
+        }
+        .confirmationDialog("Remove this host?", isPresented: showingRemoveHostConfirmation,
+                            titleVisibility: .visible, presenting: pendingRemoveHost) { destination in
+            Button("Remove \(destination)", role: .destructive) { removeHost(destination) }
+        } message: { _ in
+            Text("Its forwards stop and leave Portman.")
         }
         .confirmationDialog("Stop selected server processes?", isPresented: showingCleanupConfirmation,
                             titleVisibility: .visible) {
@@ -883,7 +889,7 @@ struct PortmanPanelView: View {
                     }
                 }
                 if let metadata {
-                    PortmanDetailRow("Project", metadata.project)
+                    if !metadata.project.isEmpty { PortmanDetailRow("Project", metadata.project) }
                     PortmanDetailRow("Folder", metadata.folder)
                 }
                 PortmanDetailRow("Command", port.launchCommand) {
@@ -917,7 +923,7 @@ struct PortmanPanelView: View {
 
     private func detailActions(_ port: PortmanLocalPort) -> [SamLinearAction] {
         var actions: [SamLinearAction] = []
-        if let details = service.metadata[port.id] {
+        if let details = service.metadata[port.id], details.folder != PortmanScanner.deletedFolder {
             let folder = details.root ?? details.folder
             actions.append(SamLinearAction("Editor", systemImage: "chevron.left.forwardslash.chevron.right") {
                 PortmanEditor.open(folder, preferred: editor)
@@ -1139,8 +1145,15 @@ struct PortmanPanelView: View {
                         else { hostList.add(group.host.destination, mode: mode) }
                     }
                 }
-                if group.saved { Button("Remove host") { hostList.remove(group.host.destination) } }
+                if group.saved { Button("Remove host…") { pendingRemoveHost = destination } }
             }
+    }
+
+    /// Stops the host's tunnels first; a live tunnel would bring the card back as an unsaved host.
+    private func removeHost(_ destination: String) {
+        for tunnel in service.tunnels where tunnel.host == destination { service.stopTunnel(tunnel.id) }
+        service.sshPasswords[destination] = nil
+        hostList.remove(destination)
     }
 
     /// Re-forwards one down forward, or every down forward of the host when `child` is nil. An auth failure asks
@@ -1150,8 +1163,7 @@ struct PortmanPanelView: View {
         let steps = child.map { PortmanForwardRetry.plan(host: destination, child: $0).map { [$0] } ?? [] }
             ?? PortmanForwardRetry.plan(group: group)
         PortmanForwardRetry.run(steps, stop: { service.stopTunnel($0) }, forward: { host, remote, local in
-            service.forward(host: host, remotePort: remote, localPort: local,
-                            password: sshPasswordHost == host ? sshPassword : nil)
+            service.forward(host: host, remotePort: remote, localPort: local, password: service.sshPasswords[host])
         }, askPassword: { id in
             guard let tunnel = service.tunnels.first(where: { $0.id == id }) else { return }
             retryAfterPassword = tunnel
@@ -1198,8 +1210,7 @@ struct PortmanPanelView: View {
                     if expandedRemotePort == port {
                         remoteDetailTask?.cancel()
                         remoteDetailTask = Task { await service.loadRemoteDetails(
-                            host: host, port: port,
-                            password: sshPasswordHost == host ? sshPassword : nil
+                            host: host, port: port, password: service.sshPasswords[host]
                         ) }
                     } else {
                         remoteDetailTask?.cancel()
@@ -1289,7 +1300,7 @@ struct PortmanPanelView: View {
     }
 
     private func scanRemote() {
-        startRemoteScan(password: sshPasswordHost == host ? sshPassword : nil)
+        startRemoteScan(password: service.sshPasswords[host])
     }
 
     private func startRemoteScan(password: String?) {
@@ -1309,7 +1320,7 @@ struct PortmanPanelView: View {
                 return
             }
             guard service.forwardingError?.contains("SSH password required.") == true else { return }
-            sshPassword = nil
+            service.sshPasswords[target] = nil
             passwordPromptError = password == nil ? nil : "Authentication failed. Enter the password again."
             passwordPromptHost = target
         }
@@ -1411,7 +1422,7 @@ struct PortmanPanelView: View {
         }
         for (remotePort, localPort) in requests {
             guard service.forward(host: host, remotePort: remotePort, localPort: localPort,
-                                  password: sshPasswordHost == host ? sshPassword : nil) else { return }
+                                  password: service.sshPasswords[host]) else { return }
             hostList.recordForward(host: host, remotePort: remotePort, localPort: localPort)
             selectedRemotePorts.remove(remotePort)
         }
@@ -1422,8 +1433,7 @@ struct PortmanPanelView: View {
         retryAfterPassword = nil
         passwordPromptHost = nil
         passwordPromptError = nil
-        sshPasswordHost = target
-        sshPassword = password
+        service.sshPasswords[target] = password
         if let retry {
             PortmanForwardRetry.run(PortmanForwardRetry.afterPassword(host: retry.host, tunnels: service.tunnels),
                                     stop: { service.stopTunnel($0) },
@@ -1754,6 +1764,7 @@ final class PortmanMenuController: NSObject {
         if let item { NSStatusBar.system.removeStatusItem(item) }
         item = nil
         PortmanService.shared.endMonitoring()
+        PortmanService.shared.endSavedForwards()
         PortmanServerMonitor.shared.stop()
     }
 
@@ -1897,13 +1908,17 @@ final class PortmanMenuController: NSObject {
             newItem.button?.setAccessibilityIdentifier("portman.statusItem")
             newItem.button?.sendAction(on: StatusItemClick.actionMask)
             PortmanService.shared.beginMonitoring()
-            if !AppRuntime.isRunningTests { PortmanServerMonitor.shared.start() }
+            if !AppRuntime.isRunningTests {
+                PortmanServerMonitor.shared.start()
+                PortmanService.shared.startSavedForwards()
+            }
             updateButton()
         } else if let item {
             popover.close()
             NSStatusBar.system.removeStatusItem(item)
             self.item = nil
             PortmanService.shared.endMonitoring()
+            PortmanService.shared.endSavedForwards()
             PortmanService.shared.stopAll()
             PortmanServerMonitor.shared.stop()
         }

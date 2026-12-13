@@ -49,7 +49,7 @@ MacPowerToys gives you small tools that macOS does not have, all in one menu bar
 | <img src="site/public/assets/tools/text-extractor.webp" width="28" alt=""> | **Text Extractor** | Select part of the screen and copy its text. |
 | <img src="site/public/assets/tools/portman.webp" width="28" alt=""> | **Portman** | See every port open on your Mac, which app or project started it, and stop it. Also forwards ports from an SSH server. |
 | <img src="site/public/assets/tools/rsync.webp" width="28" alt=""> | **RSync UI** | Copy files to Google Drive, S3 and other clouds with rclone. Big copies can pause and continue later. |
-| <img src="site/public/assets/tools/input-devices.webp" width="28" alt=""> | **Input Devices** | Set scroll direction, speed, and smoothing for mouse and trackpad. |
+| <img src="site/public/assets/tools/input-devices.webp" width="28" alt=""> | **Input Control** | Set scroll direction, speed, and smoothing for mouse and trackpad. |
 | <img src="site/public/assets/tools/mac-tweaks.webp" width="28" alt=""> | **Mac Tweaks** | Change hidden Dock, Finder and window settings without Terminal. Undo any time. |
 | <img src="site/public/assets/tools/event-viewer.webp" width="28" alt=""> | **Event Viewer** | Read app activity and recent macOS errors. |
 
@@ -84,7 +84,7 @@ Then:
 | Tool | What it needs |
 | --- | --- |
 | Text Extractor | Screen Recording |
-| Input Devices, the Pick Color shortcut | Accessibility |
+| Input Control, the Pick Color shortcut | Accessibility |
 | Fan control | A signed helper. macOS asks for your password once to install it. |
 | RSync UI | [rclone](https://rclone.org/install/): `brew install rclone` |
 
@@ -92,7 +92,7 @@ Then:
 
 ## Screenshots
 
-The menu panel, Portman, Fan, RSync UI, Color Picker, Text Extractor, Mac Tweaks, Input Devices, Event Viewer, and Ruler. Click one to see it full size.
+The menu panel, Portman, Fan, RSync UI, Color Picker, Text Extractor, Mac Tweaks, Input Control, Event Viewer, and Ruler. Click one to see it full size.
 
 <sub>Every shot uses made-up sample data.</sub>
 
@@ -104,7 +104,7 @@ The menu panel, Portman, Fan, RSync UI, Color Picker, Text Extractor, Mac Tweaks
 <a href="docs/readme/shots/color-picker.webp"><img src="docs/readme/shots/color-picker.webp" alt="Color Picker" width="120"></a>
 <a href="docs/readme/shots/text-extractor.webp"><img src="docs/readme/shots/text-extractor.webp" alt="Text Extractor" width="120"></a>
 <a href="docs/readme/shots/mac-tweaks.webp"><img src="docs/readme/shots/mac-tweaks.webp" alt="Mac Tweaks" width="120"></a>
-<a href="docs/readme/shots/input-devices.webp"><img src="docs/readme/shots/input-devices.webp" alt="Input Devices" width="120"></a>
+<a href="docs/readme/shots/input-devices.webp"><img src="docs/readme/shots/input-devices.webp" alt="Input Control" width="120"></a>
 <a href="docs/readme/shots/event-viewer.webp"><img src="docs/readme/shots/event-viewer.webp" alt="Event Viewer" width="120"></a>
 <a href="docs/readme/shots/ruler.webp"><img src="docs/readme/shots/ruler.webp" alt="Ruler" width="120"></a>
 </p>
@@ -150,7 +150,7 @@ MacPowerToys has no accounts, no ads, and no tracking. Text recognition runs on 
 
 - RSync UI cannot reorder files inside a running folder transfer. A paused file can restart; finished files stay complete.
 - Google Drive setup needs your own OAuth client ID.
-- Input Devices tells mouse and trackpad apart by event type. macOS does not say which device sent each scroll.
+- Input Control tells mouse and trackpad apart by event type. macOS does not say which device sent each scroll.
 - macOS restores a window's position and display, but not its Space.
 
 </details>

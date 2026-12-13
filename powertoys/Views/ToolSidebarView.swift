@@ -39,7 +39,7 @@ struct ToolSidebarView: View {
                 selectedTool = "settings"
             }
             .accessibilityIdentifier("main.sidebar.settings")
-            SamLinearNavRow("Exit", glyph: Image(systemName: "power"), symbol: true, shortcut: "⌘Q") { NSApp.terminate(nil) }
+            SamLinearNavRow("Exit", glyph: Image(systemName: "power"), symbol: true) { NSApp.terminate(nil) }
                 .accessibilityIdentifier("main.sidebar.exit")
         }
         .linearSidebarTitle(AppIdentity.displayName)
@@ -61,7 +61,7 @@ struct ToolSidebarView: View {
             }
         }
         .overlay(alignment: .trailing) {
-            if ProPackage.tools.contains(where: { $0.id == tool.id }) {
+            if ProPackage.sells(tool.id) {
                 Text("Pro").linearText(SamLinearMetrics.caption, color: SamLinearColor.muted)
                     .padding(.trailing, SamLinearMetrics.navPadding)
                     .allowsHitTesting(false)

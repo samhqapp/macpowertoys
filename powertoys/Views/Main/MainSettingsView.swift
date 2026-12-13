@@ -148,14 +148,15 @@ private struct MainGeneralSettings: View {
     }
 
     private func setOpenAtLogin(_ enabled: Bool) {
-        do {
-            if enabled { try SMAppService.mainApp.register() }
-            else { try SMAppService.mainApp.unregister() }
-            loginError = nil
-        } catch {
-            loginError = "Could not change Login Items: \(error.localizedDescription)"
+        Task {
+            do {
+                try await LoginItemStatus.set(enabled)
+                loginError = nil
+            } catch {
+                loginError = "Could not change Login Items: \(error.localizedDescription)"
+            }
+            await LoginItemStatus.shared.refresh()
         }
-        Task { await LoginItemStatus.shared.refresh() }
     }
 }
 

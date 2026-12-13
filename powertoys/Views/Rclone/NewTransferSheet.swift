@@ -26,7 +26,18 @@ struct NewTransferSheet: View {
 
     private var canStart: Bool {
         source.isValid && destination.isValid && source.fs != destination.transferDestination(for: source)
-            && !(source.isFile && operation == .sync)
+            && !(source.isFile && operation == .sync) && !syncsToRemoteRoot
+    }
+
+    private var syncsToRemoteRoot: Bool {
+        operation == .sync && destination.kind == .remote
+            && destination.remotePath.trimmingCharacters(in: CharacterSet(charactersIn: "/").union(.whitespaces)).isEmpty
+    }
+
+    private var operationDetail: String {
+        if source.isFile && operation == .sync { return "Sync needs a source folder. Choose Copy or Move for a file." }
+        if syncsToRemoteRoot { return "Sync needs a destination folder. Choose a folder on \(destination.remoteName), not its root." }
+        return "The exact size is calculated by comparing both sides before files move."
     }
 
     var body: some View {
@@ -68,12 +79,7 @@ struct NewTransferSheet: View {
     private var operationSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             SamLinearAppletGroup {
-                SamLinearAppletRow(
-                    "Operation",
-                    detail: source.isFile && operation == .sync
-                        ? "Sync needs a source folder. Choose Copy or Move for a file."
-                        : "The exact size is calculated by comparing both sides before files move."
-                ) {
+                SamLinearAppletRow("Operation", detail: operationDetail) {
                     SamLinearSelect(choices: RcloneOperation.allCases.map { ($0, $0.displayName) },
                                         selection: $operation, accessibilityLabel: "Operation",
                                         width: SamLinearControlWidth.wide)
