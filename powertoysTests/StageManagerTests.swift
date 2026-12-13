@@ -173,6 +173,12 @@ final class StageManagerTests: XCTestCase {
         XCTAssertTrue(StageManagerRules.keepsOwnWindowOffStage(isPanel: true, level: 3), "raised strip, floating ruler")
         XCTAssertTrue(StageManagerRules.keepsOwnWindowOffStage(isPanel: true, level: 0), "ruler that does not float")
         XCTAssertTrue(StageManagerRules.keepsOwnWindowOffStage(isPanel: false, level: 3), "flight copy")
+
+        // An alert or status bar window that is not on screen yet crashed the app on launch.
+        XCTAssertEqual(StageManagerRules.windowServerID(windowNumber: 72_895), 72_895)
+        XCTAssertNil(StageManagerRules.windowServerID(windowNumber: -1))
+        XCTAssertNil(StageManagerRules.windowServerID(windowNumber: 0))
+        XCTAssertNil(StageManagerRules.windowServerID(windowNumber: 1 << 32))
         XCTAssertTrue(StageManagerRules.keepsOwnWindowOffStage(isPanel: true, level: 101), "menu-bar panel")
         // The strip as Accessibility reports it (CGWindowList and AX read on 2026-12-13).
         XCTAssertFalse(StageManagerRules.joinsStage(subrole: "AXSystemDialog", layer: -1))

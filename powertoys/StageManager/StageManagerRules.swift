@@ -127,6 +127,11 @@ nonisolated enum StageManagerRules {
         isPanel || level != 0
     }
 
+    /// An NSWindow that is not on screen yet has a number that is no window server id (0, -1, or out of range).
+    static func windowServerID(windowNumber: Int) -> CGWindowID? {
+        windowNumber > 0 ? CGWindowID(exactly: windowNumber) : nil
+    }
+
     static let finderBundleID = "com.apple.finder"
 
     /// Windows a background pass may park. The first pass on a display sorts every window, the set that just
