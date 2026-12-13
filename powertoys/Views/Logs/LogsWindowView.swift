@@ -882,7 +882,8 @@ struct LogDetailSheet: View {
     private func detailRow(_ label: String, _ value: String) -> some View {
         SamLinearAppletRow(label) {
             Text(value).linearText(color: SamLinearColor.secondary).textSelection(.enabled)
-                .lineLimit(1).truncationMode(.middle).help(value)
+                .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, SamLinearSpace.tight)
         }
     }
 }
@@ -901,15 +902,15 @@ struct LogsSettingsView: View {
 
     var body: some View {
         SamLinearAppletSection("Event Viewer") {
-            SamLinearAppletRow("Font size", systemImage: "textformat.size") {
+            SamLinearAppletRow("Detail text size", systemImage: "textformat.size") {
                 SamLinearSelect(
-                    choices: [(10, "Small"), (11, "Medium"), (12, "Default"), (14, "Large")],
+                    choices: [(10, "Small"), (11, "Default"), (12, "Large"), (14, "Extra Large")],
                     selection: $fontSize,
-                    accessibilityLabel: "Log font size",
+                    accessibilityLabel: "Detail text size",
                     width: SamLinearControlWidth.regular
                 )
             }
-            .help("Used for selectable log detail text.")
+            .help("Message text size in the Log Entry window. The log table keeps the standard size.")
             SamLinearAppletRow("Retention", value: "\(LogManager.retentionDays) days", systemImage: "calendar")
                 .help("Fixed policy for internal logs.")
             SamLinearAppletRow("System issues", value: "Not stored", systemImage: "exclamationmark.triangle")

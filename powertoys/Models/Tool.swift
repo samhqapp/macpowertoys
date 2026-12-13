@@ -117,7 +117,7 @@ struct LogsTool: Tool {
             Step("line.3.horizontal.decrease", "Filter by level, or search the messages."),
             Step("text.cursor", "Select any text to copy it into a bug report."),
         ], keys: [
-            Key(["⌘", "F"], "Search"), Key(["⌘", ","], "Change the font size"),
+            Key(["⌘", "F"], "Search"), Key(["⌘", ","], "Open settings"),
         ], notes: [
             "Internal logs are deleted after two days. System Issues are read fresh each time and never saved.",
         ])
