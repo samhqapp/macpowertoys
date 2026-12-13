@@ -147,12 +147,16 @@ final class ToolActionRouterTests: XCTestCase {
     }
 
     func testParsesActionAndPercentDecodedParameters() throws {
-        let url = try XCTUnwrap(URL(string: "macpowertoys://run/awake.timed?seconds=1800&label=Focus%20time"))
+        let url = try XCTUnwrap(URL(string: "macpowertoys://run/awake.timed?seconds=600&label=Focus%20time"))
 
         let request = try XCTUnwrap(ToolActionRouter.request(from: url))
 
         XCTAssertEqual(request.action, .awakeTimed)
-        XCTAssertEqual(request.parameters, ["seconds": "1800", "label": "Focus time"])
+        XCTAssertEqual(request.parameters, ["seconds": "600", "label": "Focus time"])
+        var userInfo: [String: Any] = request.parameters
+        userInfo["activateApp"] = request.activateApp
+        XCTAssertEqual(AwakeService.stringParameters(userInfo), request.parameters,
+                       "The Bool activateApp the router adds must not hide the URL values from Awake.")
     }
 
     func testLegacySchemeRemainsSupported() throws {
