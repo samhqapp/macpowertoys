@@ -56,6 +56,9 @@ final class StageManagerService {
     @ObservationIgnored private var reconcilePendingSince: Date?
     @ObservationIgnored private var runningReconcileTask: Task<Void, Never>?
     private static let reconcileMaxWaitMilliseconds = 500
+    @ObservationIgnored private var pointerOverCardsDisplayIDs: Set<StageDisplayID> = []
+    /// The strips take clicks everywhere while MacPowerToys is active; its own pointer moves may never reach a monitor.
+    @ObservationIgnored private var stripsFollowActiveApp = false
 
     private init() {
         config = StageManagerPersistence.load()
@@ -130,6 +133,7 @@ final class StageManagerService {
         pausedByFullScreenDisplayIDs.removeAll()
         dropHighlightedDisplayID = nil
         edgeRevealedDisplayIDs.removeAll()
+        pointerOverCardsDisplayIDs.removeAll()
         Task { await parkingEngine.restoreAll() }
     }
 
@@ -534,16 +538,25 @@ final class StageManagerService {
             let cfg = config.displayConfig(for: display.id, name: display.name)
             guard cfg.isEnabled, !pausedByFullScreenDisplayIDs.contains(display.id) else { continue }
             let inEdge = display.edgeTriggerRect(edge: cfg.stripEdge).contains(point)
-            let inStrip = display.stripPanelFrame(edge: cfg.stripEdge, cardWidth: stripCardWidth).contains(point)
+            let cardRows = StageStripController.cardRowsFrame(
+                in: display.stripPanelFrame(edge: cfg.stripEdge, cardWidth: stripCardWidth),
+                visibleCount: min(recentSets(for: display.id).count, config.maxVisibleSets),
+                cardWidth: stripCardWidth)
+            let overCards = cardRows.contains(point)
             let wasRevealed = edgeRevealedDisplayIDs.contains(display.id)
-            let nowRevealed = inEdge || (wasRevealed && inStrip)
+            let nowRevealed = inEdge || (wasRevealed && overCards)
             if nowRevealed != wasRevealed {
                 if nowRevealed { edgeRevealedDisplayIDs.insert(display.id) }
                 else { edgeRevealedDisplayIDs.remove(display.id) }
                 changed = true
             }
+            if overCards != pointerOverCardsDisplayIDs.contains(display.id) {
+                if overCards { pointerOverCardsDisplayIDs.insert(display.id) }
+                else { pointerOverCardsDisplayIDs.remove(display.id) }
+                changed = true
+            }
         }
-        if changed { updateAllStripPanels() }
+        if changed || NSApp.isActive != stripsFollowActiveApp { updateAllStripPanels() }
     }
 
     /// The window whose title bar is under the press. Only the window the press lands on decides: a press on the
@@ -1150,6 +1163,7 @@ final class StageManagerService {
             return
         }
 
+        stripsFollowActiveApp = NSApp.isActive
         for display in displayTracker.displays {
             let cfg = config.displayConfig(for: display.id, name: display.name)
             guard cfg.isEnabled, !pausedByFullScreenDisplayIDs.contains(display.id) else {
@@ -1170,12 +1184,14 @@ final class StageManagerService {
                 .filter { $0.displayID == display.id && activeIDs.contains($0.windowID) }
                 .map(\.frame)
             let stripAX = display.axStripFrame(edge: cfg.stripEdge, cardWidth: stripCardWidth)
+            // Outside the card rows the strip lets clicks through, so its view never sees the pointer leave.
+            let takesClicks = stripsFollowActiveApp || pointerOverCardsDisplayIDs.contains(display.id)
             let shouldHide = StageManagerRules.shouldHideStrip(
                 activeWindowFrames: activeFrames,
                 stripFrame: stripAX,
                 autoHide: cfg.autoHide,
                 isPointerAtEdge: edgeRevealedDisplayIDs.contains(display.id),
-                isHoveringStrip: ctrl.isPointerHovering,
+                isHoveringStrip: ctrl.isPointerHovering && takesClicks,
                 isDraggingWindowOverEdge: dropHighlightedDisplayID == display.id
             )
 
@@ -1185,7 +1201,8 @@ final class StageManagerService {
                 service: self,
                 shouldHide: shouldHide,
                 isRaised: edgeRevealedDisplayIDs.contains(display.id) || dropHighlightedDisplayID == display.id,
-                isDropHighlighted: dropHighlightedDisplayID == display.id
+                isDropHighlighted: dropHighlightedDisplayID == display.id,
+                takesClicks: takesClicks
             )
         }
     }
@@ -1195,6 +1212,7 @@ final class StageManagerService {
         flyAnimator.tearDown(displayID: displayID)
         displayStates.removeValue(forKey: displayID)
         edgeRevealedDisplayIDs.remove(displayID)
+        pointerOverCardsDisplayIDs.remove(displayID)
         pausedByFullScreenDisplayIDs.remove(displayID)
     }
 
