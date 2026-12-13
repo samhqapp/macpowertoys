@@ -287,6 +287,25 @@ final class StageManagerTests: XCTestCase {
         XCTAssertEqual(StageStripLook.windowFrame(inSlot: slot, windowSize: .zero, edge: .left), slot)
     }
 
+    func testWindowPictureKeepsTheWindowShape() {
+        let thumb = CGSize(width: 360, height: 240)
+        // A tall window was padded into a 360 x 240 box, so its copy flew smaller than the real window.
+        XCTAssertEqual(StageThumbnailStore.pixelSize(for: CGSize(width: 600, height: 1000), maxPixelSize: thumb, pixelsPerPoint: 2),
+                       CGSize(width: 144, height: 240))
+        XCTAssertEqual(StageThumbnailStore.pixelSize(for: CGSize(width: 1600, height: 1000), maxPixelSize: thumb, pixelsPerPoint: 2),
+                       CGSize(width: 360, height: 225))
+        let flight = StageThumbnailStore.flightMaxPixelSize
+        XCTAssertEqual(StageThumbnailStore.pixelSize(for: CGSize(width: 1200, height: 800), maxPixelSize: flight, pixelsPerPoint: 2),
+                       CGSize(width: 2400, height: 1600), "the flight picture is the window's full Retina size")
+    }
+
+    func testStripEdgeFollowsThePointerOneToOne() {
+        let start = StageStripLook.stripWidth(cardWidth: 152)
+        let dragged = StageStripLook.stripWidth(cardWidth: 152 + 40 * StageStripLook.cardWidthPerStripPoint())
+        XCTAssertEqual(dragged - start, 40, accuracy: 1)
+        XCTAssertEqual(StageStripLook.badgeSize(cardWidth: 152), 26, "icons are 25% smaller than the old 34 pt")
+    }
+
     @MainActor
     func testReadingThumbnailNeverInvalidatesObservation() {
         let store = StageThumbnailStore()

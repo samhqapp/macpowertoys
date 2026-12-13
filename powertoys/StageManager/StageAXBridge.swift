@@ -251,7 +251,24 @@ final class StageAXBridge {
         return (windowID, CGRect(origin: pos, size: size))
     }
 
+    /// The window's frame right now, even while its app is hidden or the window is minimized.
+    @concurrent
+    nonisolated static func windowFrame(pid: pid_t, windowID: CGWindowID) async -> CGRect? {
+        guard let axWin = findAXWindow(pid: pid, windowID: windowID),
+              let pos = axPoint(axWin, attribute: kAXPositionAttribute),
+              let size = axSize(axWin, attribute: kAXSizeAttribute) else { return nil }
+        return CGRect(origin: pos, size: size)
+    }
+
     // MARK: - Window Control (Off-Main)
+
+    @concurrent
+    nonisolated static func setWindowSize(pid: pid_t, windowID: CGWindowID, size: CGSize) async -> Bool {
+        guard let axWin = findAXWindow(pid: pid, windowID: windowID) else { return false }
+        var value = size
+        guard let axSize = AXValueCreate(.cgSize, &value) else { return false }
+        return AXUIElementSetAttributeValue(axWin, kAXSizeAttribute as CFString, axSize) == .success
+    }
 
     @concurrent
     nonisolated static func setWindowPosition(pid: pid_t, windowID: CGWindowID, origin: CGPoint) async -> Bool {
