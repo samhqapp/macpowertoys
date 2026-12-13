@@ -56,7 +56,7 @@ nonisolated enum StageGroupingMode: String, CaseIterable, Codable, Identifiable,
 nonisolated enum StageStripLook {
     static let defaultCardWidth: CGFloat = 152
     static let cardWidthRange: ClosedRange<CGFloat> = 96...220
-    /// A card's slot; each window fits inside it at its own shape, like macOS (a wide Finder, a tall terminal).
+    /// A card's slot; each window takes its height at its own shape, like macOS (a wide Finder, a tall terminal).
     /// Owner pick "Shortest" (2026-12-13): a low slot keeps tall windows from towering over wide ones.
     static let cardAspect: CGFloat = 82.0 / 152.0
     /// Shape of a window that has no thumbnail yet.
@@ -131,11 +131,18 @@ nonisolated enum StageStripLook {
         CGSize(width: width, height: width * cardAspect)
     }
 
-    /// Where a window sits in its card slot: fitted at its own shape on the slot's outer bottom corner.
+    /// The widest window shape a card shows at the full slot height. A wider window (a 32:9 full screen) keeps its
+    /// shape and gets shorter, so its edges tilt a little flatter. 2.4 is the widest card whose hovered turn still
+    /// fits inside the strip panel at the largest card width.
+    static let maxWindowAspect: CGFloat = 2.4
+
+    /// Where a window sits in its card slot: the slot's height at its own shape, on the slot's outer bottom corner.
+    /// A window wider than the slot overflows toward the screen. Fitted inside the slot instead, wide windows came out
+    /// shorter, and a shorter card tilts flatter under the shared camera (owner report, 2026-12-13).
     /// AppKit coordinates, so the bottom is `minY`.
     static func windowFrame(inSlot slot: CGRect, windowSize: CGSize, edge: StageStripEdge) -> CGRect {
         guard windowSize.width > 0, windowSize.height > 0 else { return slot }
-        let scale = min(slot.width / windowSize.width, slot.height / windowSize.height)
+        let scale = min(slot.height / windowSize.height, slot.height * maxWindowAspect / windowSize.width)
         let size = CGSize(width: windowSize.width * scale, height: windowSize.height * scale)
         return CGRect(x: edge == .left ? slot.minX : slot.maxX - size.width, y: slot.minY,
                       width: size.width, height: size.height)
@@ -145,6 +152,14 @@ nonisolated enum StageStripLook {
     /// only this much room, not the card's flat width (perspective makes the real width a little smaller still).
     static func visibleCardWidth(cardWidth: CGFloat, style: StageStripStyle = .macOS) -> CGFloat {
         cardWidth * cos(style.tiltDegrees * .pi / 180) * style.hoverScale
+    }
+
+    /// How far a window of this flat width reaches from its outer edge once turned, through the strip's one camera
+    /// (`m34 = -perspective / card width`, as in `StageFlyAnimator.stripTransform`).
+    static func turnedWidth(flatWidth: CGFloat, cardWidth: CGFloat, hovered: Bool, style: StageStripStyle = .macOS) -> CGFloat {
+        let angle = style.tilt(hovered: hovered) * .pi / 180
+        let turned = flatWidth * cos(angle) / (1 + flatWidth * sin(angle) * perspective / max(1, cardWidth))
+        return turned * (hovered ? style.hoverScale : 1)
     }
 
     static func stripWidth(cardWidth: CGFloat) -> CGFloat { visibleCardWidth(cardWidth: cardWidth).rounded(.up) + stripChrome }
