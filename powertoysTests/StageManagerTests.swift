@@ -154,13 +154,117 @@ final class StageManagerTests: XCTestCase {
         let tinySheet = makeWindow(id: 7, pid: 7, bundleID: "com.apple.Finder", appName: "Finder",
                                    frame: CGRect(x: 0, y: 0, width: 80, height: 40), displayID: display1)
 
-        XCTAssertFalse(StageManagerRules.shouldManage(window: mpt, config: config, ourParkedWindowIDs: []))
+        XCTAssertTrue(StageManagerRules.shouldManage(window: mpt, config: config, ourParkedWindowIDs: []))
         XCTAssertFalse(StageManagerRules.shouldManage(window: raycast, config: config, ourParkedWindowIDs: []))
         XCTAssertFalse(StageManagerRules.shouldManage(window: spotify, config: config, ourParkedWindowIDs: []))
         XCTAssertFalse(StageManagerRules.shouldManage(window: excluded, config: config, ourParkedWindowIDs: []))
         XCTAssertFalse(StageManagerRules.shouldManage(window: userMin, config: config, ourParkedWindowIDs: [6]))
         XCTAssertTrue(StageManagerRules.shouldManage(window: ourMin, config: config, ourParkedWindowIDs: [6]))
         XCTAssertFalse(StageManagerRules.shouldManage(window: tinySheet, config: config, ourParkedWindowIDs: []))
+    }
+
+    func testOwnMainWindowJoinsASetWhileTheStripFlightCopyAndPanelsStayOffStage() {
+        let main = makeWindow(id: 1, pid: 500, bundleID: "com.surajmandal.macpowertoys", appName: "MacPowerToys",
+                              displayID: display1)
+        XCTAssertTrue(StageManagerRules.shouldManage(window: main, config: StageManagerConfig(), ourParkedWindowIDs: []))
+
+        XCTAssertFalse(StageManagerRules.keepsOwnWindowOffStage(isPanel: false, level: 0), "main and tool windows")
+        XCTAssertTrue(StageManagerRules.keepsOwnWindowOffStage(isPanel: true, level: -1), "resting strip")
+        XCTAssertTrue(StageManagerRules.keepsOwnWindowOffStage(isPanel: true, level: 3), "raised strip, floating ruler")
+        XCTAssertTrue(StageManagerRules.keepsOwnWindowOffStage(isPanel: true, level: 0), "ruler that does not float")
+        XCTAssertTrue(StageManagerRules.keepsOwnWindowOffStage(isPanel: false, level: 3), "flight copy")
+        XCTAssertTrue(StageManagerRules.keepsOwnWindowOffStage(isPanel: true, level: 101), "menu-bar panel")
+        // The strip as Accessibility reports it (CGWindowList and AX read on 2026-12-13).
+        XCTAssertFalse(StageManagerRules.joinsStage(subrole: "AXSystemDialog", layer: -1))
+    }
+
+    func testNormalLevelDialogWindowsJoinSetsAndFloatingWindowsStayAboveEverySetLikeMacOS() {
+        XCTAssertTrue(StageManagerRules.joinsStage(subrole: "AXStandardWindow", layer: 0))
+        XCTAssertTrue(StageManagerRules.joinsStage(subrole: "AXStandardWindow", layer: nil), "hidden app window")
+        XCTAssertTrue(StageManagerRules.joinsStage(subrole: "AXDialog", layer: 0), "fixed-size app window")
+        XCTAssertFalse(StageManagerRules.joinsStage(subrole: "AXStandardWindow", layer: 3), "float on top")
+        XCTAssertFalse(StageManagerRules.joinsStage(subrole: "AXFloatingWindow", layer: 0), "utility panel")
+        XCTAssertFalse(StageManagerRules.joinsStage(subrole: "AXSystemDialog", layer: 0))
+        XCTAssertFalse(StageManagerRules.joinsStage(subrole: "", layer: 0))
+    }
+
+    func testOwnAppIsParkedWindowByWindowNeverHidden() {
+        let screen = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        let main = makeWindow(id: 1, pid: 500, bundleID: "com.surajmandal.macpowertoys", appName: "MacPowerToys",
+                              displayID: display1)
+        let safari = makeWindow(id: 2, pid: 100, bundleID: "com.apple.Safari", appName: "Safari", displayID: display1)
+        for fallback in [StageMultiMonitorFallback.cornerTuck, .minimize] {
+            let methods = StageManagerRules.parkingMethods(
+                for: [main, safari], allWindows: [main, safari], targetDisplayFrame: screen, allDisplayFrames: [screen],
+                stripEdge: .left, fallback: fallback, ownPID: 500
+            )
+            XCTAssertFalse(methods.contains(.hideApp(500)))
+            XCTAssertTrue(methods.contains(.hideApp(100)))
+            XCTAssertTrue(methods.contains {
+                switch $0 {
+                case .tuckCorner(1, _), .minimizeWindow(1): return true
+                default: return false
+                }
+            })
+        }
+    }
+
+    func testWindowTheUserBroughtUpOrOpenedIsNeverParkedUntilAnotherSetIsPicked() {
+        let safari = makeWindow(id: 1, pid: 100, bundleID: "com.apple.Safari", appName: "Safari", displayID: display1)
+        let partition = makeWindow(id: 2, pid: 200, bundleID: "com.surajmandal.samspartitionmaster",
+                                   appName: "Sam's Partition Master", displayID: display1)
+        let finder = makeWindow(id: 3, pid: 300, bundleID: "com.apple.finder", appName: "Finder", displayID: display1)
+        let windows = [safari, partition, finder]
+        let config = StageManagerConfig()
+        var state = StageDisplayState(displayID: display1)
+        StageManagerRules.reconcile(windows: windows, focusedWindowID: 1, displayID: display1, config: config,
+                                    ourParkedWindowIDs: [], state: &state)
+
+        func autoPark(previous: Set<CGWindowID>?, new: Set<CGWindowID> = [], parked: Set<CGWindowID> = [],
+                      frontmost: pid_t?) -> Set<CGWindowID> {
+            Set(StageManagerRules.windowsToAutoPark(state: state, previousActiveWindowIDs: previous, newWindowIDs: new,
+                                                    parkedWindowIDs: parked, frontmostPID: frontmost, windows: windows))
+        }
+
+        XCTAssertEqual(autoPark(previous: nil, frontmost: 100), [2, 3], "first pass sorts every window")
+        XCTAssertEqual(autoPark(previous: [1], parked: [3], frontmost: 200), [], "Partition Master brought back up")
+        XCTAssertEqual(autoPark(previous: [1], parked: [2], frontmost: 300), [], "Finder shown by a desktop click")
+        XCTAssertEqual(autoPark(previous: [1], new: [2], parked: [3], frontmost: 200), [], "window opened in front")
+        XCTAssertEqual(autoPark(previous: [1], new: [2], parked: [3], frontmost: 100), [2], "window opened behind")
+        XCTAssertEqual(autoPark(previous: [2], parked: [3], frontmost: 100), [2], "focus moved to Safari's set")
+    }
+
+    func testFinderIsParkedWindowByWindowNeverHidden() {
+        let screen = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        let finder = makeWindow(id: 1, pid: 300, bundleID: "com.apple.finder", appName: "Finder", displayID: display1)
+        let methods = StageManagerRules.parkingMethods(for: [finder], allWindows: [finder], targetDisplayFrame: screen,
+                                                       allDisplayFrames: [screen], stripEdge: .left, fallback: .minimize)
+        XCTAssertEqual(methods, [.minimizeWindow(1)])
+    }
+
+    func testTuckedWindowFrameIsNeverSavedAsItsPlace() {
+        let screens = [CGRect(x: 0, y: 0, width: 1920, height: 1080), CGRect(x: 1920, y: 0, width: 1728, height: 1117)]
+        XCTAssertTrue(WindowStateManager.isMostlyOnScreen(CGRect(x: 200, y: 100, width: 900, height: 700), screenFrames: screens))
+        XCTAssertTrue(WindowStateManager.isMostlyOnScreen(CGRect(x: 1500, y: 100, width: 900, height: 700),
+                                                          screenFrames: screens), "across two displays")
+        XCTAssertFalse(WindowStateManager.isMostlyOnScreen(CGRect(x: -898, y: 0, width: 900, height: 700),
+                                                           screenFrames: screens), "tucked, 2 pt showing")
+        XCTAssertFalse(WindowStateManager.isMostlyOnScreen(CGRect(x: 4000, y: 0, width: 900, height: 700),
+                                                           screenFrames: screens))
+    }
+
+    func testWindowBehindABiggerOneStaysInItsSet() {
+        var config = StageManagerConfig()
+        config.groupingMode = .oneAppAtATime
+        let big = makeWindow(id: 1, pid: 100, bundleID: "com.apple.Safari", appName: "Safari",
+                             frame: CGRect(x: 100, y: 100, width: 1600, height: 1000), displayID: display1)
+        let behind = makeWindow(id: 2, pid: 100, bundleID: "com.apple.Safari", appName: "Safari",
+                                frame: CGRect(x: 300, y: 300, width: 600, height: 400), displayID: display1)
+        var state = StageDisplayState(displayID: display1)
+        StageManagerRules.reconcile(windows: [big, behind], focusedWindowID: 1, displayID: display1, config: config,
+                                    ourParkedWindowIDs: [], state: &state)
+        XCTAssertEqual(state.sets.count, 1)
+        XCTAssertEqual(state.activeSet?.windowIDs, [1, 2])
     }
 
     func testDetectsFullScreenAndLeagueGameForAutoPause() {
@@ -475,5 +579,83 @@ final class StageManagerTests: XCTestCase {
         let display = CGRect(x: 0, y: 0, width: 1512, height: 982)
         XCTAssertNil(StageGroupMemory.usableFrame(CGRect(x: 3000, y: 0, width: 800, height: 600), displayFrames: [display]))
         XCTAssertNotNil(StageGroupMemory.usableFrame(CGRect(x: 1000, y: 0, width: 800, height: 600), displayFrames: [display]))
+    }
+}
+
+final class StageSwitchOrderTests: XCTestCase {
+    private func parked(_ id: CGWindowID, pid: pid_t, _ kind: ParkedWindowKind) -> (CGWindowID, ParkedWindowRecord) {
+        (id, ParkedWindowRecord(windowID: id, pid: pid, bundleID: "com.example.\(pid)", displayID: "D",
+                                originalFrame: CGRect(x: 0, y: 0, width: 800, height: 600), kind: kind))
+    }
+
+    func testStripClickAlwaysFliesIn() {
+        let records = Dictionary(uniqueKeysWithValues: [parked(10, pid: 100, .hiddenApp)])
+        XCTAssertTrue(StageManagerRules.incomingFlies(showWindowIDs: [10], broughtForwardPID: nil, parked: records))
+        XCTAssertTrue(StageManagerRules.incomingFlies(showWindowIDs: [10], broughtForwardPID: nil, parked: [:]))
+    }
+
+    /// The app unhides itself on Cmd-Tab while `isHidden` can still read true: only the record decides.
+    func testCmdTabToAppWeHidNeverFliesIn() {
+        let records = Dictionary(uniqueKeysWithValues: [parked(10, pid: 100, .hiddenApp)])
+        XCTAssertFalse(StageManagerRules.incomingFlies(showWindowIDs: [10], broughtForwardPID: 100, parked: records))
+    }
+
+    func testCmdTabToSecondAppOfASetNeverFliesIn() {
+        let records = Dictionary(uniqueKeysWithValues: [parked(10, pid: 200, .hiddenApp), parked(11, pid: 100, .hiddenApp)])
+        XCTAssertFalse(StageManagerRules.incomingFlies(showWindowIDs: [10, 11], broughtForwardPID: 100, parked: records),
+                       "the brought-forward app's window is already shown even though the lead belongs to another app")
+    }
+
+    func testCmdTabToTuckedOrMinimizedWindowStillFliesIn() {
+        for kind in [ParkedWindowKind.tuckedCorner, .minimized] {
+            let records = Dictionary(uniqueKeysWithValues: [parked(10, pid: 100, kind)])
+            XCTAssertTrue(StageManagerRules.incomingFlies(showWindowIDs: [10], broughtForwardPID: 100, parked: records))
+        }
+    }
+
+    func testCmdTabToWindowNotParkedNeverFliesIn() {
+        XCTAssertFalse(StageManagerRules.incomingFlies(showWindowIDs: [10], broughtForwardPID: 100, parked: [:]))
+        XCTAssertFalse(StageManagerRules.incomingFlies(showWindowIDs: [], broughtForwardPID: nil, parked: [:]))
+    }
+
+    func testOutgoingCopyPassesBehindTheWholeShownIncomingSet() {
+        XCTAssertEqual(StageManagerRules.backmostShown([7, 9, 11], onScreen: [5, 7, 3, 9, 2]), 9)
+        XCTAssertNil(StageManagerRules.backmostShown([11], onScreen: [5, 7]), "not shown yet: the copy stays on top")
+    }
+
+    private func flightCopy() -> (flight: CALayer, copy: CALayer) {
+        let flight = CALayer(), copy = CALayer()
+        copy.shadowOpacity = 0.67
+        let fly = CABasicAnimation(keyPath: "shadowOpacity")
+        fly.fromValue = 0.38
+        fly.toValue = 0.67
+        fly.duration = StageStripLook.flyDuration
+        copy.add(fly, forKey: "stageFly")
+        flight.addSublayer(copy)
+        return (flight, copy)
+    }
+
+    /// Two equal shadows stacked read darker; the copy's must be gone once the real window's is drawn.
+    @MainActor
+    func testDroppedShadowWinsOverTheFlightAnimation() {
+        let (flight, copy) = flightCopy()
+        StageFlyAnimator().dropShadow(flight)
+        XCTAssertEqual(copy.shadowOpacity, 0)
+        XCTAssertEqual(copy.animationKeys(), ["stageFly", StageFlyAnimator.shadowOffKey],
+                       "the hold must be added after the flight so it wins for the rest of the flight")
+        let hold = copy.animation(forKey: StageFlyAnimator.shadowOffKey) as? CABasicAnimation
+        XCTAssertEqual(hold?.toValue as? Int, 0)
+        XCTAssertGreaterThanOrEqual(hold?.duration ?? 0, StageStripLook.flyDuration)
+    }
+
+    /// A released copy never fades its shadow over the real window's or the card's: it goes in the same commit.
+    @MainActor
+    func testReleaseDropsTheShadowAtOnceAndFadesOnlyTheBody() {
+        let (flight, copy) = flightCopy()
+        StageFlyAnimator().release(flight, on: "D")
+        XCTAssertEqual(copy.shadowOpacity, 0)
+        XCTAssertNotNil(copy.animation(forKey: StageFlyAnimator.shadowOffKey))
+        XCTAssertEqual(flight.opacity, 0)
+        XCTAssertNotNil(flight.animation(forKey: "release"))
     }
 }

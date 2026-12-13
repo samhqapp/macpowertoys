@@ -43,6 +43,15 @@ final class WindowStateManager {
         return now - lastScreenChange >= screenChangeQuietPeriod
     }
 
+    /// Stage Manager parks a window by tucking it into a screen corner; that spot is never the owner's choice.
+    nonisolated static func isMostlyOnScreen(_ frame: NSRect, screenFrames: [NSRect]) -> Bool {
+        let onScreen = screenFrames.reduce(0) { sum, screen in
+            let part = frame.intersection(screen)
+            return sum + (part.isNull ? 0 : part.width * part.height)
+        }
+        return onScreen * 2 >= frame.width * frame.height && onScreen > 0
+    }
+
     private var screenChangeAllowsSave: Bool {
         Self.shouldSaveFrame(now: ProcessInfo.processInfo.systemUptime, lastScreenChange: lastScreenChange)
     }
@@ -162,6 +171,7 @@ final class WindowStateManager {
               let storageIdentifier = Self.storageIdentifier(for: identifier) else { return }
 
         let frame = window.frame
+        guard Self.isMostlyOnScreen(frame, screenFrames: NSScreen.screens.map(\.frame)) else { return }
         let screen = window.screen
         let state = WindowState(
             x: frame.origin.x,

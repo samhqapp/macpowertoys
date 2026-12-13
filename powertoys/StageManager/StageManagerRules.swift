@@ -73,8 +73,9 @@ nonisolated enum StageManagerRules {
     static let minimumManagedWindowWidth: CGFloat = 120
     static let minimumManagedWindowHeight: CGFloat = 80
 
+    /// MacPowerToys is not listed: its main and tool windows join sets like any app's. Its strip, flight copy,
+    /// menus and rulers stay off stage through `joinsStage` and `keepsOwnWindowOffStage`.
     private static let builtInIgnoredBundlePrefixes: [String] = [
-        "com.surajmandal.macpowertoys",
         "com.apple.dock",
         "com.apple.Spotlight",
         "com.apple.notificationcenterui",
@@ -96,6 +97,45 @@ nonisolated enum StageManagerRules {
         guard !bundleID.isEmpty else { return true }
         return builtInIgnoredBundlePrefixes.contains { prefix in
             bundleID == prefix || bundleID.hasPrefix(prefix + ".")
+        }
+    }
+
+    /// Like macOS, app windows at the normal level join a set, including fixed-size ones that AppKit reports
+    /// as AXDialog (Task Manager Pro, MacPowerToys tools). Utility panels (AXFloatingWindow), borderless
+    /// system panels (AXSystemDialog) and windows above the normal level (float on top, overlays) stay
+    /// visible over every set. `layer` is nil when CGWindowList does not list the window.
+    static func joinsStage(subrole: String, layer: Int?) -> Bool {
+        let setSubroles = ["AXStandardWindow", "AXDialog"]
+        return setSubroles.contains(subrole) && (layer ?? 0) == 0
+    }
+
+    /// Our own panels (strip, menus, rulers, bezels) and anything above the normal level (the flight copy)
+    /// are tools over the stage, never part of a set.
+    static func keepsOwnWindowOffStage(isPanel: Bool, level: Int) -> Bool {
+        isPanel || level != 0
+    }
+
+    static let finderBundleID = "com.apple.finder"
+
+    /// Windows a background pass may park. The first pass on a display sorts every window, the set that just
+    /// lost focus leaves the stage, and a window that opened behind the user's back joins the strip. Any other
+    /// window the user can see, such as one of the app they just activated or just opened, stays until the
+    /// user picks another set. `previousActiveWindowIDs` is nil on the first pass.
+    static func windowsToAutoPark(
+        state: StageDisplayState,
+        previousActiveWindowIDs: Set<CGWindowID>?,
+        newWindowIDs: Set<CGWindowID>,
+        parkedWindowIDs: Set<CGWindowID>,
+        frontmostPID: pid_t?,
+        windows: [StageWindowInfo]
+    ) -> [CGWindowID] {
+        let active = Set(state.isDesktopRevealed ? [] : (state.activeSet?.windowIDs ?? []))
+        let pidByID = Dictionary(windows.map { ($0.windowID, $0.pid) }, uniquingKeysWith: { first, _ in first })
+        return state.sets.flatMap(\.windowIDs).filter { id in
+            guard !active.contains(id), !parkedWindowIDs.contains(id) else { return false }
+            guard let previousActiveWindowIDs else { return true }
+            if previousActiveWindowIDs.contains(id) { return true }
+            return newWindowIDs.contains(id) && pidByID[id] != frontmostPID
         }
     }
 
@@ -189,6 +229,24 @@ nonisolated enum StageManagerRules {
         } else if state.activeSetID == nil && !state.isDesktopRevealed {
             state.activeSetID = state.sets.max(by: { $0.lastActiveAt < $1.lastActiveAt })?.id
         }
+    }
+
+    /// Cmd-Tab, a Dock click, or a link (`broughtForwardPID`) makes that app unhide its own windows while
+    /// Stage Manager is still hearing of it, so `NSRunningApplication.isHidden` can still read true; a set with
+    /// a window we hid with that app gets no fly-in. A strip click always flies in; a set not parked is on screen.
+    static func incomingFlies(showWindowIDs: [CGWindowID], broughtForwardPID: pid_t?,
+                              parked: [CGWindowID: ParkedWindowRecord]) -> Bool {
+        guard let lead = showWindowIDs.first else { return false }
+        guard let pid = broughtForwardPID else { return true }
+        guard parked[lead] != nil else { return false }
+        return !showWindowIDs.contains { parked[$0].map { $0.kind == .hiddenApp && $0.pid == pid } ?? false }
+    }
+
+    /// The shown incoming window furthest back (`onScreen` lists front to back); a copy ordered just below it
+    /// passes behind the whole incoming set.
+    static func backmostShown(_ windowIDs: [CGWindowID], onScreen: [CGWindowID]) -> CGWindowID? {
+        let ids = Set(windowIDs)
+        return onScreen.last { ids.contains($0) }
     }
 
     static func switchToSet(
@@ -338,7 +396,8 @@ nonisolated enum StageManagerRules {
         targetDisplayFrame: CGRect,
         allDisplayFrames: [CGRect],
         stripEdge: StageStripEdge,
-        fallback: StageMultiMonitorFallback
+        fallback: StageMultiMonitorFallback,
+        ownPID: pid_t = ProcessInfo.processInfo.processIdentifier
     ) -> [StageParkingMethod] {
         let parkIDs = Set(windowsToPark.map(\.windowID))
         let groupedByPID = Dictionary(grouping: windowsToPark, by: \.pid)
@@ -348,7 +407,10 @@ nonisolated enum StageManagerRules {
             let otherVisibleWindowsOfApp = allWindows.filter { window in
                 window.pid == pid && window.isStandard && !window.isMinimized && !parkIDs.contains(window.windowID)
             }
-            if otherVisibleWindowsOfApp.isEmpty {
+            // Hiding MacPowerToys would also hide the strip, the flight copy and the menu-bar panels. Every
+            // desktop click activates Finder, and activating a hidden app shows all of its windows again.
+            let neverHidden = pid == ownPID || pidParkWindows.contains { $0.bundleID == finderBundleID }
+            if otherVisibleWindowsOfApp.isEmpty && !neverHidden {
                 methods.append(.hideApp(pid))
             } else {
                 for window in pidParkWindows {
