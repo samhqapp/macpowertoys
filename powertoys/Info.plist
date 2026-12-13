@@ -4,17 +4,25 @@
 <dict>
 	<key>MPTSourceCommit</key>
 	<string>$(MPT_SOURCE_COMMIT)</string>
+	<key>MPTProSourceCommit</key>
+	<string>$(MPT_PRO_SOURCE_COMMIT)</string>
 	<key>SMPrivilegedExecutables</key>
 	<dict>
 		<key>com.surajmandal.macpowertoys.helper</key>
 		<string>identifier "com.surajmandal.macpowertoys.helper" and anchor apple generic and certificate leaf[subject.OU] = "GF57JXJF5A"</string>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>MacPowerToys shows a live preview while you adjust your camera.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>MacPowerToys captures audio from the apps you choose to adjust their volume and output.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>MacPowerToys uses Location Services to read the Wi-Fi network name and apply your network rules.</string>
 	<key>NSScreenCaptureUsageDescription</key>
-	<string>Text Extractor captures only the region you select so Apple Vision can recognize its text locally.</string>
+	<string>MacPowerToys reads screen content to pick colors and recognize text in the area you select.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Portman connects to the SSH hosts that you choose on your local network.</string>
+	<string>MacPowerToys connects to hosts you choose and shares folders you select with devices on your local network.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Mac Tweaks reads microphone levels only while its window is open and never saves audio.</string>
+	<string>MacPowerToys uses your microphone to show input levels when you test it.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
