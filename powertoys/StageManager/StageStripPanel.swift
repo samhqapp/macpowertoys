@@ -267,6 +267,9 @@ private struct StageStripView: View {
                     onPinApp: { service.pinBundleID(set.primaryBundleID) },
                     onExcludeApp: { service.excludeBundleID(set.primaryBundleID) }
                 )
+                // Lay the card out at its turned width: at its flat width the strip content is wider than the
+                // panel, and the window grows to fit it (220 pt cards made a 237 pt strip, not 229 pt).
+                .frame(width: StageStripLook.visibleCardWidth(cardWidth: size.width), alignment: edge == .left ? .leading : .trailing)
                 .onHover { isOver in
                     hoveredSetID = isOver ? set.id : (hoveredSetID == set.id ? nil : hoveredSetID)
                     if isOver { service.refreshThumbnailsOnHover(for: set) }
