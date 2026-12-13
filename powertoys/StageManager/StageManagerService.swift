@@ -47,7 +47,6 @@ final class StageManagerService {
     /// Observed: the strip view reads it, and an ignored live width left the cards resizing in steps.
     private var liveStripCardWidth: CGFloat?
     @ObservationIgnored private var edgeRevealedDisplayIDs: Set<StageDisplayID> = []
-    @ObservationIgnored private var lastPointerCheckAt: Date = .distantPast
     /// A click on the wallpaper activates Finder; that activation is not a request for Finder's set.
     @ObservationIgnored private var lastDesktopClickAt: Date = .distantPast
     @ObservationIgnored private var reconcileWindowStart: Date = .distantPast
@@ -57,8 +56,8 @@ final class StageManagerService {
     @ObservationIgnored private var runningReconcileTask: Task<Void, Never>?
     private static let reconcileMaxWaitMilliseconds = 500
     @ObservationIgnored private var pointerOverCardsDisplayIDs: Set<StageDisplayID> = []
-    /// The strips take clicks everywhere while MacPowerToys is active; its own pointer moves may never reach a monitor.
-    @ObservationIgnored private var stripsFollowActiveApp = false
+    @ObservationIgnored private var isFollowingOwnPointer = false
+    private static let ownPointerPollInterval: Duration = .milliseconds(33)
 
     private init() {
         config = StageManagerPersistence.load()
@@ -290,7 +289,12 @@ final class StageManagerService {
         let recent = recentSets(for: displayID)
         guard let index = recent.firstIndex(where: { $0.id == setID }) else { return nil }
         return StageStripSlot(index: index, count: min(recent.count, config.maxVisibleSets),
-                              isHovered: stripControllers[displayID]?.isPointerHovering ?? false)
+                              isHovered: isPointerHoveringStrip(on: displayID))
+    }
+
+    /// Outside its card rows a strip lets clicks through and never sees the pointer leave, so only the cards count.
+    private func isPointerHoveringStrip(on displayID: StageDisplayID) -> Bool {
+        pointerOverCardsDisplayIDs.contains(displayID) && stripControllers[displayID]?.isPointerHovering == true
     }
 
     /// The strip reorders at once, so the outgoing card hides in the same update; it shows when its window lands.
@@ -396,6 +400,38 @@ final class StageManagerService {
         }
     }
 
+    /// Pointer moves and title-bar drags over our own windows reach neither monitor, so they are read directly.
+    private func followPointerWhileActive() {
+        guard !isFollowingOwnPointer else { return }
+        isFollowingOwnPointer = true
+        Task { [weak self] in
+            let ownPID = ProcessInfo.processInfo.processIdentifier
+            var pressPoint: CGPoint?
+            var wasPressed = false
+            while let self, self.isRunning, NSApp.isActive && !self.isPaused || pressPoint != nil {
+                let point = NSEvent.mouseLocation
+                let pressed = NSEvent.pressedMouseButtons & 1 != 0
+                if pressed, !wasPressed, self.titleBarWindow(at: point)?.pid == ownPID {
+                    pressPoint = point
+                    self.isMovingWindow = true
+                }
+                if let start = pressPoint {
+                    if !pressed {
+                        pressPoint = nil
+                        self.endMouseDrag()
+                    } else if point != start, !self.isPaused {
+                        self.isDraggingWindow = true
+                        self.updateDragDropHighlight(at: point)
+                    }
+                }
+                wasPressed = pressed
+                if !self.isPaused { self.updateEdgeHover(at: point) }
+                try? await Task.sleep(for: Self.ownPointerPollInterval)
+            }
+            self?.isFollowingOwnPointer = false
+        }
+    }
+
     private func tearDownEventMonitors() {
         let nc = NSWorkspace.shared.notificationCenter
         workspaceObservers.forEach { nc.removeObserver($0) }
@@ -451,6 +487,7 @@ final class StageManagerService {
     /// Crucial multi-monitor invariant: inspects AXFocusedWindow before touching any managed display.
     /// Clicking Chrome on Monitor 2 (unmanaged) leaves Monitor 1 (managed) completely undisturbed!
     private func handleAppActivated(_ app: NSRunningApplication) async {
+        if app.processIdentifier == ProcessInfo.processInfo.processIdentifier { followPointerWhileActive() }
         guard isRunning, !isPaused, !isTransitioning else { return }
         let bundleID = app.bundleIdentifier ?? ""
         if StageManagerRules.isBuiltInIgnored(bundleID: bundleID) { return }
@@ -492,13 +529,10 @@ final class StageManagerService {
 
     private func handleMouseEvent(_ event: NSEvent) {
         guard isRunning, !isPaused else { return }
-        let now = Date()
 
         switch event.type {
         case .mouseMoved:
-            // Throttle passive hover checks to ~20 Hz for minimal CPU impact.
-            guard now.timeIntervalSince(lastPointerCheckAt) >= 0.05 else { return }
-            lastPointerCheckAt = now
+            // Unthrottled: a skipped last move leaves a click on a card falling through to the window below.
             updateEdgeHover(at: NSEvent.mouseLocation)
 
         case .leftMouseDragged:
@@ -506,18 +540,7 @@ final class StageManagerService {
             if isMovingWindow { updateDragDropHighlight(at: NSEvent.mouseLocation) }
 
         case .leftMouseUp:
-            let wasDragging = isDraggingWindow
-            isDraggingWindow = false
-            isMovingWindow = false
-            let dropDisplay = dropHighlightedDisplayID
-            dropHighlightedDisplayID = nil
-            if wasDragging {
-                if let dropDisplay {
-                    handleWindowDroppedOnStrip(displayID: dropDisplay)
-                } else {
-                    scheduleReconcile(debounceMilliseconds: 120)
-                }
-            }
+            endMouseDrag()
 
         case .leftMouseDown:
             let pressedWindow = titleBarWindow(at: NSEvent.mouseLocation)
@@ -556,7 +579,22 @@ final class StageManagerService {
                 changed = true
             }
         }
-        if changed || NSApp.isActive != stripsFollowActiveApp { updateAllStripPanels() }
+        if changed { updateAllStripPanels() }
+    }
+
+    /// A title-bar drag that ends over a strip sends its window there.
+    private func endMouseDrag() {
+        let wasDragging = isDraggingWindow
+        isDraggingWindow = false
+        isMovingWindow = false
+        let dropDisplay = dropHighlightedDisplayID
+        dropHighlightedDisplayID = nil
+        guard wasDragging, !isPaused else { return }
+        if let dropDisplay {
+            handleWindowDroppedOnStrip(displayID: dropDisplay)
+        } else {
+            scheduleReconcile(debounceMilliseconds: 120)
+        }
     }
 
     /// The window whose title bar is under the press. Only the window the press lands on decides: a press on the
@@ -1163,7 +1201,7 @@ final class StageManagerService {
             return
         }
 
-        stripsFollowActiveApp = NSApp.isActive
+        if NSApp.isActive { followPointerWhileActive() }
         for display in displayTracker.displays {
             let cfg = config.displayConfig(for: display.id, name: display.name)
             guard cfg.isEnabled, !pausedByFullScreenDisplayIDs.contains(display.id) else {
@@ -1184,14 +1222,12 @@ final class StageManagerService {
                 .filter { $0.displayID == display.id && activeIDs.contains($0.windowID) }
                 .map(\.frame)
             let stripAX = display.axStripFrame(edge: cfg.stripEdge, cardWidth: stripCardWidth)
-            // Outside the card rows the strip lets clicks through, so its view never sees the pointer leave.
-            let takesClicks = stripsFollowActiveApp || pointerOverCardsDisplayIDs.contains(display.id)
             let shouldHide = StageManagerRules.shouldHideStrip(
                 activeWindowFrames: activeFrames,
                 stripFrame: stripAX,
                 autoHide: cfg.autoHide,
                 isPointerAtEdge: edgeRevealedDisplayIDs.contains(display.id),
-                isHoveringStrip: ctrl.isPointerHovering && takesClicks,
+                isHoveringStrip: isPointerHoveringStrip(on: display.id),
                 isDraggingWindowOverEdge: dropHighlightedDisplayID == display.id
             )
 
@@ -1202,7 +1238,7 @@ final class StageManagerService {
                 shouldHide: shouldHide,
                 isRaised: edgeRevealedDisplayIDs.contains(display.id) || dropHighlightedDisplayID == display.id,
                 isDropHighlighted: dropHighlightedDisplayID == display.id,
-                takesClicks: takesClicks
+                takesClicks: pointerOverCardsDisplayIDs.contains(display.id)
             )
         }
     }
