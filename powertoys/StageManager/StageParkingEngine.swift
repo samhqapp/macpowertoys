@@ -213,7 +213,7 @@ final class StageParkingEngine {
               let stale = try? JSONDecoder().decode([ParkedWindowRecord].self, from: data),
               !stale.isEmpty else { return }
 
-        LogManager.shared.info("Recovering \(stale.count) Stage Manager windows from previous session", source: "StageManager")
+        LogManager.shared.info("Recovering \(stale.count) Window Control windows from previous session", source: "Window Control")
         let runningPIDs = Set(NSWorkspace.shared.runningApplications.map(\.processIdentifier))
         for record in stale where runningPIDs.contains(record.pid) {
             switch record.kind {
@@ -260,7 +260,7 @@ final class StageParkingEngine {
             } catch {
                 let message = error.localizedDescription
                 Task { @MainActor in
-                    LogManager.shared.warning("Failed to save Stage Manager recovery journal: \(message)", source: "StageManager")
+                    LogManager.shared.warning("Failed to save Window Control recovery journal: \(message)", source: "Window Control")
                 }
             }
         }
