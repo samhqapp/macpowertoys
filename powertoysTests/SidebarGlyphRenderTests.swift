@@ -104,7 +104,7 @@ final class SidebarGlyphRenderTests: XCTestCase {
             }
         } bottom: {
             bottomRow("Settings", symbol: "gearshape", shortcut: "⌘,", treatment: treatment)
-            bottomRow("Exit", symbol: "power", shortcut: "⌘Q", treatment: treatment)
+            bottomRow("Exit", symbol: "power", shortcut: nil, treatment: treatment)
         }
         .frame(height: 660)
     }
@@ -115,14 +115,16 @@ final class SidebarGlyphRenderTests: XCTestCase {
     }
 
     @ViewBuilder
-    private func bottomRow(_ title: String, symbol: String, shortcut: String, treatment: Treatment) -> some View {
+    private func bottomRow(_ title: String, symbol: String, shortcut: String?, treatment: Treatment) -> some View {
         if treatment == .current {
             SamLinearNavRow(title, systemImage: symbol, shortcut: shortcut) {}
         } else {
             SamLinearNavRow(title, image: symbolImage(symbol, treatment: treatment)) {}
                 .overlay(alignment: .trailing) {
-                    Text(shortcut).linearText(SamLinearMetrics.caption, color: SamLinearColor.muted)
-                        .padding(.trailing, SamLinearMetrics.navPadding)
+                    if let shortcut {
+                        Text(shortcut).linearText(SamLinearMetrics.caption, color: SamLinearColor.muted)
+                            .padding(.trailing, SamLinearMetrics.navPadding)
+                    }
                 }
         }
     }
