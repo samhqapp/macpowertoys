@@ -16,7 +16,6 @@ nonisolated enum RcloneBandwidthInput {
 
 struct RcloneSettingsView: View {
     @AppStorage("tool.rclone.startAtLaunch") private var startAtLaunch = false
-    @AppStorage("app.showTray") private var showTray = true
     @AppStorage("tool.rclone.animatedMenuBarIcon") private var animatedIcon = true
     @AppStorage(RcloneDefaults.ignorePatternsKey) private var ignorePatterns = RcloneDefaults.ignorePatterns
     @AppStorage(RcloneDefaults.transfersKey) private var transfers = RcloneDefaults.transfers
@@ -46,9 +45,6 @@ struct RcloneSettingsView: View {
         SamLinearAppletSection("Sync engine") {
             SamLinearAppletRow("Start at launch", detail: "Ready after sign-in.", systemImage: "power") {
                 Toggle("Start at launch", isOn: $startAtLaunch).labelsHidden().toggleStyle(SamLinearSwitchStyle())
-            }
-            SamLinearAppletRow("Show transfer status", detail: "In the MacPowerToys menu bar.", systemImage: "menubar.rectangle") {
-                Toggle("Show transfer status", isOn: $showTray).labelsHidden().toggleStyle(SamLinearSwitchStyle())
             }
             SamLinearAppletRow("Animate menu bar icon", detail: "Briefly, when a transfer starts.", systemImage: "sparkles") {
                 Toggle("Animate menu bar icon", isOn: $animatedIcon).labelsHidden().toggleStyle(SamLinearSwitchStyle())
