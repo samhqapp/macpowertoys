@@ -85,7 +85,11 @@ struct TrayPopoverView: View {
     }
 
     private var tabs: [TrayTab] { preparedTabs }
-    private var selectedTab: TrayTab { TrayTab(rawValue: selectedTabID) ?? .home }
+    private var selectedTab: TrayTab {
+        guard let tab = TrayTab(rawValue: selectedTabID), tabs.contains(tab),
+              tab.toolID.map(SettingsManager.shared.isToolEnabled) ?? true else { return .home }
+        return tab
+    }
     private var panelCeiling: CGFloat {
         suppliedCeiling ?? (NSScreen.main?.visibleFrame.height ?? 800) * TrayPopoverLayout.heightFraction
     }
@@ -151,7 +155,7 @@ struct TrayPopoverView: View {
         let available = [.home] + Self.complexTabs(order: storedTabOrder)
         if preparedHomeTools != home { preparedHomeTools = home }
         if preparedTabs != available { preparedTabs = available }
-        guard !tabs.contains(selectedTab) else { return }
+        guard !tabs.contains(where: { $0.rawValue == selectedTabID }) else { return }
         selectedTabID = TrayTab.home.rawValue
     }
 
@@ -299,7 +303,7 @@ struct IndividualToolMenuPanel: View {
                 .accessibilityIdentifier("tray.\(tool.id).open-app")
             }
         } content: {
-            content
+            if SettingsManager.shared.isToolEnabled(tool.id) { content }
         }
         .samPanelTimings(panel: tool.id, tab: tool.id)
         .focusedValue(\.appOpenSettings) {

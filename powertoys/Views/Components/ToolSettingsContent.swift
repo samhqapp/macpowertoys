@@ -16,7 +16,9 @@ struct ToolSettingsContent: View {
         case "color-picker": ColorPickerSettingsView()
         case "text-extractor": TextExtractorSettingsView()
         case "mac-tweaks": MacTweaksSettingsContent()
-        case "input-devices": InputDevicesSettingsContent()
+        case "input-devices":
+            if SettingsManager.shared.isToolEnabled(toolID) { InputDevicesSettingsContent() }
+            else { SamEmptyState("Enable this tool to change settings", systemImage: "slider.horizontal.3") }
         case "portman": ProPackage.gate(toolID, AnyView(PortmanSettingsView()))
         case "logs": LogsSettingsView()
         case "stage-manager": StageManagerSettingsView(page: WindowControlPage(rawValue: pageID) ?? .stageManager)

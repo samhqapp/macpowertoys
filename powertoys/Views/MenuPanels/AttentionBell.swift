@@ -20,9 +20,9 @@ struct AttentionItem: Identifiable {
 
     @MainActor static var current: [AttentionItem] {
         var items: [AttentionItem] = []
-        if InputDevicesManager.shared.wantsScrollTap, let problem = PermissionCenter.shared.accessibilityProblem {
+        if InputDevicesManager.current?.wantsScrollTap == true, let problem = PermissionCenter.shared.accessibilityProblem {
             items.append(AttentionItem(id: "accessibility", title: "Scrolling is off", line: problem) {
-                InputDevicesManager.shared.fixAccessibility()
+                InputDevicesManager.current?.fixAccessibility()
             })
         }
         let hasFans = !FanControlService.shared.hasNoFans

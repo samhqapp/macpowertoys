@@ -64,7 +64,8 @@ final class SettingsManager {
         case "awake":
             enabled ? AwakeService.shared.resume() : AwakeService.shared.shutdown()
         case "input-devices":
-            enabled ? InputDevicesManager.shared.refresh() : InputDevicesManager.shared.stop()
+            if enabled { InputDevicesManager.startTrackingIfNeeded() }
+            else { InputDevicesManager.current?.stop() }
         case "mac-tweaks":
             enabled ? MicLockService.shared.startIfNeeded() : MicLockService.shared.stop()
         case "stage-manager":
