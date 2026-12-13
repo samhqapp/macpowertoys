@@ -121,7 +121,7 @@ final class StageParkingEngine {
                 _ = await StageAXBridge.setWindowPosition(
                     pid: record.pid,
                     windowID: windowID,
-                    origin: record.originalFrame.origin
+                    origin: Self.restoreOrigin(of: record)
                 )
                 await StageAXBridge.raiseAndFocusWindow(pid: record.pid, windowID: windowID)
 
@@ -171,7 +171,7 @@ final class StageParkingEngine {
                 var raw: CFTypeRef?
                 if AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &raw) == .success,
                    let windows = raw as? [AXUIElement] {
-                    var origin = record.originalFrame.origin
+                    var origin = Self.restoreOrigin(of: record)
                     if let posVal = AXValueCreate(.cgPoint, &origin) {
                         for win in windows {
                             AXUIElementSetMessagingTimeout(win, 0.15)
@@ -193,6 +193,21 @@ final class StageParkingEngine {
             }
         }
         clearJournal()
+    }
+
+    /// Where a tucked window comes back to, checked against the displays connected now.
+    private static func restoreOrigin(of record: ParkedWindowRecord) -> CGPoint {
+        let displays = StageDisplayTracker.enumerateDisplays()
+        return restoreOrigin(for: record.originalFrame, displayFrames: displays.map(\.axFrame),
+                             fallbackArea: (displays.first(where: \.isMain) ?? displays.first)?.axVisibleFrame)
+    }
+
+    /// The saved spot, or the middle of the fallback area when most of that spot is off every display (its display
+    /// was unplugged), so the window does not come back stranded off screen.
+    nonisolated static func restoreOrigin(for frame: CGRect, displayFrames: [CGRect], fallbackArea: CGRect?) -> CGPoint {
+        guard StageGroupMemory.usableFrame(frame, displayFrames: displayFrames) == nil,
+              let area = fallbackArea else { return frame.origin }
+        return CGPoint(x: max(area.minX, area.midX - frame.width / 2), y: max(area.minY, area.midY - frame.height / 2))
     }
 
     /// Removes dead/closed windows from our parked index without touching live ones.
@@ -223,7 +238,7 @@ final class StageParkingEngine {
                 _ = await StageAXBridge.setWindowPosition(
                     pid: record.pid,
                     windowID: record.windowID,
-                    origin: record.originalFrame.origin
+                    origin: Self.restoreOrigin(of: record)
                 )
             case .minimized:
                 _ = await StageAXBridge.setWindowMinimized(
