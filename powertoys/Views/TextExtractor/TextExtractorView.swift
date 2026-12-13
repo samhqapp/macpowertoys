@@ -80,6 +80,7 @@ struct TextExtractorView: View {
             guard !Task.isCancelled, service.history.map(\.id) == history.map(\.id) else { return }
             historyRows = rows
         }
+        .onDisappear { service.dismissFailure() }
     }
 
     private var history: some View {
@@ -118,7 +119,7 @@ struct TextExtractorView: View {
             SamLinearBanner(.warning, title: "Screen capture is blocked", message: message) {
                 Button("Fix") { PermissionCenter.shared.fixScreenRecording() }.buttonStyle(SamLinearButtonStyle(.pushProminent))
             }.modifier(AppletBannerInset())
-        case .failed(let message): SamBanner(message, tone: .error).modifier(AppletBannerInset())
+        case .failed(let message): SamLinearBanner(.error, title: message).modifier(AppletBannerInset())
         default: EmptyView()
         }
     }
