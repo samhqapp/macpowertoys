@@ -333,6 +333,13 @@ final class StageManagerTests: XCTestCase {
         XCTAssertTrue(redrawn, "the strip view must see the live width, or its cards resize in steps")
     }
 
+    func testFarEdgeIsElevenPercentShorterLikeApple() {
+        let width: CGFloat = 300
+        let turn = StageFlyAnimator.stripTransform(edge: .left, isHovered: false, style: StageStripStyle(), windowWidth: width)
+        let w = width * turn.m14 + turn.m44
+        XCTAssertEqual(1 / w, 0.886, accuracy: 0.01, "the far edge must shrink like Apple's (310 of 350 px)")
+    }
+
     func testShadowFollowsTheWindowCorner() throws {
         let size = 200, radius: CGFloat = 20
         let ctx = try XCTUnwrap(CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size * 4,
