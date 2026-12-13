@@ -257,6 +257,7 @@ private struct StageStripView: View {
         }
         .padding(edge == .left ? .leading : .trailing, StageStripLook.outerPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edge == .left ? .leading : .trailing)
+        .coordinateSpace(.named(StageStripLook.cameraSpace))
         .contentShape(Rectangle())
         .overlay(alignment: edge == .left ? .trailing : .leading) {
             StageStripResizeHandle(edge: edge, service: service)
@@ -452,10 +453,14 @@ private struct StageStripCard: View {
     private var windowAnchor: UnitPoint { edge == .left ? .bottomLeading : .bottomTrailing }
 
     /// Shows the window at the slot's height and its own shape, never cropped or stretched; a wide window overflows
-    /// the slot toward the screen. It turns about the middle of its own outer edge with the camera every card shares.
+    /// the slot toward the screen. It turns about its outer edge toward the strip's one camera at the strip's middle.
     private func windowImage(_ image: NSImage?) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         let fitted = fittedSize(image)
+        let degrees = sign * style.tilt(hovered: isHovered)
+        let anchorX: CGFloat = edge == .left ? 0 : 1
+        // SwiftUI sets the camera from the larger side; scaled to the slot width, as the flight copy does.
+        let perspective = StageStripLook.perspective * max(fitted.width, fitted.height) / max(1, cardSize.width)
         return Group {
             if let image {
                 Image(nsImage: image).resizable()
@@ -471,13 +476,13 @@ private struct StageStripCard: View {
         }
         .frame(width: fitted.width, height: fitted.height)
         .clipShape(shape)
-        .rotation3DEffect(
-            .degrees(sign * style.tilt(hovered: isHovered)),
-            axis: (x: 0, y: 1, z: 0),
-            anchor: edge == .left ? .leading : .trailing,
-            // SwiftUI sets the camera from the larger side; scaled to the slot width, as the flight copy does.
-            perspective: StageStripLook.perspective * max(fitted.width, fitted.height) / max(1, cardSize.width)
-        )
+        .visualEffect { content, proxy in
+            // The strip's bounds in this window's own space, after the hover grow and back-window shifts around it.
+            let stripMidY = proxy.bounds(of: .named(StageStripLook.cameraSpace))?.midY ?? proxy.size.height / 2
+            let anchorY = StageStripLook.cameraAnchorY(windowMinY: 0, windowHeight: proxy.size.height, cameraY: stripMidY)
+            return content.rotation3DEffect(.degrees(degrees), axis: (x: 0, y: 1, z: 0),
+                                            anchor: UnitPoint(x: anchorX, y: anchorY), perspective: perspective)
+        }
         .frame(width: cardSize.width, height: cardSize.height, alignment: windowAlignment)
     }
 }
