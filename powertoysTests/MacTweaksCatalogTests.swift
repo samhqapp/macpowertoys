@@ -53,7 +53,7 @@ final class MacTweaksCatalogTests: XCTestCase {
         XCTAssertTrue(revealDelay.differsFromDefault(0))
 
         let menuSpacing = TweakPreferences.fields(for: "menubar.spacing")[0]
-        XCTAssertEqual(menuSpacing.defaultLabel, "Always")
+        XCTAssertEqual(menuSpacing.defaultLabel, "System")
         XCTAssertFalse(menuSpacing.differsFromDefault(-1))
         XCTAssertTrue(menuSpacing.differsFromDefault(0))
         XCTAssertTrue(hiddenFiles.needsReset(1, hasBackup: true), "An original custom value must remain restorable at the declared default")
