@@ -102,10 +102,10 @@ final class TextExtractorService {
         if shareableContentTask == nil { prepareShareableContent() }
         let selector = TextRegionSelector()
         self.selector = selector
-        selector.begin(screens: selectionScreens()) { [weak self] selection, screen in
+        selector.begin(screens: selectionScreens()) { [weak self] selection, screen, previousApp in
             guard let self else { return }
             self.selector = nil
-            Task { await self.captureAndRecognize(selection: selection, screen: screen) }
+            Task { await self.captureAndRecognize(selection: selection, screen: screen, previousApp: previousApp) }
         } cancellation: { [weak self] in
             self?.selector = nil
             self?.shareableContentTask?.cancel()
@@ -200,7 +200,7 @@ final class TextExtractorService {
         return firstAsk && answer == .denied ? .cancelled : answer
     }
 
-    private func captureAndRecognize(selection: CGRect, screen: NSScreen) async {
+    private func captureAndRecognize(selection: CGRect, screen: NSScreen, previousApp: NSRunningApplication?) async {
         state = .recognizing
         do {
             var content: SCShareableContent?
@@ -229,6 +229,8 @@ final class TextExtractorService {
             configuration.showsCursor = false
             configuration.colorSpaceName = CGColorSpace.sRGB
             let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
+            // Handed back only now: reactivating the app earlier can reshow its panels inside the image.
+            TextRegionSelector.returnActivation(to: previousApp)
             // Shown only after the capture, so it can never appear in the image.
             toast.show(copied: false, below: selection, on: screen)
             let text = try await recognize(image, sourceScale: screen.backingScaleFactor)
@@ -434,12 +436,12 @@ private enum ExtractorError: LocalizedError {
 @MainActor
 private final class TextRegionSelector {
     private var panels: [NSPanel] = []
-    private var completion: ((CGRect, NSScreen) -> Void)?
+    private var completion: ((CGRect, NSScreen, NSRunningApplication?) -> Void)?
     private var cancellation: (() -> Void)?
     private var observers: [NSObjectProtocol] = []
     private var previousApp: NSRunningApplication?
 
-    func begin(screens: [NSScreen], completion: @escaping (CGRect, NSScreen) -> Void, cancellation: @escaping () -> Void) {
+    func begin(screens: [NSScreen], completion: @escaping (CGRect, NSScreen, NSRunningApplication?) -> Void, cancellation: @escaping () -> Void) {
         self.completion = completion
         self.cancellation = cancellation
         // AppKit hides these panels on deactivation without ending the session, and a display change leaves stale frames.
@@ -474,8 +476,10 @@ private final class TextRegionSelector {
     }
 
     private func finish(_ rect: CGRect, screen: NSScreen) {
+        let app = previousApp
+        previousApp = nil
         close()
-        completion?(rect, screen)
+        completion?(rect, screen, app)
         completion = nil
         cancellation = nil
     }
@@ -492,12 +496,15 @@ private final class TextRegionSelector {
         observers.removeAll()
         panels.forEach { $0.close() }
         panels.removeAll()
-        // The overlay took the keys only for Escape; the next paste or keystroke belongs to the user's app.
-        if NSApp.isActive, let app = previousApp, !app.isTerminated {
-            NSApp.yieldActivation(to: app)
-            app.activate()
-        }
+        Self.returnActivation(to: previousApp)
         previousApp = nil
+    }
+
+    // The overlay took the keys only for Escape; the next paste or keystroke belongs to the user's app.
+    static func returnActivation(to app: NSRunningApplication?) {
+        guard NSApp.isActive, let app, !app.isTerminated else { return }
+        NSApp.yieldActivation(to: app)
+        app.activate()
     }
 }
 
