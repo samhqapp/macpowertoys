@@ -40,10 +40,7 @@ struct InputDevicesWindowView: View {
             LinearToolPane(page: $page, title: page.title) { toolbarActions } content: { pageContent }
         }
         .background(WindowAccessor(identifier: "input-devices"))
-        .task {
-            await Task.yield()
-            manager.refresh()
-        }
+        .inputDevicesWatch()
         .onOpenToolPage("input-devices") { pageID in
             if let destination = InputDevicesPage(rawValue: pageID) {
                 page = destination
