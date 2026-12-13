@@ -377,12 +377,18 @@ final class StageManagerService {
 
     private func installMouseMonitors() {
         guard globalMouseMonitor == nil else { return }
-        globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(
-            matching: [.mouseMoved, .leftMouseDragged, .leftMouseUp, .leftMouseDown]
-        ) { [weak self] event in
+        let events: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .leftMouseUp, .leftMouseDown]
+        globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: events) { [weak self] event in
             Task { @MainActor [weak self] in
                 self?.handleMouseEvent(event)
             }
+        }
+        // The global monitor never sees events sent to MacPowerToys' own windows.
+        localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: events) { [weak self] event in
+            Task { @MainActor [weak self] in
+                self?.handleMouseEvent(event)
+            }
+            return event
         }
     }
 
@@ -540,22 +546,25 @@ final class StageManagerService {
         if changed { updateAllStripPanels() }
     }
 
-    /// The window whose title bar is under the press. The front window under the press decides:
-    /// CGWindowList lists on-screen windows front to back.
+    /// The window whose title bar is under the press. Only the window the press lands on decides: a press on the
+    /// raised strip over a title bar is a strip press, not a window drag that would send the front window away.
     private func titleBarWindow(at appKitPoint: CGPoint) -> (id: CGWindowID, pid: pid_t)? {
         let point = CGPoint(x: appKitPoint.x, y: StageDisplayTracker.primaryScreenMaxY - appKitPoint.y)
-        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-            as? [[String: Any]] ?? []
-        for info in list where (info[kCGWindowLayer as String] as? Int) == 0 {
-            guard let bounds = info[kCGWindowBounds as String] as? NSDictionary,
-                  let frame = CGRect(dictionaryRepresentation: bounds),
-                  frame.contains(point) else { continue }
-            guard StageManagerRules.isTitleBarPress(point, windowFrame: frame),
-                  let id = info[kCGWindowNumber as String] as? CGWindowID,
-                  let pid = info[kCGWindowOwnerPID as String] as? pid_t else { return nil }
-            return (id, pid)
-        }
-        return nil
+        guard let info = Self.pressedWindowInfo(at: appKitPoint),
+              (info[kCGWindowLayer as String] as? Int) == 0,
+              let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+              let frame = CGRect(dictionaryRepresentation: bounds),
+              StageManagerRules.isTitleBarPress(point, windowFrame: frame),
+              let id = info[kCGWindowNumber as String] as? CGWindowID,
+              let pid = info[kCGWindowOwnerPID as String] as? pid_t else { return nil }
+        return (id, pid)
+    }
+
+    /// The CGWindowList entry of the window a press at this point lands on, in any app.
+    private static func pressedWindowInfo(at appKitPoint: CGPoint) -> [String: Any]? {
+        let number = NSWindow.windowNumber(at: appKitPoint, belowWindowWithWindowNumber: 0)
+        guard number > 0 else { return nil }
+        return (CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(number)) as? [[String: Any]])?.first
     }
 
     /// Like macOS, a title-bar double-click zooms a window beside the strip, not under it. A window the user
@@ -608,32 +617,27 @@ final class StageManagerService {
     }
 
     private func handlePotentialDesktopClick(at appKitPoint: CGPoint) {
-        guard let display = displayTracker.display(containingAppKitPoint: appKitPoint) else { return }
+        // The menu bar and the Dock sit outside the visible frame and are never the wallpaper.
+        guard let display = displayTracker.displays.first(where: { $0.visibleFrame.contains(appKitPoint) }) else { return }
         let cfg = config.displayConfig(for: display.id, name: display.name)
         guard cfg.isEnabled, !pausedByFullScreenDisplayIDs.contains(display.id) else { return }
+        // A press on the strip's cards hits the strip; one in the column around them reaches the wallpaper.
+        guard Self.isDesktopPress(at: appKitPoint) else { return }
+        lastDesktopClickAt = Date()
+        guard config.clickDesktopToShowDesktop else { return }
+        // Delay slightly so Finder's desktop activation settles cleanly, then confirm Finder is frontmost.
+        Task {
+            try? await Task.sleep(for: .milliseconds(60))
+            guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder" else { return }
+            toggleDesktopReveal(on: display.id)
+        }
+    }
 
-        // Ignore clicks inside the strip itself.
-        if display.stripPanelFrame(edge: cfg.stripEdge, cardWidth: stripCardWidth).contains(appKitPoint) {
-            return
-        }
-
-        // Convert to top-left AX point to see if any visible window covers the click point.
-        let primaryMaxY = StageDisplayTracker.primaryScreenMaxY
-        let axPoint = CGPoint(x: appKitPoint.x, y: primaryMaxY - appKitPoint.y)
-        let activeIDs = Set(displayStates[display.id]?.activeSet?.windowIDs ?? [])
-        let hitActiveWindow = latestWindows.contains { win in
-            win.displayID == display.id && activeIDs.contains(win.windowID) && win.frame.contains(axPoint)
-        }
-        if !hitActiveWindow {
-            lastDesktopClickAt = Date()
-            guard config.clickDesktopToShowDesktop else { return }
-            // Delay slightly so Finder's desktop activation settles cleanly, then confirm Finder is frontmost.
-            Task {
-                try? await Task.sleep(for: .milliseconds(60))
-                guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder" else { return }
-                toggleDesktopReveal(on: display.id)
-            }
-        }
+    /// Whether a press at this point lands on the desktop itself: the window it hits is Finder's desktop or the
+    /// wallpaper, not an app window, a menu, a status item panel or the Dock.
+    private static func isDesktopPress(at appKitPoint: CGPoint) -> Bool {
+        guard let layer = pressedWindowInfo(at: appKitPoint)?[kCGWindowLayer as String] as? Int else { return false }
+        return layer <= Int(CGWindowLevelForKey(.desktopIconWindow))
     }
 
     private func handleDisplaysChanged(removedIDs: Set<StageDisplayID>) {
