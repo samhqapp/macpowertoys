@@ -598,6 +598,11 @@ nonisolated enum PortmanScanner {
             : ["-o", "BatchMode=yes"]
     }
 
+    /// A saved host's own SSH port (from a migrated profile); nil keeps the ssh config port.
+    static func portArguments(_ sshPort: UInt16?) -> [String] {
+        sshPort.map { ["-p", String($0)] } ?? []
+    }
+
     static func passwordAvailable(in message: String) -> Bool {
         let output = message.lowercased()
         return output.contains("permission denied")
@@ -614,8 +619,8 @@ nonisolated enum PortmanScanner {
             + "printf '\\nMPT_SYSTEMD\\n'; "
             + "LC_ALL=C systemctl list-sockets --all --no-legend --no-pager --plain 2>/dev/null || true"
 
-    static func remotePorts(host: String, password: String? = nil,
-                            configurationFile: URL? = nil) async throws -> [PortmanRemotePort] {
+    static func remotePorts(host: String, password: String? = nil, configurationFile: URL? = nil,
+                            sshPort: UInt16? = nil) async throws -> [PortmanRemotePort] {
         guard PortmanSSHHost.isValid(host) else {
             throw NSError(domain: "Portman", code: 1,
                           userInfo: [NSLocalizedDescriptionKey: "Enter a valid SSH host or alias."])
@@ -626,7 +631,7 @@ nonisolated enum PortmanScanner {
         defer { delivery?.cancel(); channel?.cleanup() }
         let result = try await SSHProcessRunner.run(
             executableURL: URL(fileURLWithPath: "/usr/bin/ssh"),
-            arguments: configArguments + authenticationArguments(password: password != nil)
+            arguments: configArguments + authenticationArguments(password: password != nil) + portArguments(sshPort)
                 + ["-o", "ConnectTimeout=5",
                         "-o", "StrictHostKeyChecking=accept-new", "-T", "--", host, remoteScanCommand],
             environment: channel?.environment ?? ProcessInfo.processInfo.environment,
@@ -679,8 +684,8 @@ nonisolated enum PortmanScanner {
         return ports
     }
 
-    static func remoteProcessDetails(host: String, pid: Int32?, port: UInt16,
-                                     password: String? = nil) async throws -> (command: String?, container: String?) {
+    static func remoteProcessDetails(host: String, pid: Int32?, port: UInt16, password: String? = nil,
+                                     sshPort: UInt16? = nil) async throws -> (command: String?, container: String?) {
         guard PortmanSSHHost.isValid(host) else { return (nil, nil) }
         let processCommand = pid.map { "LC_ALL=C ps -p \($0) -o args= 2>/dev/null" } ?? ":"
         let command = processCommand
@@ -690,7 +695,7 @@ nonisolated enum PortmanScanner {
         defer { delivery?.cancel(); channel?.cleanup() }
         let result = try await SSHProcessRunner.run(
             executableURL: URL(fileURLWithPath: "/usr/bin/ssh"),
-            arguments: authenticationArguments(password: password != nil)
+            arguments: authenticationArguments(password: password != nil) + portArguments(sshPort)
                 + ["-o", "ConnectTimeout=5",
                         "-o", "StrictHostKeyChecking=accept-new", "-T", "--", host,
                         command],
@@ -750,14 +755,14 @@ nonisolated enum PortmanScanner {
 
     static func tunnelArguments(
         host: String, remotePort: UInt16, localPort: UInt16,
-        password: Bool = false, configurationFile: URL? = nil
+        password: Bool = false, configurationFile: URL? = nil, sshPort: UInt16? = nil
     ) throws -> [String] {
         guard PortmanSSHHost.isValid(host), remotePort > 0, localPort > 0 else {
             throw NSError(domain: "Portman", code: 2,
                           userInfo: [NSLocalizedDescriptionKey: "Choose a valid SSH host and ports."])
         }
         return (configurationFile.map { ["-F", $0.path] } ?? [])
-            + authenticationArguments(password: password)
+            + authenticationArguments(password: password) + portArguments(sshPort)
             + ["-o", "ConnectTimeout=5",
                 "-o", "ExitOnForwardFailure=yes",
                 "-o", "StrictHostKeyChecking=accept-new", "-o", "ServerAliveInterval=15",
@@ -1013,7 +1018,8 @@ final class PortmanService {
         isLoadingRemote = true
         do {
             let ports = try await PortmanScanner.remotePorts(
-                host: host, password: password, configurationFile: configurationFile
+                host: host, password: password, configurationFile: configurationFile,
+                sshPort: PortmanHostList.shared.host(host)?.port
             )
             guard remoteRequestID == requestID else { return }
             remotePorts = ports.map(\.port)
@@ -1045,7 +1051,8 @@ final class PortmanService {
         guard let detail = remoteDetails[port], detail.command == nil,
               detail.pid != nil else { return }
         let process = try? await PortmanScanner.remoteProcessDetails(
-            host: host, pid: detail.pid, port: port, password: password
+            host: host, pid: detail.pid, port: port, password: password,
+            sshPort: PortmanHostList.shared.host(host)?.port
         )
         guard !Task.isCancelled, remoteDetails[port]?.pid == detail.pid else { return }
         remoteDetails[port]?.command = process?.command
@@ -1060,7 +1067,8 @@ final class PortmanService {
         do {
             arguments = try PortmanScanner.tunnelArguments(
                 host: host, remotePort: remotePort, localPort: localPort,
-                password: password != nil, configurationFile: configurationFile
+                password: password != nil, configurationFile: configurationFile,
+                sshPort: PortmanHostList.shared.host(host)?.port
             )
         }
         catch { forwardingError = error.localizedDescription; return false }

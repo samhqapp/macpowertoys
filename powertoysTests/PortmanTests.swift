@@ -543,6 +543,12 @@ final class PortmanTests: XCTestCase {
         XCTAssertTrue(arguments.contains("ConnectTimeout=5"))
         XCTAssertTrue(arguments.contains("StrictHostKeyChecking=accept-new"))
         XCTAssertEqual(arguments.suffix(2), ["--", "my-server"])
+        XCTAssertFalse(arguments.contains("-p"))
+        let portArguments = try PortmanScanner.tunnelArguments(
+            host: "my-server", remotePort: 3000, localPort: 4200, sshPort: 2222
+        )
+        XCTAssertEqual(portArguments[portArguments.firstIndex(of: "-p")! + 1], "2222")
+        XCTAssertEqual(portArguments.suffix(2), ["--", "my-server"])
         let passwordArguments = try PortmanScanner.tunnelArguments(
             host: "alice@192.0.2.10", remotePort: 3000, localPort: 4200, password: true
         )

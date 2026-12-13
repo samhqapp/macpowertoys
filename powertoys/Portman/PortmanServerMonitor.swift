@@ -64,8 +64,7 @@ nonisolated struct PortmanSSHServerTransport: PortmanServerTransport {
         } else {
             arguments += ["-o", "ControlMaster=no", "-o", "ControlPath=none"]
         }
-        if let port = target.port { arguments += ["-p", String(port)] }
-        return arguments
+        return arguments + PortmanScanner.portArguments(target.port)
     }
 
     static func arguments(_ target: PortmanServerTarget, controlPath: String?) -> [String] {
