@@ -1,6 +1,50 @@
 import SwiftUI
 import SamUI
 
+/// The main window sidebar: the tool list, and a tool's own page list that slides in when a tool is picked.
+struct MainSidebar: View {
+    @Binding var selectedTool: String?
+    @Binding var searchText: String
+    var searchFocusTrigger = 0
+    /// The last drilled-in tool, so its list still shows while the sidebar slides back.
+    @State private var lastTool: String?
+
+    var body: some View {
+        SamLinearDrillSidebar(drilled: currentTool != nil) {
+            ToolSidebarView(selectedTool: $selectedTool, searchText: $searchText, searchFocusTrigger: searchFocusTrigger)
+        } detail: {
+            if let toolID = currentTool ?? lastTool {
+                ToolPageSidebar(toolID: toolID, selectedTool: $selectedTool).id(toolID)
+            }
+        }
+        .linearSidebarTitle(AppIdentity.displayName)
+        .onChange(of: currentTool, initial: true) { _, tool in if let tool { lastTool = tool } }
+    }
+
+    private var currentTool: String? {
+        guard let selectedTool, ToolRegistry.tool(for: selectedTool) != nil else { return nil }
+        return selectedTool
+    }
+}
+
+struct MainSidebarBottomRows: View {
+    @Binding var selectedTool: String?
+
+    var body: some View {
+        SamLinearNavRow(AppsBySamView.title, glyph: Image(systemName: SidebarGlyph.appsBySam), symbol: true,
+                        selected: selectedTool == AppsBySamView.pageID) {
+            selectedTool = AppsBySamView.pageID
+        }
+        .accessibilityIdentifier("main.sidebar.apps-by-sam")
+        SamLinearNavRow("Settings", glyph: Image(systemName: "gearshape"), symbol: true, selected: selectedTool == "settings", shortcut: "⌘,") {
+            selectedTool = "settings"
+        }
+        .accessibilityIdentifier("main.sidebar.settings")
+        SamLinearNavRow("Exit", glyph: Image(systemName: "power"), symbol: true) { NSApp.terminate(nil) }
+            .accessibilityIdentifier("main.sidebar.exit")
+    }
+}
+
 struct ToolSidebarView: View {
     @Binding var selectedTool: String?
     @Binding var searchText: String
@@ -30,19 +74,8 @@ struct ToolSidebarView: View {
                 ForEach(group.tools, id: \.id) { toolRow($0) }
             }
         } bottom: {
-            SamLinearNavRow(AppsBySamView.title, glyph: Image(systemName: SidebarGlyph.appsBySam), symbol: true,
-                                selected: selectedTool == AppsBySamView.pageID) {
-                selectedTool = AppsBySamView.pageID
-            }
-            .accessibilityIdentifier("main.sidebar.apps-by-sam")
-            SamLinearNavRow("Settings", glyph: Image(systemName: "gearshape"), symbol: true, selected: selectedTool == "settings", shortcut: "⌘,") {
-                selectedTool = "settings"
-            }
-            .accessibilityIdentifier("main.sidebar.settings")
-            SamLinearNavRow("Exit", glyph: Image(systemName: "power"), symbol: true) { NSApp.terminate(nil) }
-                .accessibilityIdentifier("main.sidebar.exit")
+            MainSidebarBottomRows(selectedTool: $selectedTool)
         }
-        .linearSidebarTitle(AppIdentity.displayName)
         .onChange(of: searchText, initial: true) { _, _ in refreshVisibleTools() }
         .onReceive(NotificationCenter.default.publisher(for: .marketplaceReceiptsChanged)) { _ in refreshVisibleTools() }
     }
