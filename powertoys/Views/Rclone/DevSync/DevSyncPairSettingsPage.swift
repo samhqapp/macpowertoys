@@ -13,13 +13,6 @@ struct DevSyncRulesSection: View {
     @State private var isEditingPatterns = false
     @State private var isEditingSkipPatterns = false
 
-    private var keepsVersions: Binding<Bool> {
-        Binding(
-            get: { configuration.safety.retainOverwritesDays > 0 },
-            set: { configuration.safety.retainOverwritesDays = $0 ? 7 : 0 }
-        )
-    }
-
     var body: some View {
         RSyncGroup(title: title) {
             SamLinearAppletRow("Skip caches, dependencies, build outputs, and tmp") {
@@ -50,36 +43,41 @@ struct DevSyncRulesSection: View {
             metadataRow(title: "Preserve extended attributes", selection: $configuration.metadata.xattrs)
             metadataRow(title: "Preserve permissions", selection: $configuration.metadata.permissions)
             metadataRow(title: "Preserve hard links", selection: $configuration.metadata.hardLinks)
-            RSyncSwitchRow("Keep previous versions", isOn: keepsVersions)
         }
     }
 
     private func patternEditor(_ title: String, patterns: Binding<[String]>, help: String) -> some View {
-        patternEditorBody(title, patterns: patterns, help: help).samFocusPolicy()
-    }
-
-    private func patternEditorBody(_ title: String, patterns: Binding<[String]>, help: String) -> some View {
-        SamLinearAppletSection(title) {
-            SamTextEditor(title, text: Binding(
-                get: { patterns.wrappedValue.joined(separator: "\n") },
-                set: { text in
-                    patterns.wrappedValue = text
-                        .split(whereSeparator: \.isNewline)
-                        .map { $0.trimmingCharacters(in: .whitespaces) }
-                        .filter { !$0.isEmpty }
-                }
-            ))
-            .frame(width: SamLinearControlWidth.regular * 2, height: SamLinearSpace.page * 8)
-            .padding(SamLinearMetrics.appletRowPadding)
-            .help(help)
-        }
-        .padding(SamLinearMetrics.appletGutter)
+        DevSyncPatternEditor(title: title, patterns: patterns, help: help).samFocusPolicy()
     }
 
     private func metadataRow(title: String, selection: Binding<DevMetadataOption>) -> some View {
         SamLinearAppletRow(title) {
             SamLinearSegmented(choices: [(DevMetadataOption.auto, "Auto"), (.on, "On"), (.off, "Off")],
                                    selection: selection, accessibilityLabel: title)
+        }
+    }
+}
+
+/// Keeps the typed text and saves once when the popover closes, so a half-typed glob such as `*` never applies.
+private struct DevSyncPatternEditor: View {
+    let title: String
+    @Binding var patterns: [String]
+    let help: String
+
+    @State private var text = ""
+
+    var body: some View {
+        SamLinearAppletSection(title) {
+            SamTextEditor(title, text: $text)
+                .frame(width: SamLinearControlWidth.regular * 2, height: SamLinearSpace.page * 8)
+                .padding(SamLinearMetrics.appletRowPadding)
+                .help(help)
+        }
+        .padding(SamLinearMetrics.appletGutter)
+        .onAppear { text = patterns.joined(separator: "\n") }
+        .onDisappear {
+            let parsed = RcloneDefaults.parsePatterns(text)
+            if parsed != patterns { patterns = parsed }
         }
     }
 }
@@ -114,7 +112,6 @@ struct DevSyncActivitySection: View {
                 StepperField(label: "Activity checkpoint", value: $configuration.timing.continuousCheckpointSeconds, range: 0...7_200, format: .number, suffix: "s")
                 StepperField(label: "Large file quiet period", value: $configuration.timing.largeFileQuietSeconds, range: 0...3_600, format: .number, suffix: "s")
                 StepperField(label: "Large file warning", value: largeFileWarningGigabytes, range: 1...512, format: .number, suffix: "GB")
-                RSyncSwitchRow("Large transfers require power", isOn: $configuration.power.largeTransfersRequirePower)
             }
         }
     }
@@ -135,6 +132,19 @@ struct DevSyncPairSettingsPage: View {
 
     @State private var configuration: DevSyncConfiguration?
     @State private var isConfirmingRemoval = false
+    @State private var pendingConfiguration: DevSyncConfiguration?
+    @State private var pendingDropCount = 0
+
+    private var savedConfiguration: DevSyncConfiguration {
+        manager.pairs.first { $0.id == pair.id }?.configuration ?? pair.configuration
+    }
+
+    private var isConfirmingDrop: Binding<Bool> {
+        Binding(
+            get: { pendingConfiguration != nil },
+            set: { if !$0, pendingConfiguration != nil { pendingConfiguration = nil; configuration = savedConfiguration } }
+        )
+    }
 
     var body: some View {
         SamLinearPaneBody {
@@ -147,12 +157,19 @@ struct DevSyncPairSettingsPage: View {
                 let binding = Binding(
                     get: { configuration },
                     set: { newValue in
+                        let policyChanged = newValue.policy != savedConfiguration.policy
                         self.configuration = newValue
                         Task {
-                            let saved = await manager.updateConfiguration(pairID: pair.id, configuration: newValue)
-                            if !saved, self.configuration == newValue {
-                                self.configuration = manager.pairs.first { $0.id == pair.id }?.configuration ?? pair.configuration
+                            if policyChanged {
+                                let count = await manager.engine.mirrorDropCount(pairID: pair.id, policy: newValue.policy)
+                                guard self.configuration == newValue else { return }
+                                if count > 0 {
+                                    pendingDropCount = count
+                                    pendingConfiguration = newValue
+                                    return
+                                }
                             }
+                            await save(newValue)
                         }
                     }
                 )
@@ -175,6 +192,24 @@ struct DevSyncPairSettingsPage: View {
         } message: {
             Text("Removing the pair stops syncing. It keeps every file on both drives and keeps the safety store.")
         }
+        .confirmationDialog("Move \(DevSyncFormat.count(pendingDropCount, singular: "file", plural: "files")) out of the mirror?", isPresented: isConfirmingDrop) {
+            Button("Save") {
+                guard let pending = pendingConfiguration else { return }
+                pendingConfiguration = nil
+                Task { await save(pending) }
+            }
+            Button("Cancel", role: .cancel) {
+                pendingConfiguration = nil
+                configuration = savedConfiguration
+            }
+        } message: {
+            Text("The new rules skip files that are already on the external drive. The next sync moves them to the Safety Store. The copies on this Mac stay.")
+        }
+    }
+
+    private func save(_ newValue: DevSyncConfiguration) async {
+        let saved = await manager.updateConfiguration(pairID: pair.id, configuration: newValue)
+        if !saved, configuration == newValue { configuration = savedConfiguration }
     }
 
     private var modeCard: some View {
