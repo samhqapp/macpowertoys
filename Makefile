@@ -66,17 +66,20 @@ build: pro-sources
 	@if [ "$(PRO)" = 1 ]; then zsh "$(PRO_AGENT)/embed.zsh" "$(DERIVED_DATA)/Build/Products/Release/MacPowerToys.app" \
 		"$(CURDIR)/$(PROJECT)/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" "$(DERIVED_DATA)/ProAgent"; fi
 
-build-for-testing:
-	$(XCODEBUILD) -scheme $(TEST_SCHEME) -configuration Debug CODE_SIGNING_ALLOWED=NO build-for-testing
+# Test builds sync powertoys/Pro too: a copy left by an older build, compiled without MPT_PRO, broke them.
+TEST_PRO := $(if $(filter 1,$(PRO)),MPT_PRO_CONDITION=MPT_PRO)
+
+build-for-testing: pro-sources
+	$(XCODEBUILD) -scheme $(TEST_SCHEME) -configuration Debug CODE_SIGNING_ALLOWED=NO $(TEST_PRO) build-for-testing
 
 # make props: seeded property tests on the app's pure logic, host-less (no app launch, no windows), a few seconds.
 # PROPS_SEED and PROPS_RUNS change the seed and the run count.
 props:
 	swift test --package-path PropertyTests
 
-test:
+test: pro-sources
 	@test "$(TEST_SESSION)" = "isolated" || (echo "Xcode tests launch MacPowerToys on the desktop. Use make build-for-testing here; run TEST_SESSION=isolated make test in a separate macOS account or VM." && exit 1)
-	$(XCODEBUILD) -scheme $(TEST_SCHEME) test -destination 'platform=macOS' -parallel-testing-enabled NO $(TEST_ARGS) -skip-testing:powertoysUITests $(TEST_SIGNING)
+	$(XCODEBUILD) -scheme $(TEST_SCHEME) test -destination 'platform=macOS' -parallel-testing-enabled NO $(TEST_ARGS) -skip-testing:powertoysUITests $(TEST_SIGNING) $(TEST_PRO)
 
 # make demo: "MacPowerToys Demo" for site captures. Fake data, every side effect stubbed, its own bundle id,
 # data folder, and URL schemes. MPT_DEMO is set only here, so the shipped build carries none of the demo code.
