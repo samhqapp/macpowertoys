@@ -239,7 +239,13 @@ private struct StageStripView: View {
             StageStripResizeHandle(edge: edge, service: service)
         }
         .onHover { hovering in
+            if !hovering { hoveredSetID = nil }
             onHoverChanged(hovering)
+        }
+        // A clicked card leaves the strip without a hover exit; left set, it came back later still grown and in
+        // full color, and its landing copy (flown to the plain pose) swapped for a bigger card.
+        .onChange(of: recentSets.map(\.id)) { _, ids in
+            if let hovered = hoveredSetID, !ids.contains(hovered) { hoveredSetID = nil }
         }
         .animation(SamMotion.reducesMotion ? nil : .spring(duration: StageStripLook.reorderDuration, bounce: 0),
                    value: recentSets.map(\.id))
