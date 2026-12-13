@@ -220,6 +220,7 @@ nonisolated struct LogsRow: Identifiable, Sendable {
 nonisolated private struct PreparedLogs: Sendable {
     let rows: [LogsRow]
     let span: String?
+    let readReach: String?
     let sources: [String]
 }
 
@@ -251,17 +252,31 @@ nonisolated enum LogsPresentation {
         return formatter
     }
 
-    static func span(from first: Date, to last: Date, locale: Locale = .current,
+    /// Today's span shows only times, so the range fits beside the source filter.
+    static func span(from first: Date, to last: Date, now: Date = Date(), locale: Locale = .current,
                      calendar: Calendar = .current, timeZone: TimeZone = .current) -> String {
         var calendar = calendar
         calendar.timeZone = timeZone
         if calendar.isDate(first, inSameDayAs: last) {
-            let date = formatter("yMMMd", locale: locale, calendar: calendar, timeZone: timeZone).string(from: first)
             let time = formatter("jmmss", locale: locale, calendar: calendar, timeZone: timeZone)
-            return "\(date), \(time.string(from: first)) – \(time.string(from: last))"
+            let times = "\(time.string(from: first)) – \(time.string(from: last))"
+            if calendar.isDate(first, inSameDayAs: now) { return times }
+            let date = formatter("yMMMd", locale: locale, calendar: calendar, timeZone: timeZone).string(from: first)
+            return "\(date), \(times)"
         }
         let dateTime = formatter("yMMMdjmmss", locale: locale, calendar: calendar, timeZone: timeZone)
         return "\(dateTime.string(from: first)) – \(dateTime.string(from: last))"
+    }
+
+    /// How far back a System Issues read reaches once it stops at the row cap, such as "last 10 sec".
+    static func readReach(_ entries: [SystemLogLine]) -> String? {
+        guard entries.count >= SystemLogReader.maximumEntries,
+              let oldest = entries.lazy.map({ $0.timestamp }).min(),
+              let newest = entries.lazy.map({ $0.timestamp }).max() else { return nil }
+        let reach = Duration.UnitsFormatStyle(allowedUnits: [.hours, .minutes, .seconds], width: .abbreviated,
+                                              maximumUnitCount: 1)
+            .format(.seconds(max(1, newest.timeIntervalSince(oldest).rounded())))
+        return "last \(reach)"
     }
 
     static func exportTimeFormatter(timeZone: TimeZone = .current) -> DateFormatter {
@@ -497,6 +512,7 @@ private struct LogsPageView: View {
     @State private var sortOrder = [KeyPathComparator(\LogsRow.timestamp, order: .reverse)]
     @State private var visibleRows: [LogsRow] = []
     @State private var visibleSpan: String?
+    @State private var readReach: String?
     @State private var rowLoadTask: Task<Void, Never>?
     @State private var detailID: String?
     @State private var confirmClear = false
@@ -682,7 +698,9 @@ private struct LogsPageView: View {
 
     private var summary: String {
         guard let visibleSpan else { return "0 entries" }
-        return "\(visibleRows.count) entries · \(visibleSpan)"
+        guard let readReach else { return "\(visibleRows.count) entries · \(visibleSpan)" }
+        let limit = SystemLogReader.maximumEntries
+        return visibleRows.count == limit ? "Newest \(limit) · \(readReach)" : "\(visibleRows.count) of newest \(limit) · \(readReach)"
     }
 
     private var sortBinding: Binding<[KeyPathComparator<LogsRow>]> {
@@ -742,12 +760,14 @@ private struct LogsPageView: View {
                 } else {
                     span = nil
                 }
-                return PreparedLogs(rows: rows, span: span, sources: Set(source.map(\.source)).sorted())
+                return PreparedLogs(rows: rows, span: span, readReach: LogsPresentation.readReach(systemEntries),
+                                    sources: Set(source.map(\.source)).sorted())
             }.value
             guard !Task.isCancelled else { return }
             guard formattingRevision == AppInitializer.shared.formattingRevision else { return }
             visibleRows = prepared.rows
             visibleSpan = prepared.span
+            readReach = prepared.readReach
             sources = prepared.sources
             // A new range or a cleared log can drop the filtered source; a read in flight has no sources yet.
             if let current = self.sourceFilter, !prepared.sources.contains(current),
