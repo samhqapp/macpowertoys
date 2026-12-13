@@ -37,6 +37,7 @@ struct StageManagerSettingsView: View {
                 behaviorSection
                 appRulesSection
                 shortcutsSection
+                StageWindowShortcutsSection()
             }
             Button("Reset Stage Manager Settings", role: .destructive) { isConfirmingReset = true }
                 .buttonStyle(SamLinearButtonStyle(.resetBlock))

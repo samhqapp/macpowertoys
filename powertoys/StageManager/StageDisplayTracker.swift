@@ -28,6 +28,13 @@ struct StageConnectedDisplay: Identifiable, Equatable {
         Self.stripFrame(in: axVisibleFrame, edge: edge, cardWidth: cardWidth)
     }
 
+    /// Where windows may go, in AX coordinates: beside the resting cards while the strip is always shown,
+    /// otherwise the whole visible frame.
+    func axWindowArea(edge: StageStripEdge, cardWidth: CGFloat, keepsStripBand: Bool) -> CGRect {
+        StageWindowLayout.area(visible: axVisibleFrame, edge: edge,
+                               band: keepsStripBand ? StageStripLook.windowBandWidth(cardWidth: cardWidth) : 0)
+    }
+
     private static func stripFrame(in visible: CGRect, edge: StageStripEdge, cardWidth: CGFloat) -> CGRect {
         let width = StageStripLook.stripWidth(cardWidth: cardWidth)
         let margin = StageStripLook.verticalMargin
