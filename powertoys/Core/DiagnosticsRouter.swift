@@ -81,6 +81,10 @@ final class DiagnosticsMenuPanels: NSObject {
         for popover in popovers.allObjects where popover !== shown && popover.isShown {
             popover.performClose(nil)
         }
+        #if MPT_PRO
+        // Pro's quick Color Picker panel closes only on clicks in other apps, never on a status item click.
+        CPQuickPanel.shared.close()
+        #endif
         popovers.add(shown)
     }
 
