@@ -104,6 +104,8 @@ nonisolated enum StageStripLook {
     /// After the real window is back on screen, the flying copy stays this long so the swap is never seen.
     static let landingHandoff: Duration = .milliseconds(34)
     static let landingWaitLimit: Duration = .milliseconds(300)
+    /// Then it fades out over this long instead of vanishing in one frame.
+    static let landingFade: TimeInterval = 0.12
     static let reducedFlyDuration: TimeInterval = 0.15
     static let stripSlideDuration: TimeInterval = 0.3
     static let hoverDuration: TimeInterval = 0.2

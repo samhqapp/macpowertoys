@@ -197,8 +197,30 @@ final class StageFlyAnimator {
     }
 
     /// Removes a landed copy; the overlay leaves the screen once nothing is flying on it.
+    /// The copy fades out over the real window or card rather than vanishing, so a small difference between them
+    /// (an inactive title bar turning active, a fresher picture) blends instead of swapping.
     func release(_ layer: CALayer?, on displayID: StageDisplayID) {
-        layer?.removeFromSuperlayer()
+        guard let layer else { return orderOutIfEmpty(displayID) }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        CATransaction.setCompletionBlock { [weak self, weak layer] in
+            Task { @MainActor in
+                layer?.removeFromSuperlayer()
+                self?.orderOutIfEmpty(displayID)
+            }
+        }
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = layer.presentation()?.opacity ?? layer.opacity
+        fade.toValue = 0
+        fade.duration = StageStripLook.landingFade
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        fade.preferredFrameRateRange = Self.fullFrameRate
+        layer.opacity = 0
+        layer.add(fade, forKey: "release")
+        CATransaction.commit()
+    }
+
+    private func orderOutIfEmpty(_ displayID: StageDisplayID) {
         guard let overlay = overlaysByDisplay[displayID],
               overlay.contentView?.layer?.sublayers?.isEmpty ?? true else { return }
         overlay.orderOut(nil)
