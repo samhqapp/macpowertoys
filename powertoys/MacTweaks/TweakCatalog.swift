@@ -46,7 +46,7 @@ P|Finder|finder.restrict-connect|Connect to Server restriction|Hide Finder's Con
 P|Finder|finder.restrict-eject|Eject restriction|Restrict Finder's Eject action.|disk volume drive removable|hide eject finder
 P|Finder|finder.restrict-burn|Burning restriction|Restrict disc burning commands in Finder.|dvd cd disc optical|disable burn disc
 P|Finder|finder.restrict-go|Go to Folder restriction|Restrict Finder path navigation through Go to Folder.|folder path command shift g|block go to folder
-P|Input|input.press-hold|Repeat instead of accents|Choose key repeat instead of the accent popup.|keyboard diacritics hold key|hold key repeats;disable accent menu
+P|Input|input.press-hold|Repeat instead of accents|Choose key repeat instead of the accent popup.|keyboard diacritics press hold key|hold key repeats;disable accent menu
 P|Windows and dialogs|dialogs.expanded-save|Expanded Save panel|Open native Save dialogs in expanded mode.|file picker browse save as|always expand save dialog
 P|Windows and dialogs|windows.scroll-animation|Page scroll animation|Control animated scrolling in compatible native views.|document page transition|disable scroll animation
 P|Windows and dialogs|dialogs.recent-limit|Recent document limit|Choose the Open Recent menu limit in native apps.|history recent files|more recent documents

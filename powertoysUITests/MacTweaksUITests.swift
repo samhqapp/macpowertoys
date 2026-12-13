@@ -13,6 +13,7 @@ final class MacTweaksUITests: XCTestCase {
         XCTAssertEqual(window.frame.width, 820, accuracy: 3)
         XCTAssertEqual(window.frame.height, 660, accuracy: 3)
         XCTAssertTrue(window.buttons["mac-tweaks.about"].exists)
+        window.buttons["mac-tweaks.category.Dock"].click()
         XCTAssertTrue(window.staticTexts["Dock"].exists)
 
         let revealDelay = element(in: window, identifier: "mac-tweaks.setting.autohide-delay")
