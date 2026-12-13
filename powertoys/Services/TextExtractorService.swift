@@ -4,7 +4,9 @@ import CoreGraphics
 import CoreText
 import Observation
 import SamPermissions
+import SamUI
 import ScreenCaptureKit
+import SwiftUI
 import Vision
 
 typealias ScreenCapturePermissionDecision = Answer
@@ -31,6 +33,7 @@ final class TextExtractorService {
     private var fastWarmupTask: Task<Void, Never>?
     private var accurateWarmupTask: Task<Void, Never>?
     private var didPrewarm = false
+    private let toast = TextExtractorToast()
 
     init(
         defaults: UserDefaults = .standard,
@@ -94,6 +97,7 @@ final class TextExtractorService {
             openTextExtractor()
             return
         }
+        toast.hide()
         state = .selecting
         if shareableContentTask == nil { prepareShareableContent() }
         let selector = TextRegionSelector()
@@ -221,12 +225,15 @@ final class TextExtractorService {
             configuration.showsCursor = false
             configuration.colorSpaceName = CGColorSpace.sRGB
             let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
+            // Shown only after the capture, so it can never appear in the image.
+            toast.show(copied: false, below: selection, on: screen)
             let text = try await recognize(image, sourceScale: screen.backingScaleFactor)
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 fail("No text was found. The clipboard was not changed.")
                 return
             }
             finishRecognition(text)
+            toast.show(copied: true, below: selection, on: screen)
         } catch {
             fail(error.localizedDescription)
         }
@@ -381,6 +388,7 @@ final class TextExtractorService {
     }
 
     private func fail(_ message: String) {
+        toast.hide()
         state = .failed(message)
         openTextExtractor()
     }
@@ -486,6 +494,53 @@ private final class TextRegionSelector {
             app.activate()
         }
         previousApp = nil
+    }
+}
+
+@MainActor
+private final class TextExtractorToast {
+    private static let copiedDuration: Duration = .seconds(1)
+    private var panel: NSPanel?
+    private var hideTask: Task<Void, Never>?
+
+    func show(copied: Bool, below selection: CGRect, on screen: NSScreen) {
+        hideTask?.cancel()
+        let host = NSHostingView(rootView: copied ? SamToast("Copied") : SamToast("Recognizing text…", systemImage: "text.viewfinder"))
+        let size = host.fittingSize
+        let visible = screen.visibleFrame
+        let origin = CGPoint(x: min(max(selection.midX - size.width / 2, visible.minX), visible.maxX - size.width),
+                             y: max(selection.minY - size.height, visible.minY))
+        let panel = panel ?? Self.makePanel()
+        self.panel = panel
+        panel.contentView = host
+        panel.setFrame(CGRect(origin: origin, size: size), display: true)
+        panel.orderFrontRegardless()
+        guard copied else { return }
+        hideTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.copiedDuration)
+            guard !Task.isCancelled else { return }
+            self?.hide()
+        }
+    }
+
+    func hide() {
+        hideTask?.cancel()
+        hideTask = nil
+        panel?.orderOut(nil)
+    }
+
+    private static func makePanel() -> NSPanel {
+        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.level = .floating
+        panel.ignoresMouseEvents = true
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.sharingType = .none
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        return panel
     }
 }
 
