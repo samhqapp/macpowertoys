@@ -410,6 +410,33 @@ final class InputDevicesTests: XCTestCase {
         XCTAssertFalse(rows(true, InputScrollProfile(horizontalEnabled: false)).horizontalSettingsEnabled)
     }
 
+    func testVisibleDeviceListsShareOneHotPlugWatchAndReleaseIt() {
+        let manager = InputDevicesManager.shared
+        let settings = SettingsManager.shared
+        let wasEnabled = settings.isToolEnabled("input-devices")
+        let window = UUID(), panel = UUID()
+        defer {
+            settings.setToolEnabled(false, for: "input-devices")
+            manager.stop()
+            settings.setToolEnabled(wasEnabled, for: "input-devices")
+        }
+        settings.setToolEnabled(true, for: "input-devices")
+        for _ in 0..<3 {
+            manager.watchDevices(window, visible: true)
+            manager.watchDevices(panel, visible: true)
+            XCTAssertEqual(manager.deviceNotifierOwnerCount, 1)
+            manager.watchDevices(window, visible: false)
+            XCTAssertEqual(manager.deviceNotifierOwnerCount, 1)
+            manager.watchDevices(panel, visible: false)
+            XCTAssertEqual(manager.deviceNotifierOwnerCount, 0)
+        }
+        manager.watchDevices(window, visible: true)
+        settings.setToolEnabled(false, for: "input-devices")
+        manager.stop()
+        XCTAssertEqual(manager.deviceNotifierOwnerCount, 0, "a turned-off tool keeps no HID watch")
+        manager.watchDevices(window, visible: false)
+    }
+
     @MainActor
     private func cardHeight(_ view: some View, width: CGFloat = 340) -> CGFloat {
         let hostingView = NSHostingView(rootView: view.frame(width: width))
