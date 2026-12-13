@@ -173,6 +173,12 @@ final class StageManagerTests: XCTestCase {
         XCTAssertTrue(StageManagerRules.keepsOwnWindowOffStage(isPanel: true, level: 3), "raised strip, floating ruler")
         XCTAssertTrue(StageManagerRules.keepsOwnWindowOffStage(isPanel: true, level: 0), "ruler that does not float")
         XCTAssertTrue(StageManagerRules.keepsOwnWindowOffStage(isPanel: false, level: 3), "flight copy")
+
+        // An alert or status bar window that is not on screen yet crashed the app on launch.
+        XCTAssertEqual(StageManagerRules.windowServerID(windowNumber: 72_895), 72_895)
+        XCTAssertNil(StageManagerRules.windowServerID(windowNumber: -1))
+        XCTAssertNil(StageManagerRules.windowServerID(windowNumber: 0))
+        XCTAssertNil(StageManagerRules.windowServerID(windowNumber: 1 << 32))
         XCTAssertTrue(StageManagerRules.keepsOwnWindowOffStage(isPanel: true, level: 101), "menu-bar panel")
         // The strip as Accessibility reports it (CGWindowList and AX read on 2026-12-13).
         XCTAssertFalse(StageManagerRules.joinsStage(subrole: "AXSystemDialog", layer: -1))
@@ -360,6 +366,43 @@ final class StageManagerTests: XCTestCase {
         XCTAssertGreaterThan(visible.width, large)
     }
 
+    @MainActor
+    func testSteadyRequestsCannotPushTheRescanPastItsMaxWait() {
+        XCTAssertEqual(StageManagerService.reconcileDelayMilliseconds(requested: 220, pendingMilliseconds: 0), 220)
+        XCTAssertEqual(StageManagerService.reconcileDelayMilliseconds(requested: 220, pendingMilliseconds: 400), 100)
+        XCTAssertEqual(StageManagerService.reconcileDelayMilliseconds(requested: 220, pendingMilliseconds: 600), 0)
+        XCTAssertEqual(StageManagerService.reconcileDelayMilliseconds(requested: 40, pendingMilliseconds: 100), 40)
+    }
+
+    func testTuckedWindowFromAnUnpluggedDisplayComesBackOnTheMainDisplay() {
+        let main = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let mainVisible = CGRect(x: 0, y: 25, width: 1440, height: 875)
+        let kept = CGRect(x: 100, y: 100, width: 800, height: 600)
+        XCTAssertEqual(StageParkingEngine.restoreOrigin(for: kept, displayFrames: [main], fallbackArea: mainVisible), kept.origin)
+        let stranded = CGRect(x: 2000, y: 100, width: 800, height: 600)
+        XCTAssertEqual(StageParkingEngine.restoreOrigin(for: stranded, displayFrames: [main], fallbackArea: mainVisible),
+                       CGPoint(x: 320, y: 162.5))
+        let huge = CGRect(x: 2000, y: 0, width: 2000, height: 1200)
+        XCTAssertEqual(StageParkingEngine.restoreOrigin(for: huge, displayFrames: [main], fallbackArea: mainVisible),
+                       CGPoint(x: 0, y: 25))
+        XCTAssertEqual(StageParkingEngine.restoreOrigin(for: stranded, displayFrames: [], fallbackArea: nil), stranded.origin)
+    }
+
+    @MainActor
+    func testStripTakesClicksOnlyOverItsCardRows() {
+        let strip = CGRect(x: 6, y: 100, width: 175, height: 800)
+        let width: CGFloat = 152
+        let rowHeight = StageStripLook.cardSize(width: width).height + StageStripLook.spacing(cardWidth: width)
+        let rows = StageStripController.cardRowsFrame(in: strip, visibleCount: 3, cardWidth: width)
+        XCTAssertEqual(rows.height, 3 * rowHeight + StageStripLook.spacing(cardWidth: width), accuracy: 0.001)
+        XCTAssertEqual(rows.midY, strip.midY, accuracy: 0.001)
+        XCTAssertEqual(rows.width, strip.width)
+        XCTAssertTrue(rows.contains(CGPoint(x: strip.midX, y: strip.midY)))
+        XCTAssertFalse(rows.contains(CGPoint(x: strip.midX, y: strip.maxY - 1)))
+        XCTAssertTrue(StageStripController.cardRowsFrame(in: strip, visibleCount: 0, cardWidth: width).isNull)
+        XCTAssertEqual(StageStripController.cardRowsFrame(in: strip, visibleCount: 50, cardWidth: width).height, strip.height)
+    }
+
     func testMatchMacOSOverridesStripLook() throws {
         var saved = StageManagerConfig()
         saved.maxVisibleSets = 6
@@ -378,6 +421,7 @@ final class StageManagerTests: XCTestCase {
         config.matchesMacOS = true
         XCTAssertEqual(config.stripStyle, .macOS)
         XCTAssertEqual(config.stripStyle.tilt(hovered: true), config.stripStyle.tilt(hovered: false))
+        XCTAssertNotEqual(StageManagerConfig().stripStyle, .macOS, "Match macOS must change the look at default settings")
     }
 
     func testFlyingWindowLandsOnItsCardSpot() {

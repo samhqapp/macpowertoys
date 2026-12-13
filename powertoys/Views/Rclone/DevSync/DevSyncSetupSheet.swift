@@ -238,8 +238,8 @@ struct DevSyncSetupSheet: View {
                     .keyboardShortcut(.cancelAction)
                 Button(model.primaryActionTitle) {
                     Task {
-                        let created = await model.advance()
-                        guard created != nil else { return }
+                        guard let created = await model.advance() else { return }
+                        manager.selectedPairID = created.id
                         await manager.load()
                         dismiss()
                     }

@@ -407,7 +407,9 @@ final class PortmanServerFailureTests: XCTestCase {
         let shared = PortmanSSHServerTransport.arguments(PortmanServerTarget(destination: "box"), controlPath: "/a b/c")
         XCTAssertTrue(shared.contains("ControlMaster=auto"))
         XCTAssertTrue(shared.contains("ControlPath=\"/a b/c\""), "a path with a space is quoted for ssh")
-        XCTAssertTrue(shared.contains("ControlPersist=60"))
+        XCTAssertTrue(shared.contains("ControlPersist=30"))
+        XCTAssertLessThan(TimeInterval(PortmanSSHServerTransport.persistSeconds), PortmanServerMonitor.slowInterval,
+                          "an idle master must close before the next slow sample")
         let direct = PortmanSSHServerTransport.arguments(PortmanServerTarget(destination: "box"), controlPath: nil)
         XCTAssertTrue(direct.contains("ControlMaster=no"), "never reuse a master from the owner's ssh config")
         XCTAssertTrue(direct.contains("ControlPath=none"))

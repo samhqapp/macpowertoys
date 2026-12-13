@@ -57,7 +57,7 @@ final class FanMonitor: NSObject {
         updateStatusItem()
         guard let heat = reading.celsius(alert.sensor) else { return }
         let service = FanControlService.shared
-        if service.isBoosting, alert.isCool(heat) { service.endBoost() }
+        if service.isBoosting, !alert.enabled || alert.isCool(heat) { service.endBoost() }
         guard gate.shouldSend(heat, alert: alert, now: ProcessInfo.processInfo.systemUptime) else { return }
         let boosted = alert.boost && service.startBoost()
         LogManager.shared.warning("Fan alert: \(alert.sensor.name) \(Int(heat)) °C, line \(alert.celsius) °C"
@@ -116,6 +116,7 @@ final class FanMonitor: NSObject {
         button.toolTip = "Fan: open the Fan page"
         button.target = self
         button.action = #selector(openFanPage)
+        button.sendAction(on: StatusItemClick.actionMask)
         return item
     }
 
@@ -126,6 +127,9 @@ final class FanMonitor: NSObject {
     }
 
     @objc private func openFanPage() {
+        if StatusItemClick.isSecondary(NSApp.currentEvent), let menu = AppDelegate.current?.statusItemContextMenu() {
+            return StatusItemClick.showMenu(menu, for: statusItem)
+        }
         ToolActionRouter.shared.open(toolID: FanPageView.pageID)
     }
 }
