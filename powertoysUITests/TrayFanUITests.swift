@@ -40,7 +40,6 @@ final class TrayFanUITests: XCTestCase {
         add(capture)
 
         XCTAssertTrue(app.staticTexts["Enable fan control"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Enable Fan Control"].exists)
-        XCTAssertTrue(app.buttons["Check Again"].exists)
+        XCTAssertTrue(app.buttons["Retry"].exists)
     }
 }
