@@ -31,7 +31,7 @@ struct FanControlView: View {
         .onChange(of: display.canControl) { _, canControl in
             if canControl { showsSetup = false }
         }
-        .popover(isPresented: $showsSetup, arrowEdge: .bottom) { setupPopover.samFocusPolicy().samOpaquePopover() }
+        .samPopover(isPresented: $showsSetup) { setupPopover }
     }
 
     private static let glyphOpticalOffset: CGFloat = 0.5
@@ -53,17 +53,16 @@ struct FanControlView: View {
     }
 
     private var setupPopover: some View {
-        VStack(alignment: .leading, spacing: SamMetrics.spacing[5]) {
+        VStack(alignment: .leading, spacing: SamLinearMetrics.appletRowGap) {
             Label(!display.hasError ? "Enable fan control" : "Fan control issue", systemImage: "fanblades")
-                .font(.system(size: 14, weight: .semibold))
+                .linearText(SamLinearMetrics.body, weight: .semibold)
             Text(detail)
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
+                .linearText(SamLinearMetrics.caption, color: SamLinearColor.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
+            HStack(spacing: SamLinearMetrics.pushButtonGap) {
                 if display.canRestoreAutomatic && !display.canControl {
                     Button("Restore Auto") { service.select(.auto) }
-                        .samControl()
+                        .buttonStyle(SamLinearButtonStyle(.push))
                         .disabled(display.isChanging)
                         .help("Return fan control to macOS")
                 }
@@ -71,16 +70,12 @@ struct FanControlView: View {
                     showsSetup = false
                     service.retry()
                 }
-                .samControl(.primary)
+                .buttonStyle(SamLinearButtonStyle(.pushProminent))
                 .disabled(display.isChanging)
             }
-            .frame(minHeight: 34)
         }
-        .frame(width: 292, alignment: .leading)
-        .padding(SamMetrics.spacing[6])
-        .foregroundStyle(SamTheme.ink)
-        .background(SamTheme.card)
-        .samFocusPolicy()
+        .padding(SamLinearMetrics.appletRowPadding)
+        .frame(width: AttentionBell.listWidth, alignment: .leading)
         .samAppAppearance()
     }
 
