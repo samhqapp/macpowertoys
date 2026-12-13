@@ -141,7 +141,9 @@ final class StageFlyAnimator {
 
         // The dim layer and its window-shaped mask resize with the copy.
         dim.opacity = endDim
-        dim.add(Self.flyAnimation("opacity", from: startDim, to: endDim, reduceMotion: reduceMotion), forKey: "dim")
+        let wash = Self.flyAnimation("opacity", from: startDim, to: endDim, reduceMotion: reduceMotion)
+        wash.duration *= StageStripLook.washShare
+        dim.add(wash, forKey: "dim")
         for sublayer in [dim, shape] {
             Self.fill(sublayer, from: startRect.size, to: endRect.size, reduceMotion: reduceMotion)
         }
