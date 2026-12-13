@@ -35,6 +35,7 @@ final class StageManagerService {
     @ObservationIgnored private var localMouseMonitor: Any?
     @ObservationIgnored private var liveRefreshTask: Task<Void, Never>?
     @ObservationIgnored private var reconcileTask: Task<Void, Never>?
+    @ObservationIgnored private var tileCheckTasks: [pid_t: Task<Void, Never>] = [:]
     @ObservationIgnored private var latestWindows: [StageWindowInfo] = []
     @ObservationIgnored private var groupRecords: [StageGroupRecord]?
     /// Windows seen in the last pass; empty at launch, so the first pass treats every window as new.
@@ -109,6 +110,8 @@ final class StageManagerService {
         reconcileTask = nil
         liveRefreshTask?.cancel()
         liveRefreshTask = nil
+        tileCheckTasks.values.forEach { $0.cancel() }
+        tileCheckTasks.removeAll()
         tearDownEventMonitors()
         axBridge.stopObserving()
         displayTracker.stopObserving()
@@ -407,8 +410,9 @@ final class StageManagerService {
         switch event {
         case .focusedWindowChanged, .windowCreated, .windowDestroyed, .windowMinimizedChanged:
             scheduleReconcile(debounceMilliseconds: 90)
-        case .windowMoved, .windowResized:
+        case .windowMoved(let pid), .windowResized(let pid):
             scheduleReconcile(debounceMilliseconds: 160)
+            scheduleTileCheck(pid: pid)
         case .titleChanged:
             scheduleReconcile(debounceMilliseconds: 220)
         }
@@ -955,23 +959,74 @@ final class StageManagerService {
         return landing
     }
 
-    /// Where a window goes when it must stay clear of an always-shown strip.
+    /// Where a window goes when it must stay clear of an always-shown strip: beside the resting cards.
     private func reservedFrame(for frame: CGRect, on display: StageConnectedDisplay, cfg: StageDisplayConfig) -> CGRect {
-        let stripAX = display.axStripFrame(edge: cfg.stripEdge, cardWidth: stripCardWidth)
-        guard frame.intersects(stripAX) else { return frame }
-        var adjusted = frame
-        if cfg.stripEdge == .left {
-            let minX = stripAX.maxX + 10
-            adjusted.origin.x = minX
-            adjusted.size.width = min(adjusted.size.width, max(320, display.axVisibleFrame.maxX - minX - 10))
-        } else {
-            let maxX = stripAX.minX - 10
-            if adjusted.maxX > maxX {
-                adjusted.origin.x = max(display.axVisibleFrame.minX + 10, maxX - adjusted.width)
-                adjusted.size.width = min(adjusted.size.width, max(320, maxX - adjusted.origin.x))
+        let area = display.axWindowArea(edge: cfg.stripEdge, cardWidth: stripCardWidth, keepsStripBand: true)
+        return StageWindowLayout.clearOfStrip(frame, visible: display.axVisibleFrame, area: area, edge: cfg.stripEdge)
+    }
+
+    // MARK: - Window Shortcuts
+
+    func performWindowAction(_ action: StageWindowAction) {
+        guard let app = NSWorkspace.shared.frontmostApplication else { return }
+        let pid = app.processIdentifier
+        Task { [weak self] in
+            guard let self, let window = await StageAXBridge.focusedWindow(for: pid) else { return }
+            self.displayTracker.refresh()
+            guard let target = self.windowActionTarget(action, window: window.frame) else { return }
+            var moved = await StageAXBridge.setWindowFrame(pid: pid, windowID: window.windowID, frame: target)
+            // Moving onto a larger display, the app may clamp the size to the old screen until it has arrived.
+            if moved, let landed = await StageAXBridge.windowFrame(pid: pid, windowID: window.windowID),
+               abs(landed.width - target.width) > 1 || abs(landed.height - target.height) > 1 {
+                moved = await StageAXBridge.setWindowFrame(pid: pid, windowID: window.windowID, frame: target)
             }
+            LogManager.shared.info("Window shortcut \(action.title): \(app.localizedName ?? "app")\(moved ? "" : " refused")",
+                                   source: "StageManager")
         }
-        return adjusted
+    }
+
+    private func windowActionTarget(_ action: StageWindowAction, window: CGRect) -> CGRect? {
+        guard let sourceID = displayTracker.displayID(forAXFrame: window),
+              let source = displayTracker.display(for: sourceID) else { return nil }
+        let area = windowArea(on: source)
+        guard action == .nextDisplay else { return StageWindowLayout.frame(for: action, window: window, in: area) }
+        let ordered = displayTracker.displays.sorted { ($0.axFrame.minX, $0.axFrame.minY) < ($1.axFrame.minX, $1.axFrame.minY) }
+        guard ordered.count > 1, let index = ordered.firstIndex(where: { $0.id == source.id }) else { return nil }
+        return StageWindowLayout.moved(window, from: area, to: windowArea(on: ordered[(index + 1) % ordered.count]))
+    }
+
+    private func windowArea(on display: StageConnectedDisplay) -> CGRect {
+        let cfg = config.displayConfig(for: display.id, name: display.name)
+        return display.axWindowArea(edge: cfg.stripEdge, cardWidth: stripCardWidth, keepsStripBand: keepsStripBand(on: display))
+    }
+
+    private func keepsStripBand(on display: StageConnectedDisplay) -> Bool {
+        let cfg = config.displayConfig(for: display.id, name: display.name)
+        return isRunning && !isPaused && cfg.isEnabled && cfg.autoHide == .alwaysShow
+            && !pausedByFullScreenDisplayIDs.contains(display.id)
+    }
+
+    /// macOS tiles (a drag to the screen edge, Fn-Ctrl arrows) never ask Stage Manager, so a tile that lands on an
+    /// always-shown strip is moved beside it once it settles.
+    private func scheduleTileCheck(pid: pid_t) {
+        guard displayTracker.displays.contains(where: keepsStripBand) else { return }
+        tileCheckTasks[pid]?.cancel()
+        tileCheckTasks[pid] = Task { [weak self] in
+            try? await Task.sleep(for: StageStripLook.zoomSettleDelay)
+            guard !Task.isCancelled, let self else { return }
+            self.tileCheckTasks[pid] = nil
+            guard !self.isTransitioning, !self.isDraggingWindow,
+                  let window = await StageAXBridge.focusedWindow(for: pid),
+                  let displayID = self.displayTracker.displayID(forAXFrame: window.frame),
+                  let display = self.displayTracker.display(for: displayID),
+                  self.keepsStripBand(on: display) else { return }
+            let edge = self.config.displayConfig(for: display.id, name: display.name).stripEdge
+            let area = self.windowArea(on: display)
+            guard StageWindowLayout.isTiledOverStrip(window.frame, visible: display.axVisibleFrame, area: area,
+                                                     edge: edge) else { return }
+            let fitted = StageWindowLayout.clearOfStrip(window.frame, visible: display.axVisibleFrame, area: area, edge: edge)
+            _ = await StageAXBridge.setWindowFrame(pid: pid, windowID: window.windowID, frame: fitted)
+        }
     }
 
     private func reserveStripSpaceIfNeeded(windowIDs: [CGWindowID], on display: StageConnectedDisplay, cfg: StageDisplayConfig) async {

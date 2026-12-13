@@ -198,6 +198,10 @@ final class ToolActionRouter {
             return
         }
 
+        if let windowAction = request.action.windowAction {
+            StageManagerService.shared.performWindowAction(windowAction)
+            return
+        }
         if request.action == .stageManagerToggle {
             StageManagerService.shared.toggleCurrentMonitor()
             return

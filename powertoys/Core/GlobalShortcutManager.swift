@@ -94,8 +94,42 @@ enum GlobalShortcutAction: UInt32, CaseIterable, Identifiable {
     case colorPickerWindow = 9
     case stageManagerToggle = 10
     case stageManagerNext = 11
+    /// Stage Manager window shortcuts; they register only while its Window shortcuts switch is on.
+    case windowLeftHalf = 12
+    case windowRightHalf = 13
+    case windowTopHalf = 14
+    case windowBottomHalf = 15
+    case windowTopLeft = 16
+    case windowTopRight = 17
+    case windowBottomLeft = 18
+    case windowBottomRight = 19
+    case windowMaximize = 20
+    case windowCenter = 21
+    case windowLeft80 = 22
+    case windowRight80 = 23
+    case windowCenterHalf = 24
+    case windowNextDisplay = 25
 
     var id: UInt32 { rawValue }
+    var windowAction: StageWindowAction? {
+        switch self {
+        case .windowLeftHalf: .leftHalf
+        case .windowRightHalf: .rightHalf
+        case .windowTopHalf: .topHalf
+        case .windowBottomHalf: .bottomHalf
+        case .windowTopLeft: .topLeft
+        case .windowTopRight: .topRight
+        case .windowBottomLeft: .bottomLeft
+        case .windowBottomRight: .bottomRight
+        case .windowMaximize: .maximize
+        case .windowCenter: .center
+        case .windowLeft80: .left80
+        case .windowRight80: .right80
+        case .windowCenterHalf: .centerHalf
+        case .windowNextDisplay: .nextDisplay
+        default: nil
+        }
+    }
     var defaultsName: String {
         switch self {
         case .colorPicker: "color-picker"
@@ -107,6 +141,7 @@ enum GlobalShortcutAction: UInt32, CaseIterable, Identifiable {
         case .colorPickerWindow: "color-picker.window"
         case .stageManagerToggle: "stage-manager.toggle"
         case .stageManagerNext: "stage-manager.next"
+        default: toolAction?.rawValue ?? String(rawValue)
         }
     }
     var title: String {
@@ -120,6 +155,7 @@ enum GlobalShortcutAction: UInt32, CaseIterable, Identifiable {
         case .colorPickerWindow: "Color Picker Window"
         case .stageManagerToggle: "Toggle Stage Manager"
         case .stageManagerNext: "Next Stage Set"
+        default: windowAction?.title ?? ""
         }
     }
     var defaultShortcut: GlobalShortcut {
@@ -143,8 +179,34 @@ enum GlobalShortcutAction: UInt32, CaseIterable, Identifiable {
                 keyLabel: "P"
             )
         case .mainPanel, .colorPickerQuick, .colorPickerCopyLast, .colorPickerWindow, .stageManagerToggle, .stageManagerNext: .unset
+        default: windowAction.map(Self.windowDefaultShortcut) ?? .unset
         }
     }
+
+    /// The owner's Rectangle Pro keys. Center, Top Half and Bottom Half have no default.
+    private static func windowDefaultShortcut(_ action: StageWindowAction) -> GlobalShortcut {
+        let hyper = UInt32(controlKey | optionKey | cmdKey)
+        let controlOption = UInt32(controlKey | optionKey)
+        let controlCommand = UInt32(controlKey | cmdKey)
+        let chord: (key: Int, modifiers: UInt32)? = switch action {
+        case .leftHalf: (kVK_LeftArrow, hyper)
+        case .rightHalf: (kVK_RightArrow, hyper)
+        case .maximize: (kVK_UpArrow, hyper)
+        case .bottomLeft: (kVK_LeftArrow, controlOption)
+        case .topLeft: (kVK_UpArrow, controlOption)
+        case .topRight: (kVK_RightArrow, controlOption)
+        case .bottomRight: (kVK_DownArrow, controlOption)
+        case .nextDisplay: (kVK_DownArrow, controlCommand)
+        case .left80: (kVK_LeftArrow, controlCommand)
+        case .right80: (kVK_RightArrow, controlCommand)
+        case .centerHalf: (kVK_UpArrow, controlCommand)
+        case .center, .topHalf, .bottomHalf: nil
+        }
+        guard let chord, let label = arrowLabels[chord.key] else { return .unset }
+        return GlobalShortcut(keyCode: UInt32(chord.key), carbonModifiers: chord.modifiers, keyLabel: label)
+    }
+
+    private static let arrowLabels = [kVK_LeftArrow: "←", kVK_RightArrow: "→", kVK_UpArrow: "↑", kVK_DownArrow: "↓"]
     var toolAction: ToolActionID? {
         switch self {
         case .colorPicker: .colorPickerPick
@@ -156,6 +218,7 @@ enum GlobalShortcutAction: UInt32, CaseIterable, Identifiable {
         case .colorPickerWindow: .colorPickerHistory
         case .stageManagerToggle: .stageManagerToggle
         case .stageManagerNext: .stageManagerNext
+        default: windowAction.flatMap { ToolActionID(rawValue: StageWindowAction.toolActionPrefix + $0.rawValue) }
         }
     }
     var toolID: String { toolAction?.toolID ?? "main" }
@@ -186,6 +249,15 @@ final class GlobalShortcutManager {
     private var shortcuts: [GlobalShortcutAction: GlobalShortcut]
     private var enabledActions: Set<GlobalShortcutAction>
     private(set) var registrationStatus: [GlobalShortcutAction: RegistrationStatus] = [:]
+    /// Off by default so the Stage Manager window shortcuts never fight another window manager for the same keys.
+    static let windowShortcutsKey = "stage-manager.window-shortcuts.enabled"
+    var windowShortcutsEnabled = UserDefaults.standard.bool(forKey: GlobalShortcutManager.windowShortcutsKey) {
+        didSet {
+            guard windowShortcutsEnabled != oldValue else { return }
+            UserDefaults.standard.set(windowShortcutsEnabled, forKey: Self.windowShortcutsKey)
+            refreshToolAvailability("stage-manager")
+        }
+    }
 
     private static let awakeShortcut = GlobalShortcut(
         keyCode: UInt32(kVK_ANSI_A), carbonModifiers: UInt32(controlKey | optionKey | cmdKey), keyLabel: "A"
@@ -484,7 +556,8 @@ final class GlobalShortcutManager {
     }
 
     private func isToolAvailable(_ action: GlobalShortcutAction) -> Bool {
-        action == .mainPanel || SettingsManager.shared.isToolEnabled(action.toolID)
+        if action.windowAction != nil && !windowShortcutsEnabled { return false }
+        return action == .mainPanel || SettingsManager.shared.isToolEnabled(action.toolID)
     }
 
     private func refreshToolAvailability(_ toolID: String) {

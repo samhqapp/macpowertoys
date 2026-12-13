@@ -399,7 +399,7 @@ private struct StageStripCard: View {
 
     private var windowStack: some View {
         let shift = style.backShift(hovered: isHovered)
-        let backCount = min(set.windowCount, 3) - 1
+        let backCount = min(set.windowCount, StageStripLook.maxStackedWindows) - 1
         return ZStack {
             // Every window shares the outer bottom corner; back ones step toward the screen and up, so none sticks out.
             ForEach(Array(stride(from: backCount, through: 1, by: -1)), id: \.self) { depth in
