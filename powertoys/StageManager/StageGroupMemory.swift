@@ -206,6 +206,7 @@ nonisolated enum StageGroupStore {
 
     @concurrent
     static func save(_ records: [StageGroupRecord]) async {
+        guard !DemoMode.blocks("stage-manager.groups") else { return }
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try JSONEncoder().encode(records).write(to: url, options: .atomic)
