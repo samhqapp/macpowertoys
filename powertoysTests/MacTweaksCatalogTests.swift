@@ -59,7 +59,7 @@ final class MacTweaksCatalogTests: XCTestCase {
         XCTAssertFalse(hiddenFiles.needsReset(1, hasBackup: false))
     }
 
-    func testResetPreflightsManagedAndExternalChangesAndClearsUntrackedValues() throws {
+    func testResetPreflightsManagedKeysFollowsOutsideChangesAndClearsUntrackedValues() throws {
         let domain = "com.macpowertoys.tweak-test.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(ManagedTweakTestDefaults(suiteName: domain))
         let fields = ["First", "Second"].map { TweakPreferenceField.flag($0, domain, $0) }
@@ -84,14 +84,11 @@ final class MacTweaksCatalogTests: XCTestCase {
 
         defaults.forcedKeys = []
         set("changed elsewhere" as CFString, for: fields[1])
-        XCTAssertThrowsError(try store.restore(fields, includingUntracked: true)) { error in
-            guard case TweakPreferenceError.changedElsewhere = error else { return XCTFail("Expected external-change protection") }
-        }
-        XCTAssertEqual(store.value(for: fields[0]) as? Bool, true)
-        XCTAssertEqual(store.value(for: fields[1]) as? String, "changed elsewhere")
-        set(true as CFPropertyList, for: fields[1])
+        try store.apply([fields[1]], selections: [fields[1].identity: 0])
+        XCTAssertEqual(store.value(for: fields[1]) as? Bool, true, "A value changed elsewhere must not lock its row")
+        set("changed elsewhere" as CFString, for: fields[1])
         try store.restore(fields)
-        XCTAssertTrue(fields.allSatisfy { store.value(for: $0) == nil })
+        XCTAssertTrue(fields.allSatisfy { store.value(for: $0) == nil }, "Reset must reach the saved originals after an outside change")
 
         set("custom value" as CFString, for: fields[0])
         try store.restore(fields)

@@ -159,7 +159,6 @@ enum TweakPreferences {
 
 enum TweakPreferenceError: LocalizedError {
     case managed(String)
-    case changedElsewhere(String)
     case writeFailed(String)
     case invalidSelection
     case screenshotConflict
@@ -168,7 +167,6 @@ enum TweakPreferenceError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .managed(let key): "\(key) is managed by your Mac's administrator."
-        case .changedElsewhere(let key): "\(key) changed outside Mac Tweaks. Review its current value before changing it."
         case .writeFailed(let domain): "Could not save preferences in \(domain). Try again after checking file permissions."
         case .invalidSelection: "Choose a valid setting before applying."
         case .screenshotConflict: "Turn off the floating thumbnail in Screenshot before selecting PDF on Tahoe."
@@ -295,9 +293,6 @@ nonisolated final class TweakPreferenceStore {
             }
             let current = value(for: field)
             let currentData = current.flatMap(archive)
-            if let previous = next[field.identity], previous.lastWritten != currentData {
-                throw TweakPreferenceError.changedElsewhere(field.key)
-            }
             let chosen: Any? = selection == -1 ? nil : field.choices[selection].value
             let chosenData = chosen.flatMap(archive)
             guard chosenData != currentData else { continue }
@@ -361,9 +356,6 @@ nonisolated final class TweakPreferenceStore {
             }
             if defaults.objectIsForced(forKey: field.key, inDomain: field.domain) {
                 throw TweakPreferenceError.managed(field.key)
-            }
-            guard record == nil || record?.lastWritten == currentData else {
-                throw TweakPreferenceError.changedElsewhere(field.key)
             }
             before.append((field, current))
             writes.append((field, record?.original.flatMap(Self.unarchive)))

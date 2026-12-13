@@ -112,7 +112,7 @@ struct MacTweaksSettingsContent: View {
                 SamLinearAppletSection("Safety") {
                     SamLinearAppletRow("Keep original values", value: "On", systemImage: "clock.arrow.circlepath")
                     SamLinearAppletRow("Managed preferences", value: "Protected", systemImage: "building.columns")
-                    SamLinearAppletRow("Changes made elsewhere", value: "Protected", systemImage: "lock")
+                    SamLinearAppletRow("Changes made elsewhere", value: "Shown", systemImage: "eye")
                 }
             }
             Button("Review changes") {
