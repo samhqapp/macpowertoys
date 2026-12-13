@@ -39,6 +39,31 @@ final class MainPanelTests: XCTestCase {
         XCTAssertEqual(builds, 1)
     }
 
+    /// A status item click never reaches an open panel's click-away monitors, so Portman or a separate tool panel
+    /// opened beside the main panel and both stayed open.
+    @MainActor
+    func testOpeningAMenuPanelClosesTheOpenOne() throws {
+        let panels = DiagnosticsMenuPanels()
+        let presenters = (0..<2).map { _ -> SamMenuPresenter in
+            let presenter = SamMenuPresenter()
+            presenter.contentViewController = NSHostingController(rootView: Color.clear.frame(width: 300, height: 200))
+            presenter.contentSize = NSSize(width: 300, height: 200)
+            return presenter
+        }
+        let windows = try presenters.map { try XCTUnwrap($0.contentViewController?.view.window) }
+        defer { windows.forEach { $0.orderOut(nil) } }
+        for window in windows {
+            window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+            window.orderFrontRegardless()
+        }
+        NotificationCenter.default.post(name: SamMenuPresenter.didShowNotification, object: presenters[0])
+        XCTAssertTrue(presenters[0].isShown)
+        NotificationCenter.default.post(name: SamMenuPresenter.didShowNotification, object: presenters[1])
+        XCTAssertFalse(presenters[0].isShown, "the open panel must close when another panel opens")
+        XCTAssertTrue(presenters[1].isShown, "the panel that opened stays")
+        withExtendedLifetime(panels) {}
+    }
+
     @MainActor
     func testCapturePanelHostFillsTheWindowSoTheTitleRowShows() throws {
         let domain = "MainPanelTests." + UUID().uuidString

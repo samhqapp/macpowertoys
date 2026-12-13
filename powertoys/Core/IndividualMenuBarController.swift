@@ -461,7 +461,7 @@ final class IndividualMenuBarController: NSObject {
             }
         case .togglePanel:
             // Pro: the Color Picker panel is the quick panel in the chosen theme (owner, 2026-12-07).
-            if tool == .colorPicker, ProPackage.showColorPickerQuick(anchor: iconRect(for: tool)) { return }
+            if tool == .colorPicker, showColorPickerQuick() { return }
             if let popover = popovers[tool], popover.isShown {
                 popover.performClose(nil)
                 SamPanelTimings.shared.cancel(panel: tool.id)
@@ -491,6 +491,14 @@ final class IndividualMenuBarController: NSObject {
     func iconRect(for tool: IndividualMenuBarTool) -> CGRect? {
         guard let button = statusItems[tool]?.button, let window = button.window else { return nil }
         return window.convertToScreen(button.convert(button.bounds, to: nil))
+    }
+
+    /// Toggles Pro's quick Color Picker panel under its icon. False when the build has none. The quick panel is not a
+    /// SamMenuPresenter, so every opener (status item, shortcut, link) closes the open menu panels here.
+    func showColorPickerQuick() -> Bool {
+        guard ProPackage.showColorPickerQuick(anchor: iconRect(for: .colorPicker)) else { return false }
+        DiagnosticsMenuPanels.shared.closeMenuPanels()
+        return true
     }
 
     func show(tool: IndividualMenuBarTool, diagnostic: Bool = false) {
