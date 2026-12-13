@@ -172,8 +172,9 @@ final class PortmanTests: XCTestCase {
         XCTAssertEqual(PortmanScanner.uptimeText(elapsed: "07:12"), "7 min")
         XCTAssertEqual(PortmanScanner.uptimeText(elapsed: "1m"), "1m")
         XCTAssertEqual(PortmanScanner.workingFolder(lsofOutput: "p42\nfcwd\nn/Users/me/app\n"), "/Users/me/app")
-        XCTAssertNil(PortmanScanner.workingFolder(
-            lsofOutput: "p42\nfcwd\nncwd|rtd info error: No such file or directory\n"))
+        XCTAssertEqual(PortmanScanner.workingFolder(
+            lsofOutput: "p42\nfcwd\nncwd|rtd info error: No such file or directory\n"), PortmanScanner.deletedFolder)
+        XCTAssertNil(PortmanScanner.workingFolder(lsofOutput: "p42\nfcwd\nncwd|rtd info error: Permission denied\n"))
         XCTAssertNil(PortmanScanner.workingFolder(lsofOutput: "p42\nfcwd\n"))
     }
 
@@ -488,6 +489,10 @@ final class PortmanTests: XCTestCase {
         XCTAssertEqual(name("python3", "python3 -m http.server", folder: "/x/site"), "site")
         XCTAssertEqual(name("node", "node server.js", folder: NSHomeDirectory()), "node")
         XCTAssertEqual(name("node", "Raycast Backend"), "Raycast Backend")
+        let removed = PortmanLocalPort(pid: 42, port: 4807, address: "*:4807", command: "node", launchCommand: "node browse.mjs",
+                                       memoryBytes: 0, cpuPercent: 0, uptime: "", started: 1, userID: 501)
+        XCTAssertEqual(portmanServerName(port: removed, metadata: PortmanMetadata(
+            folder: PortmanScanner.deletedFolder, project: "", branch: nil, root: nil)), "node")
     }
 
     func testRemotePortsAndTunnelStayOnLoopback() throws {
@@ -913,6 +918,11 @@ final class PortmanTests: XCTestCase {
         let removedFolder = FileManager.default.temporaryDirectory
             .appendingPathComponent("portman-removed-\(UUID().uuidString)").path
         XCTAssertTrue(suggested(port(started: now.timeIntervalSince1970 - 60), folder: removedFolder))
+        let unreadableFolder = PortmanScanner.workingFolder(
+            lsofOutput: "p42\nfcwd\nncwd|rtd info error: No such file or directory\n")
+        XCTAssertTrue(suggested(port(started: now.timeIntervalSince1970 - 60), folder: unreadableFolder))
+        XCTAssertFalse(suggested(port(started: now.timeIntervalSince1970 - 60),
+                                 folder: unreadableFolder, includeDeleted: false))
         XCTAssertFalse(suggested(port(started: now.timeIntervalSince1970 - 60),
                                  folder: "/project (deleted)", includeDeleted: false))
         let oneDayAgo = now.timeIntervalSince1970 - 86_400

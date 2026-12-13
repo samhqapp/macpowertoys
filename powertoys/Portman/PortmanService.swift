@@ -170,7 +170,7 @@ nonisolated enum PortmanCleanupPolicy {
     }
 
     private static func deleted(_ folder: String) -> Bool {
-        if folder.hasSuffix(" (deleted)") { return true }
+        if folder == PortmanScanner.deletedFolder || folder.hasSuffix(" (deleted)") { return true }
         var info = stat()
         return Darwin.lstat(folder, &info) != 0 && (errno == ENOENT || errno == ENOTDIR)
     }
@@ -731,16 +731,21 @@ nonisolated enum PortmanScanner {
             .contains { $0.first == "n" && $0.hasSuffix(":\(localPort)") }
     }
 
-    /// lsof prints its error text ("cwd|rtd info error: …") in the n field when it cannot read the folder.
+    static let deletedFolder = "(deleted)"
+
+    /// lsof prints its error text ("cwd|rtd info error: …") in the n field when it cannot read the folder;
+    /// a removed folder becomes `deletedFolder` so cleanup still suggests its server.
     static func workingFolder(lsofOutput output: String) -> String? {
         guard let line = output.split(whereSeparator: \.isNewline).first(where: { $0.first == "n" }) else { return nil }
         let folder = String(line.dropFirst())
-        return folder.hasPrefix("/") ? folder : nil
+        if folder.hasPrefix("/") { return folder }
+        return folder.contains("No such file or directory") ? deletedFolder : nil
     }
 
     static func metadata(pid: Int32) -> PortmanMetadata? {
         guard let output = try? run("/usr/sbin/lsof", ["-a", "-p", String(pid), "-d", "cwd", "-Fn"]),
               let folder = workingFolder(lsofOutput: output) else { return nil }
+        if folder == deletedFolder { return PortmanMetadata(folder: folder, project: "", branch: nil, root: nil) }
         let project = (try? run("/usr/bin/git", ["-C", folder, "rev-parse", "--show-toplevel"]))?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let branch = (try? run("/usr/bin/git", ["-C", folder, "branch", "--show-current"]))?
