@@ -764,7 +764,7 @@ final class StageManagerService {
         let ownPID = ProcessInfo.processInfo.processIdentifier
         let ownOffStageIDs = Set(NSApp.windows.filter {
             StageManagerRules.keepsOwnWindowOffStage(isPanel: $0 is NSPanel, level: $0.level.rawValue)
-        }.map { CGWindowID($0.windowNumber) })
+        }.compactMap { StageManagerRules.windowServerID(windowNumber: $0.windowNumber) })
 
         let (snapshots, focusedWindowID) = await StageAXBridge.snapshotWindows(apps: appSpecs)
         guard !Task.isCancelled, isRunning else { return }
