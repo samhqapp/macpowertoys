@@ -128,6 +128,12 @@ final class StageStripController {
         panel.ignoresMouseEvents = shouldHide && !isDropHighlighted
     }
 
+    /// Runs the pending SwiftUI update now, so a card shown this turn is in the same commit as the copy leaving.
+    func drawNow() {
+        hostView?.layoutSubtreeIfNeeded()
+        hostView?.displayIfNeeded()
+    }
+
     /// The global AppKit rect of the Nth strip card, where a window flies to or from.
     func cardAppKitFrame(at index: Int, visibleCount: Int, cardWidth: CGFloat, edge: StageStripEdge) -> CGRect {
         let count = max(1, visibleCount)
