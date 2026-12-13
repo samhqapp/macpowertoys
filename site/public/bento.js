@@ -5,7 +5,7 @@ document.addEventListener('DOMContentLoaded', function () {
   // The icon, name, and line of each tile are static HTML in index.html, so search engines read them. Here: name for alt, capture folder.
   var TOOLS = {
     fan: ['Fan', 'fan'], portman: ['Portman', 'portman'], rsync: ['RSync UI', 'rsync'], tweaks: ['Mac Tweaks', 'mac-tweaks'],
-    input: ['Input Devices', 'input-devices'], color: ['Color Picker', 'color-picker'], awake: ['Awake'], ruler: ['Ruler', 'ruler'],
+    input: ['Input Control', 'input-devices'], color: ['Color Picker', 'color-picker'], awake: ['Awake'], ruler: ['Ruler', 'ruler'],
     text: ['Text Extractor', 'text-extractor'], events: ['Event Viewer', 'event-viewer'], more: ['More coming soon']
   };
   // How each window sits, tried in order until one works at this tile width:
@@ -13,7 +13,7 @@ document.addEventListener('DOMContentLoaded', function () {
   //   "in": inside the tile at the shared density, with even side margins; "fit": as wide as the tile minus even margins;
   //   {bot: y}: centered, bleeding off the bottom only at source line y, with at least 24 px of window below the edge.
   // Cut lines go through empty space or icon buttons only. Fan: the whole width; on a phone the gap between the Balanced and Cool cards. Ruler: the copy icons
-  // of the window it measures. Input Devices and Mac Tweaks: the empty space between row names and controls. RSync UI: past the
+  // of the window it measures. Input Control and Mac Tweaks: the empty space between row names and controls. RSync UI: past the
   // names, before the sizes; on a phone just past the names. Event Viewer: the gap between Source and Message, before the
   // "13 entries" line, past the Source names. Color Picker: between the pin and trash icons. Text Extractor: the copy icons.
   var CUT = { fan: ["fit", 926], ruler: [905], input: ["fit"], rsync: ["fit", 940], tweaks: ["fit"], events: [1836, 830], portman: ["fit"], color: [744, 715], text: ["in", 830] };
