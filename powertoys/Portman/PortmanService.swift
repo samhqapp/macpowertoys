@@ -791,6 +791,8 @@ final class PortmanService {
     var controlError: String?
     var forwardingError: String?
     var isLoadingRemote = false
+    /// SSH passwords typed this session, per host. Memory only, so a re-forward after the panel closes need not ask.
+    @ObservationIgnored var sshPasswords: [String: String] = [:]
 
     private var monitoringCount = 0
     private var monitoringTask: Task<Void, Never>?
