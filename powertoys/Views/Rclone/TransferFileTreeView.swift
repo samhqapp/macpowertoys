@@ -651,7 +651,7 @@ private struct FileTreeRowView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .focusEffectDisabled(!SamFocusPolicy.shared.showsFocus)
+            .focusEffectDisabled()
         } else {
             HStack(spacing: 6) {
                 if showsDisclosure {

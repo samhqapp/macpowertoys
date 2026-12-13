@@ -62,7 +62,6 @@ final class AppInitializer {
         DemoDirector.prepare()
         IndividualMenuBarController.shared.start()
         PortmanMenuController.shared.start()
-        applyStoredTheme()
         state = .ready
         routesReady()
         await openStorage()
@@ -87,8 +86,6 @@ final class AppInitializer {
             StageManagerService.shared.startIfNeeded()
         }
         ProPackage.start()
-
-        applyStoredTheme()
 
         state = .ready
         routesReady()
@@ -197,19 +194,6 @@ final class AppInitializer {
             LogManager.shared.error("Quit refused: \(error.localizedDescription)", source: "AppInitializer")
             throw QuitRefusal(decision: decision, underlying: error)
         }
-    }
-
-    private func applyStoredTheme() {
-        let storedTheme = UserDefaults.standard.string(forKey: "appTheme") ?? "Automatic"
-        switch storedTheme {
-        case "Light":
-            NSApp.appearance = NSAppearance(named: .aqua)
-        case "Dark":
-            NSApp.appearance = NSAppearance(named: .darkAqua)
-        default:
-            NSApp.appearance = nil
-        }
-        LogManager.shared.debug("Applied theme: \(storedTheme)", source: "AppInitializer")
     }
 }
 

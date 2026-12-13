@@ -18,8 +18,14 @@ struct RcloneTransferListView: View {
         RSyncFixedPane {
             if let message = manager.errorBanner {
                 SamLinearBanner(.error, title: message) {
+                    if manager.rcloneIsMissing {
+                        Button("Open Settings") { ToolPageRouter.shared.post(tool: "rclone", page: "settings") }
+                    }
                     Button("Dismiss") { manager.errorBanner = nil }
                 }
+            }
+            if manager.isGloballyPaused {
+                SamLinearBanner(.info, title: "All transfers are paused.", message: "Resume a transfer or choose Resume all.")
             }
 
             if jobs.isEmpty {
@@ -27,6 +33,7 @@ struct RcloneTransferListView: View {
                     SamLinearEmptyState(emptyTitle, systemImage: "tray", message: emptyCaption) {
                         Button("New Transfer") { manager.isPresentingNewTransfer = true }
                             .buttonStyle(SamLinearButtonStyle(.soft))
+                            .disabled(manager.rcloneIsMissing)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -115,7 +122,7 @@ struct RcloneTransferActions: View {
 
     var body: some View {
         LinearCaption(subtitle)
-        if manager.jobs.contains(where: { $0.state.isTerminal }) {
+        if manager.jobs.contains(where: { $0.state.isTerminal && !$0.continuousSync }) {
             Button("Clear finished") { manager.clearFinished() }
                 .buttonStyle(SamLinearButtonStyle(.soft))
         }

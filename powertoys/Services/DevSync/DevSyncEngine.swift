@@ -237,6 +237,7 @@ nonisolated protocol DevSyncEngine: Sendable {
     func resolveDrift(pairID: UUID, projectID: UUID, relativePath: String, resolution: DevDriftResolution) async throws
     func resolveConflict(pairID: UUID, conflictID: UUID, resolution: DevConflictResolution) async throws
     func explain(pairID: UUID, projectID: UUID, relativePath: String) async -> DevFilePolicyDecision?
+    func mirrorDropCount(pairID: UUID, policy: DevSyncConfiguration.Policy) async -> Int
 }
 
 nonisolated enum DevMissingProjectDecision: String, Codable, CaseIterable, Sendable {
@@ -392,4 +393,5 @@ final class DevSyncPreviewEngine: DevSyncEngine, @unchecked Sendable {
     func resolveDrift(pairID: UUID, projectID: UUID, relativePath: String, resolution: DevDriftResolution) async throws { record("resolveDrift:\(resolution.rawValue)") }
     func resolveConflict(pairID: UUID, conflictID: UUID, resolution: DevConflictResolution) async throws { record("resolveConflict:\(resolution.rawValue)") }
     func explain(pairID: UUID, projectID: UUID, relativePath: String) async -> DevFilePolicyDecision? { record("explain"); return nil }
+    func mirrorDropCount(pairID: UUID, policy: DevSyncConfiguration.Policy) async -> Int { 0 }
 }

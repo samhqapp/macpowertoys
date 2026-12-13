@@ -26,7 +26,7 @@ enum DemoInputDevices {
 
     static var scene: DemoScene {
         DemoScene(
-            open: { ToolActionRouter.shared.open(toolID: "input-devices", page: "scrolling", activateApp: false) },
+            open: { ToolActionRouter.shared.openMainPage(toolID: "input-devices", activateApp: false) },
             steps: [
                 DemoStep(at: 1.2) { InputDevicesManager.shared.update { $0.scrollControlEnabled = true } },
                 DemoStep(at: 3.4) { InputDevicesManager.shared.update { $0.mouse.reverseVertical = true } },

@@ -423,8 +423,8 @@ struct MainPanelBento: View {
                 range: readings.networkRange, height: layout.networkChart, slots: MainPanelReadings.historySeconds, order: 2),
                 tint: SamLinearColor.networkDown) {
                 SamLinearTileLabel("Network", systemImage: "network", color: SamLinearColor.networkDown) {
-                    HStack(spacing: 2) {
-                        Image(systemName: "arrow.up").font(.system(size: 9, weight: .medium))
+                    HStack(spacing: SamMetrics.spacing[0]) {
+                        Image(systemName: "arrow.up").font(.system(size: SamLinearMetrics.rowStatusGlyph, weight: .medium))
                             .foregroundStyle(SamLinearColor.secondary).accessibilityHidden(true)
                         SamLinearNumberText(readings.up, pace: .network).font(.system(size: SamLinearMetrics.caption)).monospacedDigit()
                             .foregroundStyle(SamLinearColor.networkUp)

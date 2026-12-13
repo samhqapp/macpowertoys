@@ -25,7 +25,7 @@ enum DemoEventViewer {
         Line(minutesAgo: 19, level: .info, source: "Color Picker", message: "Copied #3A7BF2 as HEX"),
         Line(minutesAgo: 15, level: .info, source: "RSync UI", message: "Cloud Sync finished: 1,284 files, 2.1 GB"),
         Line(minutesAgo: 11, level: .info, source: "Text Extractor", message: "Recognized 14 lines in 0.31 s"),
-        Line(minutesAgo: 8, level: .error, source: "Input Devices", message: "Could not read the Magic Mouse battery level"),
+        Line(minutesAgo: 8, level: .error, source: "Input Control", message: "Could not read the Magic Mouse battery level"),
         Line(minutesAgo: 5, level: .info, source: "Portman", message: "Forward build-box:5432 → localhost:5432 is up"),
         Line(minutesAgo: 2, level: .debug, source: "Fan", message: "Fan 1 at 2,140 rpm, CPU 61 °C"),
     ]

@@ -87,8 +87,9 @@ struct MacPowerToysApp: App {
         window.animationBehavior = .none
         window.setFrame(.init(origin: window.frame.origin, size: canvas.size), display: false)
         window.center()
-        window.prepareContent()
+        // Mounting keeps the current top-left, so the saved frame must be in place first.
         WindowStateManager.shared.restoreState(for: window)
+        window.prepareContent()
         return window
     }
 
@@ -221,7 +222,7 @@ struct MacPowerToysApp: App {
         .handlesExternalEvents(matching: [])
         .restorationBehavior(.disabled)
 
-        Window("Input Devices", id: "input-devices") {
+        Window("Input Control", id: "input-devices") {
             Self.windowContent(id: "input-devices")
         }
         .defaultSize(SamWindowCanvas.macTweaks.size)

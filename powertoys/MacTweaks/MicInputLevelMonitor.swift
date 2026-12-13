@@ -6,6 +6,7 @@ import AppKit
 final class MicInputLevelMonitor {
     private var engine: AVAudioEngine?
     private(set) var level: Float = 0
+    var isRunning: Bool { engine != nil }
     var permission: AVAuthorizationStatus { PermissionCenter.shared.microphoneStatus }
     private(set) var error: String?
 
@@ -16,7 +17,7 @@ final class MicInputLevelMonitor {
 
     func refreshPermission() {
         PermissionCenter.shared.refreshMicrophone()
-        if permission == .authorized { start() } else { stop() }
+        if permission != .authorized { stop() }
     }
 
     func start() {
