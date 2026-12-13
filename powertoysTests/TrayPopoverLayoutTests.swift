@@ -54,7 +54,7 @@ final class TrayPopoverLayoutTests: XCTestCase {
             TrayPopoverLayout.homeToolIDs
                 + TrayPopoverLayout.defaultComplexTabs.compactMap(\.toolID)
         )
-        let expected = Set(ToolRegistry.builtInTools.filter(\.hasTrayTab).map(\.id) + ["ruler"])
+        let expected = Set(ToolRegistry.builtInTools.filter(\.hasTrayTab).map(\.id) + ["ruler", TrayTab.openWith.rawValue])
         XCTAssertEqual(trayToolIDs, expected)
         XCTAssertFalse(LogsTool.shared.hasTrayTab)
     }
