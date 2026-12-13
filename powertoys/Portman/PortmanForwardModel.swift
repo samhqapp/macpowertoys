@@ -76,6 +76,16 @@ nonisolated enum PortmanForwardRetry: Equatable, Sendable {
         return steps
     }
 
+    /// Background reconnect: the down forwards of every saved forwarding host, skipping a host that waits for a password.
+    /// Only `startingStopped` (the status item starting) starts forwards with no tunnel, so a stopped one stays stopped.
+    static func reconnect(groups: [PortmanHostGroup], startingStopped: Bool) -> [PortmanForwardRetry] {
+        groups.filter { $0.saved && $0.host.mode.forwards }.flatMap { group in
+            let children = startingStopped ? group.children : group.children.filter { $0.tunnel != nil }
+            return plan(group: PortmanHostGroup(host: group.host, saved: true, children: children))
+                .filter { if case .restart = $0 { true } else { false } }
+        }
+    }
+
     /// After the password sheet: restart every failed tunnel of the host with the new password.
     static func afterPassword(host: String, tunnels: [PortmanTunnel]) -> [PortmanForwardRetry] {
         tunnels.compactMap { tunnel in
