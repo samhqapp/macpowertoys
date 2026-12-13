@@ -39,6 +39,7 @@ final class SettingsManager {
         guard !AppRuntime.isRunningTests else { return }
         postEnablementChange(enabled, toolID: toolID)
         applyLifecycle(enabled: enabled, toolID: toolID)
+        if !enabled { AppDelegate.closeAllToolWindows(toolID) }
     }
 
     private func persistToolEnabled(_ enabled: Bool, toolID: String) {

@@ -271,6 +271,18 @@ final class AppDelegateTests: XCTestCase {
     }
 
     @MainActor
+    func testDisablingAToolClosesOnlyItsOpenWindows() {
+        let toolWindow = CloseTrackingWindow(identifier: "logs")
+        let otherWindow = CloseTrackingWindow(identifier: "color-picker")
+        defer { [toolWindow, otherWindow].forEach { $0.close() } }
+
+        AppDelegate.closeAllToolWindows("logs")
+
+        XCTAssertEqual(toolWindow.performCloseCount, 1)
+        XCTAssertEqual(otherWindow.performCloseCount, 0)
+    }
+
+    @MainActor
     func testQuitCommandClosesEveryRulerInTheToolScope() {
         let appDelegate = AppDelegate()
         let layout = RulerLayoutState(
