@@ -939,7 +939,7 @@ struct MacTweaksWindowView: View {
     private func setOpenAtLogin(_ enabled: Bool) {
         Task {
             do {
-                if enabled { try SMAppService.mainApp.register() } else { try await SMAppService.mainApp.unregister() }
+                try await LoginItemStatus.set(enabled)
                 await LoginItemStatus.shared.refresh()
                 if LoginItemStatus.shared.status == .requiresApproval {
                     PermissionCenter.shared.openLoginItems()

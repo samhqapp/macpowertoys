@@ -63,7 +63,7 @@ final class MacTweaksUITests: XCTestCase {
 
     @MainActor func testWindowUsesDarkReferenceAppearance() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-appTheme", "Light",
+        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-app.appearance", "dark",
                                "--open", "mac-tweaks"]
         app.launch()
         defer { app.terminate() }

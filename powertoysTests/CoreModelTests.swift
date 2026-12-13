@@ -189,6 +189,25 @@ final class CoreModelTests: XCTestCase {
         XCTAssertEqual(recognized, payload)
     }
 
+    func testCodePayloadFollowsRecognizedText() {
+        let url = "https://example.com/powertoys"
+        XCTAssertEqual(TextExtractorService.extractedText("Scan to join", codePayload: url), "Scan to join\n" + url)
+        XCTAssertEqual(TextExtractorService.extractedText("", codePayload: url), url)
+        XCTAssertEqual(TextExtractorService.extractedText("Visit " + url, codePayload: url), "Visit " + url)
+        XCTAssertEqual(TextExtractorService.extractedText("Scan to join", codePayload: nil), "Scan to join")
+    }
+
+    func testTallSelectionKeepsAdjacentLinesInReadingOrder() {
+        let lineHeight = 0.007
+        let upperIndented = CGRect(x: 0.2, y: 0.5, width: 0.5, height: lineHeight)
+        let lower = CGRect(x: 0.05, y: 0.5 - 0.009, width: 0.5, height: lineHeight)
+        let sameRowRight = CGRect(x: 0.6, y: 0.5 + 0.001, width: 0.2, height: lineHeight)
+
+        XCTAssertTrue(TextExtractorService.readsBefore(upperIndented, lower))
+        XCTAssertFalse(TextExtractorService.readsBefore(lower, upperIndented))
+        XCTAssertTrue(TextExtractorService.readsBefore(upperIndented, sameRowRight))
+    }
+
     func testTextRecognitionReadsSmallTextFromOneXDisplay() async throws {
         let suiteName = "TextExtractorLowDensityTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
