@@ -365,10 +365,17 @@ struct LogsWindowView: View {
                 selectedSystemLevels: selectedSystemLevels,
                 systemRange: $systemRange,
                 systemLogs: systemLogs,
-                search: search
+                search: search,
+                clearFilters: clearFilters
             )
         case .settings: LogsSettingsPage()
         }
+    }
+
+    private func clearFilters() {
+        search = ""
+        selectedLevels = Set(LogLevel.allCases)
+        selectedSystemLevels = Set(SystemLogLine.Level.allCases)
     }
 
     private func open(page pageID: String) {
@@ -481,6 +488,7 @@ private struct LogsPageView: View {
     @Binding var systemRange: SystemLogRange
     let systemLogs: SystemLogReader
     let search: String
+    let clearFilters: () -> Void
 
     @State private var logManager = LogManager.shared
     @State private var selection: Set<String> = []
@@ -552,6 +560,15 @@ private struct LogsPageView: View {
             if systemLogs.isLoading && page == .systemIssues && systemLogs.entries.isEmpty {
                 ProgressView("Reading system issues…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if visibleRows.isEmpty && filtersHideEntries {
+                SamLinearEmptyState("No matching entries", systemImage: "magnifyingglass") {
+                    Button("Clear Filters") {
+                        sourceFilter = nil
+                        clearFilters()
+                    }
+                    .buttonStyle(SamLinearButtonStyle(.soft))
+                }
+                    .frame(maxHeight: .infinity)
             } else if visibleRows.isEmpty {
                 SamLinearEmptyState(
                     page == .internalLogs ? "No internal logs" : "No system issues",
@@ -655,6 +672,14 @@ private struct LogsPageView: View {
         } message: { Text(exportError ?? "The file could not be written.") }
     }
 
+    private var filtersHideEntries: Bool {
+        let hasEntries = page == .internalLogs ? !logManager.logs.isEmpty : !systemLogs.entries.isEmpty
+        let levelsFiltered = page == .internalLogs
+            ? selectedLevels.count < LogLevel.allCases.count
+            : selectedSystemLevels.count < SystemLogLine.Level.allCases.count
+        return hasEntries && (levelsFiltered || sourceFilter != nil || !search.isEmpty)
+    }
+
     private var summary: String {
         guard let visibleSpan else { return "0 entries" }
         return "\(visibleRows.count) entries · \(visibleSpan)"
@@ -724,6 +749,11 @@ private struct LogsPageView: View {
             visibleRows = prepared.rows
             visibleSpan = prepared.span
             sources = prepared.sources
+            // A new range or a cleared log can drop the filtered source; a read in flight has no sources yet.
+            if let current = self.sourceFilter, !prepared.sources.contains(current),
+               !(page == .systemIssues && systemLogs.isLoading) {
+                self.sourceFilter = nil
+            }
         }
     }
 
