@@ -83,32 +83,45 @@ nonisolated struct GlobalShortcut: Equatable, Sendable {
     }
 }
 
-enum GlobalShortcutAction: UInt32, CaseIterable, Identifiable {
-    case colorPicker = 3
-    case textExtractor = 4
-    case portman = 5
-    case mainPanel = 6
+nonisolated struct GlobalShortcutAction: RegisteredID, Identifiable, Sendable {
+    let rawValue: UInt32
+    private init(_ value: UInt32) { rawValue = value }
+    static let colorPicker = Self(3)
+    static let textExtractor = Self(4)
+    static let portman = Self(5)
+    static let mainPanel = Self(6)
     /// Color Picker Pro shortcuts, set on its settings page; unset until the user records one.
-    case colorPickerQuick = 7
-    case colorPickerCopyLast = 8
-    case colorPickerWindow = 9
-    case stageManagerToggle = 10
-    case stageManagerNext = 11
+    static let colorPickerQuick = Self(7)
+    static let colorPickerCopyLast = Self(8)
+    static let colorPickerWindow = Self(9)
+    static let stageManagerToggle = Self(10)
+    static let stageManagerNext = Self(11)
     /// Stage Manager window shortcuts; they register only while its Window shortcuts switch is on.
-    case windowLeftHalf = 12
-    case windowRightHalf = 13
-    case windowTopHalf = 14
-    case windowBottomHalf = 15
-    case windowTopLeft = 16
-    case windowTopRight = 17
-    case windowBottomLeft = 18
-    case windowBottomRight = 19
-    case windowMaximize = 20
-    case windowCenter = 21
-    case windowLeft80 = 22
-    case windowRight80 = 23
-    case windowCenterHalf = 24
-    case windowNextDisplay = 25
+    static let windowLeftHalf = Self(12)
+    static let windowRightHalf = Self(13)
+    static let windowTopHalf = Self(14)
+    static let windowBottomHalf = Self(15)
+    static let windowTopLeft = Self(16)
+    static let windowTopRight = Self(17)
+    static let windowBottomLeft = Self(18)
+    static let windowBottomRight = Self(19)
+    static let windowMaximize = Self(20)
+    static let windowCenter = Self(21)
+    static let windowLeft80 = Self(22)
+    static let windowRight80 = Self(23)
+    static let windowCenterHalf = Self(24)
+    static let windowNextDisplay = Self(25)
+
+    // Carbon IDs are process-local. Preferences use the stable, fully qualified action name.
+    private static let registered = AppletHooks.actions.filter { $0.action.shortcutTitle != nil }
+    private static let firstRegistered: UInt32 = 1000
+    static let allCases: [Self] = (3...25).map { Self(UInt32($0)) }
+        + registered.indices.map { Self(firstRegistered + UInt32($0)) }
+
+    private var appletAction: (id: String, action: AppletAction)? {
+        guard rawValue >= Self.firstRegistered else { return nil }
+        return Self.registered[Int(rawValue - Self.firstRegistered)]
+    }
 
     var id: UInt32 { rawValue }
     var windowAction: StageWindowAction? {
@@ -155,7 +168,7 @@ enum GlobalShortcutAction: UInt32, CaseIterable, Identifiable {
         case .colorPickerWindow: "Color Picker Window"
         case .stageManagerToggle: "Toggle Window Control"
         case .stageManagerNext: "Next Stage Set"
-        default: windowAction?.title ?? ""
+        default: appletAction?.action.shortcutTitle ?? windowAction?.title ?? ""
         }
     }
     var defaultShortcut: GlobalShortcut {
@@ -179,7 +192,7 @@ enum GlobalShortcutAction: UInt32, CaseIterable, Identifiable {
                 keyLabel: "P"
             )
         case .mainPanel, .colorPickerQuick, .colorPickerCopyLast, .colorPickerWindow, .stageManagerToggle, .stageManagerNext: .unset
-        default: windowAction.map(Self.windowDefaultShortcut) ?? .unset
+        default: appletAction?.action.defaultShortcut ?? windowAction.map(Self.windowDefaultShortcut) ?? .unset
         }
     }
 
@@ -218,7 +231,9 @@ enum GlobalShortcutAction: UInt32, CaseIterable, Identifiable {
         case .colorPickerWindow: .colorPickerHistory
         case .stageManagerToggle: .stageManagerToggle
         case .stageManagerNext: .stageManagerNext
-        default: windowAction.flatMap { ToolActionID(rawValue: StageWindowAction.toolActionPrefix + $0.rawValue) }
+        default:
+            if let appletAction { ToolActionID(rawValue: appletAction.id) }
+            else { windowAction.flatMap { ToolActionID(rawValue: StageWindowAction.toolActionPrefix + $0.rawValue) } }
         }
     }
     var toolID: String { toolAction?.toolID ?? "main" }

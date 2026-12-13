@@ -76,9 +76,7 @@ final class AppInitializer {
         _ = GlobalShortcutManager.shared
         IndividualMenuBarController.shared.start()
         PortmanMenuController.shared.start()
-        if SettingsManager.shared.isToolEnabled("input-devices") {
-            InputDevicesManager.shared.refresh()
-        }
+        InputDevicesManager.startTrackingIfNeeded()
         if SettingsManager.shared.isToolEnabled("mac-tweaks") {
             MicLockService.shared.startIfNeeded()
         }
@@ -86,6 +84,9 @@ final class AppInitializer {
             StageManagerService.shared.startIfNeeded()
         }
         ProPackage.start()
+        for applet in AppletHooks.all where SettingsManager.shared.isToolEnabled(applet.id) {
+            applet.startTracking?()
+        }
 
         state = .ready
         routesReady()
@@ -158,7 +159,7 @@ final class AppInitializer {
         } catch {
             isShuttingDown = false
             // Restarts the scroll tap that shutdown stopped.
-            if SettingsManager.shared.isToolEnabled("input-devices") { InputDevicesManager.shared.refresh() }
+            InputDevicesManager.startTrackingIfNeeded()
             initializationWaiter?.resume()
             initializationWaiter = nil
             restorationTask = Task {

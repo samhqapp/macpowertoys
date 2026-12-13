@@ -62,7 +62,7 @@ struct MainLaunchTile: View {
         case "text-extractor": .textExtractor
         case "portman": .portman
         case "stage-manager": .stageManagerToggle
-        default: nil
+        default: GlobalShortcutAction.allCases.first { $0.toolID == toolID && $0 != .mainPanel }
         }
     }
 

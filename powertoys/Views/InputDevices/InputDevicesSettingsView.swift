@@ -112,8 +112,8 @@ private struct InputDevicesWatcher: View {
     var body: some View {
         Color.clear
             .onChange(of: isVisible, initial: true) { _, visible in
-                InputDevicesManager.shared.watchDevices(id, visible: visible)
+                InputDevicesManager.current?.watchDevices(id, visible: visible)
             }
-            .onDisappear { InputDevicesManager.shared.watchDevices(id, visible: false) }
+            .onDisappear { InputDevicesManager.current?.watchDevices(id, visible: false) }
     }
 }

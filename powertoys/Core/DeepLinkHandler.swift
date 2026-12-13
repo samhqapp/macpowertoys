@@ -267,11 +267,7 @@ final class DeepLinkHandler {
 
         switch url.host {
         case "open":
-            if let route = OpenToolRoute.parse(url) {
-                ToolActionRouter.shared.open(toolID: route.tool, page: route.page, activateApp: false)
-            } else {
-                LogManager.shared.warning("Unknown open route: \(url.path)", source: "DeepLinkHandler")
-            }
+            LogManager.shared.warning("Unknown open route: \(url.path)", source: "DeepLinkHandler")
 
         case "run":
             LogManager.shared.warning(

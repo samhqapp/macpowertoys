@@ -27,7 +27,11 @@ final class ToolActionRouter {
     @ObservationIgnored private var backgroundWindows: [String: NSWindow] = [:]
     var launchFailure: ToolLaunchFailure?
 
-    private init() {}
+    private let applets: [AppletHooks]
+
+    init(applets: [AppletHooks] = AppletHooks.all) {
+        self.applets = applets
+    }
 
     func configure(openWindow: OpenWindowAction) {
         openWindowAction = openWindow
@@ -48,6 +52,9 @@ final class ToolActionRouter {
             return
         }
         if resolved == "awake" || resolved == "stage-manager" || (page == "settings" && Self.mainPageSettingsToolIDs.contains(resolved)) {
+            if page == "settings", let general = ToolPages.pages(for: resolved).first(where: { $0.id == "general" }) {
+                ToolPages.select(general, for: resolved)
+            }
             openMainPage(toolID: resolved, activateApp: activateApp)
             return
         }
@@ -56,8 +63,9 @@ final class ToolActionRouter {
     }
 
     /// These tools keep their settings on the main window tool page. Awake has no window at all.
-    nonisolated static let mainPageSettingsToolIDs: Set<String> = ["color-picker", "text-extractor", "portman", "rclone",
-                                                                   "logs", "input-devices", "ruler"]
+    static let mainPageSettingsToolIDs = ProPackage.settingsIDs.union([
+        "color-picker", "text-extractor", "portman", "rclone", "logs", "input-devices", "ruler"
+    ])
 
     func openMainPage(toolID: String, activateApp: Bool = true) {
         open(toolID: "main", page: "tool/\(toolID)", activateApp: activateApp)
@@ -75,10 +83,14 @@ final class ToolActionRouter {
                                                      "input-devices", "mac-tweaks"]
 
     static func openTarget(for toolID: String,
+                           applets: [AppletHooks] = AppletHooks.all,
                            isEnabled: (String) -> Bool) -> OpenTarget {
         if [AppsBySamView.pageID, FanPageView.pageID].contains(toolID) { return .mainPage(toolID) }
         let resolved = resolvedWindowID(toolID)
         guard resolved == "main" || isEnabled(resolved) else { return .ignored }
+        if let applet = applets.first(where: { $0.id == resolved }) {
+            return applet.openWindow == nil ? .mainPage("tool/\(resolved)") : .window(resolved)
+        }
         switch resolved {
         case "ruler": return .ruler
         case "awake": return .mainPage("tool/awake")
@@ -110,7 +122,7 @@ final class ToolActionRouter {
 
     func open(toolID: String, activateApp: Bool = true) {
         CrashContext.crumb("open:" + toolID)
-        open(Self.openTarget(for: toolID, isEnabled: SettingsManager.shared.isToolEnabled), activateApp: activateApp)
+        open(Self.openTarget(for: toolID, applets: applets, isEnabled: SettingsManager.shared.isToolEnabled), activateApp: activateApp)
     }
 
     private func open(_ target: OpenTarget, activateApp: Bool) {
@@ -130,7 +142,12 @@ final class ToolActionRouter {
             PortmanMenuController.shared.show(activateApp: activateApp)
             dismissMainWindowAfterToolOpen()
         case .window(let id):
-            openWindow(id: id, activateApp: activateApp)
+            if let open = applets.first(where: { $0.id == id })?.openWindow {
+                open(activateApp)
+                dismissMainWindowAfterToolOpen()
+            } else {
+                openWindow(id: id, activateApp: activateApp)
+            }
         case .marketplace(let id):
             openMarketplaceTool(id: id, activateApp: activateApp)
         }
@@ -194,6 +211,10 @@ final class ToolActionRouter {
             return
         }
 
+        if let registered = AppletHooks.actions.first(where: { $0.id == request.action.rawValue }) {
+            registered.action.run(request)
+            return
+        }
         if request.action == .portmanOpen {
             open(toolID: "portman", activateApp: request.activateApp)
             return
@@ -312,6 +333,17 @@ final class ToolActionRouter {
     }
 
     func execute(url: URL) -> Bool {
+        if let route = OpenToolRoute.parse(url) {
+            open(toolID: route.tool, page: route.page, activateApp: false)
+            return true
+        }
+        if url.scheme == "macpowertoys", let id = url.host,
+           url.user == nil, url.password == nil, url.port == nil, url.fragment == nil,
+           SettingsManager.shared.isToolEnabled(id),
+           let handle = applets.first(where: { $0.id == id })?.handleURL {
+            handle(url)
+            return true
+        }
         guard let request = Self.request(from: url) else { return false }
         execute(request)
         return true
