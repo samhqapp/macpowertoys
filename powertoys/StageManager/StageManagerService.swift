@@ -43,15 +43,22 @@ final class StageManagerService {
     @ObservationIgnored private var isDraggingWindow = false
     /// Only a drag that began on a title bar moves a window; a drag on a window edge resizes it.
     @ObservationIgnored private var isMovingWindow = false
-    @ObservationIgnored private var isTransitioning = false
+    /// Observed: the strip skips its list animation while a switch flies.
+    private(set) var isTransitioning = false
     /// Observed: the strip view reads it, and an ignored live width left the cards resizing in steps.
     private var liveStripCardWidth: CGFloat?
     @ObservationIgnored private var edgeRevealedDisplayIDs: Set<StageDisplayID> = []
-    @ObservationIgnored private var lastPointerCheckAt: Date = .distantPast
     /// A click on the wallpaper activates Finder; that activation is not a request for Finder's set.
     @ObservationIgnored private var lastDesktopClickAt: Date = .distantPast
     @ObservationIgnored private var reconcileWindowStart: Date = .distantPast
     @ObservationIgnored private var reconcileBurstCount = 0
+    /// The oldest request no pass has served yet; steady title churn must not push the pass back forever.
+    @ObservationIgnored private var reconcilePendingSince: Date?
+    @ObservationIgnored private var runningReconcileTask: Task<Void, Never>?
+    private static let reconcileMaxWaitMilliseconds = 500
+    @ObservationIgnored private var pointerOverCardsDisplayIDs: Set<StageDisplayID> = []
+    @ObservationIgnored private var isFollowingOwnPointer = false
+    private static let ownPointerPollInterval: Duration = .milliseconds(33)
 
     private init() {
         config = StageManagerPersistence.load()
@@ -110,6 +117,8 @@ final class StageManagerService {
     func stop() {
         reconcileTask?.cancel()
         reconcileTask = nil
+        runningReconcileTask?.cancel()
+        reconcilePendingSince = nil
         liveRefreshTask?.cancel()
         liveRefreshTask = nil
         tileCheckTasks.values.forEach { $0.cancel() }
@@ -124,11 +133,13 @@ final class StageManagerService {
         pausedByFullScreenDisplayIDs.removeAll()
         dropHighlightedDisplayID = nil
         edgeRevealedDisplayIDs.removeAll()
+        pointerOverCardsDisplayIDs.removeAll()
         Task { await parkingEngine.restoreAll() }
     }
 
     func shutdownForTermination() {
         reconcileTask?.cancel()
+        runningReconcileTask?.cancel()
         liveRefreshTask?.cancel()
         tearDownEventMonitors()
         axBridge.stopObserving()
@@ -217,6 +228,7 @@ final class StageManagerService {
                 cfg.pinnedBundleIDs.append(bundleID)
             }
         }
+        unparkWindows(ofBundleID: bundleID)
     }
 
     func unpinBundleID(_ bundleID: String) {
@@ -233,6 +245,14 @@ final class StageManagerService {
                 cfg.excludedBundleIDs.append(bundleID)
             }
         }
+        unparkWindows(ofBundleID: bundleID)
+    }
+
+    /// A pinned or excluded app leaves the strip, so its parked windows come back instead of staying tucked away.
+    private func unparkWindows(ofBundleID bundleID: String) {
+        let ids = parkingEngine.parked.values.filter { $0.bundleID == bundleID }.map(\.windowID)
+        guard !ids.isEmpty else { return }
+        Task { await parkingEngine.unpark(windowIDs: ids, focusLeadWindow: false) }
     }
 
     func unexcludeBundleID(_ bundleID: String) {
@@ -265,20 +285,24 @@ final class StageManagerService {
         beginTransition(plan, state: state, from: nil)
     }
 
-    /// The card a set sits in right now, read before the switch reorders the strip.
+    /// The card a set sits in right now; the set leaving the stage takes this same slot.
     private func stripSlot(of setID: UUID, on displayID: StageDisplayID) -> StageStripSlot? {
         let recent = recentSets(for: displayID)
         guard let index = recent.firstIndex(where: { $0.id == setID }) else { return nil }
         return StageStripSlot(index: index, count: min(recent.count, config.maxVisibleSets),
-                              isHovered: stripControllers[displayID]?.isPointerHovering ?? false)
+                              isHovered: isPointerHoveringStrip(on: displayID))
     }
 
-    /// The strip reorders at once, so the outgoing card hides in the same update; it shows when its window lands.
+    /// Outside its card rows a strip lets clicks through and never sees the pointer leave, so only the cards count.
+    private func isPointerHoveringStrip(on displayID: StageDisplayID) -> Bool {
+        pointerOverCardsDisplayIDs.contains(displayID) && stripControllers[displayID]?.isPointerHovering == true
+    }
+
+    /// The strip keeps its cards until both copies take off; the new order is published in that same turn.
     private func beginTransition(_ plan: StageTransitionPlan, state: StageDisplayState, from slot: StageStripSlot?,
                                  broughtForwardPID: pid_t? = nil) {
-        landingSetID = plan.outgoingSet?.id
-        displayStates[plan.displayID] = state
-        Task { await executeTransition(plan, incomingSlot: slot, broughtForwardPID: broughtForwardPID) }
+        isTransitioning = true
+        Task { await executeTransition(plan, state: state, incomingSlot: slot, broughtForwardPID: broughtForwardPID) }
     }
 
     /// On-screen normal windows, front to back.
@@ -300,7 +324,7 @@ final class StageManagerService {
     }
 
     func refreshThumbnailsOnHover(for set: StageSet) {
-        guard PermissionCenter.canCaptureScreen else { return }
+        guard PermissionCenter.canCaptureScreen, !isTransitioning else { return }
         Task { await thumbnails.captureBatch(windowIDs: Array(set.windowIDs.prefix(StageStripLook.maxStackedWindows))) }
     }
 
@@ -317,7 +341,7 @@ final class StageManagerService {
         }
         updateLiveRefreshTimer()
         scheduleReconcile(debounceMilliseconds: 80)
-        LogManager.shared.info("Stage Manager started for \(config.enabledDisplayIDs.count) display(s)", source: "StageManager")
+        LogManager.shared.info("Window Control started for \(config.enabledDisplayIDs.count) display(s)", source: "Window Control")
     }
 
     private func installWorkspaceObservers() {
@@ -361,12 +385,50 @@ final class StageManagerService {
 
     private func installMouseMonitors() {
         guard globalMouseMonitor == nil else { return }
-        globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(
-            matching: [.mouseMoved, .leftMouseDragged, .leftMouseUp, .leftMouseDown]
-        ) { [weak self] event in
+        let events: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .leftMouseUp, .leftMouseDown]
+        globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: events) { [weak self] event in
             Task { @MainActor [weak self] in
                 self?.handleMouseEvent(event)
             }
+        }
+        // The global monitor never sees events sent to MacPowerToys' own windows.
+        localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: events) { [weak self] event in
+            Task { @MainActor [weak self] in
+                self?.handleMouseEvent(event)
+            }
+            return event
+        }
+    }
+
+    /// Pointer moves and title-bar drags over our own windows reach neither monitor, so they are read directly.
+    private func followPointerWhileActive() {
+        guard !isFollowingOwnPointer else { return }
+        isFollowingOwnPointer = true
+        Task { [weak self] in
+            let ownPID = ProcessInfo.processInfo.processIdentifier
+            var pressPoint: CGPoint?
+            var wasPressed = false
+            while let self, self.isRunning, NSApp.isActive && !self.isPaused || pressPoint != nil {
+                let point = NSEvent.mouseLocation
+                let pressed = NSEvent.pressedMouseButtons & 1 != 0
+                if pressed, !wasPressed, self.titleBarWindow(at: point)?.pid == ownPID {
+                    pressPoint = point
+                    self.isMovingWindow = true
+                }
+                if let start = pressPoint {
+                    if !pressed {
+                        pressPoint = nil
+                        self.endMouseDrag()
+                    } else if point != start, !self.isPaused {
+                        self.isDraggingWindow = true
+                        self.updateDragDropHighlight(at: point)
+                    }
+                }
+                wasPressed = pressed
+                if !self.isPaused { self.updateEdgeHover(at: point) }
+                try? await Task.sleep(for: Self.ownPointerPollInterval)
+            }
+            self?.isFollowingOwnPointer = false
         }
     }
 
@@ -391,7 +453,8 @@ final class StageManagerService {
         liveRefreshTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(3))
-                guard let self, !Task.isCancelled, self.isRunning, !self.isPaused else { continue }
+                // A capture landing mid-switch redraws every card while the copies fly.
+                guard let self, !Task.isCancelled, self.isRunning, !self.isPaused, !self.isTransitioning else { continue }
                 let visibleStripWindowIDs = self.displayTracker.displays.flatMap { display -> [CGWindowID] in
                     guard !self.pausedByFullScreenDisplayIDs.contains(display.id),
                           let ctrl = self.stripControllers[display.id],
@@ -425,6 +488,7 @@ final class StageManagerService {
     /// Crucial multi-monitor invariant: inspects AXFocusedWindow before touching any managed display.
     /// Clicking Chrome on Monitor 2 (unmanaged) leaves Monitor 1 (managed) completely undisturbed!
     private func handleAppActivated(_ app: NSRunningApplication) async {
+        if app.processIdentifier == ProcessInfo.processInfo.processIdentifier { followPointerWhileActive() }
         guard isRunning, !isPaused, !isTransitioning else { return }
         let bundleID = app.bundleIdentifier ?? ""
         if StageManagerRules.isBuiltInIgnored(bundleID: bundleID) { return }
@@ -455,7 +519,8 @@ final class StageManagerService {
             guard config.displayConfig(for: display.id, name: display.name).isEnabled,
                   !pausedByFullScreenDisplayIDs.contains(display.id),
                   let state = displayStates[display.id] else { continue }
-            if let parkedSet = state.recentSets.first(where: { $0.contains(bundleID: bundleID) }) {
+            if let parkedSet = state.recentSets.filter({ $0.contains(bundleID: bundleID) })
+                .max(by: { $0.lastActiveAt < $1.lastActiveAt }) {
                 activateSet(setID: parkedSet.id, on: display.id, broughtForwardPID: app.processIdentifier)
                 return
             }
@@ -466,13 +531,10 @@ final class StageManagerService {
 
     private func handleMouseEvent(_ event: NSEvent) {
         guard isRunning, !isPaused else { return }
-        let now = Date()
 
         switch event.type {
         case .mouseMoved:
-            // Throttle passive hover checks to ~20 Hz for minimal CPU impact.
-            guard now.timeIntervalSince(lastPointerCheckAt) >= 0.05 else { return }
-            lastPointerCheckAt = now
+            // Unthrottled: a skipped last move leaves a click on a card falling through to the window below.
             updateEdgeHover(at: NSEvent.mouseLocation)
 
         case .leftMouseDragged:
@@ -480,18 +542,7 @@ final class StageManagerService {
             if isMovingWindow { updateDragDropHighlight(at: NSEvent.mouseLocation) }
 
         case .leftMouseUp:
-            let wasDragging = isDraggingWindow
-            isDraggingWindow = false
-            isMovingWindow = false
-            let dropDisplay = dropHighlightedDisplayID
-            dropHighlightedDisplayID = nil
-            if wasDragging {
-                if let dropDisplay {
-                    handleWindowDroppedOnStrip(displayID: dropDisplay)
-                } else {
-                    scheduleReconcile(debounceMilliseconds: 120)
-                }
-            }
+            endMouseDrag()
 
         case .leftMouseDown:
             let pressedWindow = titleBarWindow(at: NSEvent.mouseLocation)
@@ -512,34 +563,61 @@ final class StageManagerService {
             let cfg = config.displayConfig(for: display.id, name: display.name)
             guard cfg.isEnabled, !pausedByFullScreenDisplayIDs.contains(display.id) else { continue }
             let inEdge = display.edgeTriggerRect(edge: cfg.stripEdge).contains(point)
-            let inStrip = display.stripPanelFrame(edge: cfg.stripEdge, cardWidth: stripCardWidth).contains(point)
+            let cardRows = StageStripController.cardRowsFrame(
+                in: display.stripPanelFrame(edge: cfg.stripEdge, cardWidth: stripCardWidth),
+                visibleCount: min(recentSets(for: display.id).count, config.maxVisibleSets),
+                cardWidth: stripCardWidth)
+            let overCards = cardRows.contains(point)
             let wasRevealed = edgeRevealedDisplayIDs.contains(display.id)
-            let nowRevealed = inEdge || (wasRevealed && inStrip)
+            let nowRevealed = inEdge || (wasRevealed && overCards)
             if nowRevealed != wasRevealed {
                 if nowRevealed { edgeRevealedDisplayIDs.insert(display.id) }
                 else { edgeRevealedDisplayIDs.remove(display.id) }
+                changed = true
+            }
+            if overCards != pointerOverCardsDisplayIDs.contains(display.id) {
+                if overCards { pointerOverCardsDisplayIDs.insert(display.id) }
+                else { pointerOverCardsDisplayIDs.remove(display.id) }
                 changed = true
             }
         }
         if changed { updateAllStripPanels() }
     }
 
-    /// The window whose title bar is under the press. The front window under the press decides:
-    /// CGWindowList lists on-screen windows front to back.
+    /// A title-bar drag that ends over a strip sends its window there.
+    private func endMouseDrag() {
+        let wasDragging = isDraggingWindow
+        isDraggingWindow = false
+        isMovingWindow = false
+        let dropDisplay = dropHighlightedDisplayID
+        dropHighlightedDisplayID = nil
+        guard wasDragging, !isPaused else { return }
+        if let dropDisplay {
+            handleWindowDroppedOnStrip(displayID: dropDisplay)
+        } else {
+            scheduleReconcile(debounceMilliseconds: 120)
+        }
+    }
+
+    /// The window whose title bar is under the press. Only the window the press lands on decides: a press on the
+    /// raised strip over a title bar is a strip press, not a window drag that would send the front window away.
     private func titleBarWindow(at appKitPoint: CGPoint) -> (id: CGWindowID, pid: pid_t)? {
         let point = CGPoint(x: appKitPoint.x, y: StageDisplayTracker.primaryScreenMaxY - appKitPoint.y)
-        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-            as? [[String: Any]] ?? []
-        for info in list where (info[kCGWindowLayer as String] as? Int) == 0 {
-            guard let bounds = info[kCGWindowBounds as String] as? NSDictionary,
-                  let frame = CGRect(dictionaryRepresentation: bounds),
-                  frame.contains(point) else { continue }
-            guard StageManagerRules.isTitleBarPress(point, windowFrame: frame),
-                  let id = info[kCGWindowNumber as String] as? CGWindowID,
-                  let pid = info[kCGWindowOwnerPID as String] as? pid_t else { return nil }
-            return (id, pid)
-        }
-        return nil
+        guard let info = Self.pressedWindowInfo(at: appKitPoint),
+              (info[kCGWindowLayer as String] as? Int) == 0,
+              let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+              let frame = CGRect(dictionaryRepresentation: bounds),
+              StageManagerRules.isTitleBarPress(point, windowFrame: frame),
+              let id = info[kCGWindowNumber as String] as? CGWindowID,
+              let pid = info[kCGWindowOwnerPID as String] as? pid_t else { return nil }
+        return (id, pid)
+    }
+
+    /// The CGWindowList entry of the window a press at this point lands on, in any app.
+    private static func pressedWindowInfo(at appKitPoint: CGPoint) -> [String: Any]? {
+        let number = NSWindow.windowNumber(at: appKitPoint, belowWindowWithWindowNumber: 0)
+        guard number > 0 else { return nil }
+        return (CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(number)) as? [[String: Any]])?.first
     }
 
     /// Like macOS, a title-bar double-click zooms a window beside the strip, not under it. A window the user
@@ -592,32 +670,27 @@ final class StageManagerService {
     }
 
     private func handlePotentialDesktopClick(at appKitPoint: CGPoint) {
-        guard let display = displayTracker.display(containingAppKitPoint: appKitPoint) else { return }
+        // The menu bar and the Dock sit outside the visible frame and are never the wallpaper.
+        guard let display = displayTracker.displays.first(where: { $0.visibleFrame.contains(appKitPoint) }) else { return }
         let cfg = config.displayConfig(for: display.id, name: display.name)
         guard cfg.isEnabled, !pausedByFullScreenDisplayIDs.contains(display.id) else { return }
+        // A press on the strip's cards hits the strip; one in the column around them reaches the wallpaper.
+        guard Self.isDesktopPress(at: appKitPoint) else { return }
+        lastDesktopClickAt = Date()
+        guard config.clickDesktopToShowDesktop else { return }
+        // Delay slightly so Finder's desktop activation settles cleanly, then confirm Finder is frontmost.
+        Task {
+            try? await Task.sleep(for: .milliseconds(60))
+            guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder" else { return }
+            toggleDesktopReveal(on: display.id)
+        }
+    }
 
-        // Ignore clicks inside the strip itself.
-        if display.stripPanelFrame(edge: cfg.stripEdge, cardWidth: stripCardWidth).contains(appKitPoint) {
-            return
-        }
-
-        // Convert to top-left AX point to see if any visible window covers the click point.
-        let primaryMaxY = StageDisplayTracker.primaryScreenMaxY
-        let axPoint = CGPoint(x: appKitPoint.x, y: primaryMaxY - appKitPoint.y)
-        let activeIDs = Set(displayStates[display.id]?.activeSet?.windowIDs ?? [])
-        let hitActiveWindow = latestWindows.contains { win in
-            win.displayID == display.id && activeIDs.contains(win.windowID) && win.frame.contains(axPoint)
-        }
-        if !hitActiveWindow {
-            lastDesktopClickAt = Date()
-            guard config.clickDesktopToShowDesktop else { return }
-            // Delay slightly so Finder's desktop activation settles cleanly, then confirm Finder is frontmost.
-            Task {
-                try? await Task.sleep(for: .milliseconds(60))
-                guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder" else { return }
-                toggleDesktopReveal(on: display.id)
-            }
-        }
+    /// Whether a press at this point lands on the desktop itself: the window it hits is Finder's desktop or the
+    /// wallpaper, not an app window, a menu, a status item panel or the Dock.
+    private static func isDesktopPress(at appKitPoint: CGPoint) -> Bool {
+        guard let layer = pressedWindowInfo(at: appKitPoint)?[kCGWindowLayer as String] as? Int else { return false }
+        return layer <= Int(CGWindowLevelForKey(.desktopIconWindow))
     }
 
     private func handleDisplaysChanged(removedIDs: Set<StageDisplayID>) {
@@ -642,16 +715,30 @@ final class StageManagerService {
             reconcileBurstCount += 1
         }
         // Circuit-breaker: if a noisy external app floods AX events (>15/sec), coalesce cleanly for 500 ms.
-        let delayMs = reconcileBurstCount > 15 ? max(debounceMilliseconds, 500) : debounceMilliseconds
+        let requestedMs = reconcileBurstCount > 15 ? max(debounceMilliseconds, 500) : debounceMilliseconds
+        let pendingSince = reconcilePendingSince ?? now
+        reconcilePendingSince = pendingSince
+        let delayMs = Self.reconcileDelayMilliseconds(requested: requestedMs,
+                                                      pendingMilliseconds: Int(now.timeIntervalSince(pendingSince) * 1000))
 
+        // Only a waiting pass is replaced; a pass already scanning finishes, so churn cannot throw every scan away.
         reconcileTask?.cancel()
         reconcileTask = Task { [weak self] in
             if delayMs > 0 {
                 try? await Task.sleep(for: .milliseconds(delayMs))
             }
+            await self?.runningReconcileTask?.value
             guard let self, !Task.isCancelled else { return }
+            self.reconcilePendingSince = nil
+            self.runningReconcileTask = self.reconcileTask
+            self.reconcileTask = nil
             await self.reconcileNow()
         }
+    }
+
+    /// A request waits its own debounce, but never past the max wait since the oldest unserved request.
+    static func reconcileDelayMilliseconds(requested: Int, pendingMilliseconds: Int) -> Int {
+        min(requested, max(0, reconcileMaxWaitMilliseconds - pendingMilliseconds))
     }
 
     private func reconcileNow() async {
@@ -659,6 +746,12 @@ final class StageManagerService {
         guard StageAXBridge.isAccessibilityGranted else {
             tearDownAllStrips()
             return
+        }
+        // Started before Accessibility was granted: the apps already running were never attached.
+        if !axBridge.isObservingApps {
+            axBridge.startObserving { [weak self] event in
+                self?.handleAXEvent(event)
+            }
         }
 
         let runningRegular = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
@@ -797,25 +890,22 @@ final class StageManagerService {
         }
     }
 
-    private func executeTransition(_ plan: StageTransitionPlan, incomingSlot: StageStripSlot?,
+    private func executeTransition(_ plan: StageTransitionPlan, state: StageDisplayState, incomingSlot: StageStripSlot?,
                                    broughtForwardPID: pid_t?) async {
-        guard let display = displayTracker.display(for: plan.displayID) else {
-            landingSetID = nil
-            return
-        }
-        let cfg = config.displayConfig(for: display.id, name: display.name)
-        isTransitioning = true
         defer {
             isTransitioning = false
             rememberGroups()
             updateAllStripPanels()
         }
+        guard let display = displayTracker.display(for: plan.displayID) else {
+            displayStates[plan.displayID] = state
+            return
+        }
+        let cfg = config.displayConfig(for: display.id, name: display.name)
 
         let byID = Dictionary(uniqueKeysWithValues: latestWindows.map { ($0.windowID, $0) })
         let primaryMaxY = StageDisplayTracker.primaryScreenMaxY
         let stripCtrl = stripController(for: display.id)
-        let recentList = recentSets(for: display.id)
-        let visibleCount = max(1, min(recentList.count, config.maxVisibleSets))
         let flyTime = SamMotion.reducesMotion ? StageStripLook.reducedFlyDuration : StageStripLook.flyDuration
         let style = config.stripStyle
         let reservesSpace = cfg.reserveStripSpace && cfg.autoHide == .alwaysShow
@@ -834,19 +924,29 @@ final class StageManagerService {
         }
         let flightImages = await thumbnails.flightImages(
             windowIDs: [landingFrame == nil ? nil : incomingLeadID, plan.outgoingSet?.windowIDs.first].compactMap { $0 })
-        let flightStart = ContinuousClock.now
-        let elapsed = { Int((ContinuousClock.now - flightStart) / .milliseconds(1)) }
         // An incoming window already shown (Cmd-Tab) stays in front; the outgoing copy passes behind it.
         let shownIncoming = incomingFlies ? nil
             : StageManagerRules.backmostShown(plan.incomingSet?.windowIDs ?? [], onScreen: Self.onScreenWindowIDs())
+
+        // 2. One main-thread turn: the new order, the hidden landing card and its picture go to the strip, both
+        //    copies take off, and the strip draws once. The clicked card hands its slot to the outgoing set.
+        if let outgoingLeadID = plan.outgoingSet?.windowIDs.first, let picture = flightImages[outgoingLeadID] {
+            thumbnails.adopt(picture, for: outgoingLeadID)
+        }
+        landingSetID = plan.outgoingSet?.id
+        displayStates[plan.displayID] = state
+        let recentList = recentSets(for: display.id)
+        let visibleCount = max(1, min(recentList.count, config.maxVisibleSets))
+        let meter = StageSwitchMeter()
+        let flightStart = ContinuousClock.now
+        let elapsed = { Int((ContinuousClock.now - flightStart) / .milliseconds(1)) }
         Self.logSwitch("flight start: incoming flies \(incomingFlies), brought forward pid \(broughtForwardPID.map(String.init) ?? "none"), outgoing copy \(shownIncoming.map { "behind window \($0)" } ?? "on top")")
 
-        // 2. Both windows fly at once. The outgoing one goes into its new card, which stays hidden until it lands.
         if let outgoing = plan.outgoingSet,
            let leadID = outgoing.windowIDs.first,
            let leadInfo = byID[leadID],
            let snapshot = flightImages[leadID] ?? thumbnails.cgImage(for: leadID) {
-            let slotIndex = recentList.firstIndex(where: { $0.id == outgoing.id }) ?? 0
+            let slotIndex = StageManagerRules.landingSlot(of: outgoing.id, in: recentList)
             flyAnimator.animate(
                 image: snapshot,
                 stageFrame: StageDisplayTracker.axToAppKit(leadInfo.frame, primaryMaxY: primaryMaxY),
@@ -867,7 +967,7 @@ final class StageManagerService {
         }
 
         // The incoming window becomes the front window, so its copy flies above the outgoing one.
-        // It leaves the card it sat in (read before the strip reordered), so nothing jumps.
+        // It leaves the card it sat in, so nothing jumps.
         if let incomingLeadID, let landingFrame,
            let image = flightImages[incomingLeadID] ?? thumbnails.cgImage(for: incomingLeadID) {
             let slot = incomingSlot ?? StageStripSlot(index: 0, count: visibleCount, isHovered: false)
@@ -881,10 +981,7 @@ final class StageManagerService {
                 holdsAtEnd: true
             )
         }
-
-        if let outgoingLeadID = plan.outgoingSet?.windowIDs.first, let picture = flightImages[outgoingLeadID] {
-            thumbnails.adopt(picture, for: outgoingLeadID)
-        }
+        stripCtrl.drawNow()
 
         // 3. Park outgoing windows (Smart Hybrid: instant hideApp for single-monitor apps, fallback for shared apps).
         let windowsToPark = plan.parkWindowIDs.compactMap { byID[$0] }
@@ -928,10 +1025,17 @@ final class StageManagerService {
             Self.logSwitch("incoming copy released at \(elapsed()) ms")
         }
         flyAnimator.release(landingCopy, on: display.id)
+        // A Cmd-Tab switch returns before the outgoing copy lands; the meter still covers the whole flight.
+        Task {
+            try? await Task.sleep(until: flightEnd, clock: .continuous)
+            Self.logSwitch(meter.finish())
+        }
     }
 
     private static func logSwitch(_ message: String) {
-        LogManager.shared.debug("Switch \(message)", source: "StageManager")
+        #if DEBUG
+        LogManager.shared.debug("Switch \(message)", source: "Window Control")
+        #endif
     }
 
     /// Moves windows of a rejoined group back to their saved spots and shows the rest of the group when it is on stage.
@@ -974,13 +1078,19 @@ final class StageManagerService {
         let deadline = ContinuousClock.now + StageStripLook.landingWaitLimit
         var drawn = false
         while !drawn && ContinuousClock.now < deadline {
-            let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, windowID) as? [[String: Any]]
             let isActive = pid == nil || NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
-            drawn = isActive && info?.first?[kCGWindowIsOnscreen as String] as? Bool == true
+            drawn = isActive ? await isOnScreen(windowID) : false
             if !drawn { try? await Task.sleep(for: .milliseconds(16)) }
         }
         try? await Task.sleep(for: StageStripLook.landingHandoff)
         return drawn
+    }
+
+    /// Off the main thread: this poll runs while both copies fly.
+    @concurrent
+    private nonisolated static func isOnScreen(_ windowID: CGWindowID) async -> Bool {
+        let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, windowID) as? [[String: Any]]
+        return info?.first?[kCGWindowIsOnscreen as String] as? Bool == true
     }
 
     /// Where the incoming window will really show: its live size at its saved spot, moved clear of an
@@ -1034,7 +1144,7 @@ final class StageManagerService {
                 moved = await StageAXBridge.setWindowFrame(pid: pid, windowID: window.windowID, frame: target)
             }
             LogManager.shared.info("Window shortcut \(action.title): \(app.localizedName ?? "app")\(moved ? "" : " refused")",
-                                   source: "StageManager")
+                                   source: "Window Control")
         }
     }
 
@@ -1110,6 +1220,7 @@ final class StageManagerService {
             return
         }
 
+        if NSApp.isActive { followPointerWhileActive() }
         for display in displayTracker.displays {
             let cfg = config.displayConfig(for: display.id, name: display.name)
             guard cfg.isEnabled, !pausedByFullScreenDisplayIDs.contains(display.id) else {
@@ -1135,7 +1246,7 @@ final class StageManagerService {
                 stripFrame: stripAX,
                 autoHide: cfg.autoHide,
                 isPointerAtEdge: edgeRevealedDisplayIDs.contains(display.id),
-                isHoveringStrip: ctrl.isPointerHovering,
+                isHoveringStrip: isPointerHoveringStrip(on: display.id),
                 isDraggingWindowOverEdge: dropHighlightedDisplayID == display.id
             )
 
@@ -1145,7 +1256,8 @@ final class StageManagerService {
                 service: self,
                 shouldHide: shouldHide,
                 isRaised: edgeRevealedDisplayIDs.contains(display.id) || dropHighlightedDisplayID == display.id,
-                isDropHighlighted: dropHighlightedDisplayID == display.id
+                isDropHighlighted: dropHighlightedDisplayID == display.id,
+                takesClicks: pointerOverCardsDisplayIDs.contains(display.id)
             )
         }
     }
@@ -1155,6 +1267,7 @@ final class StageManagerService {
         flyAnimator.tearDown(displayID: displayID)
         displayStates.removeValue(forKey: displayID)
         edgeRevealedDisplayIDs.remove(displayID)
+        pointerOverCardsDisplayIDs.remove(displayID)
         pausedByFullScreenDisplayIDs.remove(displayID)
     }
 

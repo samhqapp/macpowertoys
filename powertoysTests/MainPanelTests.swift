@@ -30,12 +30,12 @@ final class MainPanelTests: XCTestCase {
         defer { panels.close() }
         panels.open(.main, tab: "home")
         let window = try XCTUnwrap(panels.captureWindow)
-        let hosting = try XCTUnwrap(window.contentViewController)
+        let hosting = try XCTUnwrap((window.contentView as? SamHostingContainer)?.controller)
         panels.close()
         XCTAssertFalse(window.isVisible)
         panels.open(.main, tab: "home")
         XCTAssertTrue(panels.captureWindow === window)
-        XCTAssertTrue(panels.captureWindow?.contentViewController === hosting)
+        XCTAssertTrue((panels.captureWindow?.contentView as? SamHostingContainer)?.controller === hosting)
         XCTAssertEqual(builds, 1)
     }
 
@@ -62,6 +62,21 @@ final class MainPanelTests: XCTestCase {
         XCTAssertFalse(presenters[0].isShown, "the open panel must close when another panel opens")
         XCTAssertTrue(presenters[1].isShown, "the panel that opened stays")
         withExtendedLifetime(panels) {}
+    }
+
+    @MainActor
+    func testCapturePanelHostFillsTheWindowSoTheTitleRowShows() throws {
+        let domain = "MainPanelTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let panels = DiagnosticsMenuPanels(defaults: defaults)
+        panels.makeCaptureContent = { _, _ in AnyView(Color.clear.frame(width: 356, height: 300)) }
+        defer { panels.close(clearCache: true) }
+        panels.open(.main, tab: "home")
+        let container = try XCTUnwrap(panels.captureWindow?.contentView as? SamHostingContainer)
+        let host = try XCTUnwrap(container.controller?.view)
+        XCTAssertEqual(host.frame, container.bounds)
+        XCTAssertEqual(container.bounds.height, 300, accuracy: 0.5)
     }
 
     @MainActor

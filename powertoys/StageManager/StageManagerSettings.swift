@@ -56,7 +56,7 @@ nonisolated enum StageGroupingMode: String, CaseIterable, Codable, Identifiable,
 nonisolated enum StageStripLook {
     static let defaultCardWidth: CGFloat = 152
     static let cardWidthRange: ClosedRange<CGFloat> = 96...220
-    /// A card's slot; each window fits inside it at its own shape, like macOS (a wide Finder, a tall terminal).
+    /// A card's slot; each window takes its height at its own shape, like macOS (a wide Finder, a tall terminal).
     /// Owner pick "Shortest" (2026-12-13): a low slot keeps tall windows from towering over wide ones.
     static let cardAspect: CGFloat = 82.0 / 152.0
     /// Shape of a window that has no thumbnail yet.
@@ -89,6 +89,8 @@ nonisolated enum StageStripLook {
     /// shows as about 45 in Apple's strip (measured 2026-12-13). Owner: less faded than 80% (2026-12-13).
     /// Hover shows full color.
     static let defaultWindowContrast: Double = 0.9
+    /// That measured 30 to 45 is a contrast of 0.85, so "Match macOS" uses it.
+    static let macOSWindowContrast: Double = 0.85
     static let windowContrastRange: ClosedRange<Double> = 0.4...1
     static let windowContrastStep: Double = 0.05
     /// Owner pick "Soft and large", 2026-12-13.
@@ -131,11 +133,14 @@ nonisolated enum StageStripLook {
         CGSize(width: width, height: width * cardAspect)
     }
 
-    /// Where a window sits in its card slot: fitted at its own shape on the slot's outer bottom corner.
+    /// Where a window sits in its card slot: the slot's height at its own shape, on the slot's outer bottom corner.
+    /// A window wider than the slot overflows toward the screen, and the strip panel cuts off what reaches past it
+    /// (a hovered 32:9 window). Fitted to any width limit instead, wide windows came out shorter, and a shorter card
+    /// tilts flatter under the shared camera (owner, 2026-12-13: "if it overflows it overflows").
     /// AppKit coordinates, so the bottom is `minY`.
     static func windowFrame(inSlot slot: CGRect, windowSize: CGSize, edge: StageStripEdge) -> CGRect {
         guard windowSize.width > 0, windowSize.height > 0 else { return slot }
-        let scale = min(slot.width / windowSize.width, slot.height / windowSize.height)
+        let scale = slot.height / windowSize.height
         let size = CGSize(width: windowSize.width * scale, height: windowSize.height * scale)
         return CGRect(x: edge == .left ? slot.minX : slot.maxX - size.width, y: slot.minY,
                       width: size.width, height: size.height)
@@ -145,6 +150,32 @@ nonisolated enum StageStripLook {
     /// only this much room, not the card's flat width (perspective makes the real width a little smaller still).
     static func visibleCardWidth(cardWidth: CGFloat, style: StageStripStyle = .macOS) -> CGFloat {
         cardWidth * cos(style.tiltDegrees * .pi / 180) * style.hoverScale
+    }
+
+    /// How far a window of this flat width reaches from its outer edge once turned, through the strip's one camera
+    /// (`m34 = -perspective / card width`, as in `StageFlyAnimator.stripTransform`).
+    static func turnedWidth(flatWidth: CGFloat, cardWidth: CGFloat, hovered: Bool, style: StageStripStyle = .macOS) -> CGFloat {
+        let angle = style.tilt(hovered: hovered) * .pi / 180
+        let turned = flatWidth * cos(angle) / (1 + flatWidth * sin(angle) * perspective / max(1, cardWidth))
+        return turned * (hovered ? style.hoverScale : 1)
+    }
+
+    /// How far a hovered card reaches from its outer edge, front window first: back windows are smaller but shifted
+    /// inward, so on small cards they reach further. Never less than a hovered slot-wide card, so most cards share one
+    /// hover and click width.
+    static func hoveredReach(flatWidths: [CGFloat], cardWidth: CGFloat, style: StageStripStyle = .macOS) -> CGFloat {
+        let reaches = flatWidths.enumerated().map { depth, flatWidth in
+            turnedWidth(flatWidth: flatWidth, cardWidth: cardWidth, hovered: true, style: style) * pow(backWindowScale, CGFloat(depth))
+                + style.backShift(hovered: true) * style.hoverScale * CGFloat(depth)
+        }
+        return max(visibleCardWidth(cardWidth: cardWidth, style: style), reaches.max() ?? 0)
+    }
+
+    /// A card's hover and click width: its whole hovered reach, but never into the resize edge. A wider card (a 32:9
+    /// window) is cut off by the panel there anyway, and laid out past it, it would push the resize edge off the panel.
+    static func cardHitWidth(flatWidths: [CGFloat], cardWidth: CGFloat, style: StageStripStyle = .macOS) -> CGFloat {
+        min(hoveredReach(flatWidths: flatWidths, cardWidth: cardWidth, style: style),
+            stripWidth(cardWidth: cardWidth) - outerPadding - resizeHandleWidth)
     }
 
     static func stripWidth(cardWidth: CGFloat) -> CGFloat { visibleCardWidth(cardWidth: cardWidth).rounded(.up) + stripChrome }
@@ -161,8 +192,9 @@ nonisolated enum StageStripLook {
         }.max() ?? front
     }
 
-    /// The band beside the screen edge that windows keep clear of an always-shown strip. It ends at the resting
-    /// cards, not at the strip panel, which stays wide enough for a hovered card; a hovered card may float over a window.
+    /// The band beside the screen edge that windows keep clear of an always-shown strip. It ends at resting cards of
+    /// slot-wide windows, not at the strip panel, which stays wide enough for a hovered one; a hovered card may float
+    /// over a window. A resting window wider than about 2.2:1 overflows past the band, behind the windows there.
     static func windowBandWidth(cardWidth: CGFloat) -> CGFloat {
         screenInset + outerPadding + restingCardReach(cardWidth: cardWidth) + windowGap
     }
@@ -189,7 +221,7 @@ nonisolated struct StageStripStyle: Equatable, Sendable {
     /// Contrast of a set the pointer is not on; a hovered set always shows full color.
     var windowContrast: Double = StageStripLook.defaultWindowContrast
 
-    static let macOS = StageStripStyle()
+    static let macOS = StageStripStyle(windowContrast: StageStripLook.macOSWindowContrast)
 
     func tilt(hovered: Bool) -> Double { hovered ? hoverTiltDegrees : tiltDegrees }
     func contrast(hovered: Bool) -> Double { hovered ? 1 : windowContrast }
@@ -238,7 +270,6 @@ nonisolated struct StageManagerConfig: Codable, Equatable, Sendable {
     var liveThumbnails: Bool = false
     var clickDesktopToShowDesktop: Bool = true
     var autoPauseForFullScreenAndGames: Bool = true
-    var automaticCrossMonitorHandoff: Bool = true
     var multiMonitorFallback: StageMultiMonitorFallback = .cornerTuck
     var pinnedBundleIDs: [String] = []
     var excludedBundleIDs: [String] = []

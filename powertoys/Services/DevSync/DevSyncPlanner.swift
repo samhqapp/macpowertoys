@@ -230,7 +230,8 @@ private nonisolated struct DevPlanningContext {
                 continue
             }
             let externalSignature = input.externalSnapshot?.entries[path] ?? baselineSignature
-            appendDeletion(path: path, deletedFrom: .internal, destination: .external, signature: externalSignature, baseline: baselineSignature, reason: "Path excluded by current policy")
+            // The Mac copy still exists, so a tombstone would delete it once the rule no longer excludes the path.
+            appendDeletion(path: path, deletedFrom: .internal, destination: .external, signature: externalSignature, baseline: baselineSignature, reason: "Path excluded by current policy", createTombstone: false)
         }
     }
 

@@ -110,15 +110,3 @@ struct LinearCaption: View {
         }
     }
 }
-
-/// A fixed row under a pane body, such as the Scroll device row, on the pane gutter.
-struct LinearPaneFooter<Content: View>: View {
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        content
-            .padding(.horizontal, SamLinearMetrics.gutter)
-            .padding(.top, SamLinearMetrics.sectionGap / 2)
-            .padding(.bottom, SamLinearMetrics.gutter)
-    }
-}

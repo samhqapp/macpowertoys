@@ -96,14 +96,17 @@ final class LogManager {
             logs.removeFirst(logs.count - Self.maxMemoryEntries)
         }
 
-        pendingPersist.append(entry)
-        pendingPersist = Self.cappedPending(pendingPersist)
-        scheduleFlush()
-
         #if DEBUG
         let timestamp = Self.iso8601Formatter.string(from: entry.timestamp)
         print("[\(level.name.uppercased())] [\(source)] \(timestamp): \(message)")
+        #else
+        // Debug rows stay in this session only; stored ones pushed errors out of the 1000-row history.
+        guard level != .debug else { return }
         #endif
+
+        pendingPersist.append(entry)
+        pendingPersist = Self.cappedPending(pendingPersist)
+        scheduleFlush()
     }
 
     private func scheduleFlush() {
@@ -153,6 +156,19 @@ final class LogManager {
 
     func clearMemoryLogs() {
         logs.removeAll()
+    }
+
+    /// Clears the stored rows too, so cleared logs do not load again on the next launch.
+    func clearLogs() async {
+        flushTask?.cancel()
+        flushTask = nil
+        logs.removeAll()
+        pendingPersist.removeAll()
+        do {
+            try await persistence?.prune(before: .distantFuture)
+        } catch {
+            persistenceError = error.localizedDescription
+        }
     }
 
     /// Logs live 2 days, so one prune an hour is enough; pruning on every 2 s flush cost a delete, save, and history sweep on the main thread.

@@ -151,7 +151,7 @@ private final nonisolated class ProcessCancellation: @unchecked Sendable {
 }
 
 /// Written only by its reader thread; read after the reader's DispatchGroup finishes.
-private final nonisolated class PipeCapture: @unchecked Sendable {
+final nonisolated class PipeCapture: @unchecked Sendable {
     private(set) var data = Data()
     private(set) var exceeded = false
 
