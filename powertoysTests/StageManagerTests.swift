@@ -360,6 +360,14 @@ final class StageManagerTests: XCTestCase {
         XCTAssertGreaterThan(visible.width, large)
     }
 
+    @MainActor
+    func testSteadyRequestsCannotPushTheRescanPastItsMaxWait() {
+        XCTAssertEqual(StageManagerService.reconcileDelayMilliseconds(requested: 220, pendingMilliseconds: 0), 220)
+        XCTAssertEqual(StageManagerService.reconcileDelayMilliseconds(requested: 220, pendingMilliseconds: 400), 100)
+        XCTAssertEqual(StageManagerService.reconcileDelayMilliseconds(requested: 220, pendingMilliseconds: 600), 0)
+        XCTAssertEqual(StageManagerService.reconcileDelayMilliseconds(requested: 40, pendingMilliseconds: 100), 40)
+    }
+
     func testTuckedWindowFromAnUnpluggedDisplayComesBackOnTheMainDisplay() {
         let main = CGRect(x: 0, y: 0, width: 1440, height: 900)
         let mainVisible = CGRect(x: 0, y: 25, width: 1440, height: 875)
