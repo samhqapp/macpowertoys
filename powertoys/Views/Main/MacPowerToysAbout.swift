@@ -7,7 +7,7 @@ enum MacPowerToysAbout {
     static let info: SamAboutInfo = {
         let repository = HostAppMetadata.repository
         return SamAboutInfo(
-            tagline: "Nine small Mac utilities in one native app.",
+            tagline: "Small Mac utilities in one native app.",
             website: SamAboutLink("Website", title: "GitHub", url: repository),
             releaseNotes: SamAboutLink("Release notes", title: "Changelog", url: HostAppMetadata.releases),
             support: HostAppMetadata.contact,
