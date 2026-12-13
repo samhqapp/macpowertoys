@@ -96,14 +96,17 @@ final class LogManager {
             logs.removeFirst(logs.count - Self.maxMemoryEntries)
         }
 
-        pendingPersist.append(entry)
-        pendingPersist = Self.cappedPending(pendingPersist)
-        scheduleFlush()
-
         #if DEBUG
         let timestamp = Self.iso8601Formatter.string(from: entry.timestamp)
         print("[\(level.name.uppercased())] [\(source)] \(timestamp): \(message)")
+        #else
+        // Debug rows stay in this session only; stored ones pushed errors out of the 1000-row history.
+        guard level != .debug else { return }
         #endif
+
+        pendingPersist.append(entry)
+        pendingPersist = Self.cappedPending(pendingPersist)
+        scheduleFlush()
     }
 
     private func scheduleFlush() {
