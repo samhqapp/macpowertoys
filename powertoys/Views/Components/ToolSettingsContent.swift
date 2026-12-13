@@ -4,6 +4,8 @@ import SamUI
 /// The host owns the page, scrolling, and gutters. Each tool supplies only cards.
 struct ToolSettingsContent: View {
     let toolID: String
+    /// The sidebar page; only Window Control splits its settings into pages.
+    var pageID = ""
 
     @ViewBuilder
     var body: some View {
@@ -17,7 +19,7 @@ struct ToolSettingsContent: View {
         case "input-devices": InputDevicesSettingsContent()
         case "portman": ProPackage.gate(toolID, AnyView(PortmanSettingsView()))
         case "logs": LogsSettingsView()
-        case "stage-manager": StageManagerSettingsView()
+        case "stage-manager": StageManagerSettingsView(page: WindowControlPage(rawValue: pageID) ?? .stageManager)
         default:
             if let settings = ProPackage.settingsView(for: toolID) { settings }
             else { SamEmptyState("No settings available", systemImage: "slider.horizontal.3") }

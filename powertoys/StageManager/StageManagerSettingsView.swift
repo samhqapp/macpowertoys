@@ -2,8 +2,9 @@ import AppKit
 import SamUI
 import SwiftUI
 
-/// Main window tool page settings for Stage Manager (DESIGN.md v15 Sam UI Linear style).
+/// Main window tool page settings for Window Control, one sidebar page at a time (DESIGN.md v15 Sam UI Linear style).
 struct StageManagerSettingsView: View {
+    let page: WindowControlPage
     @State private var service = StageManagerService.shared
     @State private var settings = SettingsManager.shared
     @State private var permissions = PermissionCenter.shared
@@ -31,18 +32,23 @@ struct StageManagerSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: SamLinearMetrics.appletSectionGap) {
-                statusBanners.samLinearAppletRailIndent()
-                displaysSection
-                stripSection
-                behaviorSection
-                appRulesSection
-                shortcutsSection
-                StageWindowShortcutsSection()
+                switch page {
+                case .stageManager:
+                    statusBanners.samLinearAppletRailIndent()
+                    displaysSection
+                    behaviorSection
+                case .windowManager: StageWindowShortcutsSection()
+                case .appearance: stripSection
+                case .shortcuts: shortcutsSection
+                case .appRules: appRulesSection
+                }
             }
-            Button("Reset Window Control Settings", role: .destructive) { isConfirmingReset = true }
-                .buttonStyle(SamLinearButtonStyle(.resetBlock))
-                .padding(.top, SamLinearMetrics.appletFooterGap)
-                .samLinearAppletRailIndent()
+            if page == .stageManager {
+                Button("Reset Window Control Settings", role: .destructive) { isConfirmingReset = true }
+                    .buttonStyle(SamLinearButtonStyle(.resetBlock))
+                    .padding(.top, SamLinearMetrics.appletFooterGap)
+                    .samLinearAppletRailIndent()
+            }
         }
         .samLinearAppletRailPage()
         .transformEnvironment(\.samLinearControlLook) { if $0 == nil { $0 = .quietRaised } }
@@ -111,10 +117,11 @@ struct StageManagerSettingsView: View {
 
     private var displaysSection: some View {
         SamLinearAppletSection("Displays", systemImage: "display.2") {
-            StageDisplayMapCanvas(
+            StageDisplayMinis(
                 displays: service.displayTracker.displays,
                 config: service.config,
                 selectedDisplayID: selectedDisplayID ?? activeDisplay?.id,
+                recentApps: { id in service.recentSets(for: id).prefix(3).map(\.primaryBundleID) },
                 onSelect: { selectedDisplayID = $0 }
             )
             .padding(SamLinearMetrics.appletRowPadding)
@@ -409,103 +416,5 @@ struct StageManagerSettingsView: View {
             return url.deletingPathExtension().lastPathComponent
         }
         return bundleID
-    }
-}
-
-// MARK: - Interactive Visual Display Map
-
-private struct StageDisplayMapCanvas: View {
-    let displays: [StageConnectedDisplay]
-    let config: StageManagerConfig
-    let selectedDisplayID: StageDisplayID?
-    let onSelect: (StageDisplayID) -> Void
-
-    var body: some View {
-        GeometryReader { geo in
-            let bounds = combinedBounds
-            let insetWidth = max(1, geo.size.width - 24)
-            let insetHeight = max(1, geo.size.height - 24)
-            let scale = min(insetWidth / max(1, bounds.width), insetHeight / max(1, bounds.height))
-            let renderedWidth = bounds.width * scale
-            let renderedHeight = bounds.height * scale
-            let offsetX = (geo.size.width - renderedWidth) / 2
-            let offsetY = (geo.size.height - renderedHeight) / 2
-
-            ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(SamLinearColor.window)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .strokeBorder(SamLinearColor.line, lineWidth: 1)
-                    )
-
-                ForEach(displays) { display in
-                    let dConfig = config.displayConfig(for: display.id, name: display.name)
-                    let isSelected = display.id == selectedDisplayID
-                    let rect = CGRect(
-                        x: offsetX + (display.axFrame.minX - bounds.minX) * scale,
-                        y: offsetY + (display.axFrame.minY - bounds.minY) * scale,
-                        width: max(68, display.axFrame.width * scale - 4),
-                        height: max(48, display.axFrame.height * scale - 4)
-                    )
-
-                    Button { onSelect(display.id) } label: {
-                        displayTile(display: display, dConfig: dConfig, isSelected: isSelected)
-                            .frame(width: rect.width, height: rect.height)
-                    }
-                    .buttonStyle(.plain)
-                    .position(x: rect.midX + 2, y: rect.midY + 2)
-                }
-            }
-        }
-        .frame(height: 132)
-    }
-
-    private func displayTile(display: StageConnectedDisplay, dConfig: StageDisplayConfig, isSelected: Bool) -> some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(isSelected ? SamLinearColor.hover : SamLinearColor.fillGroup)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .strokeBorder(
-                            isSelected ? SamLinearColor.accent : (dConfig.isEnabled ? SamLinearColor.ink.opacity(0.35) : SamLinearColor.line),
-                            lineWidth: isSelected ? 1.5 : 1
-                        )
-                )
-
-            if dConfig.isEnabled {
-                HStack(spacing: 0) {
-                    if dConfig.stripEdge == .right { Spacer(minLength: 0) }
-                    VStack(spacing: 2.5) {
-                        ForEach(0..<3, id: \.self) { _ in
-                            RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                                .fill(SamLinearColor.accent.opacity(0.85))
-                                .frame(width: 6, height: 5)
-                        }
-                    }
-                    .padding(.horizontal, 5)
-                    if dConfig.stripEdge == .left { Spacer(minLength: 0) }
-                }
-            }
-
-            VStack(spacing: 2) {
-                Text(display.name)
-                    .linearText(10.5, weight: .medium, color: SamLinearColor.ink)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                Text(dConfig.isEnabled ? "Stage ON · \(dConfig.stripEdge.title)" : "Normal")
-                    .linearText(9.5, color: dConfig.isEnabled ? SamLinearColor.accent : SamLinearColor.muted)
-                    .lineLimit(1)
-            }
-            .padding(.leading, dConfig.isEnabled && dConfig.stripEdge == .left ? 16 : 6)
-            .padding(.trailing, dConfig.isEnabled && dConfig.stripEdge == .right ? 16 : 6)
-        }
-    }
-
-    private var combinedBounds: CGRect {
-        guard let first = displays.first?.axFrame else {
-            return CGRect(x: 0, y: 0, width: 1920, height: 1080)
-        }
-        return displays.dropFirst().reduce(first) { $0.union($1.axFrame) }
     }
 }

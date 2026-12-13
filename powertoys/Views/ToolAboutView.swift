@@ -10,36 +10,40 @@ enum MainToolTab: String {
     }
 }
 
-/// A tool pane: the editorial header, the menu-bar placement, the tool's inline settings, then How to use at the bottom.
+/// A tool pane showing the sidebar's current page: one settings page, or Overview (the editorial header, the
+/// menu-bar placement, then How to use).
 struct ToolAboutView: View {
     let toolId: String
     @AppStorage private var storedTab: String
+    @AppStorage private var storedPage: String
     @State private var guideOpen = false
     private static let guideAnchor = "guide"
 
     init(toolId: String) {
         self.toolId = toolId
         _storedTab = AppStorage(wrappedValue: MainToolTab.settings.rawValue, MainToolTab.storageKey(for: toolId))
+        _storedPage = AppStorage(wrappedValue: "", ToolPages.storageKey(for: toolId))
     }
 
     var body: some View {
         if let tool = ToolRegistry.tool(for: toolId) {
+            let page = ToolPages.page(storedPage, for: tool.id)
             ScrollViewReader { proxy in
-                SamLinearEditorialBody {
-                    header(tool)
-                    if let menuTool = IndividualMenuBarTool(rawValue: tool.id) {
-                        SamLinearAppletGroup { MainMenuBarPlacement(tool: menuTool) }
-                    }
-                    ToolSettingsContent(toolID: tool.id)
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
-                } footer: {
-                    if !tool.manual.isEmpty {
-                        ToolHowToUse(manual: tool.manual, isExpanded: $guideOpen).id(Self.guideAnchor)
+                Group {
+                    if page == ToolPages.overview {
+                        overview(tool)
+                    } else {
+                        SamLinearEditorialBody {
+                            ToolSettingsContent(toolID: tool.id, pageID: page.id)
+                                .frame(maxWidth: .infinity, alignment: .topLeading)
+                        }
                     }
                 }
+                .id(page.id)
                 .onChange(of: storedTab, initial: true) { _, value in
                     guard MainToolTab(rawValue: value) != .settings else { return }
                     if MainToolTab(rawValue: value) == .guide {
+                        storedPage = ToolPages.overview.id
                         guideOpen = true
                         DispatchQueue.main.async { proxy.scrollTo(Self.guideAnchor, anchor: .top) }
                     }
@@ -50,6 +54,19 @@ struct ToolAboutView: View {
         } else {
             SamEmptyState("Unknown tool", systemImage: "questionmark.circle",
                               caption: "This tool is no longer installed.")
+        }
+    }
+
+    private func overview(_ tool: any Tool) -> some View {
+        SamLinearEditorialBody {
+            header(tool)
+            if let menuTool = IndividualMenuBarTool(rawValue: tool.id) {
+                SamLinearAppletGroup { MainMenuBarPlacement(tool: menuTool) }
+            }
+        } footer: {
+            if !tool.manual.isEmpty {
+                ToolHowToUse(manual: tool.manual, isExpanded: $guideOpen).id(Self.guideAnchor)
+            }
         }
     }
 
