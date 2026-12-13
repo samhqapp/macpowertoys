@@ -83,6 +83,7 @@ struct MacTweaksSettingsContent: View {
     var body: some View {
         VStack(spacing: SamLinearMetrics.appletSectionGap) {
             VStack(spacing: SamLinearMetrics.appletSectionGap) {
+                inputSection
                 SamLinearAppletSection("Window") {
                     ForEach(Self.preferences, id: \.item.id) { preference in
                         if isLoaded {
@@ -112,7 +113,7 @@ struct MacTweaksSettingsContent: View {
                 SamLinearAppletSection("Safety") {
                     SamLinearAppletRow("Keep original values", value: "On", systemImage: "clock.arrow.circlepath")
                     SamLinearAppletRow("Managed preferences", value: "Protected", systemImage: "building.columns")
-                    SamLinearAppletRow("Changes made elsewhere", value: "Protected", systemImage: "lock")
+                    SamLinearAppletRow("Changes made elsewhere", value: "Shown", systemImage: "eye")
                 }
             }
             Button("Review changes") {
@@ -127,6 +128,14 @@ struct MacTweaksSettingsContent: View {
         .task(id: revision) { await reloadPreferences() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             revision += 1
+        }
+        .onReceive(NotificationCenter.default.publisher(for: TweakPreferenceStore.didChange)) { _ in revision &+= 1 }
+    }
+
+    private var inputSection: some View {
+        SamLinearAppletSection("Input") {
+            SamLinearAppletRow("Mic Lock", systemImage: "mic") { MicLockToggle() }
+            .help(TweakSearch.micLock.summary)
         }
     }
 
@@ -154,7 +163,7 @@ struct MacTweaksSettingsContent: View {
 
 struct MacTweaksWindowView: View {
     @State private var search = ""
-    @State private var selectedPage = "dock"
+    @AppStorage("macTweaks.page") private var selectedPage = "dock"
     @State private var preferenceRevision = 0
     @State private var preferenceSelections: [String: Int] = [:]
     @State private var modifiedIdentities: Set<String> = []
@@ -228,6 +237,7 @@ struct MacTweaksWindowView: View {
             }
         }
         .task(id: preferenceRevision) { await reloadPreferenceState() }
+        .onReceive(NotificationCenter.default.publisher(for: TweakPreferenceStore.didChange)) { _ in preferenceRevision &+= 1 }
         #if MPT_DEMO
         .onReceive(NotificationCenter.default.publisher(for: DemoMacTweaks.didChange)) { _ in preferenceRevision &+= 1 }
         #endif
@@ -354,12 +364,7 @@ struct MacTweaksWindowView: View {
     private var inputPage: some View {
         VStack(spacing: MacTweaksLayout.panelGap) {
             SamLinearAppletGroup {
-                MacTweaksInlineRow("Mic Lock") {
-                    Toggle("Mic Lock", isOn: Binding(get: { micLock.isEnabled }, set: micLock.setEnabled))
-                        .labelsHidden().toggleStyle(SamLinearSwitchStyle())
-                        .accessibilityLabel("Mic Lock")
-                        .accessibilityIdentifier("mac-tweaks.mic-lock.enabled")
-                }
+                MacTweaksInlineRow("Mic Lock") { MicLockToggle(accessibilityIdentifier: "mac-tweaks.mic-lock.enabled") }
             }
             VStack(spacing: MacTweaksLayout.panelGap) {
                 MacTweaksPanel("Input priority", glyph: .priority) {
@@ -413,9 +418,9 @@ struct MacTweaksWindowView: View {
         MacTweaksPanel("Power preferences", glyph: .power) {
             MacTweaksInlineRow("Keep this Mac awake", separator: true) {
                 Toggle("Keep this Mac awake", isOn: Binding(
-                    get: { awake.configuration.mode != .passive },
+                    get: { awakeToolEnabled && awake.configuration.mode != .passive },
                     set: { enabled in
-                        setAwakeMode(enabled ? .indefinite : .passive)
+                        awake.setMode(enabled ? .indefinite : .passive)
                     }
                 )).labelsHidden().toggleStyle(SamLinearSwitchStyle())
                     .accessibilityLabel("Keep this Mac awake")
@@ -432,6 +437,8 @@ struct MacTweaksWindowView: View {
                     .lineLimit(1)
             }
         }
+        .disabled(!awakeToolEnabled)
+        .help(awakeToolEnabled ? "" : Self.awakeOffHint)
     }
 
     private func genericPage(_ category: MacTweaksCategory) -> some View {
@@ -463,19 +470,17 @@ struct MacTweaksWindowView: View {
         let category = category(for: item)
         MacTweaksPanel(item.title, glyph: category.glyph) {
             if item.id == "mic-lock" {
-                MacTweaksInlineRow("Enabled") {
-                    Toggle("Mic Lock", isOn: Binding(get: { micLock.isEnabled }, set: micLock.setEnabled))
-                        .labelsHidden().toggleStyle(SamLinearSwitchStyle())
-                        .accessibilityLabel("Mic Lock")
-                }
+                MacTweaksInlineRow("Enabled") { MicLockToggle() }
             } else if item.id == "helper.keep-awake" {
                 MacTweaksInlineRow("Keep this Mac awake") {
                     Toggle("Keep this Mac awake", isOn: Binding(
-                        get: { awake.configuration.mode != .passive },
-                        set: { setAwakeMode($0 ? .indefinite : .passive) }
+                        get: { awakeToolEnabled && awake.configuration.mode != .passive },
+                        set: { awake.setMode($0 ? .indefinite : .passive) }
                     )).labelsHidden().toggleStyle(SamLinearSwitchStyle())
                         .accessibilityLabel("Keep this Mac awake")
+                        .disabled(!awakeToolEnabled)
                 }
+                .help(awakeToolEnabled ? "" : Self.awakeOffHint)
             } else {
                 preferenceRows(item)
             }
@@ -733,6 +738,8 @@ struct MacTweaksWindowView: View {
     private func showNotice(_ newNotice: MacTweaksNotice) {
         noticeTask?.cancel()
         notice = newNotice
+        // A restart action or an error stays until it is dismissed or replaced.
+        guard newNotice.actionTitle == nil, !newNotice.isError else { return }
         noticeTask = Task { @MainActor in
             do { try await Task.sleep(for: .seconds(4)) } catch { return }
             notice = nil
@@ -863,7 +870,7 @@ struct MacTweaksWindowView: View {
             .accessibilityValue("\(Int(meter.level * 100)) percent")
             Group {
                 if meter.permission == .authorized {
-                    MacTweaksBorderedButton(meter.level > 0 ? "Live" : "Test") { meter.start() }
+                    MacTweaksBorderedButton(meter.isRunning ? "Live" : "Test") { meter.start() }
                 } else if meter.permission == .notDetermined {
                     MacTweaksBorderedButton("Test") { Task { await meter.requestAndStart() } }
                 } else {
@@ -890,10 +897,10 @@ struct MacTweaksWindowView: View {
                 get: { mode },
                 set: {
                     switch $0 {
-                    case .off: setAwakeMode(.passive)
-                    case .indefinite: setAwakeMode(.indefinite)
-                    case .thirtyMinutes: setAwakeMode(.timed, duration: 1_800)
-                    case .oneHour: setAwakeMode(.timed, duration: 3_600)
+                    case .off: awake.setMode(.passive)
+                    case .indefinite: awake.setMode(.indefinite)
+                    case .thirtyMinutes: awake.setMode(.timed, duration: 1_800)
+                    case .oneHour: awake.setMode(.timed, duration: 3_600)
                     case .custom: break
                     }
                 }
@@ -913,19 +920,20 @@ struct MacTweaksWindowView: View {
     }
 
     private var awakeStatusText: String {
-        awake.assertionError ?? (awake.isActive ? awake.statusText : "Inactive")
+        guard awakeToolEnabled else { return "Awake is off" }
+        return awake.assertionError ?? (awake.isActive ? awake.statusText : "Inactive")
     }
 
-    private func setAwakeMode(_ mode: AwakeMode, duration: TimeInterval? = nil) {
-        if mode != .passive { SettingsManager.shared.setToolEnabled(true, for: "awake") }
-        awake.setMode(mode, duration: duration)
-    }
+    private var awakeToolEnabled: Bool { SettingsManager.shared.isToolEnabled("awake") }
+    private static let awakeOffHint = "Turn on Awake in MacPowerToys to use this."
 
     private func syncInputMonitoring() {
+        let wasRunning = meter.isRunning
         meter.stop()
         guard selectedPage == "input", !isSearching, isWindowVisible else { return }
         meter.refreshPermission()
-        if meter.permission == .authorized { meter.start() }
+        // Only Test turns the microphone on; a running meter moves to the new input after a switch.
+        if wasRunning { meter.start() }
     }
 
     private func setOpenAtLogin(_ enabled: Bool) {
@@ -994,6 +1002,18 @@ private struct MacTweaksInlineRow<Control: View>: View {
     }
     var body: some View {
         SamLinearAppletRow(title) { control }
+    }
+}
+
+private struct MicLockToggle: View {
+    var accessibilityIdentifier = ""
+    private var micLock: MicLockService { .shared }
+
+    var body: some View {
+        Toggle("Mic Lock", isOn: Binding(get: { micLock.isEnabled }, set: micLock.setEnabled))
+            .labelsHidden().toggleStyle(SamLinearSwitchStyle())
+            .accessibilityLabel("Mic Lock")
+            .accessibilityIdentifier(accessibilityIdentifier)
     }
 }
 

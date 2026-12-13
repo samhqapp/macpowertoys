@@ -108,8 +108,8 @@ enum TweakPreferences {
         ]
         case "windows.scroll-animation": return [.flag("Page-scroll animation", global, "NSScrollAnimationEnabled", default: true)]
         case "menubar.spacing": return [
-            points("Item spacing", global, "NSStatusItemSpacing", [2, 4, 6, 8, 10, 12, 14, 16], default: "Always"),
-            points("Selection padding", global, "NSStatusItemSelectionPadding", [2, 4, 6, 8, 10, 12, 14, 16], default: "Always")
+            points("Item spacing", global, "NSStatusItemSpacing", [2, 4, 6, 8, 10, 12, 14, 16], default: "System"),
+            points("Selection padding", global, "NSStatusItemSelectionPadding", [2, 4, 6, 8, 10, 12, 14, 16], default: "System")
         ]
         case "screenshots.format": return [.init(label: "Image format", domain: capture, key: "type",
                                                   choices: ["png", "jpg", "pdf", "tiff"].map { .init(label: $0.uppercased(), value: $0) },
@@ -159,7 +159,6 @@ enum TweakPreferences {
 
 enum TweakPreferenceError: LocalizedError {
     case managed(String)
-    case changedElsewhere(String)
     case writeFailed(String)
     case invalidSelection
     case screenshotConflict
@@ -168,7 +167,6 @@ enum TweakPreferenceError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .managed(let key): "\(key) is managed by your Mac's administrator."
-        case .changedElsewhere(let key): "\(key) changed outside Mac Tweaks. Review its current value before changing it."
         case .writeFailed(let domain): "Could not save preferences in \(domain). Try again after checking file permissions."
         case .invalidSelection: "Choose a valid setting before applying."
         case .screenshotConflict: "Turn off the floating thumbnail in Screenshot before selecting PDF on Tahoe."
@@ -179,6 +177,7 @@ enum TweakPreferenceError: LocalizedError {
 
 nonisolated final class TweakPreferenceStore {
     static let shared = TweakPreferenceStore()
+    static let didChange = Notification.Name("TweakPreferenceStore.didChange")
 
     private struct StoredValue: Codable, Equatable {
         let data: Data?
@@ -295,9 +294,6 @@ nonisolated final class TweakPreferenceStore {
             }
             let current = value(for: field)
             let currentData = current.flatMap(archive)
-            if let previous = next[field.identity], previous.lastWritten != currentData {
-                throw TweakPreferenceError.changedElsewhere(field.key)
-            }
             let chosen: Any? = selection == -1 ? nil : field.choices[selection].value
             let chosenData = chosen.flatMap(archive)
             guard chosenData != currentData else { continue }
@@ -326,6 +322,7 @@ nonisolated final class TweakPreferenceStore {
             }
             try persist(committed)
             records = committed
+            NotificationCenter.default.post(name: Self.didChange, object: self)
         } catch {
             for (field, oldValue) in before { set(oldValue, for: field) }
             do {
@@ -362,9 +359,6 @@ nonisolated final class TweakPreferenceStore {
             if defaults.objectIsForced(forKey: field.key, inDomain: field.domain) {
                 throw TweakPreferenceError.managed(field.key)
             }
-            guard record == nil || record?.lastWritten == currentData else {
-                throw TweakPreferenceError.changedElsewhere(field.key)
-            }
             before.append((field, current))
             writes.append((field, record?.original.flatMap(Self.unarchive)))
             cleared.append(field.identity)
@@ -377,6 +371,7 @@ nonisolated final class TweakPreferenceStore {
             for identity in cleared { next.removeValue(forKey: identity) }
             try persist(next)
             records = next
+            NotificationCenter.default.post(name: Self.didChange, object: self)
         } catch {
             for (field, previous) in before { set(previous, for: field) }
             try? synchronizeAndCheck(before)

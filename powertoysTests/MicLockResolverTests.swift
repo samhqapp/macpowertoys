@@ -14,7 +14,7 @@ final class MicLockResolverTests: XCTestCase {
         XCTAssertNil(MicLockService.resolvedInput(savedUIDs: [], devices: [headset]))
     }
 
-    func testReenforceGuardSkipsOnlyARecentWriteOfTheSameTarget() {
+    func testReenforceGuardSkipsOnlyARecentWriteOfTheSameTarget() throws {
         let written = Date(timeIntervalSinceReferenceDate: 1_000)
         let lastWrite = (uid: "usb", date: written)
 
@@ -22,5 +22,12 @@ final class MicLockResolverTests: XCTestCase {
         XCTAssertFalse(MicLockService.isRecentWrite(of: "usb", lastWrite: lastWrite, now: written.addingTimeInterval(2)))
         XCTAssertFalse(MicLockService.isRecentWrite(of: "internal", lastWrite: lastWrite, now: written.addingTimeInterval(0.1)))
         XCTAssertFalse(MicLockService.isRecentWrite(of: "usb", lastWrite: nil, now: written))
+
+        let firstFight = try XCTUnwrap(MicLockService.retryDelay(after: written, lastWriteWasRetry: false, now: written.addingTimeInterval(0.5)))
+        XCTAssertEqual(firstFight, 1.5, accuracy: 0.001)
+        XCTAssertEqual(MicLockService.retryDelay(after: written, lastWriteWasRetry: false, now: written.addingTimeInterval(3)), 0)
+        XCTAssertNil(MicLockService.retryDelay(after: written, lastWriteWasRetry: true, now: written.addingTimeInterval(0.5)),
+                     "A second fight right after the retry must not retry again")
+        XCTAssertNil(MicLockService.retryDelay(after: nil, lastWriteWasRetry: false, now: written))
     }
 }
