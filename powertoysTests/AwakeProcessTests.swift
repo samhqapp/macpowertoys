@@ -82,4 +82,18 @@ final class AwakeProcessTests: XCTestCase {
         XCTAssertEqual(service.configuration.mode, mode)
         XCTAssertEqual(service.assertionOwnerCount, assertions)
     }
+
+    func testInvalidURLValuesChangeNothing() {
+        let service = AwakeService.shared
+        let configuration = service.configuration
+        let error = service.assertionError
+        for seconds in ["0", "-5", "nan", "1e300", "soon"] {
+            service.handle(.awakeTimed, parameters: ["seconds": seconds], toolEnabled: true)
+        }
+        for date in ["2000-01-01T00:00:00Z", "tomorrow"] {
+            service.handle(.awakeUntil, parameters: ["date": date], toolEnabled: true)
+        }
+        XCTAssertEqual(service.configuration, configuration)
+        XCTAssertEqual(service.assertionError, error, "Bad URL input must not raise the shared error banner.")
+    }
 }

@@ -8,7 +8,6 @@ import Observation
 final class AwakeService {
     static let shared = AwakeService()
     static weak var current: AwakeService?
-    private static let iso8601Formatter = ISO8601DateFormatter()
 
     private(set) var configuration: AwakeConfiguration
     private(set) var remaining: TimeInterval?
@@ -84,7 +83,7 @@ final class AwakeService {
         case .timed:
             let requestedSeconds = duration ?? configuration.intervalSeconds
             guard Self.isValidDuration(requestedSeconds) else {
-                assertionError = "Enter a valid duration."
+                LogManager.shared.warning("Ignored an invalid Awake duration.", source: "Awake")
                 return
             }
             let seconds = max(1, requestedSeconds)
@@ -270,14 +269,18 @@ final class AwakeService {
     func handle(_ action: ToolActionID, parameters: [String: String], toolEnabled: Bool? = nil) {
         // A disabled Awake must never hold a power assertion, whatever URL or Raycast asks.
         guard toolEnabled ?? SettingsManager.shared.isToolEnabled("awake") else { return }
+        let seconds = action == .awakeTimed ? parameters["seconds"] : nil
+        let date = action == .awakeUntil ? parameters["date"] : nil
+        // URL values get the command line's checks, so bad input changes nothing and shows no error.
+        guard DeepLinkHandler.awakeArgumentsAreValid(timeLimit: seconds, expireAt: date, displayOn: nil) else {
+            LogManager.shared.warning("Ignored \(action.rawValue) with an invalid time or date.", source: "Awake")
+            return
+        }
         switch action {
         case .awakeToggle: toggle()
         case .awakeIndefinite: setMode(.indefinite)
-        case .awakeTimed:
-            setMode(.timed, duration: parameters["seconds"].flatMap(TimeInterval.init) ?? 1800)
-        case .awakeUntil:
-            let date = parameters["date"].flatMap(Self.iso8601Formatter.date(from:))
-            setMode(.until, until: date)
+        case .awakeTimed: setMode(.timed, duration: seconds.flatMap(TimeInterval.init) ?? 1800)
+        case .awakeUntil: setMode(.until, until: date.flatMap(DeepLinkHandler.parseDate))
         default: break
         }
     }
