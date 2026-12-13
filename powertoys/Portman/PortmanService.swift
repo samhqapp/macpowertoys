@@ -1,6 +1,7 @@
 import AppKit
 import Darwin
 import Foundation
+import Network
 import Observation
 import os
 
@@ -150,8 +151,9 @@ nonisolated enum PortmanCleanupPolicy {
     ) -> Bool {
         guard mode != .off, port.canStop, !highUsage else { return false }
         if includeDeletedFolders, let folder, deleted(folder) { return true }
+        guard !port.hasConnections else { return false }
         if port.isLongRunning(at: now, days: runningDays) { return true }
-        guard !port.hasConnections, let lastConnectionAt else { return false }
+        guard let lastConnectionAt else { return false }
         return now.timeIntervalSince(lastConnectionAt) >= idleHours * 3_600
     }
 
@@ -168,7 +170,7 @@ nonisolated enum PortmanCleanupPolicy {
     }
 
     private static func deleted(_ folder: String) -> Bool {
-        if folder.hasSuffix(" (deleted)") { return true }
+        if folder == PortmanScanner.deletedFolder || folder.hasSuffix(" (deleted)") { return true }
         var info = stat()
         return Darwin.lstat(folder, &info) != 0 && (errno == ENOENT || errno == ENOTDIR)
     }
@@ -320,6 +322,16 @@ nonisolated enum PortmanScanner {
         return String(decoding: data, as: UTF8.self)
     }
 
+    /// ps etime ("[[dd-]hh:]mm:ss") in the Forward host wording ("5 d"); text it cannot read stays as is.
+    static func uptimeText(elapsed: String) -> String {
+        let dayParts = elapsed.split(separator: "-", omittingEmptySubsequences: false)
+        let clockParts = dayParts.last?.split(separator: ":", omittingEmptySubsequences: false) ?? []
+        let clock = clockParts.compactMap { Int($0) }
+        guard dayParts.count <= 2, (2...3).contains(clockParts.count), clock.count == clockParts.count,
+              let days = dayParts.count == 2 ? Int(dayParts[0]) : 0 else { return elapsed }
+        return PortmanServerSample.duration(TimeInterval(days * 86_400 + clock.reduce(0) { $0 * 60 + $1 }))
+    }
+
     static func parseLocal(
         _ lsof: String, _ ps: String,
         identities: [Int32: (UInt64, UInt32)] = [:],
@@ -331,7 +343,7 @@ nonisolated enum PortmanScanner {
             let fields = line.split(maxSplits: 4, whereSeparator: \.isWhitespace)
             guard fields.count == 5, let pid = Int32(fields[0]),
                   let rss = Int64(fields[1]), let cpu = Double(fields[2]) else { continue }
-            details[pid] = (rss * 1024, cpu, String(fields[3]), String(fields[4]))
+            details[pid] = (rss * 1024, cpu, uptimeText(elapsed: String(fields[3])), String(fields[4]))
         }
         var pid: Int32?
         var command = ""
@@ -587,6 +599,11 @@ nonisolated enum PortmanScanner {
             : ["-o", "BatchMode=yes"]
     }
 
+    /// A saved host's own SSH port (from a migrated profile); nil keeps the ssh config port.
+    static func portArguments(_ sshPort: UInt16?) -> [String] {
+        sshPort.map { ["-p", String($0)] } ?? []
+    }
+
     static func passwordAvailable(in message: String) -> Bool {
         let output = message.lowercased()
         return output.contains("permission denied")
@@ -603,8 +620,8 @@ nonisolated enum PortmanScanner {
             + "printf '\\nMPT_SYSTEMD\\n'; "
             + "LC_ALL=C systemctl list-sockets --all --no-legend --no-pager --plain 2>/dev/null || true"
 
-    static func remotePorts(host: String, password: String? = nil,
-                            configurationFile: URL? = nil) async throws -> [PortmanRemotePort] {
+    static func remotePorts(host: String, password: String? = nil, configurationFile: URL? = nil,
+                            sshPort: UInt16? = nil) async throws -> [PortmanRemotePort] {
         guard PortmanSSHHost.isValid(host) else {
             throw NSError(domain: "Portman", code: 1,
                           userInfo: [NSLocalizedDescriptionKey: "Enter a valid SSH host or alias."])
@@ -615,7 +632,7 @@ nonisolated enum PortmanScanner {
         defer { delivery?.cancel(); channel?.cleanup() }
         let result = try await SSHProcessRunner.run(
             executableURL: URL(fileURLWithPath: "/usr/bin/ssh"),
-            arguments: configArguments + authenticationArguments(password: password != nil)
+            arguments: configArguments + authenticationArguments(password: password != nil) + portArguments(sshPort)
                 + ["-o", "ConnectTimeout=5",
                         "-o", "StrictHostKeyChecking=accept-new", "-T", "--", host, remoteScanCommand],
             environment: channel?.environment ?? ProcessInfo.processInfo.environment,
@@ -668,8 +685,8 @@ nonisolated enum PortmanScanner {
         return ports
     }
 
-    static func remoteProcessDetails(host: String, pid: Int32?, port: UInt16,
-                                     password: String? = nil) async throws -> (command: String?, container: String?) {
+    static func remoteProcessDetails(host: String, pid: Int32?, port: UInt16, password: String? = nil,
+                                     sshPort: UInt16? = nil) async throws -> (command: String?, container: String?) {
         guard PortmanSSHHost.isValid(host) else { return (nil, nil) }
         let processCommand = pid.map { "LC_ALL=C ps -p \($0) -o args= 2>/dev/null" } ?? ":"
         let command = processCommand
@@ -679,7 +696,7 @@ nonisolated enum PortmanScanner {
         defer { delivery?.cancel(); channel?.cleanup() }
         let result = try await SSHProcessRunner.run(
             executableURL: URL(fileURLWithPath: "/usr/bin/ssh"),
-            arguments: authenticationArguments(password: password != nil)
+            arguments: authenticationArguments(password: password != nil) + portArguments(sshPort)
                 + ["-o", "ConnectTimeout=5",
                         "-o", "StrictHostKeyChecking=accept-new", "-T", "--", host,
                         command],
@@ -714,11 +731,21 @@ nonisolated enum PortmanScanner {
             .contains { $0.first == "n" && $0.hasSuffix(":\(localPort)") }
     }
 
+    static let deletedFolder = "(deleted)"
+
+    /// lsof prints its error text ("cwd|rtd info error: …") in the n field when it cannot read the folder;
+    /// a removed folder becomes `deletedFolder` so cleanup still suggests its server.
+    static func workingFolder(lsofOutput output: String) -> String? {
+        guard let line = output.split(whereSeparator: \.isNewline).first(where: { $0.first == "n" }) else { return nil }
+        let folder = String(line.dropFirst())
+        if folder.hasPrefix("/") { return folder }
+        return folder.contains("No such file or directory") ? deletedFolder : nil
+    }
+
     static func metadata(pid: Int32) -> PortmanMetadata? {
         guard let output = try? run("/usr/sbin/lsof", ["-a", "-p", String(pid), "-d", "cwd", "-Fn"]),
-              let folder = output.split(whereSeparator: \.isNewline)
-                .first(where: { $0.first == "n" }).map({ String($0.dropFirst()) }),
-              !folder.isEmpty else { return nil }
+              let folder = workingFolder(lsofOutput: output) else { return nil }
+        if folder == deletedFolder { return PortmanMetadata(folder: folder, project: "", branch: nil, root: nil) }
         let project = (try? run("/usr/bin/git", ["-C", folder, "rev-parse", "--show-toplevel"]))?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let branch = (try? run("/usr/bin/git", ["-C", folder, "branch", "--show-current"]))?
@@ -734,19 +761,37 @@ nonisolated enum PortmanScanner {
 
     static func tunnelArguments(
         host: String, remotePort: UInt16, localPort: UInt16,
-        password: Bool = false, configurationFile: URL? = nil
+        password: Bool = false, configurationFile: URL? = nil, sshPort: UInt16? = nil
     ) throws -> [String] {
         guard PortmanSSHHost.isValid(host), remotePort > 0, localPort > 0 else {
             throw NSError(domain: "Portman", code: 2,
                           userInfo: [NSLocalizedDescriptionKey: "Choose a valid SSH host and ports."])
         }
         return (configurationFile.map { ["-F", $0.path] } ?? [])
-            + authenticationArguments(password: password)
-            + ["-o", "ConnectTimeout=5",
-                "-o", "ExitOnForwardFailure=yes",
-                "-o", "StrictHostKeyChecking=accept-new", "-o", "ServerAliveInterval=15",
-                "-o", "ServerAliveCountMax=2", "-N", "-L",
-                "127.0.0.1:\(localPort):localhost:\(remotePort)", "--", host]
+            + authenticationArguments(password: password) + portArguments(sshPort)
+            + tunnelOptions + ["127.0.0.1:\(localPort):localhost:\(remotePort)", "--", host]
+    }
+
+    static let tunnelOptions = ["-o", "ConnectTimeout=5", "-o", "ExitOnForwardFailure=yes",
+                                "-o", "StrictHostKeyChecking=accept-new", "-o", "ServerAliveInterval=15",
+                                "-o", "ServerAliveCountMax=2", "-N", "-L"]
+
+    /// Tunnels a crashed or force-quit Portman left behind: own user, adopted by launchd, Portman's exact ssh options.
+    /// A running app's tunnels keep it as their parent, so they never match.
+    static func orphanTunnelPIDs(psOutput: String, userID: UInt32) -> [Int32] {
+        let form = " " + tunnelOptions.joined(separator: " ") + " 127.0.0.1:"
+        return psOutput.split(whereSeparator: \.isNewline).compactMap { line in
+            let fields = line.split(maxSplits: 3, whereSeparator: \.isWhitespace)
+            guard fields.count == 4, let pid = Int32(fields[0]), fields[1] == "1", UInt32(fields[2]) == userID,
+                  fields[3].hasPrefix("/usr/bin/ssh "), fields[3].contains(form) else { return nil }
+            return pid
+        }
+    }
+
+    /// Frees the local ports those tunnels still hold, so saved forwards can start again.
+    static func stopOrphanTunnels() {
+        guard let output = try? run("/bin/ps", ["-axww", "-o", "pid=,ppid=,uid=,args="]) else { return }
+        for pid in orphanTunnelPIDs(psOutput: output, userID: geteuid()) { _ = kill(pid, SIGTERM) }
     }
 }
 
@@ -770,6 +815,8 @@ final class PortmanService {
     var controlError: String?
     var forwardingError: String?
     var isLoadingRemote = false
+    /// SSH passwords typed this session, per host. Memory only, so a re-forward after the panel closes need not ask.
+    @ObservationIgnored var sshPasswords: [String: String] = [:]
 
     private var monitoringCount = 0
     private var monitoringTask: Task<Void, Never>?
@@ -781,6 +828,12 @@ final class PortmanService {
     private var handledCleanupProcessIDs = Set<String>()
     private var lastCleanupMode: PortmanCleanupMode?
     private var metadataCheckedIDs = Set<String>()
+    @ObservationIgnored private var reconnectTask: Task<Void, Never>?
+    @ObservationIgnored private var wakeObserver: NSObjectProtocol?
+    @ObservationIgnored private var pathMonitor: NWPathMonitor?
+    /// Passes on the server monitor's fast backoff (2, 4, 8, 16, 30, 30 s): longer than ssh's keepalive needs to
+    /// notice a connection that died during sleep or a network change.
+    static let reconnectPasses = 6
 
     func beginMonitoring() {
         monitoringCount += 1
@@ -997,7 +1050,8 @@ final class PortmanService {
         isLoadingRemote = true
         do {
             let ports = try await PortmanScanner.remotePorts(
-                host: host, password: password, configurationFile: configurationFile
+                host: host, password: password, configurationFile: configurationFile,
+                sshPort: PortmanHostList.shared.host(host)?.port
             )
             guard remoteRequestID == requestID else { return }
             remotePorts = ports.map(\.port)
@@ -1029,7 +1083,8 @@ final class PortmanService {
         guard let detail = remoteDetails[port], detail.command == nil,
               detail.pid != nil else { return }
         let process = try? await PortmanScanner.remoteProcessDetails(
-            host: host, pid: detail.pid, port: port, password: password
+            host: host, pid: detail.pid, port: port, password: password,
+            sshPort: PortmanHostList.shared.host(host)?.port
         )
         guard !Task.isCancelled, remoteDetails[port]?.pid == detail.pid else { return }
         remoteDetails[port]?.command = process?.command
@@ -1044,7 +1099,8 @@ final class PortmanService {
         do {
             arguments = try PortmanScanner.tunnelArguments(
                 host: host, remotePort: remotePort, localPort: localPort,
-                password: password != nil, configurationFile: configurationFile
+                password: password != nil, configurationFile: configurationFile,
+                sshPort: PortmanHostList.shared.host(host)?.port
             )
         }
         catch { forwardingError = error.localizedDescription; return false }
@@ -1203,6 +1259,62 @@ final class PortmanService {
         processes.removeAll()
         tunnels.removeAll()
         NotificationCenter.default.post(name: .portmanSnapshotChanged, object: nil)
+    }
+
+    /// Called when the status item starts: starts saved forwards, and brings dropped ones back after wake or a
+    /// network change.
+    func startSavedForwards() {
+        if DemoMode.blocks("portman.forward") { return }
+        guard wakeObserver == nil, ProPackage.allows("portman") else { return }
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.reconnectSavedForwards() } }
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] path in
+            guard path.status == .satisfied else { return }
+            MainActor.assumeIsolated { self?.reconnectSavedForwards() }
+        }
+        monitor.start(queue: .main)
+        pathMonitor = monitor
+        Task {
+            await Task.detached(priority: .utility) { PortmanScanner.stopOrphanTunnels() }.value
+            guard wakeObserver != nil else { return }
+            reconnectSavedForwards(startingStopped: true)
+        }
+    }
+
+    func endSavedForwards() {
+        if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
+        wakeObserver = nil
+        pathMonitor?.cancel()
+        pathMonitor = nil
+        reconnectTask?.cancel()
+        reconnectTask = nil
+    }
+
+    private func reconnectSavedForwards(startingStopped: Bool = false) {
+        reconnectTask?.cancel()
+        reconnectPass(startingStopped: startingStopped)
+        reconnectTask = Task { [weak self] in
+            for pass in 0..<Self.reconnectPasses {
+                guard let delay = PortmanServerMonitor.interval(.fast, failures: pass) else { return }
+                try? await Task.sleep(for: .seconds(delay))
+                guard !Task.isCancelled else { return }
+                self?.reconnectPass(startingStopped: false)
+            }
+        }
+    }
+
+    private func reconnectPass(startingStopped: Bool) {
+        let shownError = forwardingError
+        let steps = PortmanForwardRetry.reconnect(
+            groups: PortmanForwardTree.groups(hosts: PortmanHostList.shared.hosts, tunnels: tunnels),
+            startingStopped: startingStopped)
+        PortmanForwardRetry.run(steps, stop: { stopTunnel($0) }, forward: { host, remotePort, localPort in
+            forward(host: host, remotePort: remotePort, localPort: localPort, password: sshPasswords[host])
+        }, askPassword: { _ in })
+        // A background pass leaves the panel's error line as the person last saw it.
+        forwardingError = shownError
     }
 
     private func tunnelEnded(id: UUID, status: Int32, message: String) {
