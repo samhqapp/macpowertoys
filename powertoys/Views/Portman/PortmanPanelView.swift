@@ -202,8 +202,6 @@ struct PortmanPanelView: View {
     @State private var remoteScanTask: Task<Void, Never>?
     @State private var remoteDetailTask: Task<Void, Never>?
     @State private var refreshTask: Task<Void, Never>?
-    @State private var sshPassword: String?
-    @State private var sshPasswordHost = ""
     @State private var passwordPromptHost: String?
     @State private var passwordPromptError: String?
     @State private var retryAfterPassword: PortmanTunnel?
@@ -424,7 +422,6 @@ struct PortmanPanelView: View {
             scanSheetHost = nil
             pendingScanHost = nil
             if addStep == .setup { addStep = .pick }
-            sshPassword = nil
             passwordPromptHost = nil
             retryAfterPassword = nil
         }
@@ -448,7 +445,6 @@ struct PortmanPanelView: View {
                 lastSelectedRemotePort = nil
                 localPortInputs = [:]
                 manualPort = ""
-                sshPassword = nil
                 expandedRemotePort = nil
                 passwordPromptHost = nil
                 retryAfterPassword = nil
@@ -463,7 +459,6 @@ struct PortmanPanelView: View {
             lastSelectedRemotePort = nil
             localPortInputs = [:]
             service.forwardingError = nil
-            sshPassword = nil
             expandedRemotePort = nil
             if pendingScanHost == host {
                 pendingScanHost = nil
@@ -1150,8 +1145,7 @@ struct PortmanPanelView: View {
         let steps = child.map { PortmanForwardRetry.plan(host: destination, child: $0).map { [$0] } ?? [] }
             ?? PortmanForwardRetry.plan(group: group)
         PortmanForwardRetry.run(steps, stop: { service.stopTunnel($0) }, forward: { host, remote, local in
-            service.forward(host: host, remotePort: remote, localPort: local,
-                            password: sshPasswordHost == host ? sshPassword : nil)
+            service.forward(host: host, remotePort: remote, localPort: local, password: service.sshPasswords[host])
         }, askPassword: { id in
             guard let tunnel = service.tunnels.first(where: { $0.id == id }) else { return }
             retryAfterPassword = tunnel
@@ -1198,8 +1192,7 @@ struct PortmanPanelView: View {
                     if expandedRemotePort == port {
                         remoteDetailTask?.cancel()
                         remoteDetailTask = Task { await service.loadRemoteDetails(
-                            host: host, port: port,
-                            password: sshPasswordHost == host ? sshPassword : nil
+                            host: host, port: port, password: service.sshPasswords[host]
                         ) }
                     } else {
                         remoteDetailTask?.cancel()
@@ -1289,7 +1282,7 @@ struct PortmanPanelView: View {
     }
 
     private func scanRemote() {
-        startRemoteScan(password: sshPasswordHost == host ? sshPassword : nil)
+        startRemoteScan(password: service.sshPasswords[host])
     }
 
     private func startRemoteScan(password: String?) {
@@ -1309,7 +1302,7 @@ struct PortmanPanelView: View {
                 return
             }
             guard service.forwardingError?.contains("SSH password required.") == true else { return }
-            sshPassword = nil
+            service.sshPasswords[target] = nil
             passwordPromptError = password == nil ? nil : "Authentication failed. Enter the password again."
             passwordPromptHost = target
         }
@@ -1411,7 +1404,7 @@ struct PortmanPanelView: View {
         }
         for (remotePort, localPort) in requests {
             guard service.forward(host: host, remotePort: remotePort, localPort: localPort,
-                                  password: sshPasswordHost == host ? sshPassword : nil) else { return }
+                                  password: service.sshPasswords[host]) else { return }
             hostList.recordForward(host: host, remotePort: remotePort, localPort: localPort)
             selectedRemotePorts.remove(remotePort)
         }
@@ -1422,8 +1415,7 @@ struct PortmanPanelView: View {
         retryAfterPassword = nil
         passwordPromptHost = nil
         passwordPromptError = nil
-        sshPasswordHost = target
-        sshPassword = password
+        service.sshPasswords[target] = password
         if let retry {
             PortmanForwardRetry.run(PortmanForwardRetry.afterPassword(host: retry.host, tunnels: service.tunnels),
                                     stop: { service.stopTunnel($0) },
