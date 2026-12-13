@@ -357,9 +357,19 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         windows: [NSWindow]
     ) {
         endAttachedSheet(for: activeWindow)
+        // performClose beeps on a borderless panel; its owner closes it instead.
         windows
-            .filter { window($0, belongsTo: toolID) }
+            .filter { window($0, belongsTo: toolID) && $0.styleMask.contains(.closable) }
             .forEach { $0.performClose(nil) }
+    }
+
+    static func closeAllToolWindows(_ toolID: String) {
+        if toolID == "ruler" {
+            current?.closeFreeRulerToolWindows()
+            return
+        }
+        let windows = NSApp.windows.filter { window($0, belongsTo: toolID) }
+        closeToolWindows(toolID, activeWindow: windows.first, windows: windows)
     }
 
     private static func statusItemButton(containing view: NSView?) -> NSStatusBarButton? {

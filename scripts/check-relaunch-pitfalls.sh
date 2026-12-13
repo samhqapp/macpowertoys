@@ -18,8 +18,9 @@
 #    requests, AEDeterminePermissionToAutomateTarget) outside PermissionCenter.swift. It skips the SamPermissions
 #    panel beside System Settings. Add a PermissionCenter method that calls SamPermissions request, resolve,
 #    or guide(_:from:).
-# 6. SMAppService.mainApp.status outside LoginItemStatus.swift. It is a blocking call to smd (65-250 ms),
-#    so on the main actor it froze Mac Tweaks and Settings. Read LoginItemStatus.shared.status and refresh().
+# 6. SMAppService.mainApp.status, register() or unregister() outside LoginItemStatus.swift. Each is a blocking
+#    call to smd (65-250 ms), so on the main actor it froze Mac Tweaks and Settings.
+#    Read LoginItemStatus.shared.status and refresh(); change it with LoginItemStatus.set(_:).
 # Usage: zsh scripts/check-relaunch-pitfalls.sh [swift files or folders, default powertoys]
 (( $# )) || set -- "${0:A:h:h}/powertoys"
 for dir in "$@"; do
@@ -45,8 +46,8 @@ found=$(find "$@" -name '*.swift' -print0 | xargs -0 awk '
   /x-apple\.systempreferences|openSystemSettingsLoginItems|AXIsProcessTrustedWithOptions|IOHIDRequestAccess|AVCaptureDevice\.requestAccess|request(WhenInUse|Always)Authorization|AEDeterminePermissionToAutomateTarget|\.requestAuthorization\(/ && FILENAME !~ /PermissionCenter\.swift$/ {
     print FILENAME ":" FNR ": permission asked or Settings opened outside SamPermissions; use a PermissionCenter method that calls SamPermissions request, resolve, or guide(_:from:)"
   }
-  /SMAppService\.mainApp\.status/ && FILENAME !~ /LoginItemStatus\.swift$/ {
-    print FILENAME ":" FNR ": SMAppService.mainApp.status blocks the main thread; read LoginItemStatus.shared.status and call refresh()"
+  /SMAppService\.mainApp\.(status|register|unregister)/ && FILENAME !~ /LoginItemStatus\.swift$/ {
+    print FILENAME ":" FNR ": SMAppService.mainApp blocks the main thread; use LoginItemStatus.shared.status, refresh(), or LoginItemStatus.set(_:)"
   }
   # Menu, button, Apple Event, and AppDelegate handlers run from an event; any other caller may be inside a Task.
   /NSApp(lication\.shared)?\.terminate\(/ && FILENAME !~ /(AppDelegate\.swift|QuitWithSheets\.swift|\/Views\/)/ {

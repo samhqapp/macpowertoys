@@ -114,13 +114,8 @@ final class DeepLinkHandler {
             DiagnosticsMenuPanels.shared.close()
             return
         case .closeWindow(let id):
-            if id == "ruler" {
-                AppDelegate.current?.closeFreeRulerToolWindows()
-                return
-            }
-            guard id == "main" || AppDelegate.quitCommandToolID(for: id) == id else { return }
-            let windows = NSApp.windows.filter { AppDelegate.window($0, belongsTo: id) }
-            AppDelegate.closeToolWindows(id, activeWindow: windows.first, windows: windows)
+            guard id == "ruler" || id == "main" || AppDelegate.quitCommandToolID(for: id) == id else { return }
+            AppDelegate.closeAllToolWindows(id)
             return
         case .nativeClose(let id):
             Self.nativeCloseWindow(id: id, windows: NSApp.windows)

@@ -7,7 +7,6 @@ import UniformTypeIdentifiers
 nonisolated enum LogsPage: String, CaseIterable, Identifiable, Sendable {
     case internalLogs = "internal"
     case systemIssues = "system"
-    case settings
 
     static func restored(_ id: String) -> Self { Self(rawValue: id) ?? .internalLogs }
 
@@ -16,14 +15,12 @@ nonisolated enum LogsPage: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .internalLogs: "Internal Logs"
         case .systemIssues: "System Issues"
-        case .settings: "Settings"
         }
     }
     var icon: String {
         switch self {
         case .internalLogs: "app.badge.checkmark"
         case .systemIssues: "desktopcomputer.trianglebadge.exclamationmark"
-        case .settings: "gearshape"
         }
     }
 }
@@ -333,10 +330,6 @@ struct LogsWindowView: View {
                 if page == .systemIssues { systemLogs.refresh(range: systemRange) }
             }
             .onDisappear { systemLogs.close() }
-            .onReceive(NotificationCenter.default.publisher(for: .commandOpenSettings)) { _ in
-                guard NSApp.keyWindow?.identifier?.rawValue.hasPrefix("logs") == true else { return }
-                page = .settings
-            }
             .onOpenToolPage("logs") { open(page: $0) }
             .overlay(alignment: .topLeading) {
                 Button("") { searchFocus &+= 1 }
@@ -347,18 +340,14 @@ struct LogsWindowView: View {
             }
     }
 
-    @ViewBuilder private var content: some View {
-        switch page {
-        case .internalLogs, .systemIssues:
-            LogsPageView(
-                page: page,
-                selectedLevels: selectedLevels,
-                systemRange: $systemRange,
-                systemLogs: systemLogs,
-                search: search
-            )
-        case .settings: LogsSettingsPage()
-        }
+    private var content: some View {
+        LogsPageView(
+            page: page,
+            selectedLevels: selectedLevels,
+            systemRange: $systemRange,
+            systemLogs: systemLogs,
+            search: search
+        )
     }
 
     private func open(page pageID: String) {
@@ -413,8 +402,8 @@ private struct LogsSidebar: View {
                     .accessibilityValue(selectedLevels.contains(level) ? "Included" : "Excluded")
             }
         } bottom: {
-            SamLinearNavRow("Settings", systemImage: "gearshape", selected: page == .settings, shortcut: "⌘,") {
-                page = .settings
+            SamLinearNavRow("Settings", systemImage: "gearshape", shortcut: "⌘,") {
+                ToolActionRouter.shared.openMainPage(toolID: "logs")
             }
                 .keyboardShortcut(",")
         }
@@ -817,15 +806,6 @@ struct LogDetailSheet: View {
             Text(value).linearText(color: SamLinearColor.secondary).textSelection(.enabled)
                 .lineLimit(1).truncationMode(.middle).help(value)
         }
-    }
-}
-
-struct LogsSettingsPage: View {
-    var body: some View {
-        SamLinearEditorialBody {
-            LogsSettingsView()
-        }
-        .accessibilityIdentifier("logs.settings")
     }
 }
 
