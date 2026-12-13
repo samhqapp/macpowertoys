@@ -231,6 +231,24 @@ nonisolated enum StageManagerRules {
         }
     }
 
+    /// Cmd-Tab, a Dock click, or a link (`broughtForwardPID`) makes that app unhide its own windows while
+    /// Stage Manager is still hearing of it, so `NSRunningApplication.isHidden` can still read true; a set with
+    /// a window we hid with that app gets no fly-in. A strip click always flies in; a set not parked is on screen.
+    static func incomingFlies(showWindowIDs: [CGWindowID], broughtForwardPID: pid_t?,
+                              parked: [CGWindowID: ParkedWindowRecord]) -> Bool {
+        guard let lead = showWindowIDs.first else { return false }
+        guard let pid = broughtForwardPID else { return true }
+        guard parked[lead] != nil else { return false }
+        return !showWindowIDs.contains { parked[$0].map { $0.kind == .hiddenApp && $0.pid == pid } ?? false }
+    }
+
+    /// The shown incoming window furthest back (`onScreen` lists front to back); a copy ordered just below it
+    /// passes behind the whole incoming set.
+    static func backmostShown(_ windowIDs: [CGWindowID], onScreen: [CGWindowID]) -> CGWindowID? {
+        let ids = Set(windowIDs)
+        return onScreen.last { ids.contains($0) }
+    }
+
     static func switchToSet(
         setID: UUID,
         state: inout StageDisplayState,

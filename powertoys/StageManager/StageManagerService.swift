@@ -243,12 +243,12 @@ final class StageManagerService {
 
     // MARK: - Stage Actions
 
-    /// `fromStrip` is false when the app came forward on its own (Cmd-Tab, a link, a Dock click).
-    func activateSet(setID: UUID, on displayID: StageDisplayID, fromStrip: Bool = true) {
+    /// `broughtForwardPID` is the app that came forward on its own (Cmd-Tab, a link, a Dock click); nil from the strip.
+    func activateSet(setID: UUID, on displayID: StageDisplayID, broughtForwardPID: pid_t? = nil) {
         guard isRunning, !isPaused, !isTransitioning else { return }
         guard var state = displayStates[displayID],
               let plan = StageManagerRules.switchToSet(setID: setID, state: &state) else { return }
-        beginTransition(plan, state: state, from: stripSlot(of: setID, on: displayID), fromStrip: fromStrip)
+        beginTransition(plan, state: state, from: stripSlot(of: setID, on: displayID), broughtForwardPID: broughtForwardPID)
     }
 
     func addSetToCurrentStage(setID: UUID, on displayID: StageDisplayID) {
@@ -275,17 +275,19 @@ final class StageManagerService {
 
     /// The strip reorders at once, so the outgoing card hides in the same update; it shows when its window lands.
     private func beginTransition(_ plan: StageTransitionPlan, state: StageDisplayState, from slot: StageStripSlot?,
-                                 fromStrip: Bool = true) {
+                                 broughtForwardPID: pid_t? = nil) {
         landingSetID = plan.outgoingSet?.id
         displayStates[plan.displayID] = state
-        Task { await executeTransition(plan, incomingSlot: slot, fromStrip: fromStrip) }
+        Task { await executeTransition(plan, incomingSlot: slot, broughtForwardPID: broughtForwardPID) }
     }
 
-    /// macOS unhides a hidden app the moment it comes forward on its own, so its window is already on screen
-    /// and a fly-in would play over it. Tucked and minimized windows still fly in.
-    private func isAlreadyShowing(_ windowID: CGWindowID) -> Bool {
-        guard let record = parkingEngine.parkedRecord(for: windowID) else { return true }
-        return record.kind == .hiddenApp && NSRunningApplication(processIdentifier: record.pid)?.isHidden == false
+    /// On-screen normal windows, front to back.
+    private static func onScreenWindowIDs() -> [CGWindowID] {
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]] ?? []
+        return list.compactMap { info in
+            (info[kCGWindowLayer as String] as? Int) == 0 ? info[kCGWindowNumber as String] as? CGWindowID : nil
+        }
     }
 
     func cycleStageOnCurrentMonitor(forward: Bool) {
@@ -440,7 +442,7 @@ final class StageManagerService {
             if let state = displayStates[displayID],
                let matchingSet = state.sets.first(where: { $0.contains(windowID: focused.windowID) }),
                (state.activeSetID != matchingSet.id || state.isDesktopRevealed) {
-                activateSet(setID: matchingSet.id, on: displayID, fromStrip: false)
+                activateSet(setID: matchingSet.id, on: displayID, broughtForwardPID: app.processIdentifier)
                 return
             }
         }
@@ -454,7 +456,7 @@ final class StageManagerService {
                   !pausedByFullScreenDisplayIDs.contains(display.id),
                   let state = displayStates[display.id] else { continue }
             if let parkedSet = state.recentSets.first(where: { $0.contains(bundleID: bundleID) }) {
-                activateSet(setID: parkedSet.id, on: display.id, fromStrip: false)
+                activateSet(setID: parkedSet.id, on: display.id, broughtForwardPID: app.processIdentifier)
                 return
             }
         }
@@ -795,7 +797,8 @@ final class StageManagerService {
         }
     }
 
-    private func executeTransition(_ plan: StageTransitionPlan, incomingSlot: StageStripSlot?, fromStrip: Bool) async {
+    private func executeTransition(_ plan: StageTransitionPlan, incomingSlot: StageStripSlot?,
+                                   broughtForwardPID: pid_t?) async {
         guard let display = displayTracker.display(for: plan.displayID) else {
             landingSetID = nil
             return
@@ -817,7 +820,9 @@ final class StageManagerService {
         let style = config.stripStyle
         let reservesSpace = cfg.reserveStripSpace && cfg.autoHide == .alwaysShow
         let incomingLeadID = plan.incomingSet?.windowIDs.first
-        let incomingFlies = fromStrip || !(incomingLeadID.map(isAlreadyShowing) ?? true)
+        let incomingFlies = StageManagerRules.incomingFlies(showWindowIDs: plan.incomingSet?.windowIDs ?? [],
+                                                            broughtForwardPID: broughtForwardPID,
+                                                            parked: parkingEngine.parked)
         var landingCopy: CALayer?
 
         // 1. The incoming window gets its final size and spot while still parked, so its copy flies to exactly
@@ -830,6 +835,11 @@ final class StageManagerService {
         let flightImages = await thumbnails.flightImages(
             windowIDs: [landingFrame == nil ? nil : incomingLeadID, plan.outgoingSet?.windowIDs.first].compactMap { $0 })
         let flightStart = ContinuousClock.now
+        let elapsed = { Int((ContinuousClock.now - flightStart) / .milliseconds(1)) }
+        // An incoming window already shown (Cmd-Tab) stays in front; the outgoing copy passes behind it.
+        let shownIncoming = incomingFlies ? nil
+            : StageManagerRules.backmostShown(plan.incomingSet?.windowIDs ?? [], onScreen: Self.onScreenWindowIDs())
+        Self.logSwitch("flight start: incoming flies \(incomingFlies), brought forward pid \(broughtForwardPID.map(String.init) ?? "none"), outgoing copy \(shownIncoming.map { "behind window \($0)" } ?? "on top")")
 
         // 2. Both windows fly at once. The outgoing one goes into its new card, which stays hidden until it lands.
         if let outgoing = plan.outgoingSet,
@@ -844,8 +854,12 @@ final class StageManagerService {
                                                      edge: cfg.stripEdge),
                 isHovered: false, style: style, on: display, edge: cfg.stripEdge, isEnteringStrip: true,
                 appIcon: StageAppIconCache.icon(for: outgoing.primaryBundleID),
+                behind: shownIncoming,
                 onLanded: { [weak self, landingID = outgoing.id] in
-                    if self?.landingSetID == landingID { self?.landingSetID = nil }
+                    guard let self, landingSetID == landingID else { return }
+                    landingSetID = nil
+                    stripCtrl.drawNow()
+                    Self.logSwitch("card shown, outgoing copy released with its shadow at \(elapsed()) ms")
                 }
             )
         } else {
@@ -896,23 +910,30 @@ final class StageManagerService {
         if !plan.showWindowIDs.isEmpty {
             let leadPID = plan.showWindowIDs.first.flatMap { parkingEngine.parkedRecord(for: $0)?.pid ?? byID[$0]?.pid }
             await parkingEngine.unpark(windowIDs: plan.showWindowIDs, focusLeadWindow: true)
+            Self.logSwitch("window unparked at \(elapsed()) ms")
             if reservesSpace {
                 let prepared = landingFrame == nil ? [] : [incomingLeadID]
                 await reserveStripSpaceIfNeeded(windowIDs: plan.showWindowIDs.filter { !prepared.contains($0) },
                                                 on: display, cfg: cfg)
             }
             if let leadID = plan.showWindowIDs.first, landingCopy != nil {
-                await Self.waitUntilDrawn(leadID, activeApp: leadPID)
+                let drawn = await Self.waitUntilDrawn(leadID, activeApp: leadPID)
+                // The real active window now casts its own shadow under the copy; two stacked read darker.
+                flyAnimator.dropShadow(landingCopy)
+                Self.logSwitch("window drawn \(drawn ? "and app frontmost" : "NOT frontmost (gave up)"), copy shadow dropped at \(elapsed()) ms")
             }
         }
         if landingCopy != nil {
             try? await Task.sleep(until: flightEnd, clock: .continuous)
+            Self.logSwitch("incoming copy released at \(elapsed()) ms")
         }
         flyAnimator.release(landingCopy, on: display.id)
     }
 
-    /// Waits until the window server shows the window and its app is active, plus a couple of frames so it is
-    /// really drawn. An inactive window has a much smaller shadow, so going earlier showed the shadow pop in.
+    private static func logSwitch(_ message: String) {
+        LogManager.shared.debug("Switch \(message)", source: "StageManager")
+    }
+
     /// Moves windows of a rejoined group back to their saved spots and shows the rest of the group when it is on stage.
     private func applyRestoredGroups(_ restored: StageGroupRestore, state: StageDisplayState,
                                      windows: inout [StageWindowInfo]) async {
@@ -945,15 +966,21 @@ final class StageManagerService {
         Task { await StageGroupStore.save(updated) }
     }
 
-    private static func waitUntilDrawn(_ windowID: CGWindowID, activeApp pid: pid_t?) async {
+    /// Waits until the window server shows the window and its app is active, plus a couple of frames so it is
+    /// really drawn. An inactive window has a much smaller shadow, so going earlier showed the shadow pop in.
+    /// True once the window is on screen and its app frontmost; false when the limit ran out first.
+    @discardableResult
+    private static func waitUntilDrawn(_ windowID: CGWindowID, activeApp pid: pid_t?) async -> Bool {
         let deadline = ContinuousClock.now + StageStripLook.landingWaitLimit
-        while ContinuousClock.now < deadline {
+        var drawn = false
+        while !drawn && ContinuousClock.now < deadline {
             let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, windowID) as? [[String: Any]]
             let isActive = pid == nil || NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
-            if isActive, info?.first?[kCGWindowIsOnscreen as String] as? Bool == true { break }
-            try? await Task.sleep(for: .milliseconds(16))
+            drawn = isActive && info?.first?[kCGWindowIsOnscreen as String] as? Bool == true
+            if !drawn { try? await Task.sleep(for: .milliseconds(16)) }
         }
         try? await Task.sleep(for: StageStripLook.landingHandoff)
+        return drawn
     }
 
     /// Where the incoming window will really show: its live size at its saved spot, moved clear of an
