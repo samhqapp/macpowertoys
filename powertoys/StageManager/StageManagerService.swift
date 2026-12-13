@@ -1019,7 +1019,7 @@ final class StageManagerService {
         if drawn && events.isOn {
             let ms = Int(start.duration(to: .now) / .milliseconds(1))
             LogManager.shared.debug("SkyLight waitUntilDrawn via \(viaEvent ? "event" : "check") at \(ms) ms",
-                                    source: "StageManager")
+                                    source: "Window Control")
         }
         try? await Task.sleep(for: StageStripLook.landingHandoff)
         return drawn

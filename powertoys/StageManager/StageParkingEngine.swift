@@ -166,10 +166,10 @@ final class StageParkingEngine {
     /// Only the lead window comes forward and takes focus; the app's other windows stay where they are.
     private func focus(_ lead: ParkedWindowRecord) async {
         if await StageAXBridge.focusWindow(pid: lead.pid, windowID: lead.windowID) {
-            LogManager.shared.debug("SkyLight focus window \(lead.windowID) ok", source: "StageManager")
+            LogManager.shared.debug("SkyLight focus window \(lead.windowID) ok", source: "Window Control")
         } else {
             NSRunningApplication(processIdentifier: lead.pid)?.activate(options: [])
-            LogManager.shared.debug("SkyLight focus window \(lead.windowID) fallback", source: "StageManager")
+            LogManager.shared.debug("SkyLight focus window \(lead.windowID) fallback", source: "Window Control")
         }
     }
 

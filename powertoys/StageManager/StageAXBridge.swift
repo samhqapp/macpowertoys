@@ -340,7 +340,7 @@ final class StageAXBridge {
                 let isOn: Bool = axValue(app, attribute: enhancedUserInterfaceAttribute) ?? false
                 if isOn {
                     Task { @MainActor in
-                        LogManager.shared.debug("AX enhanced UI toggled for pid \(pid)", source: "StageManager")
+                        LogManager.shared.debug("AX enhanced UI toggled for pid \(pid)", source: "Window Control")
                     }
                 }
                 return isOn
