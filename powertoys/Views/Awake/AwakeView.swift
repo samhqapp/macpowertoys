@@ -124,10 +124,12 @@ struct AwakeSettingsView: View {
     @State private var processError: String?
     @State private var presetToRemove: TimeInterval?
     @State private var presetMinutes = 30
+    @State private var pendingMode: AwakeMode?
     @AppStorage("tool.awake.animatedMenuBarIcon") private var animatedIcon = true
     @AppStorage(AwakeMenuBarStyle.key) private var menuBarStyle = AwakeMenuBarStyle.eye
 
     private var duration: TimeInterval { TimeInterval(hours * 3600 + minutes * 60) }
+    private var shownMode: AwakeMode { pendingMode ?? service.configuration.mode }
 
     var body: some View {
         VStack(alignment: .leading, spacing: SamLinearMetrics.appletSectionGap) {
@@ -145,6 +147,7 @@ struct AwakeSettingsView: View {
             minutes = (seconds / 60) % 60
             expiration = service.configuration.expiresAt ?? Date().addingTimeInterval(3600)
         }
+        .onChange(of: service.configuration.mode) { _, _ in pendingMode = nil }
         .confirmationDialog("Remove this quick time?", isPresented: Binding(
             get: { presetToRemove != nil }, set: { if !$0 { presetToRemove = nil } }
         )) {
@@ -160,7 +163,7 @@ struct AwakeSettingsView: View {
             SamLinearAppletRow("Keep awake", systemImage: "cup.and.saucer") {
                 SamLinearSelect(choices: [(AwakeMode.passive, "Off"), (.indefinite, "Indefinitely"),
                                               (.timed, "For a duration"), (.until, "Until a time")],
-                                    selection: Binding(get: { service.configuration.mode }, set: selectMode),
+                                    selection: Binding(get: { shownMode }, set: pickMode),
                                     accessibilityLabel: "Keep awake", width: AwakeLayout.selectWidth)
                     .accessibilityIdentifier("awake.mode")
             }
@@ -179,20 +182,20 @@ struct AwakeSettingsView: View {
                 Toggle("Animate menu bar icon", isOn: $animatedIcon).toggleStyle(SamLinearSwitchStyle())
                     .accessibilityIdentifier("awake.animated-menu-bar-icon")
             }
-            if service.configuration.mode == .timed || duration == 0 {
+            if shownMode == .timed || duration == 0 {
                 SamLinearAppletRow("Duration", systemImage: "hourglass") {
                     HStack(spacing: SamLinearMetrics.appletActionGap) {
                         SamStepperField("Hours", value: $hours, in: 0...168, unit: "h")
                         SamStepperField("Minutes", value: $minutes, in: 0...59, step: 5, unit: "min")
-                        Button("Start") { selectMode(.timed) }.disabled(duration == 0)
+                        Button("Start") { start(.timed) }.disabled(duration == 0)
                     }
                 }
             }
-            if service.configuration.mode == .until {
+            if shownMode == .until {
                 SamLinearAppletRow("End time", systemImage: "calendar.badge.clock") {
                     HStack(spacing: SamLinearMetrics.appletActionGap) {
                         SamLinearDateField("End time", selection: $expiration, minimum: Date())
-                        Button("Start") { selectMode(.until) }
+                        Button("Start") { start(.until) }
                     }
                 }
             }
@@ -249,13 +252,22 @@ struct AwakeSettingsView: View {
             ?? "Stops when this process exits."
     }
 
-    private func selectMode(_ mode: AwakeMode) {
-        switch mode {
-        case .timed:
-            guard duration > 0 else { return }
-            service.setMode(mode, duration: duration)
-        case .until: service.setMode(mode, until: expiration)
-        default: service.setMode(mode)
+    /// Duration and end time are hidden until their mode is picked, so those modes wait for Start.
+    private func pickMode(_ mode: AwakeMode) {
+        if mode == .timed || mode == .until {
+            pendingMode = mode
+        } else {
+            pendingMode = nil
+            service.setMode(mode)
+        }
+    }
+
+    private func start(_ mode: AwakeMode) {
+        pendingMode = nil
+        if mode == .timed {
+            service.setMode(.timed, duration: duration)
+        } else {
+            service.setMode(.until, until: expiration)
         }
     }
 
