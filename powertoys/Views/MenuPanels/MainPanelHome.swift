@@ -111,13 +111,9 @@ struct MainPanelHomeContent<Controls: View>: View {
                     taskManager.open()
                 }
             } else {
-                Menu(AppsBySamView.title) {
-                    ForEach(["Task Manager Pro", "Task Manager Classic"], id: \.self) { name in
-                        Button(name) {
-                            MainMenuBarController.shared.closePanel()
-                            ToolActionRouter.shared.open(toolID: AppsBySamView.pageID)
-                        }
-                    }
+                Button("Get Task Manager…") {
+                    MainMenuBarController.shared.closePanel()
+                    ToolActionRouter.shared.open(toolID: AppsBySamView.pageID)
                 }
             }
         }

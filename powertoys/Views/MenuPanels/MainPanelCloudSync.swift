@@ -87,7 +87,7 @@ struct CloudSyncTiles: View {
         let done = active.reduce(Int64(0)) { $0 + $1.displayBytes }
         let files = active.reduce(0) { $0 + $1.effectiveTotalFiles }
         let doneFiles = active.reduce(0) { $0 + $1.displayFiles }
-        let speed = Self.split(RcloneFormat.speed(active.reduce(0) { $0 + $1.stats.speed }))
+        let speed = Self.speed(active.reduce(0) { $0 + $1.stats.speed })
         SamLinearBento(style: .instrument) {
             SamLinearTile(height: SamLinearMetrics.shortTile, usage: SamLinearUsage(
                 total > 0 ? Double(done) / Double(total) : 0, color: SamLinearColor.cpu,
@@ -110,7 +110,9 @@ struct CloudSyncTiles: View {
     }
 
     /// `34.2 MB/s` becomes `34.2` and `MB/s`, so the number rolls on its own like Home's values.
-    static func split(_ text: String) -> (value: String, unit: String) {
+    /// No speed reads `0 B/s`: split at its last space, "Not available" showed a big "Not" and a small "available".
+    static func speed(_ bytesPerSecond: Double) -> (value: String, unit: String) {
+        let text = bytesPerSecond > 0 ? RcloneFormat.speed(bytesPerSecond) : "0 B/s"
         guard let space = text.lastIndex(of: " ") else { return (text, "") }
         return (String(text[..<space]), String(text[text.index(after: space)...]))
     }

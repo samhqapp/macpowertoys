@@ -74,8 +74,18 @@ final class DiagnosticsMenuPanels: NSObject {
 
     isolated deinit { NotificationCenter.default.removeObserver(self) }
 
+    /// A status item click never reaches an open panel's click-away monitors (macOS 27), so the panel that opens
+    /// closes the others, like a native menu.
     @objc private func didShow(_ notification: Notification) {
-        if let popover = notification.object as? SamMenuPresenter { popovers.add(popover) }
+        guard let shown = notification.object as? SamMenuPresenter else { return }
+        for popover in popovers.allObjects where popover !== shown && popover.isShown {
+            popover.performClose(nil)
+        }
+        #if MPT_PRO
+        // Pro's quick Color Picker panel closes only on clicks in other apps, never on a status item click.
+        CPQuickPanel.shared.close()
+        #endif
+        popovers.add(shown)
     }
 
     func close(clearCache: Bool = false) {
