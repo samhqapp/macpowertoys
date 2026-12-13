@@ -56,7 +56,8 @@ final class ToolActionRouter {
     }
 
     /// These tools keep their settings on the main window tool page. Awake has no window at all.
-    nonisolated static let mainPageSettingsToolIDs: Set<String> = ["color-picker", "text-extractor", "portman"]
+    nonisolated static let mainPageSettingsToolIDs: Set<String> = ["color-picker", "text-extractor", "portman", "rclone",
+                                                                   "logs", "input-devices"]
 
     func openMainPage(toolID: String, activateApp: Bool = true) {
         open(toolID: "main", page: "tool/\(toolID)", activateApp: activateApp)
