@@ -242,24 +242,34 @@ final class StageParkingEngine {
         AppDataLocation.directory.appendingPathComponent("stage-manager-recovery.json")
     }
 
+    /// One serial queue keeps writes in order; a switch parks inside its flight, and a write on main cost frames.
+    private nonisolated static let journalQueue = DispatchQueue(label: "stage-manager.journal", qos: .utility)
+
     private func persistJournal() {
         guard !DemoMode.blocks("stage-manager.journal") else { return }
         let url = Self.journalURL()
-        if parked.isEmpty {
-            clearJournal()
-            return
-        }
-        do {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let data = try JSONEncoder().encode(Array(parked.values))
-            try data.write(to: url, options: .atomic)
-        } catch {
-            LogManager.shared.warning("Failed to save Stage Manager recovery journal: \(error.localizedDescription)", source: "StageManager")
+        let records = Array(parked.values)
+        Self.journalQueue.async {
+            do {
+                if records.isEmpty {
+                    try? FileManager.default.removeItem(at: url)
+                    return
+                }
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try JSONEncoder().encode(records).write(to: url, options: .atomic)
+            } catch {
+                let message = error.localizedDescription
+                Task { @MainActor in
+                    LogManager.shared.warning("Failed to save Stage Manager recovery journal: \(message)", source: "StageManager")
+                }
+            }
         }
     }
 
+    /// Waits for queued writes, so a quit never leaves a journal behind.
     private func clearJournal() {
         guard !DemoMode.blocks("stage-manager.journal") else { return }
-        try? FileManager.default.removeItem(at: Self.journalURL())
+        let url = Self.journalURL()
+        Self.journalQueue.sync { try? FileManager.default.removeItem(at: url) }
     }
 }
