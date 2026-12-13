@@ -63,7 +63,9 @@ nonisolated enum StageStripLook {
     /// Room on each side of the turned windows: the app icon hangs past the outer edge, the shadow and
     /// resize handle sit past the inner one.
     static let stripChrome: CGFloat = 34
-    static var outerPadding: CGFloat { stripChrome / 2 }
+    /// Astra measured about 8 pt in macOS; 11 pt is the least that keeps the largest hovered app icon
+    /// (badge 37 pt hanging a quarter out, grown 1.12) inside the strip.
+    static let outerPadding: CGFloat = 11
     static let screenInset: CGFloat = 6
     static let verticalMargin: CGFloat = 14
     static let resizeHandleWidth: CGFloat = 8
@@ -71,9 +73,11 @@ nonisolated enum StageStripLook {
     static let grabberSize = CGSize(width: 4, height: 24)
 
     /// Camera strength, as a share of the window's width. In Apple's Ventura Stage Manager photo the far edge of a
-    /// strip window is about 11% shorter than the near one (Safari 310 of 350 px, Photos 350 of 400 px); 0.21 at a
-    /// 38° turn gives that. At 0.1 the far edge was only 6% shorter and the windows read as flat, squeezed cards.
-    static let perspective: CGFloat = 0.21
+    /// strip window is about 11% shorter than the near one (Safari 310 of 350 px, Photos 350 of 400 px); 0.23 at a
+    /// 34° turn gives that. At 0.1 the far edge was only 6% shorter and the windows read as flat, squeezed cards.
+    static let perspective: CGFloat = 0.23
+    /// The gray wash of a flying copy is done by this share of the flight (Astra's read of the macOS video).
+    static let washShare: Double = 0.5
     /// Back windows sit a little smaller, darker, and softer than the front one (owner pick "Soft", 2026-12-13).
     static let backWindowColor: Double = 0.72
     static let backWindowScale: CGFloat = 0.94
@@ -153,10 +157,10 @@ nonisolated enum StageStripLook {
 /// How the strip draws its windows. "Match macOS" uses Apple's look; otherwise the owner's choices apply.
 nonisolated struct StageStripStyle: Equatable, Sendable {
     /// macOS turns the windows but keeps their edges almost parallel. Apple's Finder card shows about
-    /// 67 x 49 pt, which fits a turn of about 31-37° (estimate from a screenshot, 2026-12-13; owner: "a little less").
-    var tiltDegrees: Double = 38
+    /// 67 x 49 pt, which fits a turn of about 31-37°; Astra's read of the macOS video gives 34° (owner OK, 2026-12-13).
+    var tiltDegrees: Double = 34
     /// macOS only grows a hovered set; it does not turn it toward you.
-    var hoverTiltDegrees: Double = 38
+    var hoverTiltDegrees: Double = 34
     /// Owner pick "Grow more", 2026-12-13.
     var hoverScale: CGFloat = 1.12
     /// Back windows peek out toward the screen and up, never past the strip's outer edge.
