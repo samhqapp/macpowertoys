@@ -387,6 +387,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             .forEach { $0.performClose(nil) }
     }
 
+    static func closeAllToolWindows(_ toolID: String) {
+        if toolID == "ruler" {
+            current?.closeFreeRulerToolWindows()
+            return
+        }
+        let windows = NSApp.windows.filter { window($0, belongsTo: toolID) }
+        closeToolWindows(toolID, activeWindow: windows.first, windows: windows)
+    }
+
     private static func statusItemButton(containing view: NSView?) -> NSStatusBarButton? {
         var candidate = view
         while let current = candidate {
