@@ -169,7 +169,7 @@ struct StageManagerSettingsView: View {
                     if dConfig.autoHide != .alwaysHide {
                         SamLinearAppletRow(
                             "Hide strip when a window covers it",
-                            detail: "Slides the strip away while the active window overlaps it.",
+                            detail: "Slides the strip away while the stage's windows cover most of it.",
                             systemImage: "eye.slash"
                         ) {
                             Toggle("Hide strip when a window covers it", isOn: Binding(
@@ -279,13 +279,6 @@ struct StageManagerSettingsView: View {
                 detail: "Hides the strip and pauses work whenever a full-screen Space or game is active.",
                 systemImage: "gamecontroller",
                 keyPath: \.autoPauseForFullScreenAndGames
-            )
-
-            toggleRow(
-                "Automatic cross-monitor handoff",
-                detail: "Dragging a window out to an unmanaged screen releases it; dragging one in joins the stage.",
-                systemImage: "arrow.left.arrow.right.square",
-                keyPath: \.automaticCrossMonitorHandoff
             )
 
             SamLinearAppletRow(

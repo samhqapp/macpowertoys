@@ -378,6 +378,7 @@ final class StageManagerTests: XCTestCase {
         config.matchesMacOS = true
         XCTAssertEqual(config.stripStyle, .macOS)
         XCTAssertEqual(config.stripStyle.tilt(hovered: true), config.stripStyle.tilt(hovered: false))
+        XCTAssertNotEqual(StageManagerConfig().stripStyle, .macOS, "Match macOS must change the look at default settings")
     }
 
     func testFlyingWindowLandsOnItsCardSpot() {
