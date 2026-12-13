@@ -385,10 +385,95 @@ final class StageManagerTests: XCTestCase {
         let tall = StageStripLook.windowFrame(inSlot: slot, windowSize: CGSize(width: 400, height: 800), edge: .left)
         XCTAssertEqual(tall, CGRect(x: 10, y: 200, width: 62, height: 124))
         let wide = StageStripLook.windowFrame(inSlot: slot, windowSize: CGSize(width: 1520, height: 760), edge: .left)
-        XCTAssertEqual(wide, CGRect(x: 10, y: 200, width: 152, height: 76))
+        XCTAssertEqual(wide, CGRect(x: 10, y: 200, width: 248, height: 124), "a wide window overflows toward the screen")
         let rightStrip = StageStripLook.windowFrame(inSlot: slot, windowSize: CGSize(width: 600, height: 800), edge: .right)
         XCTAssertEqual(rightStrip, CGRect(x: 69, y: 200, width: 93, height: 124))
+        let rightWide = StageStripLook.windowFrame(inSlot: slot, windowSize: CGSize(width: 1520, height: 760), edge: .right)
+        XCTAssertEqual(rightWide, CGRect(x: -86, y: 200, width: 248, height: 124), "the outer edge stays put")
+        let ultrawide = StageStripLook.windowFrame(inSlot: slot, windowSize: CGSize(width: 5120, height: 1440), edge: .left)
+        XCTAssertEqual(ultrawide.height, 124, accuracy: 0.001, "a 32:9 window is never fitted to a width limit")
+        XCTAssertEqual(ultrawide.width / ultrawide.height, 5120.0 / 1440.0, accuracy: 0.001)
         XCTAssertEqual(StageStripLook.windowFrame(inSlot: slot, windowSize: .zero, edge: .left), slot)
+    }
+
+    /// Fitted inside the slot, wide windows came out shorter and tilted flatter; each card's own camera made narrow
+    /// ones tilt steeper (owner report, 2026-12-13). Every card now has the slot height and one camera.
+    func testWindowsOfEveryShapeShowTheSameEdgeAngle() {
+        for cardWidth: CGFloat in [96, 152, 220] {
+            let slotSize = StageStripLook.cardSize(width: cardWidth)
+            let turn = StageFlyAnimator.stripTransform(edge: .left, isHovered: false, style: StageStripStyle(), slotWidth: cardWidth)
+            func topSlope(_ frame: CGRect) -> CGFloat {
+                let w = frame.width * turn.m14 + turn.m44
+                return (frame.height / 2) * (1 - 1 / w) / (frame.width * turn.m11 / w)
+            }
+            let cardSlot = CGRect(origin: .zero, size: slotSize)
+            let landingSlot = CGRect(x: 17, y: 400, width: slotSize.width, height: slotSize.height)
+            let frames = [0.5, 0.8, 1.6, 2.4, 32.0 / 9.0].map { aspect in
+                let window = CGSize(width: 900 * aspect, height: 900)
+                let card = StageStripLook.windowFrame(inSlot: cardSlot, windowSize: window, edge: .left)
+                let landing = StageStripLook.windowFrame(inSlot: landingSlot, windowSize: window, edge: .left)
+                XCTAssertEqual(landing, card.offsetBy(dx: landingSlot.minX, dy: landingSlot.minY), "the copy lands on its card")
+                return card
+            }
+            for frame in frames {
+                XCTAssertEqual(frame.height, slotSize.height, accuracy: 0.001)
+                XCTAssertEqual(topSlope(frame), topSlope(frames[0]), accuracy: 0.0001,
+                               "width \(frame.width) at card width \(cardWidth) tilts differently")
+            }
+            XCTAssertGreaterThan(frames[4].width, slotSize.width, "a 32:9 window overflows its slot")
+        }
+        let cardWidth = StageStripLook.defaultCardWidth
+        let turn = StageFlyAnimator.stripTransform(edge: .left, isHovered: false, style: StageStripStyle(), slotWidth: cardWidth)
+        XCTAssertEqual(StageStripLook.turnedWidth(flatWidth: 200, cardWidth: cardWidth, hovered: false),
+                       200 * turn.m11 / (200 * turn.m14 + turn.m44), accuracy: 0.001,
+                       "the card's reach uses the same camera as the flight copy")
+    }
+
+    /// The strip panel cuts off what reaches past it. A hovered stack of 16:10, 16:9 or 21:9 windows, back windows
+    /// included, still fits at every card width; only wider windows (a 32:9 full screen) overflow it.
+    func testCommonWindowShapesFitInsideTheStripPanelWhenHovered() {
+        for cardWidth in stride(from: StageStripLook.cardWidthRange.lowerBound, through: StageStripLook.cardWidthRange.upperBound, by: 4) {
+            let slot = CGRect(origin: .zero, size: StageStripLook.cardSize(width: cardWidth))
+            for aspect in [1.6, 16.0 / 9.0, 21.0 / 9.0] {
+                let flat = StageStripLook.windowFrame(inSlot: slot, windowSize: CGSize(width: 1000 * aspect, height: 1000), edge: .left).width
+                let reach = StageStripLook.hoveredReach(flatWidths: Array(repeating: flat, count: StageStripLook.maxStackedWindows),
+                                                        cardWidth: cardWidth)
+                XCTAssertLessThanOrEqual(StageStripLook.outerPadding + reach, StageStripLook.stripWidth(cardWidth: cardWidth),
+                                         "a hovered \(aspect):1 stack is cut off at card width \(cardWidth)")
+            }
+        }
+    }
+
+    /// The hover and click area covers the furthest window of the stack and is never narrower than a slot-wide card.
+    func testHoveredReachCoversTheFurthestWindow() {
+        let small = StageStripLook.cardWidthRange.lowerBound
+        let slotWide = StageStripLook.visibleCardWidth(cardWidth: small)
+        XCTAssertEqual(StageStripLook.hoveredReach(flatWidths: [20], cardWidth: small), slotWide, "a tall window keeps the shared width")
+        let flat = StageStripLook.cardSize(width: small).height * 2.4
+        let front = StageStripLook.hoveredReach(flatWidths: [flat], cardWidth: small)
+        let stack = StageStripLook.hoveredReach(flatWidths: [flat, flat, flat], cardWidth: small)
+        XCTAssertGreaterThan(front, slotWide, "a window wider than its slot widens the area")
+        XCTAssertGreaterThan(stack, front, "on a small card the shifted back window reaches further than the front one")
+        let expectedBack = StageStripLook.turnedWidth(flatWidth: flat, cardWidth: small, hovered: true)
+            * pow(StageStripLook.backWindowScale, 2) + StageStripStyle.macOS.backShift(hovered: true) * StageStripStyle.macOS.hoverScale * 2
+        XCTAssertEqual(stack, expectedBack, accuracy: 0.001)
+    }
+
+    /// The click area is the whole hovered reach, but a 32:9 card stops short of the resize edge so the grabber keeps
+    /// its hits and stays inside the panel.
+    func testCardHitWidthCoversTheReachButNeverTheResizeEdge() {
+        for cardWidth: CGFloat in [96, 152, 220] {
+            let height = StageStripLook.cardSize(width: cardWidth).height
+            let room = StageStripLook.stripWidth(cardWidth: cardWidth) - StageStripLook.outerPadding - StageStripLook.resizeHandleWidth
+            let common = [height * 1.6]
+            XCTAssertEqual(StageStripLook.cardHitWidth(flatWidths: common, cardWidth: cardWidth),
+                           StageStripLook.hoveredReach(flatWidths: common, cardWidth: cardWidth), accuracy: 0.001,
+                           "a 16:10 card hovers and clicks along its whole reach at card width \(cardWidth)")
+            let ultrawide = [height * 32 / 9]
+            XCTAssertGreaterThan(StageStripLook.hoveredReach(flatWidths: ultrawide, cardWidth: cardWidth), room)
+            XCTAssertEqual(StageStripLook.cardHitWidth(flatWidths: ultrawide, cardWidth: cardWidth), room, accuracy: 0.001,
+                           "a 32:9 card stops at the resize edge at card width \(cardWidth)")
+        }
     }
 
     func testWindowPictureKeepsTheWindowShape() {
@@ -657,5 +742,101 @@ final class StageSwitchOrderTests: XCTestCase {
         XCTAssertNotNil(copy.animation(forKey: StageFlyAnimator.shadowOffKey))
         XCTAssertEqual(flight.opacity, 0)
         XCTAssertNotNil(flight.animation(forKey: "release"))
+    }
+
+    // MARK: - The outgoing set takes the clicked card's slot
+
+    /// One window per set; the active set sits at `activeAt` in the array, last use deliberately out of strip order.
+    private func stripOfFour(activeAt: Int) -> StageDisplayState {
+        let t0 = Date(timeIntervalSince1970: 1000)
+        let sets = (0..<5).map { index in
+            StageSet(id: UUID(), displayID: "D", windowIDs: [CGWindowID(index + 1)], bundleIDs: ["app\(index)"],
+                     primaryBundleID: "app\(index)", primaryAppName: "App \(index)", primaryTitle: "App \(index)",
+                     lastActiveAt: t0.addingTimeInterval(Double([3, 1, 4, 0, 2][index])))
+        }
+        var state = StageDisplayState(displayID: "D")
+        state.sets = sets
+        state.activeSetID = sets[activeAt].id
+        return state
+    }
+
+    private func expectSwap(_ before: [UUID], clicked: Int, outgoing: UUID, after: [UUID],
+                            file: StaticString = #filePath, line: UInt = #line) {
+        var expected = before
+        expected[clicked] = outgoing
+        XCTAssertEqual(after, expected, "only the clicked slot changes, to the set leaving the stage", file: file, line: line)
+    }
+
+    func testClickedCardHandsItsSlotToTheOutgoingSetAndNothingElseMoves() {
+        for activeAt in [0, 2, 4] {
+            for clicked in 0..<4 {
+                var state = stripOfFour(activeAt: activeAt)
+                let outgoing = state.activeSetID!
+                let before = state.recentSets.map(\.id)
+                let plan = StageManagerRules.switchToSet(setID: before[clicked], state: &state)
+                XCTAssertEqual(plan?.outgoingSet?.id, outgoing)
+                XCTAssertEqual(state.activeSetID, before[clicked])
+                expectSwap(before, clicked: clicked, outgoing: outgoing, after: state.recentSets.map(\.id))
+            }
+        }
+    }
+
+    /// Cmd-Tab, the Dock and links go through the same switch; a focus change the next pass sees does the same swap.
+    func testCmdTabAndFocusFollowSwapTheSameWay() {
+        for clicked in 0..<4 {
+            var state = stripOfFour(activeAt: 1)
+            let outgoing = state.activeSetID!
+            let before = state.recentSets.map(\.id)
+            let windows = state.sets.map { set in
+                StageWindowInfo(windowID: set.windowIDs[0], pid: pid_t(set.windowIDs[0]) * 100, bundleID: set.primaryBundleID,
+                                appName: set.primaryAppName, title: set.primaryTitle,
+                                frame: CGRect(x: 200, y: 120, width: 1200, height: 800), displayID: "D",
+                                isMinimized: false, isStandard: true, isFullScreen: false)
+            }
+            var config = StageManagerConfig()
+            config.groupingMode = .oneWindowAtATime
+            StageManagerRules.reconcile(windows: windows, focusedWindowID: state.sets.first { $0.id == before[clicked] }!.windowIDs[0],
+                                        displayID: "D", config: config, ourParkedWindowIDs: [], state: &state)
+            XCTAssertEqual(state.activeSetID, before[clicked])
+            expectSwap(before, clicked: clicked, outgoing: outgoing, after: state.recentSets.map(\.id))
+        }
+    }
+
+    @MainActor
+    func testOutgoingCopyFliesIntoTheClickedCardsFrame() {
+        let strip = StageStripController(displayID: "D")
+        for clicked in 0..<4 {
+            var state = stripOfFour(activeAt: 0)
+            let outgoing = state.activeSetID!
+            let before = state.recentSets
+            _ = StageManagerRules.switchToSet(setID: before[clicked].id, state: &state)
+            let after = state.recentSets
+            let landing = StageManagerRules.landingSlot(of: outgoing, in: after)
+            XCTAssertEqual(landing, clicked)
+            XCTAssertEqual(after.count, before.count)
+            XCTAssertEqual(strip.cardAppKitFrame(at: landing, visibleCount: after.count, cardWidth: 160, edge: .left),
+                           strip.cardAppKitFrame(at: clicked, visibleCount: before.count, cardWidth: 160, edge: .left))
+        }
+    }
+
+    func testNewAndSplitSetsStillOpenAtTheTop() {
+        var state = stripOfFour(activeAt: 0)
+        let info = StageWindowInfo(windowID: 1, pid: 100, bundleID: "app0", appName: "App 0", title: "", frame: .zero,
+                                   displayID: "D", isMinimized: false, isStandard: true, isFullScreen: false)
+        state.sets[0].windowIDs = [1, 9]
+        _ = StageManagerRules.sendWindowToStrip(windowID: 9, windowInfo: info, state: &state)
+        XCTAssertEqual(state.recentSets.first?.windowIDs, [9])
+    }
+
+    func testCyclingStillGoesByLastUse() {
+        var state = stripOfFour(activeAt: 2)
+        var visited: [UUID] = []
+        for _ in 0..<4 {
+            let next = StageManagerRules.nextSetID(in: state, forward: false)!
+            visited.append(next)
+            _ = StageManagerRules.switchToSet(setID: next, state: &state,
+                                               now: Date(timeIntervalSince1970: 2000 + Double(visited.count)))
+        }
+        XCTAssertEqual(Set(visited).count, 4, "backward cycling reaches every set, not just two")
     }
 }

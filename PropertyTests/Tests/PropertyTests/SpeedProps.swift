@@ -19,7 +19,7 @@ final class SpeedProps: XCTestCase {
         for (error, retries) in errors {
             XCTAssertEqual(RcloneRCError.engineRetryHelps(error), retries, "\(error)")
         }
-        XCTAssertEqual(RcloneRCError.binaryNotFound.errorDescription, "rclone binary not found. Set its path in settings.")
+        XCTAssertEqual(RcloneRCError.binaryNotFound.errorDescription, "rclone is not installed. Install it with brew install rclone or set its path in Settings.")
     }
 
     /// Work removed by the rule above: the old backoff min(30, 2^n) s gives this many login-shell starts per idle hour.

@@ -188,10 +188,14 @@ final class RcloneDaemon {
                     return
                 }
                 guard let text = String(data: data, encoding: .utf8) else { return }
-                let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty else { return }
+                let lines = text.split(whereSeparator: \.isNewline)
+                    .map { $0.trimmingCharacters(in: .whitespaces) }
+                    .filter { !$0.isEmpty }
+                guard !lines.isEmpty else { return }
                 Task { @MainActor in
-                    LogManager.shared.debug(trimmed, source: "RcloneDaemon")
+                    for line in lines {
+                        LogManager.shared.log(line, level: RcloneDaemon.logLevel(forStderrLine: line), source: "RcloneDaemon")
+                    }
                 }
             }
 
@@ -232,6 +236,12 @@ final class RcloneDaemon {
         let message = (lastError as? LocalizedError)?.errorDescription ?? "Failed to start rclone daemon."
         state = .failed(message)
         throw RcloneRCError.http(status: 0, message: message)
+    }
+
+    static func logLevel(forStderrLine line: String) -> LogLevel {
+        if line.contains(" ERROR : ") { return .error }
+        if line.contains(" NOTICE: ") { return .info }
+        return .debug
     }
 
     nonisolated static func makeCredentials() -> RcloneRCCredentials? {

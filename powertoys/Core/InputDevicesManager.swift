@@ -325,6 +325,12 @@ final class InputDevicesManager {
     private var refreshTask: Task<Void, Never>?
     private var screenObserver: NSObjectProtocol?
     private var tapRetries = 0
+    private var deviceWatchers = Set<UUID>()
+    private var watchesDevices = false
+    private var rescanQueued = false
+    nonisolated private static let deviceQueue = DispatchQueue(label: "MacPowerToys.input-devices", qos: .utility)
+    nonisolated(unsafe) private static var deviceNotifier: IOHIDManager?
+    nonisolated(unsafe) private static var knownDevices = Set<IOHIDDevice>()
     private static let permissionWatchID = UUID()
     nonisolated private static let scrollTap = ScrollEventTap()
     private var scrollTap: ScrollEventTap { Self.scrollTap }
@@ -346,6 +352,7 @@ final class InputDevicesManager {
     }
 
     var eventTapOwnerCount: Int { eventTap == nil ? 0 : 1 }
+    var deviceNotifierOwnerCount: Int { watchesDevices ? 1 : 0 }
 
     /// Disables the scroll tap at once from any thread; `stop()` later releases it on the main actor.
     nonisolated static func disableScrollTap() {
@@ -356,13 +363,73 @@ final class InputDevicesManager {
         if DemoMode.blocks("input-devices.hardware-scan") { return }
         permissionGranted = PermissionCenter.shared.isGranted(.accessibility)
         applyInterceptionState()
+        updateDeviceNotifier()
         guard refreshTask == nil else { return }
         refreshTask = Task {
             let snapshot = await Task.detached(priority: .utility) { Self.connectedDevices() }.value
             guard !Task.isCancelled else { return }
             if devices != snapshot { devices = snapshot }
             refreshTask = nil
+            if rescanQueued {
+                rescanQueued = false
+                refresh()
+            }
         }
+    }
+
+    /// A device list on screen registers here, so plugging in or removing a mouse or trackpad refreshes it.
+    func watchDevices(_ id: UUID, visible: Bool) {
+        if visible { deviceWatchers.insert(id) } else { deviceWatchers.remove(id) }
+        updateDeviceNotifier()
+        if visible, SettingsManager.shared.isToolEnabled("input-devices") { refresh() }
+    }
+
+    private func updateDeviceNotifier() {
+        let wanted = !deviceWatchers.isEmpty && SettingsManager.shared.isToolEnabled("input-devices") && !DemoMode.isActive
+        guard wanted != watchesDevices else { return }
+        watchesDevices = wanted
+        Self.deviceQueue.async { Self.setDeviceNotifier(active: wanted) }
+    }
+
+    /// A change that lands during a scan gets one more scan after it.
+    private func devicesChanged() {
+        guard watchesDevices else { return }
+        if refreshTask == nil { refresh() } else { rescanQueued = true }
+    }
+
+    /// Runs on `deviceQueue`, which owns the notifier, so HID matching stays off the main thread. It never opens a device.
+    nonisolated private static func setDeviceNotifier(active: Bool) {
+        if !active, let notifier = deviceNotifier {
+            IOHIDManagerCancel(notifier)
+            deviceNotifier = nil
+            knownDevices = []
+        }
+        guard active, deviceNotifier == nil else { return }
+        let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
+        let matching = [kHIDUsage_GD_Mouse, kHIDUsage_GD_Pointer].map {
+            [kIOHIDPrimaryUsagePageKey: kHIDPage_GenericDesktop, kIOHIDPrimaryUsageKey: $0]
+        }
+        IOHIDManagerSetDeviceMatchingMultiple(manager, matching as CFArray)
+        // Activation reports every device already connected; the caller's scan covers those.
+        knownDevices = (IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice>) ?? []
+        IOHIDManagerRegisterDeviceMatchingCallback(manager, hidDeviceMatched, nil)
+        IOHIDManagerRegisterDeviceRemovalCallback(manager, hidDeviceRemoved, nil)
+        IOHIDManagerSetDispatchQueue(manager, deviceQueue)
+        // IOKit requires the manager to stay alive until its cancel handler runs.
+        let retained = Unmanaged.passRetained(manager)
+        IOHIDManagerSetCancelHandler(manager) { retained.release() }
+        IOHIDManagerActivate(manager)
+        deviceNotifier = manager
+    }
+
+    nonisolated private static let hidDeviceMatched: IOHIDDeviceCallback = { _, _, _, device in
+        guard InputDevicesManager.knownDevices.insert(device).inserted else { return }
+        Task { @MainActor in InputDevicesManager.current?.devicesChanged() }
+    }
+
+    nonisolated private static let hidDeviceRemoved: IOHIDDeviceCallback = { _, _, _, device in
+        guard InputDevicesManager.knownDevices.remove(device) != nil else { return }
+        Task { @MainActor in InputDevicesManager.current?.devicesChanged() }
     }
 
     func update(_ change: (inout InputDevicesSettings) -> Void) {
@@ -376,6 +443,9 @@ final class InputDevicesManager {
     func stop() {
         refreshTask?.cancel()
         refreshTask = nil
+        rescanQueued = false
+        updateDeviceNotifier()
+        PermissionCenter.shared.watch(Self.permissionWatchID, kind: nil)
         stopInterception()
     }
 
@@ -489,7 +559,7 @@ final class InputDevicesManager {
     }
 
     fileprivate func scrollTapWasDisabled(timeout: Bool, trusted: Bool) {
-        EventTapThread.logDisabled(source: "Input Devices", timeout: timeout, trusted: trusted)
+        EventTapThread.logDisabled(source: "Input Control", timeout: timeout, trusted: trusted)
         guard !trusted else { return }
         permissionGranted = false
         applyInterceptionState()

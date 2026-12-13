@@ -88,6 +88,25 @@ final class BackgroundToolWindowTests: XCTestCase {
         }
     }
 
+    func testBackgroundOpenKeepsTheSavedPlaceOnAnyScreen() throws {
+        let key = "windowState.main"
+        let original = UserDefaults.standard.data(forKey: key)
+        defer { UserDefaults.standard.set(original, forKey: key) }
+        let visible = try XCTUnwrap(NSScreen.screens.last).visibleFrame
+        let size = SamWindowCanvas.mainWindow.size
+        let saved = NSRect(x: visible.minX + 20, y: visible.maxY - 20 - size.height,
+                           width: size.width, height: size.height)
+        UserDefaults.standard.set(try JSONSerialization.data(withJSONObject: [
+            "x": saved.minX, "y": saved.minY, "width": saved.width, "height": saved.height,
+        ]), forKey: key)
+
+        let window = try XCTUnwrap(MacPowerToysApp.makeBackgroundWindow(id: "main"))
+        defer { window.close() }
+
+        XCTAssertEqual(window.frame.origin, WindowStateManager.clamped(saved, to: visible).origin)
+        XCTAssertNotNil(window.contentViewController)
+    }
+
     /// An open context menu keeps a closed window on screen until the menu ends; freeing the content inside the
     /// menu's tracking loop showed a blank window there.
     func testCloseDuringMenuTrackingKeepsContentUntilTrackingEnds() throws {
