@@ -420,6 +420,7 @@ final class DevSyncPlannerTests: XCTestCase {
         )
         assertKinds(output, [.stageExistingVersion, .deletePath])
         XCTAssertEqual(output.plan.actions.last?.relativePath, "build")
+        XCTAssertTrue(output.newTombstones.isEmpty)
     }
 
     func testCatalogRealInternalMissingExternalPlansMirror() {

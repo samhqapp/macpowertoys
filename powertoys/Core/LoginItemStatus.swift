@@ -11,4 +11,8 @@ final class LoginItemStatus {
     func refresh() async { status = await Self.read() }
 
     @concurrent nonisolated static func read() async -> SMAppService.Status { SMAppService.mainApp.status }
+
+    @concurrent nonisolated static func set(_ enabled: Bool) async throws {
+        if enabled { try SMAppService.mainApp.register() } else { try await SMAppService.mainApp.unregister() }
+    }
 }

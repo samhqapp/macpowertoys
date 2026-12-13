@@ -474,6 +474,28 @@ actor DevSyncPairEngine {
         return policy.decide(relativePath: relativePath, kind: signature.kind, size: Int64(signature.size ?? 0), isInsideGitDirectory: relativePath == ".git" || relativePath.hasPrefix(".git/"))
     }
 
+    /// Mirrored files that `policy` would exclude, which the next sync moves from the external drive to the Safety Store.
+    func mirrorDropCount(policy: DevSyncConfiguration.Policy) async -> Int {
+        guard let internalRoot else { return 0 }
+        var count = 0
+        for project in projectValues {
+            guard let baseline = await stateStore.loadBaseline(projectID: project.id, pairID: pair.id) else { continue }
+            let policyEngine = await makePolicy(project: project, projectURL: internalRoot.devProjectURL(project.relativePath, isDirectory: false), policy: policy)
+            var dropped = Set<String>()
+            for path in baseline.entries.keys.sorted() {
+                guard let signature = baseline.entries[path]?.signature else { continue }
+                let underDropped = sequence(first: path, next: DevRelativePath.parent).dropFirst().contains { dropped.contains($0) }
+                if !underDropped {
+                    let decision = policyEngine.decide(relativePath: path, kind: signature.kind, size: Int64(signature.size ?? 0), isInsideGitDirectory: path == ".git" || path.hasPrefix(".git/"))
+                    guard !decision.included, decision.reason != .cloudSyncInternalPath, decision.reason != .managedLink else { continue }
+                }
+                dropped.insert(path)
+                if signature.kind != .directory { count += 1 }
+            }
+        }
+        return count
+    }
+
     func updateConfiguration(_ configuration: DevSyncConfiguration) async throws {
         let previous = pair
         pair.configuration = configuration
@@ -1085,13 +1107,13 @@ actor DevSyncPairEngine {
         })
     }
 
-    private func makePolicy(project: DevProject, projectURL: URL) async -> DevFilePolicyEngine {
+    private func makePolicy(project: DevProject, projectURL: URL, policy: DevSyncConfiguration.Policy? = nil) async -> DevFilePolicyEngine {
         let manifest = project.kind == .nonGit
             ? nil
             : try? await DevGit.workingTreeManifest(projectURL: projectURL).reduce(into: Set<String>()) { $0.insert($1) }
         let tracked = project.kind == .nonGit ? nil : try? await DevGit.trackedPaths(projectURL: projectURL)
         return DevFilePolicyEngine(
-            policy: pair.configuration.policy,
+            policy: policy ?? pair.configuration.policy,
             projectKind: project.kind,
             gitDirectoryRelativePath: project.topology?.gitDirectory,
             gitTracked: tracked ?? manifest,
