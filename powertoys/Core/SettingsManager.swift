@@ -68,6 +68,8 @@ final class SettingsManager {
             enabled ? MicLockService.shared.startIfNeeded() : MicLockService.shared.stop()
         case "stage-manager":
             enabled ? StageManagerService.shared.startIfNeeded() : StageManagerService.shared.stop()
+        case "text-extractor":
+            if enabled { TextExtractorService.shared.prewarm() }
         case "rclone":
             transitioningToolIDs.insert(toolID)
             Task {
