@@ -360,6 +360,20 @@ final class StageManagerTests: XCTestCase {
         XCTAssertGreaterThan(visible.width, large)
     }
 
+    func testTuckedWindowFromAnUnpluggedDisplayComesBackOnTheMainDisplay() {
+        let main = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let mainVisible = CGRect(x: 0, y: 25, width: 1440, height: 875)
+        let kept = CGRect(x: 100, y: 100, width: 800, height: 600)
+        XCTAssertEqual(StageParkingEngine.restoreOrigin(for: kept, displayFrames: [main], fallbackArea: mainVisible), kept.origin)
+        let stranded = CGRect(x: 2000, y: 100, width: 800, height: 600)
+        XCTAssertEqual(StageParkingEngine.restoreOrigin(for: stranded, displayFrames: [main], fallbackArea: mainVisible),
+                       CGPoint(x: 320, y: 162.5))
+        let huge = CGRect(x: 2000, y: 0, width: 2000, height: 1200)
+        XCTAssertEqual(StageParkingEngine.restoreOrigin(for: huge, displayFrames: [main], fallbackArea: mainVisible),
+                       CGPoint(x: 0, y: 25))
+        XCTAssertEqual(StageParkingEngine.restoreOrigin(for: stranded, displayFrames: [], fallbackArea: nil), stranded.origin)
+    }
+
     func testMatchMacOSOverridesStripLook() throws {
         var saved = StageManagerConfig()
         saved.maxVisibleSets = 6
