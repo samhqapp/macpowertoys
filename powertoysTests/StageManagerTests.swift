@@ -658,4 +658,100 @@ final class StageSwitchOrderTests: XCTestCase {
         XCTAssertEqual(flight.opacity, 0)
         XCTAssertNotNil(flight.animation(forKey: "release"))
     }
+
+    // MARK: - The outgoing set takes the clicked card's slot
+
+    /// One window per set; the active set sits at `activeAt` in the array, last use deliberately out of strip order.
+    private func stripOfFour(activeAt: Int) -> StageDisplayState {
+        let t0 = Date(timeIntervalSince1970: 1000)
+        let sets = (0..<5).map { index in
+            StageSet(id: UUID(), displayID: "D", windowIDs: [CGWindowID(index + 1)], bundleIDs: ["app\(index)"],
+                     primaryBundleID: "app\(index)", primaryAppName: "App \(index)", primaryTitle: "App \(index)",
+                     lastActiveAt: t0.addingTimeInterval(Double([3, 1, 4, 0, 2][index])))
+        }
+        var state = StageDisplayState(displayID: "D")
+        state.sets = sets
+        state.activeSetID = sets[activeAt].id
+        return state
+    }
+
+    private func expectSwap(_ before: [UUID], clicked: Int, outgoing: UUID, after: [UUID],
+                            file: StaticString = #filePath, line: UInt = #line) {
+        var expected = before
+        expected[clicked] = outgoing
+        XCTAssertEqual(after, expected, "only the clicked slot changes, to the set leaving the stage", file: file, line: line)
+    }
+
+    func testClickedCardHandsItsSlotToTheOutgoingSetAndNothingElseMoves() {
+        for activeAt in [0, 2, 4] {
+            for clicked in 0..<4 {
+                var state = stripOfFour(activeAt: activeAt)
+                let outgoing = state.activeSetID!
+                let before = state.recentSets.map(\.id)
+                let plan = StageManagerRules.switchToSet(setID: before[clicked], state: &state)
+                XCTAssertEqual(plan?.outgoingSet?.id, outgoing)
+                XCTAssertEqual(state.activeSetID, before[clicked])
+                expectSwap(before, clicked: clicked, outgoing: outgoing, after: state.recentSets.map(\.id))
+            }
+        }
+    }
+
+    /// Cmd-Tab, the Dock and links go through the same switch; a focus change the next pass sees does the same swap.
+    func testCmdTabAndFocusFollowSwapTheSameWay() {
+        for clicked in 0..<4 {
+            var state = stripOfFour(activeAt: 1)
+            let outgoing = state.activeSetID!
+            let before = state.recentSets.map(\.id)
+            let windows = state.sets.map { set in
+                StageWindowInfo(windowID: set.windowIDs[0], pid: pid_t(set.windowIDs[0]) * 100, bundleID: set.primaryBundleID,
+                                appName: set.primaryAppName, title: set.primaryTitle,
+                                frame: CGRect(x: 200, y: 120, width: 1200, height: 800), displayID: "D",
+                                isMinimized: false, isStandard: true, isFullScreen: false)
+            }
+            var config = StageManagerConfig()
+            config.groupingMode = .oneWindowAtATime
+            StageManagerRules.reconcile(windows: windows, focusedWindowID: state.sets.first { $0.id == before[clicked] }!.windowIDs[0],
+                                        displayID: "D", config: config, ourParkedWindowIDs: [], state: &state)
+            XCTAssertEqual(state.activeSetID, before[clicked])
+            expectSwap(before, clicked: clicked, outgoing: outgoing, after: state.recentSets.map(\.id))
+        }
+    }
+
+    @MainActor
+    func testOutgoingCopyFliesIntoTheClickedCardsFrame() {
+        let strip = StageStripController(displayID: "D")
+        for clicked in 0..<4 {
+            var state = stripOfFour(activeAt: 0)
+            let outgoing = state.activeSetID!
+            let before = state.recentSets
+            _ = StageManagerRules.switchToSet(setID: before[clicked].id, state: &state)
+            let after = state.recentSets
+            let landing = StageManagerRules.landingSlot(of: outgoing, in: after)
+            XCTAssertEqual(landing, clicked)
+            XCTAssertEqual(after.count, before.count)
+            XCTAssertEqual(strip.cardAppKitFrame(at: landing, visibleCount: after.count, cardWidth: 160, edge: .left),
+                           strip.cardAppKitFrame(at: clicked, visibleCount: before.count, cardWidth: 160, edge: .left))
+        }
+    }
+
+    func testNewAndSplitSetsStillOpenAtTheTop() {
+        var state = stripOfFour(activeAt: 0)
+        let info = StageWindowInfo(windowID: 1, pid: 100, bundleID: "app0", appName: "App 0", title: "", frame: .zero,
+                                   displayID: "D", isMinimized: false, isStandard: true, isFullScreen: false)
+        state.sets[0].windowIDs = [1, 9]
+        _ = StageManagerRules.sendWindowToStrip(windowID: 9, windowInfo: info, state: &state)
+        XCTAssertEqual(state.recentSets.first?.windowIDs, [9])
+    }
+
+    func testCyclingStillGoesByLastUse() {
+        var state = stripOfFour(activeAt: 2)
+        var visited: [UUID] = []
+        for _ in 0..<4 {
+            let next = StageManagerRules.nextSetID(in: state, forward: false)!
+            visited.append(next)
+            _ = StageManagerRules.switchToSet(setID: next, state: &state,
+                                               now: Date(timeIntervalSince1970: 2000 + Double(visited.count)))
+        }
+        XCTAssertEqual(Set(visited).count, 4, "backward cycling reaches every set, not just two")
+    }
 }
