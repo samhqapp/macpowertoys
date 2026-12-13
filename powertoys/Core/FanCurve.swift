@@ -284,6 +284,7 @@ nonisolated struct FanInput: Equatable, Sendable {
     static let hotCelsius = 90.0
     static let hotSeconds = 10.0
     static let releaseCelsius = 85.0
+    static let lastingSeconds = 60.0
     static let cpuName = "CPU avg"
     static let gpuName = "GPU avg"
 
@@ -295,6 +296,7 @@ nonisolated struct FanInput: Equatable, Sendable {
     private(set) var chosen: Double?
     private(set) var hotFor = 0.0
     private(set) var forcesFull = false
+    private(set) var fullFor = 0.0
 
     /// Adds one read, `elapsed` seconds after the last one. The first read starts each average; a new sensor starts its own.
     mutating func update(_ reading: FanTemperatures, sensor: FanSensor = .automatic, elapsed: Double = 1) {
@@ -306,6 +308,20 @@ nonisolated struct FanInput: Equatable, Sendable {
         guard let hottest = reading.hottest else { return }
         hotFor = hottest >= Self.hotCelsius ? hotFor + elapsed : 0
         if hotFor >= Self.hotSeconds { forcesFull = true } else if hottest < Self.releaseCelsius { forcesFull = false }
+        fullFor = forcesFull ? fullFor + elapsed : 0
+    }
+
+    /// The log line for a full-speed spell that lasts `lastingSeconds`, and for its end; shorter spells stay quiet
+    /// so a core hovering near 90 °C does not fill the log.
+    static func fullSpeedNote(from previous: FanInput?, to next: FanInput) -> String? {
+        let before = previous?.fullFor ?? 0
+        if before < lastingSeconds, next.fullFor >= lastingSeconds {
+            return "Fan: one core held \(Int(hotCelsius)) °C, full speed for \(Int(lastingSeconds)) s"
+        }
+        if before >= lastingSeconds, !next.forcesFull {
+            return "Fan: hottest core under \(Int(releaseCelsius)) °C after \(Int(before)) s at full speed, back to the curve"
+        }
+        return nil
     }
 
     private static func blend(_ average: Double?, _ new: Double?, _ share: Double) -> Double? {

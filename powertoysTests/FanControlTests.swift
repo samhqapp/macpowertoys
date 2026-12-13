@@ -568,6 +568,27 @@ final class FanControlTests: XCTestCase {
         XCTAssertEqual(average.cpu ?? 0, 50 + 20 * (1 - exp(-1.0 / 20)), accuracy: 1e-9, "A 20 s average at the 1 s tick")
     }
 
+    func testFullSpeedIsLoggedOnlyWhenItLasts() {
+        var input = FanInput()
+        var notes: [String] = []
+        func tick(_ hottest: Double, times: Int = 1) {
+            for _ in 0..<times {
+                var next = input
+                next.update(FanTemperatures(cpu: 55, gpu: nil, hottest: hottest))
+                if let note = FanInput.fullSpeedNote(from: input, to: next) { notes.append(note) }
+                input = next
+            }
+        }
+        tick(95, times: 30)
+        tick(80)
+        XCTAssertEqual(notes, [], "A 20 s full-speed spell is not logged")
+        tick(95, times: 75)
+        XCTAssertEqual(notes.count, 1, "A full-speed spell is logged once it lasts \(Int(FanInput.lastingSeconds)) s")
+        tick(80)
+        XCTAssertEqual(notes.count, 2)
+        XCTAssertTrue(notes.last?.contains("back to the curve") == true)
+    }
+
     func testPickedSensorDrivesTheCurveFallsBackWhenMissingAndKeepsTheSafety() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "fan-sensor-test"))
         defer { defaults.removePersistentDomain(forName: "fan-sensor-test") }

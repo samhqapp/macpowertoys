@@ -6,8 +6,8 @@ final class SystemLogReaderTests: XCTestCase {
     func testSourceSearchAndLevelFiltersCompose() {
         func matches(_ level: LogLevel = .warning, source: String = "Sync", filter: String? = nil,
                      search: String = "", levels: Set<LogLevel> = Set(LogLevel.allCases)) -> Bool {
-            LogsPresentation.includes(level: level, source: source, message: "Disk is unavailable",
-                                      levels: levels, sourceFilter: filter, search: search)
+            LogsPresentation.includes(severity: level.rawValue, source: source, message: "Disk is unavailable",
+                                      severities: Set(levels.map(\.rawValue)), sourceFilter: filter, search: search)
         }
         XCTAssertTrue(matches(filter: "Sync", search: "DISK", levels: [.warning]))
         XCTAssertTrue(matches(search: "sync"))
@@ -16,6 +16,25 @@ final class SystemLogReaderTests: XCTestCase {
         XCTAssertFalse(matches(search: "missing"))
         XCTAssertFalse(matches(levels: []))
         XCTAssertFalse(matches(.info, levels: [.error, .warning]))
+    }
+
+    func testLevelSortsBySeverityAndFaultsFilterApartFromErrors() {
+        let internalRows = [LogLevel.debug, .error, .info, .warning].map {
+            LogsRow(LogEntryData(id: UUID(), timestamp: .now, level: $0, source: "Fixture", message: ""),
+                    time: "", detailTime: "", exportTime: "")
+        }
+        let systemRows = [SystemLogLine.Level.error, .fault].map {
+            LogsRow(SystemLogLine(id: UUID(), timestamp: .now, level: $0, source: "Fixture", message: ""),
+                    time: "", detailTime: "", exportTime: "")
+        }
+        let ascending = LogsPresentation.sortOrder(column: "level", direction: "ascending")
+        XCTAssertEqual(internalRows.sorted(using: ascending).map(\.level), ["Error", "Warning", "Info", "Debug"])
+        XCTAssertEqual(systemRows.sorted(using: ascending).map(\.level), ["Fault", "Error"])
+        let faultsOnly = systemRows.filter {
+            LogsPresentation.includes(severity: $0.severity, source: $0.source, message: $0.message,
+                                      severities: [SystemLogLine.Level.fault.severity], sourceFilter: nil, search: "")
+        }
+        XCTAssertEqual(faultsOnly.map(\.level), ["Fault"])
     }
 
     func testStartupMergeKeepsNewEntriesWithoutDuplicatesAndCapsOldest() {
@@ -52,6 +71,9 @@ final class SystemLogReaderTests: XCTestCase {
         XCTAssertEqual(loaded.map(\.id), Array(entries.dropFirst()).map(\.id))
         let limited = try await store.load(since: cutoff, limit: 1)
         XCTAssertEqual(limited.first?.id, entries.last?.id)
+        try await store.prune(before: .distantFuture)
+        let cleared = try await store.load(since: .distantPast, limit: 1_000)
+        XCTAssertTrue(cleared.isEmpty, "Clear Logs must leave nothing to load on the next launch")
     }
 
     @MainActor func testCancelStopsDetachedSystemReadAndCloseDropsRows() async throws {
@@ -84,6 +106,17 @@ final class SystemLogReaderTests: XCTestCase {
         XCTAssertFalse(loaded.isLoading)
     }
 
+    func testCappedSystemReadSaysHowFarBackItReaches() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        let lines = (0..<SystemLogReader.maximumEntries).map {
+            SystemLogLine(id: UUID(), timestamp: start.addingTimeInterval(Double($0) * 0.02), level: .error,
+                          source: "Fixture", message: "")
+        }
+        let reach = LogsPresentation.readReach(lines)
+        XCTAssertTrue(reach?.hasPrefix("last ") == true && reach?.contains("10") == true, reach ?? "nil")
+        XCTAssertNil(LogsPresentation.readReach(Array(lines.dropLast())), "A read under the cap covers its whole range")
+    }
+
     func testSystemLogReadsStayBoundedAndUseExplicitRanges() {
         XCTAssertEqual(SystemLogReader.maximumEntries, 500)
         XCTAssertEqual(SystemLogRange.oneHour.rawValue, 60 * 60)
@@ -106,6 +139,9 @@ final class SystemLogReaderTests: XCTestCase {
             XCTAssertTrue(row.contains(time), row)
             XCTAssertTrue(span.contains(time), span)
             XCTAssertEqual(span.components(separatedBy: "2026").count, 2, span)
+            let today = LogsPresentation.span(from: first, to: last, now: last, locale: locale, calendar: calendar,
+                                              timeZone: timeZone)
+            XCTAssertTrue(today.contains(time) && !today.contains("2026"), today)
             let crossDay = LogsPresentation.span(from: first, to: first.addingTimeInterval(86_400),
                                                   locale: locale, calendar: calendar, timeZone: timeZone)
             XCTAssertEqual(crossDay.components(separatedBy: "2026").count, 3, crossDay)
