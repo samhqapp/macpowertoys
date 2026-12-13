@@ -403,7 +403,7 @@ private struct StageStripCard: View {
             Button("Add to Current Stage") { onAddToStage() }
             Divider()
             Button("Pin \(set.primaryAppName) (Always Visible)") { onPinApp() }
-            Button("Exclude \(set.primaryAppName) from Stage Manager") { onExcludeApp() }
+            Button("Exclude \(set.primaryAppName) from Window Control") { onExcludeApp() }
         }
     }
 
