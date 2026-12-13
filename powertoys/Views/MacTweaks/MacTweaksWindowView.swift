@@ -428,9 +428,9 @@ struct MacTweaksWindowView: View {
         MacTweaksPanel("Power preferences", glyph: .power) {
             MacTweaksInlineRow("Keep this Mac awake", separator: true) {
                 Toggle("Keep this Mac awake", isOn: Binding(
-                    get: { awake.configuration.mode != .passive },
+                    get: { awakeToolEnabled && awake.configuration.mode != .passive },
                     set: { enabled in
-                        setAwakeMode(enabled ? .indefinite : .passive)
+                        awake.setMode(enabled ? .indefinite : .passive)
                     }
                 )).labelsHidden().toggleStyle(SamLinearSwitchStyle())
                     .accessibilityLabel("Keep this Mac awake")
@@ -447,6 +447,8 @@ struct MacTweaksWindowView: View {
                     .lineLimit(1)
             }
         }
+        .disabled(!awakeToolEnabled)
+        .help(awakeToolEnabled ? "" : Self.awakeOffHint)
     }
 
     private func genericPage(_ category: MacTweaksCategory) -> some View {
@@ -486,11 +488,13 @@ struct MacTweaksWindowView: View {
             } else if item.id == "helper.keep-awake" {
                 MacTweaksInlineRow("Keep this Mac awake") {
                     Toggle("Keep this Mac awake", isOn: Binding(
-                        get: { awake.configuration.mode != .passive },
-                        set: { setAwakeMode($0 ? .indefinite : .passive) }
+                        get: { awakeToolEnabled && awake.configuration.mode != .passive },
+                        set: { awake.setMode($0 ? .indefinite : .passive) }
                     )).labelsHidden().toggleStyle(SamLinearSwitchStyle())
                         .accessibilityLabel("Keep this Mac awake")
+                        .disabled(!awakeToolEnabled)
                 }
+                .help(awakeToolEnabled ? "" : Self.awakeOffHint)
             } else {
                 preferenceRows(item)
             }
@@ -907,10 +911,10 @@ struct MacTweaksWindowView: View {
                 get: { mode },
                 set: {
                     switch $0 {
-                    case .off: setAwakeMode(.passive)
-                    case .indefinite: setAwakeMode(.indefinite)
-                    case .thirtyMinutes: setAwakeMode(.timed, duration: 1_800)
-                    case .oneHour: setAwakeMode(.timed, duration: 3_600)
+                    case .off: awake.setMode(.passive)
+                    case .indefinite: awake.setMode(.indefinite)
+                    case .thirtyMinutes: awake.setMode(.timed, duration: 1_800)
+                    case .oneHour: awake.setMode(.timed, duration: 3_600)
                     case .custom: break
                     }
                 }
@@ -930,16 +934,12 @@ struct MacTweaksWindowView: View {
     }
 
     private var awakeStatusText: String {
-        awake.assertionError ?? (awake.isActive ? awake.statusText : "Inactive")
+        guard awakeToolEnabled else { return "Awake is off" }
+        return awake.assertionError ?? (awake.isActive ? awake.statusText : "Inactive")
     }
 
-    private func setAwakeMode(_ mode: AwakeMode, duration: TimeInterval? = nil) {
-        if mode != .passive, !SettingsManager.shared.isToolEnabled("awake") {
-            SettingsManager.shared.setToolEnabled(true, for: "awake")
-            showNotice(.init(message: "Turned on Awake in MacPowerToys to keep this Mac awake."))
-        }
-        awake.setMode(mode, duration: duration)
-    }
+    private var awakeToolEnabled: Bool { SettingsManager.shared.isToolEnabled("awake") }
+    private static let awakeOffHint = "Turn on Awake in MacPowerToys to use this."
 
     private func syncInputMonitoring() {
         let wasRunning = meter.isRunning
