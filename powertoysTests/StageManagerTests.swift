@@ -385,10 +385,95 @@ final class StageManagerTests: XCTestCase {
         let tall = StageStripLook.windowFrame(inSlot: slot, windowSize: CGSize(width: 400, height: 800), edge: .left)
         XCTAssertEqual(tall, CGRect(x: 10, y: 200, width: 62, height: 124))
         let wide = StageStripLook.windowFrame(inSlot: slot, windowSize: CGSize(width: 1520, height: 760), edge: .left)
-        XCTAssertEqual(wide, CGRect(x: 10, y: 200, width: 152, height: 76))
+        XCTAssertEqual(wide, CGRect(x: 10, y: 200, width: 248, height: 124), "a wide window overflows toward the screen")
         let rightStrip = StageStripLook.windowFrame(inSlot: slot, windowSize: CGSize(width: 600, height: 800), edge: .right)
         XCTAssertEqual(rightStrip, CGRect(x: 69, y: 200, width: 93, height: 124))
+        let rightWide = StageStripLook.windowFrame(inSlot: slot, windowSize: CGSize(width: 1520, height: 760), edge: .right)
+        XCTAssertEqual(rightWide, CGRect(x: -86, y: 200, width: 248, height: 124), "the outer edge stays put")
+        let ultrawide = StageStripLook.windowFrame(inSlot: slot, windowSize: CGSize(width: 5120, height: 1440), edge: .left)
+        XCTAssertEqual(ultrawide.height, 124, accuracy: 0.001, "a 32:9 window is never fitted to a width limit")
+        XCTAssertEqual(ultrawide.width / ultrawide.height, 5120.0 / 1440.0, accuracy: 0.001)
         XCTAssertEqual(StageStripLook.windowFrame(inSlot: slot, windowSize: .zero, edge: .left), slot)
+    }
+
+    /// Fitted inside the slot, wide windows came out shorter and tilted flatter; each card's own camera made narrow
+    /// ones tilt steeper (owner report, 2026-12-13). Every card now has the slot height and one camera.
+    func testWindowsOfEveryShapeShowTheSameEdgeAngle() {
+        for cardWidth: CGFloat in [96, 152, 220] {
+            let slotSize = StageStripLook.cardSize(width: cardWidth)
+            let turn = StageFlyAnimator.stripTransform(edge: .left, isHovered: false, style: StageStripStyle(), slotWidth: cardWidth)
+            func topSlope(_ frame: CGRect) -> CGFloat {
+                let w = frame.width * turn.m14 + turn.m44
+                return (frame.height / 2) * (1 - 1 / w) / (frame.width * turn.m11 / w)
+            }
+            let cardSlot = CGRect(origin: .zero, size: slotSize)
+            let landingSlot = CGRect(x: 17, y: 400, width: slotSize.width, height: slotSize.height)
+            let frames = [0.5, 0.8, 1.6, 2.4, 32.0 / 9.0].map { aspect in
+                let window = CGSize(width: 900 * aspect, height: 900)
+                let card = StageStripLook.windowFrame(inSlot: cardSlot, windowSize: window, edge: .left)
+                let landing = StageStripLook.windowFrame(inSlot: landingSlot, windowSize: window, edge: .left)
+                XCTAssertEqual(landing, card.offsetBy(dx: landingSlot.minX, dy: landingSlot.minY), "the copy lands on its card")
+                return card
+            }
+            for frame in frames {
+                XCTAssertEqual(frame.height, slotSize.height, accuracy: 0.001)
+                XCTAssertEqual(topSlope(frame), topSlope(frames[0]), accuracy: 0.0001,
+                               "width \(frame.width) at card width \(cardWidth) tilts differently")
+            }
+            XCTAssertGreaterThan(frames[4].width, slotSize.width, "a 32:9 window overflows its slot")
+        }
+        let cardWidth = StageStripLook.defaultCardWidth
+        let turn = StageFlyAnimator.stripTransform(edge: .left, isHovered: false, style: StageStripStyle(), slotWidth: cardWidth)
+        XCTAssertEqual(StageStripLook.turnedWidth(flatWidth: 200, cardWidth: cardWidth, hovered: false),
+                       200 * turn.m11 / (200 * turn.m14 + turn.m44), accuracy: 0.001,
+                       "the card's reach uses the same camera as the flight copy")
+    }
+
+    /// The strip panel cuts off what reaches past it. A hovered stack of 16:10, 16:9 or 21:9 windows, back windows
+    /// included, still fits at every card width; only wider windows (a 32:9 full screen) overflow it.
+    func testCommonWindowShapesFitInsideTheStripPanelWhenHovered() {
+        for cardWidth in stride(from: StageStripLook.cardWidthRange.lowerBound, through: StageStripLook.cardWidthRange.upperBound, by: 4) {
+            let slot = CGRect(origin: .zero, size: StageStripLook.cardSize(width: cardWidth))
+            for aspect in [1.6, 16.0 / 9.0, 21.0 / 9.0] {
+                let flat = StageStripLook.windowFrame(inSlot: slot, windowSize: CGSize(width: 1000 * aspect, height: 1000), edge: .left).width
+                let reach = StageStripLook.hoveredReach(flatWidths: Array(repeating: flat, count: StageStripLook.maxStackedWindows),
+                                                        cardWidth: cardWidth)
+                XCTAssertLessThanOrEqual(StageStripLook.outerPadding + reach, StageStripLook.stripWidth(cardWidth: cardWidth),
+                                         "a hovered \(aspect):1 stack is cut off at card width \(cardWidth)")
+            }
+        }
+    }
+
+    /// The hover and click area covers the furthest window of the stack and is never narrower than a slot-wide card.
+    func testHoveredReachCoversTheFurthestWindow() {
+        let small = StageStripLook.cardWidthRange.lowerBound
+        let slotWide = StageStripLook.visibleCardWidth(cardWidth: small)
+        XCTAssertEqual(StageStripLook.hoveredReach(flatWidths: [20], cardWidth: small), slotWide, "a tall window keeps the shared width")
+        let flat = StageStripLook.cardSize(width: small).height * 2.4
+        let front = StageStripLook.hoveredReach(flatWidths: [flat], cardWidth: small)
+        let stack = StageStripLook.hoveredReach(flatWidths: [flat, flat, flat], cardWidth: small)
+        XCTAssertGreaterThan(front, slotWide, "a window wider than its slot widens the area")
+        XCTAssertGreaterThan(stack, front, "on a small card the shifted back window reaches further than the front one")
+        let expectedBack = StageStripLook.turnedWidth(flatWidth: flat, cardWidth: small, hovered: true)
+            * pow(StageStripLook.backWindowScale, 2) + StageStripStyle.macOS.backShift(hovered: true) * StageStripStyle.macOS.hoverScale * 2
+        XCTAssertEqual(stack, expectedBack, accuracy: 0.001)
+    }
+
+    /// The click area is the whole hovered reach, but a 32:9 card stops short of the resize edge so the grabber keeps
+    /// its hits and stays inside the panel.
+    func testCardHitWidthCoversTheReachButNeverTheResizeEdge() {
+        for cardWidth: CGFloat in [96, 152, 220] {
+            let height = StageStripLook.cardSize(width: cardWidth).height
+            let room = StageStripLook.stripWidth(cardWidth: cardWidth) - StageStripLook.outerPadding - StageStripLook.resizeHandleWidth
+            let common = [height * 1.6]
+            XCTAssertEqual(StageStripLook.cardHitWidth(flatWidths: common, cardWidth: cardWidth),
+                           StageStripLook.hoveredReach(flatWidths: common, cardWidth: cardWidth), accuracy: 0.001,
+                           "a 16:10 card hovers and clicks along its whole reach at card width \(cardWidth)")
+            let ultrawide = [height * 32 / 9]
+            XCTAssertGreaterThan(StageStripLook.hoveredReach(flatWidths: ultrawide, cardWidth: cardWidth), room)
+            XCTAssertEqual(StageStripLook.cardHitWidth(flatWidths: ultrawide, cardWidth: cardWidth), room, accuracy: 0.001,
+                           "a 32:9 card stops at the resize edge at card width \(cardWidth)")
+        }
     }
 
     func testWindowPictureKeepsTheWindowShape() {
