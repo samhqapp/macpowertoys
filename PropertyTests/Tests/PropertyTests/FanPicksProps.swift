@@ -8,7 +8,7 @@ import XCTest
 final class FanPicksProps: XCTestCase {
     func testAlertNeverSendsTwiceInsideTheCooldownAndOnlyAtTheLine() {
         forAll("FanAlertGate sends at most once per cooldown, only at or over the line") { g in
-            let alert = FanAlert(sensor: .hottestCore, celsius: g.int(FanAlert.range), boost: g.bool())
+            let alert = FanAlert(sensor: .hottestCore, celsius: g.int(FanAlert.range), boost: g.bool(), enabled: g.bool())
             var gate = FanAlertGate()
             var now = g.double(0...1_000_000)
             var sent: [TimeInterval] = []
@@ -16,6 +16,7 @@ final class FanPicksProps: XCTestCase {
                 now += g.pick([1, 5, 5, 5, 30, 120, 700])
                 let reading = g.pick([g.double(20...120), Double(alert.celsius), Double(alert.celsius) - FanAlert.cooler, .nan])
                 guard gate.shouldSend(reading, alert: alert, now: now) else { continue }
+                guard alert.enabled else { return "sent at \(reading) °C with the alert off" }
                 guard reading >= Double(alert.celsius) else { return "sent at \(reading) °C under the \(alert.celsius) °C line" }
                 if let last = sent.last, now - last < FanAlert.cooldown { return "two alerts \(now - last) s apart" }
                 sent.append(now)

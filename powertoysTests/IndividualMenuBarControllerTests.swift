@@ -70,7 +70,7 @@ final class IndividualMenuBarControllerTests: XCTestCase {
         XCTAssertTrue(StatusItemClick.actionMask.contains(.leftMouseDown))
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         for file in ["powertoys/Core/IndividualMenuBarController.swift", "powertoys/Core/MainMenuBarController.swift",
-                     "powertoys/Views/Portman/PortmanPanelView.swift"] {
+                     "powertoys/Views/Portman/PortmanPanelView.swift", "powertoys/Core/FanMonitor.swift"] {
             let source = try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8)
             XCTAssertTrue(source.contains("sendAction(on: StatusItemClick.actionMask)"),
                           "\(file): a status button must use StatusItemClick.actionMask, or right click does nothing.")

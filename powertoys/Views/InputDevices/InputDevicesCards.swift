@@ -176,54 +176,94 @@ struct InputKeyboardCard: View {
 
 struct InputScrollProfileCard: View {
     let title: String
-    let icon: String
     let deviceCount: Int
+    let scrollControlEnabled: Bool
     @Binding var profile: InputScrollProfile
-    var body: some View { linearContent }
 
-    private var linearContent: some View {
+    var body: some View {
         SamLinearAppletSection(title) {
-            SamLinearAppletRow("Use this profile", detail: deviceDetail, systemImage: "power") {
-                Toggle("Use \(title.lowercased()) profile", isOn: $profile.enabled).toggleStyle(SamLinearSwitchStyle())
+            InputScrollProfileRows(title: title, scrollControlEnabled: scrollControlEnabled,
+                                   detail: InputScrollProfileRows.deviceDetail(deviceCount), profile: $profile)
+        }
+    }
+}
+
+/// The seven profile rows, shared by the settings card (applet rows) and the menu-bar panel (control rows).
+struct InputScrollProfileRows: View {
+    let title: String
+    let scrollControlEnabled: Bool
+    var panel = false
+    var detail: String?
+    @Binding var profile: InputScrollProfile
+
+    var settingsEnabled: Bool { scrollControlEnabled && profile.enabled }
+    var horizontalSettingsEnabled: Bool { settingsEnabled && profile.horizontalEnabled }
+
+    static func deviceDetail(_ count: Int) -> String {
+        switch count {
+        case 0: "No device"
+        case 1: "1 connected"
+        default: "\(count) connected"
+        }
+    }
+
+    var body: some View {
+        let name = title.lowercased()
+        row("Use this profile", "power", detail: detail, help: "Apply this profile to \(name) scroll events.",
+            enabled: scrollControlEnabled) {
+            Toggle("Use \(name) profile", isOn: $profile.enabled).toggleStyle(SamLinearSwitchStyle())
+        }
+        row("Direction", "arrow.up.arrow.down", help: "Keep the macOS scroll direction or reverse it.", enabled: settingsEnabled) {
+            SamLinearSegmented(choices: [(false, "System"), (true, "Reversed")], selection: $profile.reverseVertical,
+                                   accessibilityLabel: "\(title) scroll direction", sizing: .fitted)
+        }
+        speedRow
+            .help("Multiply every scroll delta from this device type.")
+            .disabled(!settingsEnabled)
+        switchRow("Horizontal scrolling", "arrow.left.arrow.right", $profile.horizontalEnabled,
+                  help: "Pass horizontal scroll events through.", enabled: settingsEnabled)
+        switchRow("Reverse horizontal", "arrow.uturn.left", $profile.reverseHorizontal,
+                  help: "Invert left and right scrolling.", enabled: horizontalSettingsEnabled)
+        switchRow("Shift scrolls sideways", "shift", $profile.shiftScrollsHorizontally,
+                  help: "Hold Shift and use the wheel to move sideways.", enabled: horizontalSettingsEnabled)
+        switchRow("Smoothing", "water.waves", $profile.smooth,
+                  help: "Split a coarse wheel notch into smaller steps.", enabled: settingsEnabled)
+    }
+
+    @ViewBuilder
+    private var speedRow: some View {
+        if panel {
+            SamLinearControlRow("Scroll speed", systemImage: "speedometer", titleWidth: nil) {
+                SamLinearSlider("\(title) scroll speed", value: $profile.speed, in: 0.35...3, step: 0.05)
+                SamLinearNumberText(profile.speed.formatted(.number.precision(.fractionLength(2))) + "×", pace: .process)
+                    .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary).monospacedDigit()
+                    .frame(width: SamLinearMetrics.cpuColumn, alignment: .trailing)
             }
-            .help("Apply this profile to \(title.lowercased()) scroll events.")
-            SamLinearAppletRow("Direction", systemImage: "arrow.up.arrow.down") {
-                SamLinearSegmented(choices: [(false, "System"), (true, "Reversed")], selection: $profile.reverseVertical,
-                                       accessibilityLabel: "\(title) scroll direction", sizing: .fitted)
-            }
-            .help("Keep the macOS scroll direction or reverse it.")
-            .disabled(!profile.enabled)
+        } else {
             SamLinearAppletSliderRow("Scroll speed", value: $profile.speed, in: 0.35...3, step: 0.05,
                                          systemImage: "speedometer") {
                 $0.formatted(.number.precision(.fractionLength(2)))
             }
-            .help("Multiply every scroll delta from this device type.")
-            .disabled(!profile.enabled)
-            linearSwitch("Horizontal scrolling", "\(title) horizontal scrolling", $profile.horizontalEnabled, glyph: "arrow.left.arrow.right",
-                         help: "Pass horizontal scroll events through.", enabled: profile.enabled)
-            linearSwitch("Reverse horizontal", "\(title) reverse horizontal", $profile.reverseHorizontal, glyph: "arrow.uturn.left",
-                         help: "Invert left and right scrolling.", enabled: profile.enabled && profile.horizontalEnabled)
-            linearSwitch("Shift scrolls sideways", "\(title) Shift scrolls sideways", $profile.shiftScrollsHorizontally, glyph: "shift",
-                         help: "Hold Shift and use the wheel to move sideways.", enabled: profile.enabled && profile.horizontalEnabled)
-            linearSwitch("Smoothing", "\(title) smoothing", $profile.smooth, glyph: "water.waves",
-                         help: "Split a coarse wheel notch into smaller steps.", enabled: profile.enabled)
         }
     }
 
-    private func linearSwitch(_ label: String, _ accessibilityLabel: String, _ isOn: Binding<Bool>, glyph: String, help: String,
-                              enabled: Bool) -> some View {
-        SamLinearAppletRow(label, systemImage: glyph) {
-            Toggle(accessibilityLabel, isOn: isOn).toggleStyle(SamLinearSwitchStyle())
+    private func switchRow(_ label: String, _ glyph: String, _ isOn: Binding<Bool>, help: String, enabled: Bool) -> some View {
+        row(label, glyph, help: help, enabled: enabled) {
+            Toggle("\(title) \(label.lowercased())", isOn: isOn).toggleStyle(SamLinearSwitchStyle())
+        }
+    }
+
+    private func row<Control: View>(_ label: String, _ glyph: String, detail: String? = nil, help: String, enabled: Bool,
+                                    @ViewBuilder control: () -> Control) -> some View {
+        let content = control()
+        return Group {
+            if panel {
+                SamLinearControlRow(label, systemImage: glyph, titleWidth: nil) { content }
+            } else {
+                SamLinearAppletRow(label, detail: detail, systemImage: glyph) { content }
+            }
         }
         .help(help)
         .disabled(!enabled)
-    }
-
-    private var deviceDetail: String {
-        switch deviceCount {
-        case 0: "No device"
-        case 1: "1 connected"
-        default: "\(deviceCount) connected"
-        }
     }
 }

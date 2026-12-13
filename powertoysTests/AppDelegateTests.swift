@@ -223,7 +223,7 @@ final class AppDelegateTests: XCTestCase {
             XCTAssertEqual(AppDelegate.quitCommandToolID(for: toolID), toolID)
             XCTAssertEqual(AppDelegate.quitCommandToolID(for: "\(toolID)-settings"), toolID)
         }
-        XCTAssertEqual(AppDelegate.quitCommandToolID(for: "ruler-settings-window"), "ruler")
+        XCTAssertEqual(AppDelegate.quitCommandToolID(for: "ruler-window"), "ruler")
     }
 
     @MainActor
@@ -268,6 +268,20 @@ final class AppDelegateTests: XCTestCase {
         )
         XCTAssertNil(sheet.sheetParent)
         XCTAssertNil(parent.attachedSheet)
+    }
+
+    @MainActor
+    func testDisablingAToolClosesOnlyItsOpenWindows() {
+        let toolWindow = CloseTrackingWindow(identifier: "logs")
+        let toolPanel = CloseTrackingWindow(identifier: "logs-panel", styleMask: .borderless)
+        let otherWindow = CloseTrackingWindow(identifier: "color-picker")
+        defer { [toolWindow, toolPanel, otherWindow].forEach { $0.close() } }
+
+        AppDelegate.closeAllToolWindows("logs")
+
+        XCTAssertEqual(toolWindow.performCloseCount, 1)
+        XCTAssertEqual(toolPanel.performCloseCount, 0)
+        XCTAssertEqual(otherWindow.performCloseCount, 0)
     }
 
     @MainActor
@@ -362,14 +376,8 @@ final class AppDelegateTests: XCTestCase {
     }
 
     func testFreeRulerWindowIdentifierMatcherIsExact() {
-        for identifier in [
-            "ruler-window",
-            "ruler-settings-window",
-            "preferences-window",
-            "ruler-color-panel",
-        ] {
-            XCTAssertTrue(AppDelegate.isFreeRulerWindowIdentifier(identifier), identifier)
-        }
+        XCTAssertTrue(AppDelegate.isFreeRulerWindowIdentifier("ruler-window"))
+        XCTAssertFalse(AppDelegate.isFreeRulerWindowIdentifier("ruler-settings-window"))
         XCTAssertFalse(AppDelegate.isFreeRulerWindowIdentifier("ruler"))
         XCTAssertFalse(AppDelegate.isFreeRulerWindowIdentifier("ruler-window-extra"))
         XCTAssertFalse(AppDelegate.isFreeRulerWindowIdentifier(nil))
@@ -621,10 +629,10 @@ final class AppDelegateTests: XCTestCase {
 private final class CloseTrackingWindow: NSWindow {
     private(set) var performCloseCount = 0
 
-    convenience init(identifier: String) {
+    convenience init(identifier: String, styleMask: NSWindow.StyleMask = [.titled, .closable]) {
         self.init(
             contentRect: NSRect(x: 0, y: 0, width: 320, height: 240),
-            styleMask: [.titled, .closable],
+            styleMask: styleMask,
             backing: .buffered,
             defer: false
         )
