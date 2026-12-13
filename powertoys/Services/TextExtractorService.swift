@@ -413,6 +413,7 @@ private final class TextRegionSelector {
     private var completion: ((CGRect, NSScreen) -> Void)?
     private var cancellation: (() -> Void)?
     private var observers: [NSObjectProtocol] = []
+    private var previousApp: NSRunningApplication?
 
     func begin(screens: [NSScreen], completion: @escaping (CGRect, NSScreen) -> Void, cancellation: @escaping () -> Void) {
         self.completion = completion
@@ -444,6 +445,7 @@ private final class TextRegionSelector {
         let pointer = NSEvent.mouseLocation
         let activeIndex = screens.firstIndex { $0.frame.contains(pointer) } ?? 0
         if panels.indices.contains(activeIndex) { panels[activeIndex].makeKey() }
+        previousApp = NSWorkspace.shared.frontmostApplication.flatMap { $0.processIdentifier == getpid() ? nil : $0 }
         NSApp.activate(ignoringOtherApps: true)
     }
 
@@ -466,6 +468,12 @@ private final class TextRegionSelector {
         observers.removeAll()
         panels.forEach { $0.close() }
         panels.removeAll()
+        // The overlay took the keys only for Escape; the next paste or keystroke belongs to the user's app.
+        if NSApp.isActive, let app = previousApp, !app.isTerminated {
+            NSApp.yieldActivation(to: app)
+            app.activate()
+        }
+        previousApp = nil
     }
 }
 
