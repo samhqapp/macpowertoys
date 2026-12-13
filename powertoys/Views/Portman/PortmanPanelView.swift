@@ -889,7 +889,7 @@ struct PortmanPanelView: View {
                     }
                 }
                 if let metadata {
-                    PortmanDetailRow("Project", metadata.project)
+                    if !metadata.project.isEmpty { PortmanDetailRow("Project", metadata.project) }
                     PortmanDetailRow("Folder", metadata.folder)
                 }
                 PortmanDetailRow("Command", port.launchCommand) {
@@ -923,7 +923,7 @@ struct PortmanPanelView: View {
 
     private func detailActions(_ port: PortmanLocalPort) -> [SamLinearAction] {
         var actions: [SamLinearAction] = []
-        if let details = service.metadata[port.id] {
+        if let details = service.metadata[port.id], details.folder != PortmanScanner.deletedFolder {
             let folder = details.root ?? details.folder
             actions.append(SamLinearAction("Editor", systemImage: "chevron.left.forwardslash.chevron.right") {
                 PortmanEditor.open(folder, preferred: editor)
