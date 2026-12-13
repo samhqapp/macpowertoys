@@ -703,10 +703,10 @@ private struct LogsPageView: View {
             }
         }
         .confirmationDialog("Clear all internal logs?", isPresented: $confirmClear) {
-            Button("Clear Logs", role: .destructive) { logManager.clearMemoryLogs() }
+            Button("Clear Logs", role: .destructive) { Task { await logManager.clearLogs() } }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This clears the in-memory internal log list.")
+            Text("This deletes every stored internal log entry.")
         }
         .alert("Could not export logs", isPresented: Binding(
             get: { exportError != nil }, set: { if !$0 { exportError = nil } }

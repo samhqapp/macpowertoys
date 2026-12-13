@@ -71,6 +71,9 @@ final class SystemLogReaderTests: XCTestCase {
         XCTAssertEqual(loaded.map(\.id), Array(entries.dropFirst()).map(\.id))
         let limited = try await store.load(since: cutoff, limit: 1)
         XCTAssertEqual(limited.first?.id, entries.last?.id)
+        try await store.prune(before: .distantFuture)
+        let cleared = try await store.load(since: .distantPast, limit: 1_000)
+        XCTAssertTrue(cleared.isEmpty, "Clear Logs must leave nothing to load on the next launch")
     }
 
     @MainActor func testCancelStopsDetachedSystemReadAndCloseDropsRows() async throws {
