@@ -27,7 +27,7 @@ sites() { grep -rnE --include='*.swift' "$1" "$src" | grep -v -e "^$src/Demo/" -
 # started itself, which never exists in the demo because Process.run is stubbed.
 for line in ${(f)"$(sites 'Darwin\.kill\(')"}; do
   case ${line%%:*} in
-    Core/SSHProcessRunner.swift|Core/FanControlService.swift|Portman/PortmanService.swift) ;;
+    Core/SSHProcessRunner.swift|Core/FanControlService.swift|Portman/PortmanService.swift|Views/Logs/LogsWindowView.swift) ;;
     *) bad "unshadowed kill: $line" ;;
   esac
 done

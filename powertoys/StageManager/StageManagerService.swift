@@ -942,7 +942,9 @@ final class StageManagerService {
     }
 
     private static func logSwitch(_ message: String) {
+        #if DEBUG
         LogManager.shared.debug("Switch \(message)", source: "Window Control")
+        #endif
     }
 
     /// Moves windows of a rejoined group back to their saved spots and shows the rest of the group when it is on stage.
