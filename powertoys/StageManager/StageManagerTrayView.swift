@@ -8,7 +8,6 @@ struct StageManagerTrayView: View {
     @State private var service = StageManagerService.shared
     @State private var permissions = PermissionCenter.shared
     @Environment(\.samIsVisible) private var isVisible
-    var showsOpenKey = true
 
     private var managedDisplays: [StageConnectedDisplay] {
         service.displayTracker.displays.filter { service.displayConfig(for: $0).isEnabled }
@@ -32,14 +31,6 @@ struct StageManagerTrayView: View {
 
             if !managedDisplays.isEmpty {
                 controlsList
-            }
-
-            if showsOpenKey {
-                SamLinearActionBar([
-                    SamLinearAction("Open Stage Manager", systemImage: TrayTab.stageManager.symbol, id: "tray.action.stage-manager") {
-                        ToolActionRouter.shared.openFromPanel(toolID: TrayTab.stageManager.rawValue)
-                    }
-                ])
             }
         }
         .modifier(MainPanelReveal(.stageManager))
