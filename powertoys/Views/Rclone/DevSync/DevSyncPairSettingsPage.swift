@@ -142,7 +142,7 @@ struct DevSyncPairSettingsPage: View {
     private var isConfirmingDrop: Binding<Bool> {
         Binding(
             get: { pendingConfiguration != nil },
-            set: { if !$0, pendingConfiguration != nil { pendingConfiguration = nil; configuration = savedConfiguration } }
+            set: { if !$0 { pendingConfiguration = nil } }
         )
     }
 
@@ -192,17 +192,10 @@ struct DevSyncPairSettingsPage: View {
         } message: {
             Text("Removing the pair stops syncing. It keeps every file on both drives and keeps the safety store.")
         }
-        .confirmationDialog("Move \(DevSyncFormat.count(pendingDropCount, singular: "file", plural: "files")) out of the mirror?", isPresented: isConfirmingDrop) {
-            Button("Save") {
-                guard let pending = pendingConfiguration else { return }
-                pendingConfiguration = nil
-                Task { await save(pending) }
-            }
-            Button("Cancel", role: .cancel) {
-                pendingConfiguration = nil
-                configuration = savedConfiguration
-            }
-        } message: {
+        .confirmationDialog("Move \(DevSyncFormat.count(pendingDropCount, singular: "file", plural: "files")) out of the mirror?", isPresented: isConfirmingDrop, presenting: pendingConfiguration) { pending in
+            Button("Save") { Task { await save(pending) } }
+            Button("Cancel", role: .cancel) { configuration = savedConfiguration }
+        } message: { _ in
             Text("The new rules skip files that are already on the external drive. The next sync moves them to the Safety Store. The copies on this Mac stay.")
         }
     }
