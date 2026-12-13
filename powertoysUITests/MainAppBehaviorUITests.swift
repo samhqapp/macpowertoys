@@ -35,7 +35,7 @@ final class MainAppBehaviorUITests: XCTestCase {
 
         XCTAssertTrue(app.descendants(matching: .any)["tool.logs.enabled"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any)["tool.logs.page"].exists)
-        XCTAssertTrue(app.staticTexts["Font size"].exists)
+        XCTAssertTrue(app.staticTexts["Detail text size"].exists)
     }
 
     @MainActor

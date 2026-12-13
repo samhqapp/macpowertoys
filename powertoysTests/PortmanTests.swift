@@ -163,6 +163,19 @@ final class PortmanTests: XCTestCase {
         XCTAssertEqual(ports[0].memoryBytes, 1_048_576)
         XCTAssertEqual(ports[0].cpuPercent, 1.5)
         XCTAssertEqual(ports[2].command, "python3")
+        XCTAssertEqual(ports.map(\.uptime), ["7 min", "7 min", "1 min"])
+    }
+
+    func testElapsedTimeAndWorkingFolderParsing() {
+        XCTAssertEqual(PortmanScanner.uptimeText(elapsed: "05-18:37:42"), "5 d")
+        XCTAssertEqual(PortmanScanner.uptimeText(elapsed: "01:02:03"), "1 h")
+        XCTAssertEqual(PortmanScanner.uptimeText(elapsed: "07:12"), "7 min")
+        XCTAssertEqual(PortmanScanner.uptimeText(elapsed: "1m"), "1m")
+        XCTAssertEqual(PortmanScanner.workingFolder(lsofOutput: "p42\nfcwd\nn/Users/me/app\n"), "/Users/me/app")
+        XCTAssertEqual(PortmanScanner.workingFolder(
+            lsofOutput: "p42\nfcwd\nncwd|rtd info error: No such file or directory\n"), PortmanScanner.deletedFolder)
+        XCTAssertNil(PortmanScanner.workingFolder(lsofOutput: "p42\nfcwd\nncwd|rtd info error: Permission denied\n"))
+        XCTAssertNil(PortmanScanner.workingFolder(lsofOutput: "p42\nfcwd\n"))
     }
 
     func testOverviewPresentationSortsAndAggregatesAwayFromViewRendering() {
@@ -476,6 +489,10 @@ final class PortmanTests: XCTestCase {
         XCTAssertEqual(name("python3", "python3 -m http.server", folder: "/x/site"), "site")
         XCTAssertEqual(name("node", "node server.js", folder: NSHomeDirectory()), "node")
         XCTAssertEqual(name("node", "Raycast Backend"), "Raycast Backend")
+        let removed = PortmanLocalPort(pid: 42, port: 4807, address: "*:4807", command: "node", launchCommand: "node browse.mjs",
+                                       memoryBytes: 0, cpuPercent: 0, uptime: "", started: 1, userID: 501)
+        XCTAssertEqual(portmanServerName(port: removed, metadata: PortmanMetadata(
+            folder: PortmanScanner.deletedFolder, project: "", branch: nil, root: nil)), "node")
     }
 
     func testRemotePortsAndTunnelStayOnLoopback() throws {
@@ -531,6 +548,12 @@ final class PortmanTests: XCTestCase {
         XCTAssertTrue(arguments.contains("ConnectTimeout=5"))
         XCTAssertTrue(arguments.contains("StrictHostKeyChecking=accept-new"))
         XCTAssertEqual(arguments.suffix(2), ["--", "my-server"])
+        XCTAssertFalse(arguments.contains("-p"))
+        let portArguments = try PortmanScanner.tunnelArguments(
+            host: "my-server", remotePort: 3000, localPort: 4200, sshPort: 2222
+        )
+        XCTAssertEqual(portArguments[portArguments.firstIndex(of: "-p")! + 1], "2222")
+        XCTAssertEqual(portArguments.suffix(2), ["--", "my-server"])
         let passwordArguments = try PortmanScanner.tunnelArguments(
             host: "alice@192.0.2.10", remotePort: 3000, localPort: 4200, password: true
         )
@@ -540,6 +563,19 @@ final class PortmanTests: XCTestCase {
         XCTAssertEqual(passwordArguments.suffix(2), ["--", "alice@192.0.2.10"])
         XCTAssertThrowsError(try PortmanScanner.tunnelArguments(host: "-oProxyCommand=bad", remotePort: 3000, localPort: 4200))
         XCTAssertThrowsError(try PortmanScanner.tunnelArguments(host: "my-server", remotePort: 0, localPort: 4200))
+    }
+
+    func testOnlyOrphanedPortmanTunnelsAreStoppedAtLaunch() throws {
+        let tunnel = try "/usr/bin/ssh " + PortmanScanner.tunnelArguments(
+            host: "my-server", remotePort: 3000, localPort: 4200, sshPort: 2222).joined(separator: " ")
+        let ps = """
+          701     1   501 \(tunnel)
+          702   900   501 \(tunnel)
+          703     1   502 \(tunnel)
+          704     1   501 /usr/bin/ssh -N -T -o BatchMode=yes -o ExitOnForwardFailure=yes -o ConnectTimeout=10 -L 127.0.0.1:6768:127.0.0.1:6768 lin1
+          705     1   501 /usr/bin/ssh-agent -l
+        """
+        XCTAssertEqual(PortmanScanner.orphanTunnelPIDs(psOutput: ps, userID: 501), [701])
     }
 
     func testRemoteScanReportsMissingListenerTools() throws {
@@ -871,7 +907,8 @@ final class PortmanTests: XCTestCase {
         }
         let threeDaysAgo = now.timeIntervalSince1970 - 3 * 86_400
         XCTAssertFalse(suggested(port(started: threeDaysAgo + 1, connected: true)))
-        XCTAssertTrue(suggested(port(started: threeDaysAgo, connected: true)))
+        XCTAssertFalse(suggested(port(started: threeDaysAgo, connected: true)))
+        XCTAssertTrue(suggested(port(started: threeDaysAgo)))
         XCTAssertFalse(suggested(port(started: threeDaysAgo), highUsage: true))
         XCTAssertFalse(suggested(port(started: threeDaysAgo), highUsage: true, mode: .automatic))
         XCTAssertFalse(suggested(port(started: threeDaysAgo, command: "postgres")))
@@ -881,6 +918,11 @@ final class PortmanTests: XCTestCase {
         let removedFolder = FileManager.default.temporaryDirectory
             .appendingPathComponent("portman-removed-\(UUID().uuidString)").path
         XCTAssertTrue(suggested(port(started: now.timeIntervalSince1970 - 60), folder: removedFolder))
+        let unreadableFolder = PortmanScanner.workingFolder(
+            lsofOutput: "p42\nfcwd\nncwd|rtd info error: No such file or directory\n")
+        XCTAssertTrue(suggested(port(started: now.timeIntervalSince1970 - 60), folder: unreadableFolder))
+        XCTAssertFalse(suggested(port(started: now.timeIntervalSince1970 - 60),
+                                 folder: unreadableFolder, includeDeleted: false))
         XCTAssertFalse(suggested(port(started: now.timeIntervalSince1970 - 60),
                                  folder: "/project (deleted)", includeDeleted: false))
         let oneDayAgo = now.timeIntervalSince1970 - 86_400
@@ -1187,5 +1229,17 @@ final class PortmanTests: XCTestCase {
 
         PortmanRestart.keepNewestBytes(of: file, limit: 8)
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "6789")
+    }
+
+    func testRunningServerLogStaysWholeAfterTrim() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("portman-log-\(UUID().uuidString).log")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let server = try PortmanRestart.appendHandle(for: file)
+        defer { try? server.close() }
+        try server.write(contentsOf: Data("0123456789".utf8))
+
+        PortmanRestart.keepNewestBytes(of: file, limit: 8)
+        try server.write(contentsOf: Data("AB".utf8))
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "6789AB", "the writer follows the shortened end")
     }
 }

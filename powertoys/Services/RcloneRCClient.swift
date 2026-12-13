@@ -71,7 +71,7 @@ enum RcloneRCError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notReachable: return "The rclone daemon is not reachable."
-        case .binaryNotFound: return "rclone binary not found. Set its path in settings."
+        case .binaryNotFound: return "rclone is not installed. Install it with brew install rclone or set its path in Settings."
         case .http(let status, let message): return message.isEmpty ? "rclone error (HTTP \(status))" : message
         case .decoding(let detail): return "Unexpected response from rclone: \(detail)"
         }

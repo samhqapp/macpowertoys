@@ -50,10 +50,8 @@ final class SettingsSyncManager {
     }
 
     static let syncedDefaultsKeys: [String] = [
-        "appTheme",
+        AppAppearance.storageKey,
         "app.showTray",
-        "cchistory.autoRefresh",
-        "cchistory.deepSearchDefault",
         "logs.fontSize"
     ]
     static let sourceListKey = "marketplace.sourceURLs"
@@ -69,6 +67,7 @@ final class SettingsSyncManager {
     private let receiptsProvider: @MainActor () -> [MarketplaceReceipt]
     private let readToolPreference: (String, String) -> Any?
     private let writeToolPreference: (String, String, Any) -> Void
+    private let applyAppearance: @MainActor (AppAppearance) -> Void
 
     private(set) var isEnabled: Bool
     private(set) var isActive = false
@@ -95,7 +94,8 @@ final class SettingsSyncManager {
         writeToolPreference: @escaping (String, String, Any) -> Void = { bundleID, key, value in
             CFPreferencesSetAppValue(key as CFString, value as CFPropertyList, bundleID as CFString)
             CFPreferencesAppSynchronize(bundleID as CFString)
-        }
+        },
+        applyAppearance: @escaping @MainActor (AppAppearance) -> Void = { $0.apply() }
     ) {
         self.cloud = cloud
         self.defaults = defaults
@@ -104,6 +104,7 @@ final class SettingsSyncManager {
         self.receiptsProvider = receiptsProvider
         self.readToolPreference = readToolPreference
         self.writeToolPreference = writeToolPreference
+        self.applyAppearance = applyAppearance
         isEnabled = defaults.bool(forKey: Self.enabledDefaultsKey)
         Self.current = self
     }
@@ -282,6 +283,10 @@ final class SettingsSyncManager {
             } else if key.hasPrefix(Self.toolKeyPrefix) {
                 applied += applyToolPreference(cloudKey: key) ? 1 : 0
             }
+        }
+        // A dotted key never notifies @AppStorage, so the synced appearance is applied here.
+        if keys.contains(Self.defaultsKeyPrefix + AppAppearance.storageKey) {
+            applyAppearance(AppAppearance(rawValue: defaults.string(forKey: AppAppearance.storageKey) ?? "") ?? .dark)
         }
         if applied > 0 {
             lastSyncDescription = "Applied \(applied) change\(applied == 1 ? "" : "s") from iCloud"
