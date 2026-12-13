@@ -150,8 +150,9 @@ nonisolated enum PortmanCleanupPolicy {
     ) -> Bool {
         guard mode != .off, port.canStop, !highUsage else { return false }
         if includeDeletedFolders, let folder, deleted(folder) { return true }
+        guard !port.hasConnections else { return false }
         if port.isLongRunning(at: now, days: runningDays) { return true }
-        guard !port.hasConnections, let lastConnectionAt else { return false }
+        guard let lastConnectionAt else { return false }
         return now.timeIntervalSince(lastConnectionAt) >= idleHours * 3_600
     }
 
