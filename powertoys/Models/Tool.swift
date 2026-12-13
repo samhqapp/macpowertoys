@@ -117,7 +117,7 @@ struct LogsTool: Tool {
             Step("line.3.horizontal.decrease", "Filter by level, or search the messages."),
             Step("text.cursor", "Select any text to copy it into a bug report."),
         ], keys: [
-            Key(["⌘", "F"], "Search"), Key(["⌘", ","], "Change the font size"),
+            Key(["⌘", "F"], "Search"), Key(["⌘", ","], "Open settings"),
         ], notes: [
             "Internal logs are deleted after two days. System Issues are read fresh each time and never saved.",
         ])
@@ -241,7 +241,7 @@ struct TextExtractorTool: Tool {
 
 struct InputDevicesTool: Tool {
     let id = "input-devices"
-    let name = "Input Devices"
+    let name = "Input Control"
     let summary = "Separate mouse and trackpad scrolling"
     let description = "Tune mouse and trackpad scrolling: direction, speed, and smoothing."
     let icon = ToolGlyph.inputDevices.symbol
@@ -256,7 +256,7 @@ struct InputDevicesTool: Tool {
             Step("computermouse", "Set the mouse and the trackpad on their own: direction, speed, and sideways scrolling."),
             Step("wand.and.stars", "Turn on Smoothing to make a mouse wheel scroll smoothly."),
         ], notes: [
-            "Input Devices changes only scrolling. It never records keys, clicks, or where the pointer goes.",
+            "Input Control changes only scrolling. It never records keys, clicks, or where the pointer goes.",
         ])
     ]
 
@@ -332,26 +332,26 @@ struct MacTweaksTool: Tool {
 
 struct StageManagerTool: Tool {
     let id = "stage-manager"
-    let name = "Stage Manager"
-    let summary = "Per-monitor Stage Manager with custom strips"
-    let description = "Run macOS Stage Manager on selected monitors with custom strips."
+    let name = "Window Control"
+    let summary = "Per-monitor window strips, sets, and shortcuts"
+    let description = "Run a Stage Manager-style window strip on selected monitors, with window sets and shortcuts."
     let icon = ToolGlyph.stageManager.symbol
     let logoAsset = "StageManagerLogo"
     let category = ToolCategory.system
     let hasTrayTab = true
-    let searchKeywords = ["stage manager", "monitor", "display", "strip", "workspace", "windows"]
+    let searchKeywords = ["window control", "stage manager", "monitor", "display", "strip", "workspace", "windows"]
 
     let manual = [
         ToolManualSection(title: "Set up monitors", steps: [
-            Step("display", "Pick any monitor on the display map and turn Stage Manager on for that display only."),
-            Step("lock.shield", "Allow Accessibility so Stage Manager can group and switch windows on that monitor."),
+            Step("display", "Pick any monitor on the display map and turn Window Control on for that display only."),
+            Step("lock.shield", "Allow Accessibility so Window Control can group and switch windows on that monitor."),
             Step("camera.viewfinder", "Allow Screen Recording for crisp live window thumbnails on the strip."),
             Step("sidebar.left", "Choose Left or Right edge, auto-hide mode, card size, and 3D tilt angle."),
         ], keys: [
             Key(["⇧", "Click"], "Add a strip set into the active stage"),
         ], notes: [
             "Unmanaged monitors keep normal macOS window behavior and are never disturbed.",
-            "Stage Manager pauses automatically whenever a full-screen Space or game is active.",
+            "Window Control pauses automatically whenever a full-screen Space or game is active.",
         ])
     ]
 

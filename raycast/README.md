@@ -20,7 +20,7 @@ service.
 | ----------------- | ----------------------------------- |
 | App               | MacPowerToys                        |
 | Screen            | Ruler, Color Picker, Text Extractor |
-| System            | Awake, Input Devices, Event Viewer  |
+| System            | Awake, Input Control, Event Viewer  |
 | Files and network | RSync UI, Portman                   |
 | Pro               | Open With, Notes                    |
 

@@ -137,6 +137,24 @@ final class FanControlTests: XCTestCase {
         XCTAssertEqual(fanReads.withLock { $0 }, 0)
     }
 
+    /// Retry while the fans are read only reads them again instead of a selection that would do nothing.
+    @MainActor
+    func testRetryWhileReadOnlyReadsAgainAndNeverWrites() async throws {
+        let applied = Mutex<[FanPreset]>([])
+        let reads = Mutex(0)
+        let service = FanControlService(readSnapshot: {
+            reads.withLock { $0 += 1 }
+            return nil
+        }, applyPreset: { preset, completion in applied.withLock { $0.append(preset) }; completion(nil) })
+        XCTAssertFalse(service.canControl)
+        XCTAssertFalse(service.canRestoreAutomatic)
+        service.retry()
+        for _ in 0..<400 where reads.withLock({ $0 }) == 0 { try await Task.sleep(for: .milliseconds(25)) }
+        XCTAssertEqual(reads.withLock { $0 }, 1)
+        XCTAssertFalse(service.isChanging)
+        XCTAssertEqual(applied.withLock { $0 }, [])
+    }
+
     @MainActor
     func testPendingManualCommandIsQueuedBeforeExitAuto() async throws {
         let requests = Mutex<[(FanPreset, @Sendable (String?) -> Void)]>([])
@@ -548,6 +566,27 @@ final class FanControlTests: XCTestCase {
         average.update(FanTemperatures(cpu: 50, gpu: nil, hottest: 50))
         average.update(FanTemperatures(cpu: 70, gpu: nil, hottest: 70))
         XCTAssertEqual(average.cpu ?? 0, 50 + 20 * (1 - exp(-1.0 / 20)), accuracy: 1e-9, "A 20 s average at the 1 s tick")
+    }
+
+    func testFullSpeedIsLoggedOnlyWhenItLasts() {
+        var input = FanInput()
+        var notes: [String] = []
+        func tick(_ hottest: Double, times: Int = 1) {
+            for _ in 0..<times {
+                var next = input
+                next.update(FanTemperatures(cpu: 55, gpu: nil, hottest: hottest))
+                if let note = FanInput.fullSpeedNote(from: input, to: next) { notes.append(note) }
+                input = next
+            }
+        }
+        tick(95, times: 30)
+        tick(80)
+        XCTAssertEqual(notes, [], "A 20 s full-speed spell is not logged")
+        tick(95, times: 75)
+        XCTAssertEqual(notes.count, 1, "A full-speed spell is logged once it lasts \(Int(FanInput.lastingSeconds)) s")
+        tick(80)
+        XCTAssertEqual(notes.count, 2)
+        XCTAssertTrue(notes.last?.contains("back to the curve") == true)
     }
 
     func testPickedSensorDrivesTheCurveFallsBackWhenMissingAndKeepsTheSafety() throws {

@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import SamUI
 import OSLog
 import SwiftUI
@@ -7,7 +8,6 @@ import UniformTypeIdentifiers
 nonisolated enum LogsPage: String, CaseIterable, Identifiable, Sendable {
     case internalLogs = "internal"
     case systemIssues = "system"
-    case settings
 
     static func restored(_ id: String) -> Self { Self(rawValue: id) ?? .internalLogs }
 
@@ -16,14 +16,12 @@ nonisolated enum LogsPage: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .internalLogs: "Internal Logs"
         case .systemIssues: "System Issues"
-        case .settings: "Settings"
         }
     }
     var icon: String {
         switch self {
         case .internalLogs: "app.badge.checkmark"
         case .systemIssues: "desktopcomputer.trianglebadge.exclamationmark"
-        case .settings: "gearshape"
         }
     }
 }
@@ -44,7 +42,13 @@ enum SystemLogRange: TimeInterval, CaseIterable, Identifiable, Sendable {
 }
 
 struct SystemLogLine: Identifiable, Sendable, Codable {
-    enum Level: String, Sendable, Codable { case error = "Error", fault = "Fault" }
+    enum Level: String, CaseIterable, Sendable, Codable {
+        case error = "Error", fault = "Fault"
+
+        /// Shares `LogLevel`'s scale, so a fault sorts just above an error.
+        nonisolated var severity: Int { self == .fault ? LogLevel.error.rawValue - 1 : LogLevel.error.rawValue }
+        nonisolated var icon: String { self == .fault ? "bolt.trianglebadge.exclamationmark.fill" : "xmark.circle.fill" }
+    }
     let id: UUID
     let timestamp: Date
     let level: Level
@@ -101,6 +105,7 @@ final class SystemLogReader {
     }
 
     nonisolated static let childFlag = "--read-system-log"
+    nonisolated static let childDeadline: TimeInterval = 30
 
     /// Every in-process OSLogStore read keeps about 15 MB for good (macOS 27.2), so the app reads in a short-lived
     /// copy of its own binary and the memory goes back when that copy exits.
@@ -114,13 +119,30 @@ final class SystemLogReader {
         child.standardOutput = output
         child.standardError = FileHandle.nullDevice
         try child.run()
-        let data = try output.fileHandleForReading.readToEnd() ?? Data()
-        child.waitUntilExit()
+        let deadline = Date().addingTimeInterval(childDeadline)
+        let captured = PipeCapture()
+        let reader = DispatchGroup()
+        let handle = output.fileHandleForReading
+        DispatchQueue.global(qos: .utility).async(group: reader) {
+            captured.read(handle, maximumBytes: .max, process: child, deadline: deadline.addingTimeInterval(4))
+        }
+        while child.isRunning, !Task.isCancelled, Date() < deadline { usleep(20_000) }
+        let finished = !child.isRunning
+        if !finished {
+            child.terminate()
+            let killDeadline = Date().addingTimeInterval(2)
+            while child.isRunning, Date() < killDeadline { usleep(20_000) }
+            if child.isRunning { Darwin.kill(child.processIdentifier, SIGKILL) }
+        }
+        reader.wait()
         try Task.checkCancellation()
+        guard finished else {
+            throw CocoaError(.fileReadUnknown, userInfo: [NSLocalizedDescriptionKey: "Reading the system log took too long."])
+        }
         guard child.terminationStatus == 0 else {
             throw CocoaError(.fileReadUnknown, userInfo: [NSLocalizedDescriptionKey: "Could not read the system log."])
         }
-        return try JSONDecoder().decode([SystemLogLine].self, from: data)
+        return try JSONDecoder().decode([SystemLogLine].self, from: captured.data)
     }
 
     /// The child side of `readEntriesInChild`: prints the entries as JSON and exits before the app starts.
@@ -169,7 +191,8 @@ nonisolated struct LogsRow: Identifiable, Sendable {
     let detailTime: String
     let exportTime: String
     let level: String
-    let levelFilter: LogLevel
+    /// `LogLevel.rawValue`, or `SystemLogLine.Level.severity`; lower is more severe.
+    let severity: Int
     let symbol: String
     let source: String
     let message: String
@@ -180,7 +203,7 @@ nonisolated struct LogsRow: Identifiable, Sendable {
         self.time = time
         self.detailTime = detailTime
         self.exportTime = exportTime
-        levelFilter = entry.level
+        severity = entry.level.rawValue
         switch entry.level {
         case .error: (level, symbol) = ("Error", "xmark.circle.fill")
         case .warning: (level, symbol) = ("Warning", "exclamationmark.triangle.fill")
@@ -198,8 +221,8 @@ nonisolated struct LogsRow: Identifiable, Sendable {
         self.detailTime = detailTime
         self.exportTime = exportTime
         level = entry.level.rawValue
-        levelFilter = .error
-        symbol = entry.level == .fault ? "bolt.trianglebadge.exclamationmark.fill" : "xmark.circle.fill"
+        severity = entry.level.severity
+        symbol = entry.level.icon
         source = entry.source
         message = entry.message
     }
@@ -213,6 +236,7 @@ nonisolated struct LogsRow: Identifiable, Sendable {
 nonisolated private struct PreparedLogs: Sendable {
     let rows: [LogsRow]
     let span: String?
+    let readReach: String?
     let sources: [String]
 }
 
@@ -222,9 +246,9 @@ nonisolated private struct LogsVersion: Equatable, Sendable {
 }
 
 nonisolated enum LogsPresentation {
-    static func includes(level: LogLevel, source: String, message: String,
-                         levels: Set<LogLevel>, sourceFilter: String?, search: String) -> Bool {
-        levels.contains(level) && (sourceFilter == nil || source == sourceFilter)
+    static func includes(severity: Int, source: String, message: String,
+                         severities: Set<Int>, sourceFilter: String?, search: String) -> Bool {
+        severities.contains(severity) && (sourceFilter == nil || source == sourceFilter)
             && (search.isEmpty || source.localizedCaseInsensitiveContains(search)
                 || message.localizedCaseInsensitiveContains(search))
     }
@@ -244,17 +268,31 @@ nonisolated enum LogsPresentation {
         return formatter
     }
 
-    static func span(from first: Date, to last: Date, locale: Locale = .current,
+    /// Today's span shows only times, so the range fits beside the source filter.
+    static func span(from first: Date, to last: Date, now: Date = Date(), locale: Locale = .current,
                      calendar: Calendar = .current, timeZone: TimeZone = .current) -> String {
         var calendar = calendar
         calendar.timeZone = timeZone
         if calendar.isDate(first, inSameDayAs: last) {
-            let date = formatter("yMMMd", locale: locale, calendar: calendar, timeZone: timeZone).string(from: first)
             let time = formatter("jmmss", locale: locale, calendar: calendar, timeZone: timeZone)
-            return "\(date), \(time.string(from: first)) – \(time.string(from: last))"
+            let times = "\(time.string(from: first)) – \(time.string(from: last))"
+            if calendar.isDate(first, inSameDayAs: now) { return times }
+            let date = formatter("yMMMd", locale: locale, calendar: calendar, timeZone: timeZone).string(from: first)
+            return "\(date), \(times)"
         }
         let dateTime = formatter("yMMMdjmmss", locale: locale, calendar: calendar, timeZone: timeZone)
         return "\(dateTime.string(from: first)) – \(dateTime.string(from: last))"
+    }
+
+    /// How far back a System Issues read reaches once it stops at the row cap, such as "last 10 sec".
+    static func readReach(_ entries: [SystemLogLine]) -> String? {
+        guard entries.count >= SystemLogReader.maximumEntries,
+              let oldest = entries.lazy.map({ $0.timestamp }).min(),
+              let newest = entries.lazy.map({ $0.timestamp }).max() else { return nil }
+        let reach = Duration.UnitsFormatStyle(allowedUnits: [.hours, .minutes, .seconds], width: .abbreviated,
+                                              maximumUnitCount: 1)
+            .format(.seconds(max(1, newest.timeIntervalSince(oldest).rounded())))
+        return "last \(reach)"
     }
 
     static func exportTimeFormatter(timeZone: TimeZone = .current) -> DateFormatter {
@@ -272,7 +310,7 @@ nonisolated enum LogsPresentation {
         let order: SortOrder = direction == "ascending" ? .forward : .reverse
         switch column {
         case "time": return [KeyPathComparator(\LogsRow.timestamp, order: order)]
-        case "level": return [KeyPathComparator(\LogsRow.level, order: order)]
+        case "level": return [KeyPathComparator(\LogsRow.severity, order: order)]
         case "source": return [KeyPathComparator(\LogsRow.source, order: order)]
         case "message": return [KeyPathComparator(\LogsRow.message, order: order)]
         default: return [KeyPathComparator(\LogsRow.timestamp, order: .reverse)]
@@ -282,7 +320,7 @@ nonisolated enum LogsPresentation {
     static func sortColumn(for comparator: KeyPathComparator<LogsRow>) -> String? {
         switch comparator.keyPath {
         case \LogsRow.timestamp: "time"
-        case \LogsRow.level: "level"
+        case \LogsRow.severity: "level"
         case \LogsRow.source: "source"
         case \LogsRow.message: "message"
         default: nil
@@ -297,6 +335,7 @@ struct LogsWindowView: View {
         nonmutating set { storedPage = newValue.rawValue }
     }
     @State private var selectedLevels = Set(LogLevel.allCases)
+    @State private var selectedSystemLevels = Set(SystemLogLine.Level.allCases)
     @State private var systemRange = SystemLogRange.oneHour
     @State private var systemLogs = SystemLogReader()
     @State private var search = ""
@@ -307,6 +346,7 @@ struct LogsWindowView: View {
             LogsSidebar(
                 page: Binding(get: { page }, set: { page = $0 }),
                 selectedLevels: $selectedLevels,
+                selectedSystemLevels: $selectedSystemLevels,
                 systemLogs: systemLogs,
                 search: $search,
                 searchFocus: searchFocus
@@ -333,10 +373,6 @@ struct LogsWindowView: View {
                 if page == .systemIssues { systemLogs.refresh(range: systemRange) }
             }
             .onDisappear { systemLogs.close() }
-            .onReceive(NotificationCenter.default.publisher(for: .commandOpenSettings)) { _ in
-                guard NSApp.keyWindow?.identifier?.rawValue.hasPrefix("logs") == true else { return }
-                page = .settings
-            }
             .onOpenToolPage("logs") { open(page: $0) }
             .overlay(alignment: .topLeading) {
                 Button("") { searchFocus &+= 1 }
@@ -347,18 +383,22 @@ struct LogsWindowView: View {
             }
     }
 
-    @ViewBuilder private var content: some View {
-        switch page {
-        case .internalLogs, .systemIssues:
-            LogsPageView(
-                page: page,
-                selectedLevels: selectedLevels,
-                systemRange: $systemRange,
-                systemLogs: systemLogs,
-                search: search
-            )
-        case .settings: LogsSettingsPage()
-        }
+    private var content: some View {
+        LogsPageView(
+            page: page,
+            selectedLevels: selectedLevels,
+            selectedSystemLevels: selectedSystemLevels,
+            systemRange: $systemRange,
+            systemLogs: systemLogs,
+            search: search,
+            clearFilters: clearFilters
+        )
+    }
+
+    private func clearFilters() {
+        search = ""
+        selectedLevels = Set(LogLevel.allCases)
+        selectedSystemLevels = Set(SystemLogLine.Level.allCases)
     }
 
     private func open(page pageID: String) {
@@ -370,6 +410,7 @@ struct LogsWindowView: View {
 private struct LogsSidebar: View {
     @Binding var page: LogsPage
     @Binding var selectedLevels: Set<LogLevel>
+    @Binding var selectedSystemLevels: Set<SystemLogLine.Level>
     let systemLogs: SystemLogReader
     @Binding var search: String
     let searchFocus: Int
@@ -403,18 +444,10 @@ private struct LogsSidebar: View {
             ) { page = .systemIssues }
                 .keyboardShortcut("2")
 
-            SamLinearNavCaption("Levels")
-            ForEach(LogLevel.allCases, id: \.self) { level in
-                SamLinearNavRow(
-                    level.name,
-                    systemImage: selectedLevels.contains(level) ? level.icon : "circle",
-                    count: count(for: level)
-                ) { toggle(level) }
-                    .accessibilityValue(selectedLevels.contains(level) ? "Included" : "Excluded")
-            }
+            levelRows
         } bottom: {
-            SamLinearNavRow("Settings", systemImage: "gearshape", selected: page == .settings, shortcut: "⌘,") {
-                page = .settings
+            SamLinearNavRow("Settings", systemImage: "gearshape", shortcut: "⌘,") {
+                ToolActionRouter.shared.openMainPage(toolID: "logs")
             }
                 .keyboardShortcut(",")
         }
@@ -427,16 +460,32 @@ private struct LogsSidebar: View {
         }
     }
 
+    @ViewBuilder private var levelRows: some View {
+        SamLinearNavCaption("Levels")
+        if page == .systemIssues {
+            ForEach(SystemLogLine.Level.allCases, id: \.self) { level in
+                SamLinearNavRow(
+                    level.rawValue,
+                    systemImage: selectedSystemLevels.contains(level) ? level.icon : "circle",
+                    count: systemLogs.entries.count(where: { $0.level == level })
+                ) { if selectedSystemLevels.remove(level) == nil { selectedSystemLevels.insert(level) } }
+                    .accessibilityValue(selectedSystemLevels.contains(level) ? "Included" : "Excluded")
+            }
+        } else {
+            ForEach(LogLevel.allCases, id: \.self) { level in
+                SamLinearNavRow(
+                    level.name,
+                    systemImage: selectedLevels.contains(level) ? level.icon : "circle",
+                    count: counts[level, default: 0]
+                ) { toggle(level) }
+                    .accessibilityValue(selectedLevels.contains(level) ? "Included" : "Excluded")
+            }
+        }
+    }
+
     private func toggle(_ level: LogLevel) {
         if selectedLevels.contains(level) { selectedLevels.remove(level) }
         else { selectedLevels.insert(level) }
-    }
-
-    private func count(for level: LogLevel) -> Int {
-        if page == .systemIssues {
-            return level == .error ? systemLogs.entries.count : 0
-        }
-        return counts[level, default: 0]
     }
 
     private func rebuildCounts() {
@@ -462,9 +511,11 @@ private struct LogsPageView: View {
 
     let page: LogsPage
     let selectedLevels: Set<LogLevel>
+    let selectedSystemLevels: Set<SystemLogLine.Level>
     @Binding var systemRange: SystemLogRange
     let systemLogs: SystemLogReader
     let search: String
+    let clearFilters: () -> Void
 
     @State private var logManager = LogManager.shared
     @State private var selection: Set<String> = []
@@ -473,6 +524,7 @@ private struct LogsPageView: View {
     @State private var sortOrder = [KeyPathComparator(\LogsRow.timestamp, order: .reverse)]
     @State private var visibleRows: [LogsRow] = []
     @State private var visibleSpan: String?
+    @State private var readReach: String?
     @State private var rowLoadTask: Task<Void, Never>?
     @State private var detailID: String?
     @State private var confirmClear = false
@@ -536,6 +588,15 @@ private struct LogsPageView: View {
             if systemLogs.isLoading && page == .systemIssues && systemLogs.entries.isEmpty {
                 ProgressView("Reading system issues…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if visibleRows.isEmpty && filtersHideEntries {
+                SamLinearEmptyState("No matching entries", systemImage: "magnifyingglass") {
+                    Button("Clear Filters") {
+                        sourceFilter = nil
+                        clearFilters()
+                    }
+                    .buttonStyle(SamLinearButtonStyle(.soft))
+                }
+                    .frame(maxHeight: .infinity)
             } else if visibleRows.isEmpty {
                 SamLinearEmptyState(
                     page == .internalLogs ? "No internal logs" : "No system issues",
@@ -551,7 +612,7 @@ private struct LogsPageView: View {
                                 .samTableCell(Self.columns[0], position: .first)
                         }
                         .width(Self.columns[0].width)
-                        TableColumn("Level", value: \LogsRow.level) { row in
+                        TableColumn("Level", value: \LogsRow.severity) { row in
                             HStack(spacing: SamLinearSpace.tight) {
                                 Image(systemName: row.symbol)
                                     .foregroundStyle(levelGlyphColor(row))
@@ -613,6 +674,7 @@ private struct LogsPageView: View {
         .onChange(of: search) { rebuildRows() }
         .onChange(of: sourceFilter) { rebuildRows() }
         .onChange(of: selectedLevels) { rebuildRows() }
+        .onChange(of: selectedSystemLevels) { rebuildRows() }
         .onChange(of: internalVersion) { rebuildRows() }
         .onChange(of: systemVersion) { rebuildRows() }
         .onChange(of: AppInitializer.shared.formattingRevision) { rebuildRows() }
@@ -626,10 +688,10 @@ private struct LogsPageView: View {
             }
         }
         .confirmationDialog("Clear all internal logs?", isPresented: $confirmClear) {
-            Button("Clear Logs", role: .destructive) { logManager.clearMemoryLogs() }
+            Button("Clear Logs", role: .destructive) { Task { await logManager.clearLogs() } }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This clears the in-memory internal log list.")
+            Text("This deletes every stored internal log entry.")
         }
         .alert("Could not export logs", isPresented: Binding(
             get: { exportError != nil }, set: { if !$0 { exportError = nil } }
@@ -638,9 +700,19 @@ private struct LogsPageView: View {
         } message: { Text(exportError ?? "The file could not be written.") }
     }
 
+    private var filtersHideEntries: Bool {
+        let hasEntries = page == .internalLogs ? !logManager.logs.isEmpty : !systemLogs.entries.isEmpty
+        let levelsFiltered = page == .internalLogs
+            ? selectedLevels.count < LogLevel.allCases.count
+            : selectedSystemLevels.count < SystemLogLine.Level.allCases.count
+        return hasEntries && (levelsFiltered || sourceFilter != nil || !search.isEmpty)
+    }
+
     private var summary: String {
         guard let visibleSpan else { return "0 entries" }
-        return "\(visibleRows.count) entries · \(visibleSpan)"
+        guard let readReach else { return "\(visibleRows.count) entries · \(visibleSpan)" }
+        let limit = SystemLogReader.maximumEntries
+        return visibleRows.count == limit ? "Newest \(limit) · \(readReach)" : "\(visibleRows.count) of newest \(limit) · \(readReach)"
     }
 
     private var sortBinding: Binding<[KeyPathComparator<LogsRow>]> {
@@ -662,7 +734,8 @@ private struct LogsPageView: View {
         let internalEntries = page == .internalLogs ? logManager.logs : []
         let systemEntries = page == .systemIssues ? systemLogs.entries : []
         let page = page
-        let selectedLevels = selectedLevels
+        let severities = page == .internalLogs
+            ? Set(selectedLevels.map(\.rawValue)) : Set(selectedSystemLevels.map(\.severity))
         let sourceFilter = sourceFilter
         let search = search
         let sortOrder = sortOrder
@@ -686,8 +759,8 @@ private struct LogsPageView: View {
                                                exportTime: exportFormatter.string(from: $0.timestamp)) }
                 let rows = source
                     .filter {
-                        LogsPresentation.includes(level: $0.levelFilter, source: $0.source, message: $0.message,
-                                                  levels: selectedLevels, sourceFilter: sourceFilter, search: search)
+                        LogsPresentation.includes(severity: $0.severity, source: $0.source, message: $0.message,
+                                                  severities: severities, sourceFilter: sourceFilter, search: search)
                     }
                     .sorted(using: sortOrder)
                 let firstTimestamp = rows.map(\.timestamp).min()
@@ -699,13 +772,20 @@ private struct LogsPageView: View {
                 } else {
                     span = nil
                 }
-                return PreparedLogs(rows: rows, span: span, sources: Set(source.map(\.source)).sorted())
+                return PreparedLogs(rows: rows, span: span, readReach: LogsPresentation.readReach(systemEntries),
+                                    sources: Set(source.map(\.source)).sorted())
             }.value
             guard !Task.isCancelled else { return }
             guard formattingRevision == AppInitializer.shared.formattingRevision else { return }
             visibleRows = prepared.rows
             visibleSpan = prepared.span
+            readReach = prepared.readReach
             sources = prepared.sources
+            // A new range or a cleared log can drop the filtered source; a read in flight has no sources yet.
+            if let current = self.sourceFilter, !prepared.sources.contains(current),
+               !(page == .systemIssues && systemLogs.isLoading) {
+                self.sourceFilter = nil
+            }
         }
     }
 
@@ -723,12 +803,11 @@ private struct LogsPageView: View {
     }
 
     private func levelGlyphColor(_ row: LogsRow) -> Color {
-        if row.level == SystemLogLine.Level.fault.rawValue { return SamLinearColor.destructiveText }
-        switch row.levelFilter {
-        case .error: return SamLinearColor.destructiveText
+        switch LogLevel(rawValue: row.severity) {
         case .warning: return SamLinearColor.warning
         case .info: return SamLinearColor.secondary
         case .debug: return SamLinearColor.muted
+        case .error, nil: return SamLinearColor.destructiveText
         }
     }
 
@@ -815,17 +894,9 @@ struct LogDetailSheet: View {
     private func detailRow(_ label: String, _ value: String) -> some View {
         SamLinearAppletRow(label) {
             Text(value).linearText(color: SamLinearColor.secondary).textSelection(.enabled)
-                .lineLimit(1).truncationMode(.middle).help(value)
+                .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, SamLinearSpace.tight)
         }
-    }
-}
-
-struct LogsSettingsPage: View {
-    var body: some View {
-        SamLinearEditorialBody {
-            LogsSettingsView()
-        }
-        .accessibilityIdentifier("logs.settings")
     }
 }
 
@@ -834,15 +905,15 @@ struct LogsSettingsView: View {
 
     var body: some View {
         SamLinearAppletSection("Event Viewer") {
-            SamLinearAppletRow("Font size", systemImage: "textformat.size") {
+            SamLinearAppletRow("Detail text size", systemImage: "textformat.size") {
                 SamLinearSelect(
-                    choices: [(10, "Small"), (11, "Medium"), (12, "Default"), (14, "Large")],
+                    choices: [(10, "Small"), (11, "Default"), (12, "Large"), (14, "Extra Large")],
                     selection: $fontSize,
-                    accessibilityLabel: "Log font size",
+                    accessibilityLabel: "Detail text size",
                     width: SamLinearControlWidth.regular
                 )
             }
-            .help("Used for selectable log detail text.")
+            .help("Message text size in the Log Entry window. The log table keeps the standard size.")
             SamLinearAppletRow("Retention", value: "\(LogManager.retentionDays) days", systemImage: "calendar")
                 .help("Fixed policy for internal logs.")
             SamLinearAppletRow("System issues", value: "Not stored", systemImage: "exclamationmark.triangle")
