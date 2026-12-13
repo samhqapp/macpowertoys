@@ -252,7 +252,7 @@ final class StageManagerTests: XCTestCase {
         XCTAssertLessThan(small, large)
         XCTAssertLessThan(large, 200 + StageStripLook.stripChrome, "a turned card needs less than its flat width")
         XCTAssertGreaterThanOrEqual(large, StageStripLook.visibleCardWidth(cardWidth: 200) + StageStripLook.stripChrome)
-        XCTAssertEqual(StageStripLook.cardSize(width: 152).height, 82)
+        XCTAssertEqual(StageStripLook.cardSize(width: 152).height, 82, accuracy: 0.001)
         XCTAssertGreaterThan(visible.width, large)
     }
 
@@ -264,7 +264,7 @@ final class StageManagerTests: XCTestCase {
         json["stripWindowContrast"] = nil
         let old = try JSONDecoder().decode(StageManagerConfig.self, from: JSONSerialization.data(withJSONObject: json))
         XCTAssertEqual(old.maxVisibleSets, 6)
-        XCTAssertEqual(old.stripStyle.windowContrast, 0.8)
+        XCTAssertEqual(old.stripStyle.windowContrast, 0.9)
 
         var config = StageManagerConfig()
         config.stripWindowContrast = 0.1
@@ -303,7 +303,52 @@ final class StageManagerTests: XCTestCase {
         let start = StageStripLook.stripWidth(cardWidth: 152)
         let dragged = StageStripLook.stripWidth(cardWidth: 152 + 40 * StageStripLook.cardWidthPerStripPoint())
         XCTAssertEqual(dragged - start, 40, accuracy: 1)
-        XCTAssertEqual(StageStripLook.badgeSize(cardWidth: 152), 26, "icons are 25% smaller than the old 34 pt")
+        XCTAssertEqual(StageStripLook.badgeSize(cardWidth: 152), 25.5, accuracy: 0.001, "icons are 25% smaller than the old 34 pt")
+    }
+
+    /// Whole-point rounding made every size jump while the strip edge was dragged.
+    func testCardSizesChangeSmoothlyWithWidth() {
+        let sizes: [(CGFloat) -> CGFloat] = [
+            { StageStripLook.cardSize(width: $0).height }, { StageStripLook.spacing(cardWidth: $0) },
+            { StageStripLook.badgeSize(cardWidth: $0) }, { StageStripLook.cornerRadius(cardWidth: $0) },
+            { StageStripLook.clampedCardWidth($0) },
+        ]
+        for size in sizes {
+            for width in stride(from: CGFloat(96), to: 220, by: 0.25) {
+                XCTAssertLessThanOrEqual(abs(size(width + 0.25) - size(width)), 0.3, "size jumps at card width \(width)")
+            }
+        }
+    }
+
+    @MainActor
+    func testStripRedrawsWhileItsEdgeIsDragged() {
+        let service = StageManagerService.shared
+        var redrawn = false
+        withObservationTracking {
+            _ = service.stripCardWidth
+        } onChange: {
+            redrawn = true
+        }
+        service.resizeStrip(cardWidth: service.stripCardWidth + 7.5, commit: false)
+        XCTAssertTrue(redrawn, "the strip view must see the live width, or its cards resize in steps")
+    }
+
+    func testShadowFollowsTheWindowCorner() throws {
+        let size = 200, radius: CGFloat = 20
+        let ctx = try XCTUnwrap(CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        ctx.setFillColor(NSColor.white.cgColor)
+        ctx.addPath(CGPath(roundedRect: CGRect(x: 0, y: 0, width: size, height: size), cornerWidth: radius,
+                           cornerHeight: radius, transform: nil))
+        ctx.fillPath()
+        let rounded = try XCTUnwrap(ctx.makeImage())
+        XCTAssertEqual(try XCTUnwrap(StageFlyAnimator.cornerRadius(of: rounded)), radius, accuracy: 2)
+
+        ctx.clear(CGRect(x: 0, y: 0, width: size, height: size))
+        ctx.fill(CGRect(x: 0, y: 0, width: size, height: size / 2))
+        XCTAssertNil(StageFlyAnimator.cornerRadius(of: try XCTUnwrap(ctx.makeImage())),
+                     "a see-through top is not a plain rounded window, so the shadow follows the picture")
     }
 
     @MainActor

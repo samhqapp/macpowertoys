@@ -77,8 +77,9 @@ nonisolated enum StageStripLook {
     static let backWindowBlur: CGFloat = 0.5
     static let backWindowLift: CGFloat = 0.75
     /// macOS fades strip windows toward gray rather than darkening them: a dark window background of 30
-    /// shows as about 45 in Apple's strip (measured 2026-12-13). Owner pick 80%. Hover shows full color.
-    static let defaultWindowContrast: Double = 0.8
+    /// shows as about 45 in Apple's strip (measured 2026-12-13). Owner: less faded than 80% (2026-12-13).
+    /// Hover shows full color.
+    static let defaultWindowContrast: Double = 0.9
     static let windowContrastRange: ClosedRange<Double> = 0.4...1
     static let windowContrastStep: Double = 0.05
     /// Owner pick "Soft and large", 2026-12-13.
@@ -111,11 +112,12 @@ nonisolated enum StageStripLook {
     static let zoomSettleDelay: Duration = .milliseconds(350)
 
     static func clampedCardWidth(_ width: CGFloat) -> CGFloat {
-        min(max(width.rounded(), cardWidthRange.lowerBound), cardWidthRange.upperBound)
+        min(max(width, cardWidthRange.lowerBound), cardWidthRange.upperBound)
     }
 
+    // Card sizes stay unrounded: whole-point rounding made a dragged strip resize in visible steps.
     static func cardSize(width: CGFloat) -> CGSize {
-        CGSize(width: width, height: (width * cardAspect).rounded())
+        CGSize(width: width, height: width * cardAspect)
     }
 
     /// Where a window sits in its card slot: fitted at its own shape on the slot's outer bottom corner.
@@ -135,12 +137,12 @@ nonisolated enum StageStripLook {
     }
 
     static func stripWidth(cardWidth: CGFloat) -> CGFloat { visibleCardWidth(cardWidth: cardWidth).rounded(.up) + stripChrome }
-    static func spacing(cardWidth: CGFloat) -> CGFloat { max(8, (cardWidth * 16 / 152).rounded()) }
+    static func spacing(cardWidth: CGFloat) -> CGFloat { max(8, cardWidth * 16 / 152) }
     /// Owner: app icons 25% smaller (2026-12-13), so 25.5 pt on the default 152 pt card.
-    static func badgeSize(cardWidth: CGFloat) -> CGFloat { max(16, (cardWidth * 25.5 / 152).rounded()) }
+    static func badgeSize(cardWidth: CGFloat) -> CGFloat { max(16, cardWidth * 25.5 / 152) }
     /// Card width change that moves the strip edge by one point, so the edge stays under the pointer.
     static func cardWidthPerStripPoint(style: StageStripStyle = .macOS) -> CGFloat { 1 / visibleCardWidth(cardWidth: 1, style: style) }
-    static func cornerRadius(cardWidth: CGFloat) -> CGFloat { cardWidth < 130 ? 8 : 10 }
+    static func cornerRadius(cardWidth: CGFloat) -> CGFloat { min(10, max(8, cardWidth * 10 / 152)) }
 }
 
 /// How the strip draws its windows. "Match macOS" uses Apple's look; otherwise the owner's choices apply.

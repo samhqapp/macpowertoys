@@ -40,7 +40,8 @@ final class StageManagerService {
     /// Only a drag that began on a title bar moves a window; a drag on a window edge resizes it.
     @ObservationIgnored private var isMovingWindow = false
     @ObservationIgnored private var isTransitioning = false
-    @ObservationIgnored private var liveStripCardWidth: CGFloat?
+    /// Observed: the strip view reads it, and an ignored live width left the cards resizing in steps.
+    private var liveStripCardWidth: CGFloat?
     @ObservationIgnored private var edgeRevealedDisplayIDs: Set<StageDisplayID> = []
     @ObservationIgnored private var lastPointerCheckAt: Date = .distantPast
     @ObservationIgnored private var reconcileWindowStart: Date = .distantPast
@@ -838,6 +839,7 @@ final class StageManagerService {
         }
 
         if !plan.showWindowIDs.isEmpty {
+            let leadPID = plan.showWindowIDs.first.flatMap { parkingEngine.parkedRecord(for: $0)?.pid ?? byID[$0]?.pid }
             await parkingEngine.unpark(windowIDs: plan.showWindowIDs, focusLeadWindow: true)
             if reservesSpace {
                 let prepared = landingFrame == nil ? [] : [incomingLeadID]
@@ -845,7 +847,7 @@ final class StageManagerService {
                                                 on: display, cfg: cfg)
             }
             if let leadID = plan.showWindowIDs.first, landingCopy != nil {
-                await Self.waitUntilDrawn(leadID)
+                await Self.waitUntilDrawn(leadID, activeApp: leadPID)
             }
         }
         if landingCopy != nil {
@@ -854,12 +856,14 @@ final class StageManagerService {
         flyAnimator.release(landingCopy, on: display.id)
     }
 
-    /// Waits until the window server shows the window, plus a couple of frames so it is really drawn.
-    private static func waitUntilDrawn(_ windowID: CGWindowID) async {
+    /// Waits until the window server shows the window and its app is active, plus a couple of frames so it is
+    /// really drawn. An inactive window has a much smaller shadow, so going earlier showed the shadow pop in.
+    private static func waitUntilDrawn(_ windowID: CGWindowID, activeApp pid: pid_t?) async {
         let deadline = ContinuousClock.now + StageStripLook.landingWaitLimit
         while ContinuousClock.now < deadline {
             let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, windowID) as? [[String: Any]]
-            if info?.first?[kCGWindowIsOnscreen as String] as? Bool == true { break }
+            let isActive = pid == nil || NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+            if isActive, info?.first?[kCGWindowIsOnscreen as String] as? Bool == true { break }
             try? await Task.sleep(for: .milliseconds(16))
         }
         try? await Task.sleep(for: StageStripLook.landingHandoff)
