@@ -382,8 +382,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         windows: [NSWindow]
     ) {
         endAttachedSheet(for: activeWindow)
+        // performClose beeps on a borderless panel; its owner closes it instead.
         windows
-            .filter { window($0, belongsTo: toolID) }
+            .filter { window($0, belongsTo: toolID) && $0.styleMask.contains(.closable) }
             .forEach { $0.performClose(nil) }
     }
 
