@@ -1,6 +1,7 @@
 import AppKit
 import Darwin
 import Foundation
+import Network
 import Observation
 import os
 
@@ -804,6 +805,12 @@ final class PortmanService {
     private var handledCleanupProcessIDs = Set<String>()
     private var lastCleanupMode: PortmanCleanupMode?
     private var metadataCheckedIDs = Set<String>()
+    @ObservationIgnored private var reconnectTask: Task<Void, Never>?
+    @ObservationIgnored private var wakeObserver: NSObjectProtocol?
+    @ObservationIgnored private var pathMonitor: NWPathMonitor?
+    /// Passes on the server monitor's fast backoff (2, 4, 8, 16, 30, 30 s): longer than ssh's keepalive needs to
+    /// notice a connection that died during sleep or a network change.
+    static let reconnectPasses = 6
 
     func beginMonitoring() {
         monitoringCount += 1
@@ -1229,6 +1236,58 @@ final class PortmanService {
         processes.removeAll()
         tunnels.removeAll()
         NotificationCenter.default.post(name: .portmanSnapshotChanged, object: nil)
+    }
+
+    /// Called when the status item starts: starts saved forwards, and brings dropped ones back after wake or a
+    /// network change.
+    func startSavedForwards() {
+        if DemoMode.blocks("portman.forward") { return }
+        guard wakeObserver == nil, ProPackage.allows("portman") else { return }
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.reconnectSavedForwards() } }
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] path in
+            guard path.status == .satisfied else { return }
+            MainActor.assumeIsolated { self?.reconnectSavedForwards() }
+        }
+        monitor.start(queue: .main)
+        pathMonitor = monitor
+        reconnectSavedForwards(startingStopped: true)
+    }
+
+    func endSavedForwards() {
+        if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
+        wakeObserver = nil
+        pathMonitor?.cancel()
+        pathMonitor = nil
+        reconnectTask?.cancel()
+        reconnectTask = nil
+    }
+
+    private func reconnectSavedForwards(startingStopped: Bool = false) {
+        reconnectTask?.cancel()
+        reconnectPass(startingStopped: startingStopped)
+        reconnectTask = Task { [weak self] in
+            for pass in 0..<Self.reconnectPasses {
+                guard let delay = PortmanServerMonitor.interval(.fast, failures: pass) else { return }
+                try? await Task.sleep(for: .seconds(delay))
+                guard !Task.isCancelled else { return }
+                self?.reconnectPass(startingStopped: false)
+            }
+        }
+    }
+
+    private func reconnectPass(startingStopped: Bool) {
+        let shownError = forwardingError
+        let steps = PortmanForwardRetry.reconnect(
+            groups: PortmanForwardTree.groups(hosts: PortmanHostList.shared.hosts, tunnels: tunnels),
+            startingStopped: startingStopped)
+        PortmanForwardRetry.run(steps, stop: { stopTunnel($0) }, forward: { host, remotePort, localPort in
+            forward(host: host, remotePort: remotePort, localPort: localPort, password: sshPasswords[host])
+        }, askPassword: { _ in })
+        // A background pass leaves the panel's error line as the person last saw it.
+        forwardingError = shownError
     }
 
     private func tunnelEnded(id: UUID, status: Int32, message: String) {
