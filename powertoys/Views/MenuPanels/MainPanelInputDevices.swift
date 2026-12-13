@@ -5,7 +5,6 @@ import SwiftUI
 /// group per profile with a disclosure row, and the Open key. Rows use Home's 32 pt row and hover fill step.
 struct InputDevicesTrayView: View {
     @State private var manager = InputDevicesManager.shared
-    @Environment(\.samIsVisible) private var isVisible
     @AppStorage("tray.inputDevices.mouse.expanded") private var mouseExpanded = false
     @AppStorage("tray.inputDevices.trackpad.expanded") private var trackpadExpanded = false
     @AppStorage("tray.inputDevices.scrollDevice.expanded") private var scrollDeviceExpanded = false
@@ -36,9 +35,7 @@ struct InputDevicesTrayView: View {
             }
         }
         .modifier(MainPanelReveal(.inputDevices))
-        .onChange(of: isVisible, initial: true) { _, visible in
-            if visible { manager.refresh() }
-        }
+        .inputDevicesWatch()
     }
 
     private var scrollingGroup: some View {
