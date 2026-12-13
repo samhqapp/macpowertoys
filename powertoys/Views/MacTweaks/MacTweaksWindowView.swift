@@ -942,10 +942,12 @@ struct MacTweaksWindowView: View {
     }
 
     private func syncInputMonitoring() {
+        let wasRunning = meter.isRunning
         meter.stop()
         guard selectedPage == "input", !isSearching, isWindowVisible else { return }
         meter.refreshPermission()
-        if meter.permission == .authorized { meter.start() }
+        // Only Test turns the microphone on; a running meter moves to the new input after a switch.
+        if wasRunning { meter.start() }
     }
 
     private func setOpenAtLogin(_ enabled: Bool) {

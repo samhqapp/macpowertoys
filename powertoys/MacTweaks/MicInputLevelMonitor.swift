@@ -17,7 +17,7 @@ final class MicInputLevelMonitor {
 
     func refreshPermission() {
         PermissionCenter.shared.refreshMicrophone()
-        if permission == .authorized { start() } else { stop() }
+        if permission != .authorized { stop() }
     }
 
     func start() {
