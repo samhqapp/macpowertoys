@@ -59,12 +59,7 @@ final class UITestSupport {
 extension AppDelegate {
     static func isFreeRulerWindowIdentifier(_ identifier: String?) -> Bool {
         guard let identifier else { return false }
-        return [
-            "ruler-window",
-            "ruler-settings-window",
-            "preferences-window",
-            "ruler-color-panel",
-        ].contains(identifier)
+        return identifier == "ruler-window"
     }
 
     func installFreeRulerRouting() {
@@ -136,8 +131,6 @@ extension AppDelegate {
         switch (Int(event.keyCode), modifiers) {
         case (kVK_ANSI_Comma, .command):
             openRulerSettings(self)
-        case (kVK_ANSI_Comma, [.option, .command]):
-            openPreferences(self)
         case (kVK_ANSI_W, .command):
             closeKeyWindow(self, keyWindow: isRulerWindow ? keyWindow : nil)
         default:
@@ -156,8 +149,6 @@ extension AppDelegate {
         case .rulerOpen:
             openFreeRuler(activateApp: activateApp)
         case .rulerSettings:
-            // A background route only shows settings; it never creates or reorders a ruler overlay.
-            if activateApp { openFreeRuler(activateApp: true) } else { initializeFreeRulerIfNeeded() }
             openRulerSettings(self, activateApp: activateApp)
         default:
             break
@@ -194,7 +185,6 @@ extension AppDelegate {
         if AppRuntime.isUITesting {
             resetFreeRulerPreferences()
         }
-        configureOpaqueColorPicking()
         subscribeToPrefs()
         updateDisplay()
         rulerManager.setApplicationActive(NSApp.isActive)
@@ -227,7 +217,6 @@ extension AppDelegate {
     func prepareFreeRulerForTermination() {
         guard freeRulerDidInitialize else { return }
 
-        closeRulerColorPanel()
         saveRulerSetState()
         prefs.save()
     }
@@ -245,9 +234,9 @@ extension AppDelegate {
             "unit",
             "zeroCorner",
             Prefs.rulerSetStateKey,
+            Prefs.lastClosedRulerKey,
             "NSWindow Frame horizontal-ruler",
             "NSWindow Frame vertical-ruler",
-            "NSWindow Frame preferencesWindow",
         ].forEach(defaults.removeObject(forKey:))
 
         prefs.groupRulers = Prefs.defaultGroupRulers
@@ -268,12 +257,14 @@ extension AppDelegate {
                 self.redrawDefaultBackedRulers()
             },
             prefs.observe(\Prefs.floatRulers, options: .new) { prefs, changed in
+                self.rulerManager.controllers.forEach { $0.updateIsFloatingPanel() }
                 self.updateFloatRulersMenuItem()
             },
             prefs.observe(\Prefs.groupRulers, options: .new) { prefs, changed in
                 self.updateGroupRulersMenuItem()
             },
             prefs.observe(\Prefs.rulerShadow, options: .new) { prefs, changed in
+                self.rulerManager.controllers.forEach { $0.updateHasShadow() }
                 self.updateRulerShadowMenuItem()
             },
             prefs.observe(\Prefs.rulerColor, options: .new) { prefs, changed in
@@ -293,8 +284,8 @@ extension AppDelegate {
             horizontalVisible: activeController?.state.isWingVisible(.horizontal) ?? false,
             verticalVisible: activeController?.state.isWingVisible(.vertical) ?? false,
             unit: settings.unit,
-            floatRulers: settings.floatRulers,
-            rulerShadow: settings.rulerShadow,
+            floatRulers: prefs.floatRulers,
+            rulerShadow: prefs.rulerShadow,
             groupRulers: prefs.groupRulers
         ))
     }
@@ -329,19 +320,33 @@ extension AppDelegate {
         return rulerManager.activeController?.state.settings ?? RulerSettings(defaults: prefs)
     }
 
-    @discardableResult
-    private func updateActiveRulerSettings(_ update: (inout RulerSettings) -> Void) -> Bool {
-        guard let controller = rulerManager.activeController else { return false }
-
-        controller.updateSettings(update)
+    /// The main Ruler page saves the defaults; this carries the same change to every open ruler.
+    func updateOpenRulers(_ update: (inout RulerSettings) -> Void) {
+        rulerManager.controllers.forEach { $0.updateSettings(update) }
         updateDisplay()
-        return true
+    }
+
+    func resizeOpenRulersToDefaults() {
+        for controller in rulerManager.controllers {
+            controller.updateDimensions(
+                horizontalLength: prefs.effectiveDefaultHorizontalLength(),
+                verticalLength: prefs.effectiveDefaultVerticalLength()
+            )
+        }
     }
 
     func createRulersIfNeeded() {
         guard !rulerManager.hasRulers else { return }
 
-        rulerManager.createRuler()
+        guard var lastRuler = prefs.loadLastClosedRuler() else {
+            rulerManager.createRuler()
+            return
+        }
+        // Back where it was closed, in today's page settings.
+        let zeroCorner = lastRuler.settings.zeroCorner
+        lastRuler.settings = RulerSettings(defaults: prefs)
+        lastRuler.settings.zeroCorner = zeroCorner
+        rulerManager.addRuler(state: lastRuler)
     }
 
     func showRulers(activateApp: Bool = true) {
@@ -460,19 +465,6 @@ extension AppDelegate {
     }
 
     @IBAction func toggleFloatRulers(_ sender: Any) {
-        if let controller = rulerManager.activeController {
-            let shouldFloat = !controller.state.settings.floatRulers
-            controller.updateSettings { settings in
-                settings.floatRulers = shouldFloat
-            }
-            updateFloatRulersMenuItem()
-            showHotkeyBezel(
-                shouldFloat ? .rulerFloated : .rulerUnfloated,
-                on: bezelScreen(for: sender)
-            )
-            return
-        }
-
         prefs.floatRulers = !prefs.floatRulers
         showHotkeyBezel(
             prefs.floatRulers ? .rulerFloated : .rulerUnfloated,
@@ -485,19 +477,6 @@ extension AppDelegate {
         showGroupRulersHotkeyBezel(on: bezelScreen(for: sender))
     }
     @IBAction func toggleRulerShadow(_ sender: Any) {
-        if let controller = rulerManager.activeController {
-            let shouldShowShadow = !controller.state.settings.rulerShadow
-            controller.updateSettings { settings in
-                settings.rulerShadow = shouldShowShadow
-            }
-            updateRulerShadowMenuItem()
-            showHotkeyBezel(
-                shouldShowShadow ? .shadowEnabled : .shadowDisabled,
-                on: bezelScreen(for: sender)
-            )
-            return
-        }
-
         prefs.rulerShadow = !prefs.rulerShadow
         showHotkeyBezel(
             prefs.rulerShadow ? .shadowEnabled : .shadowDisabled,
@@ -505,31 +484,13 @@ extension AppDelegate {
         )
     }
 
-    @IBAction func openPreferences(_ sender: Any) {
-        if preferencesController == nil {
-            preferencesController = PreferencesController()
-        }
-
-        if preferencesController != nil {
-            preferencesController?.showWindow(self)
-        }
-    }
-
     @IBAction func openRulerSettings(_ sender: Any) {
         openRulerSettings(sender, activateApp: true)
     }
 
+    /// Ruler settings live on the main window's Ruler page.
     private func openRulerSettings(_ sender: Any, activateApp: Bool) {
-        guard let controller = rulerManager.activeController else {
-            LogManager.shared.info("Ruler Settings needs a ruler; none exists.", source: "Ruler")
-            return
-        }
-
-        if rulerSettingsController == nil {
-            rulerSettingsController = RulerSettingsController(rulerController: controller)
-        }
-
-        rulerSettingsController?.show(attachedTo: controller, sender: sender, activateApp: activateApp)
+        ToolActionRouter.shared.openMainPage(toolID: "ruler", activateApp: activateApp)
     }
 
     @IBAction func newRuler(_ sender: Any) {
@@ -549,8 +510,6 @@ extension AppDelegate {
     }
 
     func closeFreeRulerToolWindows() {
-        rulerSettingsController?.close()
-        preferencesController?.close()
         for controller in rulerManager.controllers {
             rulerManager.close(controller)
         }
@@ -627,13 +586,8 @@ extension AppDelegate {
     }
 
     private func setUnit(_ unit: Unit) {
-        if updateActiveRulerSettings({ settings in
-            settings.unit = unit
-        }) {
-            return
-        }
-
         prefs.unit = unit
+        updateOpenRulers { $0.unit = unit }
     }
 
     func performRulerHotkey(

@@ -219,8 +219,6 @@ enum FreeRulerCommand: CaseIterable {
             !context.horizontalVisible || context.verticalVisible
         case .verticalWing:
             !context.verticalVisible || context.horizontalVisible
-        case .rulerSettings:
-            context.hasRuler
         default:
             true
         }
@@ -269,11 +267,6 @@ struct AppCommands: Commands {
                     AppDelegate.current?.openRulerSettings(NSApplication.shared)
                 }
                 .keyboardShortcut(",", modifiers: .command)
-
-                Button("Ruler Defaults…") {
-                    AppDelegate.current?.openPreferences(NSApplication.shared)
-                }
-                .keyboardShortcut(",", modifiers: [.option, .command])
             }
         }
 

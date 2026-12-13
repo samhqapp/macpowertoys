@@ -67,8 +67,8 @@ struct RcloneSidebarView: View {
                     Task { await manager.restartDaemon() }
                 }
             }
-            SamLinearNavRow("Settings", systemImage: "gearshape", selected: content == .settings, shortcut: "⌘,") {
-                content = .settings
+            SamLinearNavRow("Settings", systemImage: "gearshape", shortcut: "⌘,") {
+                ToolActionRouter.shared.openMainPage(toolID: "rclone")
             }
             .keyboardShortcut(",")
         }
