@@ -348,7 +348,7 @@ final class InputDevicesTests: XCTestCase {
                                            profile: .constant(InputScrollProfile()))
         let trackpad = InputScrollProfileCard(title: "Trackpad", icon: "rectangle.and.hand.point.up.left",
                                               deviceCount: 1, profile: .constant(InputScrollProfile()))
-        let stacked = cardHeight(InputDevicesSettingsContent(includesDeviceFooter: false), width: width)
+        let stacked = cardHeight(InputDevicesSettingsContent(), width: width)
         XCTAssertGreaterThanOrEqual(stacked, cardHeight(mouse, width: width) + cardHeight(trackpad, width: width))
     }
 
@@ -357,7 +357,7 @@ final class InputDevicesTests: XCTestCase {
         let directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("tmp/redesign/captures")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        for page in [InputDevicesPage.scrolling] + InputDevicesPage.allCases {
+        for page in [InputDevicesPage.devices] + InputDevicesPage.allCases {
             for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
                 let priorAppearance = NSApp.appearance
                 NSApp.appearance = NSAppearance(named: appearance)

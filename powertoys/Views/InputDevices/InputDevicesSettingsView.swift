@@ -24,14 +24,13 @@ struct InputScrollDeviceBar: View {
 
 struct InputDevicesSettingsContent: View {
     @State private var manager = InputDevicesManager.shared
-    var includesDeviceFooter = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: SamMetrics.cardGap) {
             linearScrollControl
             mouseProfile
             trackpadProfile
-            if includesDeviceFooter { InputScrollDeviceBar() }
+            InputScrollDeviceBar()
         }
     }
 

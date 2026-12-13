@@ -3,7 +3,6 @@ import SwiftUI
 
 enum InputDevicesPage: String, CaseIterable, Identifiable {
     case devices
-    case scrolling
     case about
 
     var id: String { rawValue }
@@ -11,7 +10,6 @@ enum InputDevicesPage: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .devices: "Devices"
-        case .scrolling: "Scrolling"
         case .about: "About"
         }
     }
@@ -19,7 +17,6 @@ enum InputDevicesPage: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .devices: "computermouse"
-        case .scrolling: "scroll"
         case .about: "info.circle"
         }
     }
@@ -49,10 +46,6 @@ struct InputDevicesWindowView: View {
                 page = destination
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .commandOpenSettings)) { _ in
-            guard ToolActionRouter.windowIdentifier(NSApp.keyWindow?.identifier?.rawValue, matches: "input-devices") else { return }
-            page = .scrolling
-        }
         .background {
             ForEach(Array(InputDevicesPage.allCases.enumerated()), id: \.offset) { index, destination in
                 Button("") { page = destination }
@@ -67,8 +60,11 @@ struct InputDevicesWindowView: View {
             EmptyView()
         } navigation: {
             navRow(.devices)
-            navRow(.scrolling)
         } bottom: {
+            SamLinearNavRow("Settings", systemImage: "gearshape", shortcut: "⌘,") {
+                ToolActionRouter.shared.openMainPage(toolID: "input-devices")
+            }
+            .keyboardShortcut(",")
             navRow(.about)
         }
         .linearSidebarTitle("Input Devices")
@@ -87,9 +83,6 @@ struct InputDevicesWindowView: View {
             LinearCaption(deviceSubtitle)
             Button("Refresh", systemImage: "arrow.clockwise") { manager.refresh() }
                 .buttonStyle(SamLinearButtonStyle(.soft))
-        case .scrolling:
-            SamStatus(manager.interceptionActive ? "Control active" : "Control inactive",
-                          state: manager.interceptionActive ? .online : .offline)
         case .about:
             LinearCaption(appVersion)
         }
@@ -100,8 +93,6 @@ struct InputDevicesWindowView: View {
         switch page {
         case .devices:
             devicesPage
-        case .scrolling:
-            scrollingPage
         case .about:
             aboutPage
         }
@@ -119,15 +110,6 @@ struct InputDevicesWindowView: View {
     private var deviceSubtitle: String {
         let count = manager.devices.count
         return count == 1 ? "1 pointing device found" : "\(count) pointing devices found"
-    }
-
-    private var scrollingPage: some View {
-        VStack(spacing: 0) {
-            SamLinearPaneBody {
-                InputDevicesSettingsContent(includesDeviceFooter: false)
-            }
-            LinearPaneFooter { InputScrollDeviceBar() }
-        }
     }
 
     private var aboutPage: some View {
