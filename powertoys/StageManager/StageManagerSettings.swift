@@ -77,6 +77,18 @@ nonisolated enum StageStripLook {
     /// strip window is about 11% shorter than the near one (Safari 310 of 350 px, Photos 350 of 400 px); 0.23 at a
     /// 34° turn gives that. At 0.1 the far edge was only 6% shorter and the windows read as flat, squeezed cards.
     static let perspective: CGFloat = 0.23
+
+    /// The strip has one camera, as in macOS: every card turns toward a vanishing point on its outer edge at the
+    /// strip's vertical middle (the strip panel spans the visible screen height, so it is the screen's middle too).
+    /// Cards above that line converge downward, cards below converge upward, a card on it stays level. Each card
+    /// turning about its own middle instead gave every card the same symmetric shape (owner, 2026-12-14).
+    /// This is that point's unit y inside a window rect; `windowMinY` and `cameraY` share one y direction.
+    static func cameraAnchorY(windowMinY: CGFloat, windowHeight: CGFloat, cameraY: CGFloat) -> CGFloat {
+        (cameraY - windowMinY) / max(1, windowHeight)
+    }
+    /// The strip view's coordinate space, where its cards find the camera.
+    static let cameraSpace = "stageStrip"
+
     /// The gray wash of a flying copy is done by this share of the flight (Astra's read of the macOS video).
     static let washShare: Double = 0.5
     /// Back windows sit a little smaller, darker, and softer than the front one (owner pick "Soft", 2026-12-13).
