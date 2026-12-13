@@ -22,6 +22,7 @@ final class StageFlyAnimator {
         on display: StageConnectedDisplay,
         edge: StageStripEdge,
         isEnteringStrip: Bool,
+        appIcon: NSImage? = nil,
         holdsAtEnd: Bool = false,
         onLanded: (@MainActor () -> Void)? = nil
     ) -> CALayer? {
@@ -55,7 +56,11 @@ final class StageFlyAnimator {
         layer.contentsGravity = .resize
         layer.anchorPoint = anchor
         layer.shadowColor = NSColor.black.cgColor
-        rootLayer.addSublayer(layer)
+        // One container per flight: the window copy and its upright app icon leave together.
+        let flight = CALayer()
+        flight.frame = rootLayer.bounds
+        flight.addSublayer(layer)
+        rootLayer.addSublayer(flight)
 
         let stripPose = reduceMotion ? CATransform3DIdentity
             : stripTransform(edge: edge, isHovered: isHovered, style: style, slotSize: stripSlot.size)
@@ -81,13 +86,13 @@ final class StageFlyAnimator {
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        CATransaction.setCompletionBlock { [weak self, weak layer] in
+        CATransaction.setCompletionBlock { [weak self, weak flight] in
             Task { @MainActor [weak self] in
                 onLanded?()
                 guard !holdsAtEnd else { return }
                 // One more frame so the strip has drawn the card before the copy goes.
                 try? await Task.sleep(for: StageStripLook.landingHandoff)
-                self?.release(layer, on: display.id)
+                self?.release(flight, on: display.id)
             }
         }
 
@@ -123,8 +128,57 @@ final class StageFlyAnimator {
             Self.fill(sublayer, from: startRect.size, to: endRect.size, reduceMotion: reduceMotion)
         }
 
+        if let appIcon, !reduceMotion {
+            flight.addSublayer(Self.iconLayer(
+                appIcon, slot: slotRect, stage: stageRect, isHovered: isHovered, style: style, edge: edge,
+                isEnteringStrip: isEnteringStrip))
+        }
+
         CATransaction.commit()
-        return layer
+        return flight
+    }
+
+    /// macOS keeps the app icon upright and at its own size while the window flies: it fades out as a window
+    /// leaves the strip and fades in on the way to its card, ending exactly on the card's own icon.
+    private static func iconLayer(
+        _ icon: NSImage, slot: CGRect, stage: CGRect, isHovered: Bool, style: StageStripStyle,
+        edge: StageStripEdge, isEnteringStrip: Bool
+    ) -> CALayer {
+        let size = StageStripLook.badgeSize(cardWidth: slot.width)
+        let inset = size / 4
+        let corner = { (rect: CGRect) in
+            CGPoint(x: edge == .left ? rect.minX + inset : rect.maxX - inset, y: rect.minY + inset)
+        }
+        // A hovered card grows about the middle of its outer edge, icon included.
+        let scale = isHovered ? style.hoverScale : 1
+        let outerX = edge == .left ? slot.minX : slot.maxX
+        let card = corner(slot)
+        let cardPoint = CGPoint(x: outerX + (card.x - outerX) * scale, y: slot.midY + (card.y - slot.midY) * scale)
+        let stagePoint = corner(stage)
+
+        let iconLayer = CALayer()
+        iconLayer.contents = icon.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        iconLayer.contentsGravity = .resizeAspect
+        iconLayer.bounds = CGRect(x: 0, y: 0, width: size * scale, height: size * scale)
+        iconLayer.shadowColor = NSColor.black.cgColor
+        iconLayer.shadowOpacity = 0.3
+        iconLayer.shadowRadius = 3
+        iconLayer.shadowOffset = CGSize(width: 0, height: -2)
+        let (from, to) = isEnteringStrip ? (stagePoint, cardPoint) : (cardPoint, stagePoint)
+        iconLayer.position = to
+        iconLayer.add(flyAnimation("position", from: NSValue(point: from), to: NSValue(point: to), reduceMotion: false),
+                      forKey: "iconFly")
+
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = isEnteringStrip ? 0 : 1
+        fade.toValue = isEnteringStrip ? 1 : 0
+        fade.duration = StageStripLook.iconFadeDuration
+        fade.beginTime = CACurrentMediaTime() + (isEnteringStrip ? StageStripLook.iconFadeInDelay : 0)
+        fade.fillMode = .backwards
+        fade.timingFunction = SamMotion.easeOutTiming
+        iconLayer.opacity = isEnteringStrip ? 1 : 0
+        iconLayer.add(fade, forKey: "iconFade")
+        return iconLayer
     }
 
     /// Removes a landed copy; the overlay leaves the screen once nothing is flying on it.

@@ -90,9 +90,13 @@ nonisolated enum StageStripLook {
     static let hoverShadowDrop: CGFloat = 14
 
     /// Switch: both windows start at once at full speed and ease out, fitted to a 56 fps recording of macOS
-    /// Stage Manager (2026-12-13: 29% of the travel done at 60 ms, 80% at 260 ms, still by about 650 ms).
+    /// Stage Manager (2026-12-13: about 68% of the travel done at 100 ms, 90% at 200 ms, 97% at 300 ms,
+    /// still at 633-659 ms).
     static let flyDuration: TimeInterval = 0.65
-    static let flyCurve: (Float, Float, Float, Float) = (0.2, 0.65, 0.4, 1)
+    static let flyCurve: (Float, Float, Float, Float) = (0.2, 1, 0.25, 1)
+    /// The flying app icon: a leaving icon fades in about 180 ms; an arriving one shows partway through the flight.
+    static let iconFadeDuration: TimeInterval = 0.18
+    static let iconFadeInDelay: TimeInterval = 0.12
     /// The incoming window is shown this long before its copy lands; by then the copy covers all but a
     /// fraction of a point of it, and the window is drawn the moment the copy stops.
     static let unparkLead: Duration = .milliseconds(90)

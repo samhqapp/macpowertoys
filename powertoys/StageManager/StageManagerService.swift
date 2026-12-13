@@ -791,6 +791,7 @@ final class StageManagerService {
                 stripSlot: stripCtrl.cardAppKitFrame(at: slotIndex, visibleCount: visibleCount, cardWidth: stripCardWidth,
                                                      edge: cfg.stripEdge),
                 isHovered: false, style: style, on: display, edge: cfg.stripEdge, isEnteringStrip: true,
+                appIcon: StageAppIconCache.icon(for: outgoing.primaryBundleID),
                 onLanded: { [weak self, landingID = outgoing.id] in
                     if self?.landingSetID == landingID { self?.landingSetID = nil }
                 }
@@ -810,7 +811,8 @@ final class StageManagerService {
                 stripSlot: stripCtrl.cardAppKitFrame(at: slot.index, visibleCount: slot.count, cardWidth: stripCardWidth,
                                                      edge: cfg.stripEdge),
                 isHovered: slot.isHovered, style: style, on: display, edge: cfg.stripEdge,
-                isEnteringStrip: false, holdsAtEnd: true
+                isEnteringStrip: false, appIcon: plan.incomingSet.map { StageAppIconCache.icon(for: $0.primaryBundleID) },
+                holdsAtEnd: true
             )
         }
 
