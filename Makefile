@@ -140,6 +140,12 @@ install: raycast-assets install-preflight raycast-install $(INSTALL_BUILD) verif
 	@! pgrep -f '^/Applications/MacPowerToys.app/Contents/MacOS/MacPowerToys$$' >/dev/null || (echo "Refusing to replace the running installed MacPowerToys app." && exit 1)
 	@zsh scripts/swap-installed-app.sh "$(INSTALL_APP)"
 
+# make notes: puts a new Notes helper in the installed app in seconds, with no app rebuild or restart. The running
+# helper saves and ProAgent starts the new one. A change to the app's own code (or to ProAgent) still needs make install.
+notes:
+	@test -f "$(PRO_AGENT)/update-installed.zsh" || (echo "No Pro helper at $(PRO_AGENT). Pass PRO_AGENT=<pro>/Agent." && exit 1)
+	@zsh "$(PRO_AGENT)/update-installed.zsh" "$(CURDIR)"
+
 # make release: a notarized, stapled MacPowerToys-<version>.dmg and its .sha256 in RELEASE_DIR, built from a clean HEAD.
 # hdiutil create sometimes fails with "Resource busy" right after the copy, so it gets three tries.
 RELEASE_DIR ?= $(CURDIR)/release
@@ -189,4 +195,4 @@ release: release-preflight build verify-app notarize-app
 		--url "https://github.com/samhqapp/macpowertoys/releases/download/v$$VERSION/MacPowerToys-$$VERSION.dmg" \
 		macpowertoys "$$VERSION" $(BUILD_NUMBER) macpowertoys
 
-.PHONY: pro-guard pro-sources pro-info build build-for-testing props test demo raycast-assets raycast raycast-install install install-preflight verify-app notarize-app release release-preflight
+.PHONY: pro-guard pro-sources pro-info build build-for-testing props test demo raycast-assets raycast raycast-install install install-preflight notes verify-app notarize-app release release-preflight
