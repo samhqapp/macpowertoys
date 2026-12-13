@@ -325,7 +325,7 @@ final class InputDevicesManager {
 
     /// Device discovery belongs to visible lists. Only a saved scroll profile needs a tap at launch.
     static func startTrackingIfNeeded() {
-        guard SettingsManager.shared.isToolEnabled("input-devices"),
+        guard AppletHooks.find("input-devices") == nil, SettingsManager.shared.isToolEnabled("input-devices"),
               InputDevicesSettings.decoded(from: UserDefaults.standard.data(forKey: settingsKey)).tracksScrolling
         else { return }
         shared.applyInterceptionState()

@@ -146,7 +146,7 @@ struct MacPowerToysApp: App {
             }
         case "input-devices":
             SamWindowContent {
-                if SettingsManager.shared.isToolEnabled("input-devices") {
+                if AppletHooks.find("input-devices") == nil, SettingsManager.shared.isToolEnabled("input-devices") {
                     InputDevicesWindowView()
                         .utilityMotionPolicy()
                         .samFixedCanvas(.inputDevicesWindow)

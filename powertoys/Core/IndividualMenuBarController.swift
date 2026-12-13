@@ -32,13 +32,18 @@ struct IndividualMenuBarRefreshPlan: Equatable {
     }
 }
 
-enum IndividualMenuBarTool: String, CaseIterable, Identifiable {
-    case cloudSync = "rclone"
-    case awake
-    case colorPicker = "color-picker"
-    case textExtractor = "text-extractor"
-    case inputDevices = "input-devices"
-    case stageManager = "stage-manager"
+nonisolated struct IndividualMenuBarTool: RegisteredID, Identifiable, Sendable {
+    let rawValue: String
+    private init(_ id: String) { rawValue = id }
+    static let cloudSync = Self("rclone")
+    static let awake = Self("awake")
+    static let colorPicker = Self("color-picker")
+    static let textExtractor = Self("text-extractor")
+    static let inputDevices = Self("input-devices")
+    static let stageManager = Self("stage-manager")
+    private static let builtIns: [Self] = [.cloudSync, .awake, .colorPicker, .textExtractor, .inputDevices, .stageManager]
+    static let allCases = builtIns + AppletHooks.all.filter { $0.panel != nil }
+        .map { Self($0.id) }.filter { !builtIns.contains($0) }
 
     var id: String { rawValue }
     var preferenceKey: String { "tool.\(rawValue).menuBarDisplayMode" }
@@ -64,7 +69,7 @@ enum IndividualMenuBarTool: String, CaseIterable, Identifiable {
         enabled && displayMode(in: defaults) == mode
     }
 
-    var title: String {
+    @MainActor var title: String {
         switch self {
         case .cloudSync: "RSync UI"
         case .awake: "Awake"
@@ -72,10 +77,11 @@ enum IndividualMenuBarTool: String, CaseIterable, Identifiable {
         case .textExtractor: "Text Extractor"
         case .inputDevices: "Input Control"
         case .stageManager: "Window Control"
+        default: ToolRegistry.tool(for: id)?.name ?? id
         }
     }
 
-    var symbol: String {
+    @MainActor var symbol: String {
         switch self {
         case .cloudSync: ToolGlyph.cloudSync.symbol
         case .awake: ToolGlyph.awake.symbol
@@ -83,18 +89,21 @@ enum IndividualMenuBarTool: String, CaseIterable, Identifiable {
         case .textExtractor: ToolGlyph.textExtractor.symbol
         case .inputDevices: ToolGlyph.inputDevices.symbol
         case .stageManager: ToolGlyph.stageManager.symbol
+        default: ToolRegistry.tool(for: id)?.icon ?? "square.grid.2x2"
         }
     }
 
     /// Traced `MenuBarGlyph*` asset; Awake swaps between its open and closed eye.
     var menuBarGlyph: String {
-        switch self {
+        if let glyph = AppletHooks.find(id)?.glyph { return glyph }
+        return switch self {
         case .cloudSync: "MenuBarGlyphCloud"
         case .awake: "MenuBarGlyphAwakeOpen"
         case .colorPicker: "MenuBarGlyphColorPicker"
         case .textExtractor: "MenuBarGlyphTextExtractor"
         case .inputDevices: "MenuBarGlyphInputDevices"
         case .stageManager: "MenuBarGlyphStageManager"
+        default: ""
         }
     }
 
@@ -109,7 +118,10 @@ enum IndividualMenuBarTool: String, CaseIterable, Identifiable {
 
     /// On/off tools run their action on left click and open the panel on right click (DESIGN.md "Status icon").
     var quickAction: ToolActionID? {
-        switch self {
+        if let action = AppletHooks.find(id)?.actions.first(where: \.onClick) {
+            return ToolActionID(rawValue: "\(id).\(action.name)")
+        }
+        return switch self {
         case .awake: .awakeToggle
         case .colorPicker: .colorPickerPick
         case .textExtractor: .textExtractorCapture
@@ -425,12 +437,22 @@ final class IndividualMenuBarController: NSObject {
         pulseRays = nil
     }
 
+    func refreshIcon(for id: String) {
+        guard let tool = IndividualMenuBarTool(rawValue: id), let button = statusItems[tool]?.button,
+              SettingsManager.shared.isToolEnabled(id) else { return }
+        button.image = statusImage(for: tool)
+    }
+
+    private func statusImage(for tool: IndividualMenuBarTool) -> NSImage? {
+        AppletHooks.find(tool.id)?.image?() ?? StatusItemIcon.glyph(tool.menuBarGlyph) ?? StatusItemIcon.symbol(tool.symbol)
+    }
+
     private func makeStatusItem(for tool: IndividualMenuBarTool) -> NSStatusItem {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.autosaveName = tool.autosaveName
         guard let button = item.button else { return item }
 
-        button.image = StatusItemIcon.glyph(tool.menuBarGlyph)
+        button.image = statusImage(for: tool)
         button.imagePosition = .imageOnly
         button.identifier = NSUserInterfaceItemIdentifier("individual-menu.\(tool.id)")
         button.setAccessibilityIdentifier("individual-menu.\(tool.id)")

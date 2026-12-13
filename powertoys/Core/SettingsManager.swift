@@ -60,6 +60,11 @@ final class SettingsManager {
     }
 
     private func applyLifecycle(enabled: Bool, toolID: String) {
+        if let applet = AppletHooks.find(toolID) {
+            if enabled { applet.startTracking?() }
+            else { applet.stop?() }
+            return
+        }
         switch toolID {
         case "awake":
             enabled ? AwakeService.shared.resume() : AwakeService.shared.shutdown()

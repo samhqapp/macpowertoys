@@ -84,6 +84,9 @@ final class AppInitializer {
             StageManagerService.shared.startIfNeeded()
         }
         ProPackage.start()
+        for applet in AppletHooks.all where SettingsManager.shared.isToolEnabled(applet.id) {
+            applet.startTracking?()
+        }
 
         state = .ready
         routesReady()

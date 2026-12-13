@@ -26,7 +26,7 @@ protocol Tool: Identifiable {
 
 extension Tool {
     var summary: String { description }
-    var hasTrayTab: Bool { false }
+    var hasTrayTab: Bool { AppletHooks.find(id)?.panel != nil }
     var iconFileURL: URL? { nil }
     var searchKeywords: [String] { [] }
 }
@@ -392,7 +392,7 @@ struct ToolRegistry {
         PortmanTool.shared,
         MacTweaksTool.shared,
         StageManagerTool.shared
-    ] + ProPackage.tools
+    ] + ProPackage.tools + AppletHooks.all.compactMap { $0.tool?() }
 
     static var allTools: [any Tool] {
         builtInTools + MarketplaceManager.shared.installedTools
