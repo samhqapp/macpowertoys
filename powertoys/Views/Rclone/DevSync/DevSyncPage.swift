@@ -342,6 +342,7 @@ private struct DevSyncPairActions: View {
             .item(.init("Repair Links") { Task { await manager.repairLinks(pairID: pair.id) } }),
             .separator(),
             .item(.init("Pair Settings") { manager.isShowingPairSettings = true }),
+            .item(.init("New Pair…") { manager.isPresentingSetup = true }),
             .item(.init("Remove Pair…", role: .destructive) { isConfirmingRemoval = true })
         ])
 

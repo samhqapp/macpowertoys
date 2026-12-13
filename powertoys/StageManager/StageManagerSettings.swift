@@ -89,6 +89,8 @@ nonisolated enum StageStripLook {
     /// shows as about 45 in Apple's strip (measured 2026-12-13). Owner: less faded than 80% (2026-12-13).
     /// Hover shows full color.
     static let defaultWindowContrast: Double = 0.9
+    /// That measured 30 to 45 is a contrast of 0.85, so "Match macOS" uses it.
+    static let macOSWindowContrast: Double = 0.85
     static let windowContrastRange: ClosedRange<Double> = 0.4...1
     static let windowContrastStep: Double = 0.05
     /// Owner pick "Soft and large", 2026-12-13.
@@ -219,7 +221,7 @@ nonisolated struct StageStripStyle: Equatable, Sendable {
     /// Contrast of a set the pointer is not on; a hovered set always shows full color.
     var windowContrast: Double = StageStripLook.defaultWindowContrast
 
-    static let macOS = StageStripStyle()
+    static let macOS = StageStripStyle(windowContrast: StageStripLook.macOSWindowContrast)
 
     func tilt(hovered: Bool) -> Double { hovered ? hoverTiltDegrees : tiltDegrees }
     func contrast(hovered: Bool) -> Double { hovered ? 1 : windowContrast }
@@ -268,7 +270,6 @@ nonisolated struct StageManagerConfig: Codable, Equatable, Sendable {
     var liveThumbnails: Bool = false
     var clickDesktopToShowDesktop: Bool = true
     var autoPauseForFullScreenAndGames: Bool = true
-    var automaticCrossMonitorHandoff: Bool = true
     var multiMonitorFallback: StageMultiMonitorFallback = .cornerTuck
     var pinnedBundleIDs: [String] = []
     var excludedBundleIDs: [String] = []

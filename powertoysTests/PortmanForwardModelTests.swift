@@ -156,6 +156,25 @@ final class PortmanForwardModelTests: XCTestCase {
                        [.restart(stop: auth.id, host: "gpu-lab", remotePort: 8000, localPort: 8000)])
     }
 
+    func testBackgroundReconnectRestartsDroppedForwardsAndLeavesStoppedOnesAlone() {
+        let dropped = tunnel(.failed("ssh: connect to host gpu-lab port 22: Operation timed out"), local: 8000)
+        let gpu = PortmanHost(destination: "gpu-lab", mode: .forward, forwards: [
+            PortmanForwardSpec(remotePort: 8000, localPort: 8000), PortmanForwardSpec(remotePort: 9000, localPort: 9000),
+        ])
+        let monitorOnly = PortmanHost(destination: "build-box", mode: .monitor,
+                                      forwards: [PortmanForwardSpec(remotePort: 5432, localPort: 5432)])
+        let locked = PortmanHost(destination: "db", mode: .both, forwards: [PortmanForwardSpec(remotePort: 6379, localPort: 6379)])
+        let auth = tunnel(.failed("Permission denied (password)."), host: "db", local: 6379)
+        let groups = PortmanForwardTree.groups(hosts: [gpu, monitorOnly, locked], tunnels: [dropped, auth])
+
+        XCTAssertEqual(PortmanForwardRetry.reconnect(groups: groups, startingStopped: false),
+                       [.restart(stop: dropped.id, host: "gpu-lab", remotePort: 8000, localPort: 8000)])
+        XCTAssertEqual(PortmanForwardRetry.reconnect(groups: groups, startingStopped: true), [
+            .restart(stop: dropped.id, host: "gpu-lab", remotePort: 8000, localPort: 8000),
+            .restart(stop: nil, host: "gpu-lab", remotePort: 9000, localPort: 9000),
+        ])
+    }
+
     // MARK: Open hosts
 
     func testOpenHostsDefaultToTheFirstAndRemember() {

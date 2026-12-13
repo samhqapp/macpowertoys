@@ -9,14 +9,9 @@ import SwiftUI
 @MainActor
 @Observable
 final class DevSyncManager {
-    static let shared = DevSyncManager(engine: DevSyncPreviewEngine())
+    static let shared = DevSyncManager(engine: DevSyncService.shared)
 
-    var engine: DevSyncEngine {
-        didSet {
-            hasLoaded = false
-            restartUpdates()
-        }
-    }
+    let engine: DevSyncEngine
 
     private(set) var pairs: [DevSyncPair] = []
     private(set) var status: [UUID: DevPairStatus] = [:]

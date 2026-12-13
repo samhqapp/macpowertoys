@@ -75,7 +75,8 @@ final class StageStripController {
         service: StageManagerService,
         shouldHide: Bool,
         isRaised: Bool,
-        isDropHighlighted: Bool
+        isDropHighlighted: Bool,
+        takesClicks: Bool
     ) {
         let targetFrame = display.stripPanelFrame(edge: displayConfig.stripEdge, cardWidth: service.stripCardWidth)
         restingFrame = targetFrame
@@ -125,13 +126,23 @@ final class StageStripController {
             // A width drag or display change follows at once; only the auto-hide slide animates.
             panel.setFrame(placed, display: true)
         }
-        panel.ignoresMouseEvents = shouldHide && !isDropHighlighted
+        panel.ignoresMouseEvents = !isDropHighlighted && (shouldHide || !takesClicks)
     }
 
     /// Runs the pending SwiftUI update now, so a card shown this turn is in the same commit as the copy leaving.
     func drawNow() {
         hostView?.layoutSubtreeIfNeeded()
         hostView?.displayIfNeeded()
+    }
+
+    /// The strip's card rows: its full width over the card stack and the scroll view's padding. Only there does the
+    /// strip take clicks and hold its edge reveal; the column above and below lets clicks through to the desktop.
+    static func cardRowsFrame(in strip: CGRect, visibleCount: Int, cardWidth: CGFloat) -> CGRect {
+        guard visibleCount > 0 else { return .null }
+        let spacing = StageStripLook.spacing(cardWidth: cardWidth)
+        let rowHeight = StageStripLook.cardSize(width: cardWidth).height + spacing
+        let height = min(strip.height, CGFloat(visibleCount) * rowHeight + spacing)
+        return CGRect(x: strip.minX, y: strip.midY - height / 2, width: strip.width, height: height)
     }
 
     /// The global AppKit rect of the Nth strip card, where a window flies to or from.

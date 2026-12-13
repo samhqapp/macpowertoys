@@ -5,7 +5,6 @@ import SwiftUI
 /// group per profile with a disclosure row, and the Open key. Rows use Home's 32 pt row and hover fill step.
 struct InputDevicesTrayView: View {
     @State private var manager = InputDevicesManager.shared
-    @Environment(\.samIsVisible) private var isVisible
     @AppStorage("tray.inputDevices.mouse.expanded") private var mouseExpanded = false
     @AppStorage("tray.inputDevices.trackpad.expanded") private var trackpadExpanded = false
     @AppStorage("tray.inputDevices.scrollDevice.expanded") private var scrollDeviceExpanded = false
@@ -22,8 +21,10 @@ struct InputDevicesTrayView: View {
             accessibilityBanner
             if let errorMessage = manager.errorMessage { SamLinearBanner(.warning, title: errorMessage) }
             InputPanelProfileGroup(title: "Mouse", kind: .mouse, deviceCount: devices(.mouse).count,
+                                   scrollControlEnabled: manager.settings.scrollControlEnabled,
                                    profile: profileBinding(\.mouse), isExpanded: $mouseExpanded)
             InputPanelProfileGroup(title: "Trackpad", kind: .trackpad, deviceCount: devices(.trackpad).count,
+                                   scrollControlEnabled: manager.settings.scrollControlEnabled,
                                    profile: profileBinding(\.trackpad), isExpanded: $trackpadExpanded)
             scrollDeviceGroup
             if showsOpenKey {
@@ -34,9 +35,7 @@ struct InputDevicesTrayView: View {
             }
         }
         .modifier(MainPanelReveal(.inputDevices))
-        .onChange(of: isVisible, initial: true) { _, visible in
-            if visible { manager.refresh() }
-        }
+        .inputDevicesWatch()
     }
 
     private var scrollingGroup: some View {
@@ -140,67 +139,25 @@ struct InputPanelProfileGroup: View {
     let title: String
     let kind: InputDeviceDescriptor.Kind
     let deviceCount: Int
+    let scrollControlEnabled: Bool
     @Binding var profile: InputScrollProfile
     @Binding var isExpanded: Bool
 
     var body: some View {
         SamLinearList(style: .panel) {
-            SamLinearDisclosureRow(title, systemImage: kind.icon, detail: Self.detail(profile, expanded: isExpanded,
-                                                                                         deviceCount: deviceCount),
+            SamLinearDisclosureRow(title, systemImage: kind.icon,
+                                       detail: Self.detail(profile, expanded: isExpanded, deviceCount: deviceCount,
+                                                           scrollControlEnabled: scrollControlEnabled),
                                        isExpanded: $isExpanded)
-            if isExpanded { rows }
+            if isExpanded {
+                InputScrollProfileRows(title: title, scrollControlEnabled: scrollControlEnabled, panel: true, profile: $profile)
+            }
         }
     }
 
-    static func detail(_ profile: InputScrollProfile, expanded: Bool, deviceCount: Int) -> String {
-        if expanded {
-            return switch deviceCount {
-            case 0: "No device"
-            case 1: "1 connected"
-            default: "\(deviceCount) connected"
-            }
-        }
-        return "\(profile.reverseVertical ? "Reversed" : "System") \(profile.speed.formatted(.number.precision(.fractionLength(2))))×"
-    }
-
-    @ViewBuilder
-    private var rows: some View {
-        let name = title.lowercased()
-        SamLinearControlRow("Use this profile", systemImage: "power", titleWidth: nil) {
-            Toggle("Use \(name) profile", isOn: $profile.enabled).toggleStyle(SamLinearSwitchStyle())
-        }
-        .help("Apply this profile to \(name) scroll events.")
-        Group {
-            SamLinearControlRow("Direction", systemImage: "arrow.up.arrow.down", titleWidth: nil) {
-                SamLinearSegmented(choices: [(false, "System"), (true, "Reversed")], selection: $profile.reverseVertical,
-                                       accessibilityLabel: "\(title) scroll direction", sizing: .fitted)
-            }
-            .help("Keep the macOS scroll direction or reverse it.")
-            SamLinearControlRow("Speed", systemImage: "speedometer", titleWidth: nil) {
-                SamLinearSlider("\(title) scroll speed", value: $profile.speed, in: 0.35...3, step: 0.05)
-                SamLinearNumberText(profile.speed.formatted(.number.precision(.fractionLength(2))) + "×", pace: .process)
-                    .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary).monospacedDigit()
-                    .frame(width: SamLinearMetrics.cpuColumn, alignment: .trailing)
-            }
-            .help("Multiply every scroll delta from this device type.")
-            toggleRow("Horizontal scrolling", "arrow.left.arrow.right", $profile.horizontalEnabled,
-                      help: "Pass horizontal scroll events through.")
-            Group {
-                toggleRow("Reverse horizontal", "arrow.uturn.left", $profile.reverseHorizontal,
-                          help: "Invert left and right scrolling.")
-                toggleRow("Shift scrolls sideways", "shift", $profile.shiftScrollsHorizontally,
-                          help: "Hold Shift and use the wheel to move sideways.")
-            }
-            .disabled(!profile.horizontalEnabled)
-            toggleRow("Smoothing", "water.waves", $profile.smooth, help: "Split a coarse wheel notch into smaller steps.")
-        }
-        .disabled(!profile.enabled)
-    }
-
-    private func toggleRow(_ label: String, _ glyph: String, _ isOn: Binding<Bool>, help: String) -> some View {
-        SamLinearControlRow(label, systemImage: glyph, titleWidth: nil) {
-            Toggle("\(title) \(label.lowercased())", isOn: isOn).toggleStyle(SamLinearSwitchStyle())
-        }
-        .help(help)
+    static func detail(_ profile: InputScrollProfile, expanded: Bool, deviceCount: Int, scrollControlEnabled: Bool) -> String {
+        if expanded { return InputScrollProfileRows.deviceDetail(deviceCount) }
+        let summary = "\(profile.reverseVertical ? "Reversed" : "System") \(profile.speed.formatted(.number.precision(.fractionLength(2))))×"
+        return scrollControlEnabled && profile.enabled ? summary : "Off · \(summary)"
     }
 }

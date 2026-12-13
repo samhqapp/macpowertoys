@@ -17,6 +17,7 @@ struct FanPageView: View {
     @AppStorage(FanAlert.sensorKey) private var alertSensorName: String?
     @AppStorage(FanAlert.celsiusKey) private var alertCelsius = FanAlert.defaultCelsius
     @AppStorage(FanAlert.boostKey) private var alertBoost = true
+    @AppStorage(FanAlert.enabledKey) private var alertEnabled = true
     @AppStorage(FanMonitor.menuBarKey) private var showsMenuBar = false
     @State private var howToOpen = false
 
@@ -27,7 +28,7 @@ struct FanPageView: View {
         SamLinearChecklistStep("thermometer.medium", "On Hold, drag the line or type 40-70 °C to pick the heat the fans keep."),
         SamLinearChecklistStep("cpu", "Under the chart, pick what the fans react to: Automatic, an average, any CPU or GPU core, a proximity sensor, the NAND, the battery, the palm rest, or the airflow. Type a name or an SMC key such as TC0P to search."),
         SamLinearChecklistStep("fan", "Drag a fan's slider to run it at one fixed speed. Pick a preset to go back."),
-        SamLinearChecklistStep("bell", "Under Alerts, pick a sensor and a heat. You get one notification when it gets there."),
+        SamLinearChecklistStep("bell", "Under Alerts, pick a sensor and a heat. You get one notification when it gets there. Turn off Alert when hot to stop it."),
         SamLinearChecklistStep("menubar.rectangle", "Turn on Show in the menu bar to see the temperature beside a fan icon."),
     ], notes: [
         "When the hottest core stays at 90 °C for 10 seconds, the fans run at full speed.",
@@ -122,18 +123,7 @@ struct FanPageView: View {
                 fixedRows
             }
             FanPresetCards(preset: preset, hold: holdCelsius == nil ? nil : hold, custom: custom, fixed: fixedText != nil)
-            SamLinearAppletSection("Alerts") {
-                SamLinearAppletRow("Sensor", systemImage: "thermometer.medium") {
-                    sensorSelect(alertSensorName.flatMap(FanSensor.init(rawValue:)) ?? FanAlert().sensor,
-                                 label: "Alert sensor") { alertSensorName = $0.rawValue }
-                }
-                SamLinearAppletRow("Alert at", systemImage: "bell") {
-                    SamStepperField("Alert at", value: $alertCelsius, in: FanAlert.range, unit: "°C").fixedSize()
-                }
-                SamLinearAppletRow("Switch fans to Max", detail: "Until it is \(Int(FanAlert.cooler)) °C cooler", systemImage: "wind") {
-                    Toggle("Switch fans to Max", isOn: $alertBoost).toggleStyle(SamLinearSwitchStyle())
-                }
-            }
+            alertsSection
             SamLinearAppletGroup {
                 SamLinearAppletRow("Show in the menu bar", detail: "CPU temperature beside the fan icon", systemImage: "menubar.rectangle") {
                     Toggle("Show in the menu bar", isOn: Binding(get: { showsMenuBar }, set: { FanMonitor.shared.setMenuBar($0) }))
@@ -141,6 +131,28 @@ struct FanPageView: View {
                 }
             }
         } footer: { ToolHowToUse(manual: Self.manual, isExpanded: $howToOpen) }
+    }
+
+    /// The heat alert. Off, the other rows stay as set but nothing is sent and no boost starts.
+    private var alertsSection: some View {
+        SamLinearAppletSection("Alerts") {
+            SamLinearAppletRow("Alert when hot", detail: "One notification when the sensor gets there", systemImage: "bell.badge") {
+                Toggle("Alert when hot", isOn: $alertEnabled).toggleStyle(SamLinearSwitchStyle())
+            }
+            SamLinearAppletRow("Sensor", systemImage: "thermometer.medium") {
+                sensorSelect(alertSensorName.flatMap(FanSensor.init(rawValue:)) ?? FanAlert().sensor,
+                             label: "Alert sensor") { alertSensorName = $0.rawValue }
+                    .disabled(!alertEnabled)
+            }
+            SamLinearAppletRow("Alert at", systemImage: "bell") {
+                SamStepperField("Alert at", value: $alertCelsius, in: FanAlert.range, unit: "°C").fixedSize()
+                    .disabled(!alertEnabled)
+            }
+            SamLinearAppletRow("Switch fans to Max", detail: "Until it is \(Int(FanAlert.cooler)) °C cooler", systemImage: "wind") {
+                Toggle("Switch fans to Max", isOn: $alertBoost).toggleStyle(SamLinearSwitchStyle())
+                    .disabled(!alertEnabled)
+            }
+        }
     }
 
     /// One slider per fan, each over its own F<n>Mn-F<n>Mx, then "Same speed for both". A drag turns Fixed on.

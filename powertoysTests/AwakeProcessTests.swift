@@ -27,6 +27,49 @@ final class AwakeProcessTests: XCTestCase {
         try process.run()
         process.waitUntilExit()
         XCTAssertFalse(AwakeService.processIsRunning(process.processIdentifier))
+        XCTAssertFalse(AwakeService.canAttach(to: process.processIdentifier))
+        XCTAssertFalse(AwakeService.canAttach(to: 1), "launchd never exits, so a session tied to it never ends.")
+        XCTAssertTrue(AwakeService.canAttach(to: getpid()))
+    }
+
+    func testSavedProcessSessionDoesNotSurviveRelaunch() {
+        var plain = AwakeConfiguration()
+        plain.mode = .timed
+        plain.intervalSeconds = 600
+        XCTAssertEqual(AwakeService.restored(plain), plain)
+
+        var attached = plain
+        attached.mode = .indefinite
+        attached.attachedProcessID = 4_242
+        attached.expiresAt = Date()
+        let restored = AwakeService.restored(attached)
+        XCTAssertEqual(restored.mode, .passive)
+        XCTAssertNil(restored.attachedProcessID)
+        XCTAssertNil(restored.expiresAt)
+        XCTAssertEqual(restored.intervalSeconds, 600)
+    }
+
+    func testPickerIgnoresTinySavedIntervals() {
+        XCTAssertEqual(AwakeService.pickerSeconds(2), 1_800)
+        XCTAssertEqual(AwakeService.pickerSeconds(.nan), 1_800)
+        XCTAssertEqual(AwakeService.pickerSeconds(60), 60)
+        XCTAssertEqual(AwakeService.pickerSeconds(5_400), 5_400)
+    }
+
+    func testCLIArgumentsAreCheckedBeforeAnythingChanges() {
+        let now = Date()
+        XCTAssertTrue(DeepLinkHandler.awakeArgumentsAreValid(timeLimit: nil, expireAt: nil, displayOn: nil, now: now))
+        XCTAssertTrue(DeepLinkHandler.awakeArgumentsAreValid(timeLimit: "600", expireAt: nil, displayOn: "true", now: now))
+        XCTAssertTrue(DeepLinkHandler.awakeArgumentsAreValid(timeLimit: nil, expireAt: "2999-01-01T00:00:00Z",
+                                                             displayOn: "false", now: now))
+        for timeLimit in ["0", "-5", "soon", "nan", "1e300"] {
+            XCTAssertFalse(DeepLinkHandler.awakeArgumentsAreValid(timeLimit: timeLimit, expireAt: nil, displayOn: nil,
+                                                                  now: now), timeLimit)
+        }
+        XCTAssertFalse(DeepLinkHandler.awakeArgumentsAreValid(timeLimit: nil, expireAt: "2000-01-01T00:00:00Z",
+                                                              displayOn: nil, now: now))
+        XCTAssertFalse(DeepLinkHandler.awakeArgumentsAreValid(timeLimit: nil, expireAt: "tomorrow", displayOn: nil, now: now))
+        XCTAssertFalse(DeepLinkHandler.awakeArgumentsAreValid(timeLimit: nil, expireAt: nil, displayOn: "yes", now: now))
     }
 
     func testDisabledAwakeRefusesExternalActions() {
@@ -38,5 +81,19 @@ final class AwakeProcessTests: XCTestCase {
         }
         XCTAssertEqual(service.configuration.mode, mode)
         XCTAssertEqual(service.assertionOwnerCount, assertions)
+    }
+
+    func testInvalidURLValuesChangeNothing() {
+        let service = AwakeService.shared
+        let configuration = service.configuration
+        let error = service.assertionError
+        for seconds in ["0", "-5", "nan", "1e300", "soon"] {
+            service.handle(.awakeTimed, parameters: ["seconds": seconds], toolEnabled: true)
+        }
+        for date in ["2000-01-01T00:00:00Z", "tomorrow"] {
+            service.handle(.awakeUntil, parameters: ["date": date], toolEnabled: true)
+        }
+        XCTAssertEqual(service.configuration, configuration)
+        XCTAssertEqual(service.assertionError, error, "Bad URL input must not raise the shared error banner.")
     }
 }

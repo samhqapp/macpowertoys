@@ -30,6 +30,9 @@ final class UtilityModelTests: XCTestCase {
         XCTAssertEqual(ColorSample(red: 0, green: 1, blue: 0, alpha: 1).string(.hsl), "hsl(120, 100%, 50%)")
         XCTAssertEqual(ColorSample(red: 0, green: 0, blue: 1, alpha: 1).string(.hsl), "hsl(240, 100%, 50%)")
         XCTAssertEqual(ColorSample(red: 1, green: 0, blue: 0.5, alpha: 1).string(.hsl), "hsl(330, 100%, 50%)")
+        let nearRed = ColorSample(red: 1, green: 0, blue: 1.0 / 255, alpha: 1)
+        XCTAssertEqual(nearRed.string(.hsl), "hsl(0, 100%, 50%)")
+        XCTAssertEqual(nearRed.string(.hsla), "hsla(0, 100%, 50%, 1)")
     }
 
     func testColorMatchingUsesStrictToleranceAcrossAllChannels() {

@@ -271,6 +271,7 @@ nonisolated final class DevSyncService: DevSyncEngine, @unchecked Sendable {
     func resolveDrift(pairID: UUID, projectID: UUID, relativePath: String, resolution: DevDriftResolution) async throws { try await engines.require(pairID).resolveDrift(projectID: projectID, relativePath: relativePath, resolution: resolution) }
     func resolveConflict(pairID: UUID, conflictID: UUID, resolution: DevConflictResolution) async throws { try await engines.require(pairID).resolveConflict(conflictID, resolution: resolution) }
     func explain(pairID: UUID, projectID: UUID, relativePath: String) async -> DevFilePolicyDecision? { await engines.engine(pairID)?.explain(projectID: projectID, relativePath: relativePath) }
+    func mirrorDropCount(pairID: UUID, policy: DevSyncConfiguration.Policy) async -> Int { await engines.engine(pairID)?.mirrorDropCount(policy: policy) ?? 0 }
 
     private func makeEngine(pair: DevSyncPair, executable: URL) -> DevSyncPairEngine {
         DevSyncPairEngine(pair: pair, stateStore: stateStore, rsyncExecutable: executable) { [weak self] update in
