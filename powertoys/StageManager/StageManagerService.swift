@@ -1026,6 +1026,7 @@ final class StageManagerService {
                 displayConfig: cfg,
                 service: self,
                 shouldHide: shouldHide,
+                isRaised: edgeRevealedDisplayIDs.contains(display.id) || dropHighlightedDisplayID == display.id,
                 isDropHighlighted: dropHighlightedDisplayID == display.id
             )
         }
