@@ -10,6 +10,8 @@ final class MacTweaksCatalogTests: XCTestCase {
         XCTAssertEqual(TweakSearch.results(for: "screnshot format").first?.id, "screenshots.format")
         XCTAssertEqual(TweakSearch.results(for: "dotfiles").first?.id, "finder.hidden-files")
         XCTAssertEqual(TweakSearch.results(for: "dock gap").first?.id, "dock.spacers")
+        XCTAssertEqual(TweakSearch.results(for: "press and hold").first?.id, "input.press-hold")
+        XCTAssertEqual(TweakSearch.results(for: "make the dock appear faster").first?.id, "dock.reveal-delay")
         XCTAssertTrue(TweakSearch.results(for: "quiteunlikelyquery").isEmpty)
         XCTAssertFalse(TweakPreferences.supportsWrites(for: "finder.hidden-files", on: .init(majorVersion: 28, minorVersion: 0, patchVersion: 0)))
         XCTAssertFalse(TweakPreferences.fields(for: "finder.hidden-files").isEmpty)
