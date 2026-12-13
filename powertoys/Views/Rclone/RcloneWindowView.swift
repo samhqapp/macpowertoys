@@ -39,7 +39,7 @@ struct RcloneWindowView: View {
         .environment(manager)
         .buttonStyle(SamLinearButtonStyle(.soft))
         .background(WindowAccessor(identifier: "rclone"))
-        .focusedSceneValue(\.appNewTransfer, manager.isPresentingNewTransfer || showAddRemote || manager.isShuttingDown ? nil : { manager.isPresentingNewTransfer = true })
+        .focusedSceneValue(\.appNewTransfer, manager.isPresentingNewTransfer || showAddRemote || manager.isShuttingDown || manager.rcloneIsMissing ? nil : { manager.isPresentingNewTransfer = true })
         .focusedSceneValue(\.appOpenSettings, manager.isPresentingNewTransfer || showAddRemote || manager.isShuttingDown ? nil : { ToolActionRouter.shared.openMainPage(toolID: "rclone") })
         .sheet(isPresented: $manager.isPresentingNewTransfer) {
             NewTransferSheet()
@@ -50,7 +50,6 @@ struct RcloneWindowView: View {
                 .environment(manager)
         }
         .task {
-            DevSyncManager.shared.engine = DevSyncService.shared
             manager.modelContext = modelContext
             restoreUIState()
             if SettingsManager.shared.isToolEnabled("rclone") {
@@ -94,7 +93,7 @@ struct RcloneWindowView: View {
         switch page {
         case "activity": content = .activity
         case "dev-sync": content = .devSync
-        case "new-transfer": manager.isPresentingNewTransfer = true
+        case "new-transfer": manager.isPresentingNewTransfer = !manager.rcloneIsMissing
         default:
             guard page.hasPrefix("remote/") else { return }
             let name = String(page.dropFirst("remote/".count))
@@ -133,6 +132,7 @@ struct RcloneWindowView: View {
         }
         .buttonStyle(SamLinearButtonStyle(.soft))
         .keyboardShortcut("n")
+        .disabled(manager.rcloneIsMissing)
         .accessibilityIdentifier("rclone.new-transfer")
     }
 
