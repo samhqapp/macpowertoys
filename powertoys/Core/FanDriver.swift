@@ -243,10 +243,7 @@ nonisolated enum FanDriver {
         guard reading.cpu != nil else { throw FanError("No CPU temperature sensor was found.") }
         var next = input ?? FanInput()
         next.update(reading, sensor: sensor, elapsed: tick)
-        if next.forcesFull != (input?.forcesFull ?? false) {
-            log(next.forcesFull ? "Fan: one core held \(Int(FanInput.hotCelsius)) °C for \(Int(FanInput.hotSeconds)) s, full speed"
-                                : "Fan: hottest core under \(Int(FanInput.releaseCelsius)) °C, back to the curve")
-        }
+        if let note = FanInput.fullSpeedNote(from: input, to: next) { log(note) }
         input = next
         guard let driving = next.driving else { throw FanError("No CPU temperature sensor was found.") }
         return (driving.celsius, next.forcesFull, level.next(next, curve: FanCurve.load(), elapsed: tick))
