@@ -12,8 +12,17 @@ struct DevSyncProjectRow: View {
     let manager: DevSyncManager
 
     @State private var isShowingDrift = false
+    @State private var pendingOverwritePath: String?
+    @State private var isConfirmingExternalDelete = false
 
     private var driftPaths: [String] { manager.driftPaths[project.id] ?? [] }
+
+    private var safetyRetentionText: String {
+        let days = pair.configuration.safety.retainDeletesDays
+        return days > 0
+            ? "The external copy stays in the Safety Store for \(DevSyncFormat.count(days, singular: "day", plural: "days"))."
+            : "Safety Store retention is 0 days, so nothing is kept to recover."
+    }
 
     private var linkNeedsRepair: Bool {
         guard let link = manager.link(for: project) else { return false }
@@ -38,6 +47,30 @@ struct DevSyncProjectRow: View {
         .frame(minHeight: SamLinearEditorialMetrics.toolRow)
         .linearGroupRowHover()
         .overlay(alignment: .bottom) { SamLinearColor.lineSoft.frame(height: 1) }
+        .confirmationDialog("Overwrite the external copy in \"\(project.displayName)\"?", isPresented: Binding(
+            get: { pendingOverwritePath != nil }, set: { if !$0 { pendingOverwritePath = nil } }
+        ), presenting: pendingOverwritePath) { path in
+            Button("Overwrite", role: .destructive) { resolveDrift(path, .overwriteExternal) }
+            Button("Cancel", role: .cancel) {}
+        } message: { path in
+            Text("\(path) on the external drive is replaced with the Mac version. \(safetyRetentionText)")
+        }
+        .confirmationDialog("Delete the external copy of \"\(project.displayName)\"?", isPresented: $isConfirmingExternalDelete) {
+            Button("Delete External Copy", role: .destructive) { decideMissingProject(.deleteExternalToHistory) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The project is already gone from the Mac. \(safetyRetentionText)")
+        }
+    }
+
+    private func resolveDrift(_ path: String, _ resolution: DevDriftResolution) {
+        Task {
+            await manager.resolveDrift(pairID: pair.id, projectID: project.id, relativePath: path, resolution: resolution)
+        }
+    }
+
+    private func decideMissingProject(_ decision: DevMissingProjectDecision) {
+        Task { await manager.decideMissingProject(pairID: pair.id, projectID: project.id, decision: decision) }
     }
 
     // MARK: Identity
@@ -140,13 +173,11 @@ struct DevSyncProjectRow: View {
                     HStack(spacing: 8) {
                         ForEach(DevDriftResolution.allCases, id: \.self) { resolution in
                             Button(resolution.displayName) {
-                                Task {
-                                    await manager.resolveDrift(
-                                        pairID: pair.id,
-                                        projectID: project.id,
-                                        relativePath: path,
-                                        resolution: resolution
-                                    )
+                                if resolution == .overwriteExternal {
+                                    isShowingDrift = false
+                                    pendingOverwritePath = path
+                                } else {
+                                    resolveDrift(path, resolution)
                                 }
                             }
                             .controlSize(.small)
@@ -207,12 +238,10 @@ struct DevSyncProjectRow: View {
             HStack(spacing: 8) {
                 ForEach(DevMissingProjectDecision.allCases, id: \.self) { decision in
                     Button(decision.displayName) {
-                        Task {
-                            await manager.decideMissingProject(
-                                pairID: pair.id,
-                                projectID: project.id,
-                                decision: decision
-                            )
+                        if decision == .deleteExternalToHistory {
+                            isConfirmingExternalDelete = true
+                        } else {
+                            decideMissingProject(decision)
                         }
                     }
                     .controlSize(.small)
