@@ -1207,4 +1207,16 @@ final class PortmanTests: XCTestCase {
         PortmanRestart.keepNewestBytes(of: file, limit: 8)
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "6789")
     }
+
+    func testRunningServerLogStaysWholeAfterTrim() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("portman-log-\(UUID().uuidString).log")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let server = try PortmanRestart.appendHandle(for: file)
+        defer { try? server.close() }
+        try server.write(contentsOf: Data("0123456789".utf8))
+
+        PortmanRestart.keepNewestBytes(of: file, limit: 8)
+        try server.write(contentsOf: Data("AB".utf8))
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "6789AB", "the writer follows the shortened end")
+    }
 }
