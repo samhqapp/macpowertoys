@@ -162,7 +162,7 @@ struct DevSyncProjectRow: View {
             )
         }
         .buttonStyle(.plain)
-        .focusEffectDisabled(!SamFocusPolicy.shared.showsFocus)
+        .focusEffectDisabled()
         .contentShape(Rectangle())
         .accessibilityLabel("Resolve destination drift")
         .popover(isPresented: $isShowingDrift, arrowEdge: .bottom) {
