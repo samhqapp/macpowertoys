@@ -36,6 +36,9 @@ final class StageManagerService {
     @ObservationIgnored private var liveRefreshTask: Task<Void, Never>?
     @ObservationIgnored private var reconcileTask: Task<Void, Never>?
     @ObservationIgnored private var latestWindows: [StageWindowInfo] = []
+    @ObservationIgnored private var groupRecords: [StageGroupRecord]?
+    /// Windows seen in the last pass; empty at launch, so the first pass treats every window as new.
+    @ObservationIgnored private var knownWindowIDs: Set<CGWindowID> = []
     @ObservationIgnored private var isDraggingWindow = false
     /// Only a drag that began on a title bar moves a window; a drag on a window edge resizes it.
     @ObservationIgnored private var isMovingWindow = false
@@ -673,6 +676,9 @@ final class StageManagerService {
 
         latestWindows = mapped
         let livingIDs = Set(mapped.map(\.windowID))
+        let newWindowIDs = livingIDs.subtracting(knownWindowIDs)
+        knownWindowIDs = livingIDs
+        if groupRecords == nil { groupRecords = await StageGroupStore.load() }
         let runningPIDs = Set(runningRegular.map(\.processIdentifier))
         parkingEngine.pruneClosed(livingWindowIDs: livingIDs, runningPIDs: runningPIDs)
         thumbnails.prune(keeping: livingIDs)
@@ -708,7 +714,10 @@ final class StageManagerService {
                 ourParkedWindowIDs: parkingEngine.parkedWindowIDs,
                 state: &state
             )
+            let restored = StageGroupMemory.restore(records: groupRecords ?? [], state: &state, windows: mapped,
+                                                    newWindowIDs: newWindowIDs, groupingMode: config.groupingMode)
             displayStates[display.id] = state
+            await applyRestoredGroups(restored, state: state, windows: &mapped)
 
             // Auto-park any newly discovered non-active windows on this managed display.
             let activeWindowIDs = Set(state.isDesktopRevealed ? [] : (state.activeSet?.windowIDs ?? []))
@@ -739,6 +748,7 @@ final class StageManagerService {
         }
 
         pausedByFullScreenDisplayIDs = newPausedDisplays
+        rememberGroups()
         updateAllStripPanels()
 
         if !captureCandidates.isEmpty {
@@ -755,6 +765,7 @@ final class StageManagerService {
         isTransitioning = true
         defer {
             isTransitioning = false
+            rememberGroups()
             updateAllStripPanels()
         }
 
@@ -817,6 +828,10 @@ final class StageManagerService {
             )
         }
 
+        if let outgoingLeadID = plan.outgoingSet?.windowIDs.first, let picture = flightImages[outgoingLeadID] {
+            thumbnails.adopt(picture, for: outgoingLeadID)
+        }
+
         // 3. Park outgoing windows (Smart Hybrid: instant hideApp for single-monitor apps, fallback for shared apps).
         let windowsToPark = plan.parkWindowIDs.compactMap { byID[$0] }
         if !windowsToPark.isEmpty {
@@ -858,6 +873,38 @@ final class StageManagerService {
 
     /// Waits until the window server shows the window and its app is active, plus a couple of frames so it is
     /// really drawn. An inactive window has a much smaller shadow, so going earlier showed the shadow pop in.
+    /// Moves windows of a rejoined group back to their saved spots and shows the rest of the group when it is on stage.
+    private func applyRestoredGroups(_ restored: StageGroupRestore, state: StageDisplayState,
+                                     windows: inout [StageWindowInfo]) async {
+        guard !restored.frames.isEmpty || !restored.mergedSetIDs.isEmpty else { return }
+        let displayFrames = displayTracker.displays.map(\.axFrame)
+        for (windowID, saved) in restored.frames {
+            guard let index = windows.firstIndex(where: { $0.windowID == windowID }),
+                  let frame = StageGroupMemory.usableFrame(saved, displayFrames: displayFrames),
+                  await StageAXBridge.setWindowFrame(pid: windows[index].pid, windowID: windowID, frame: frame) else { continue }
+            windows[index] = windows[index].moved(to: frame)
+            parkingEngine.retarget(windowID, to: frame)
+        }
+        latestWindows = windows
+        if let active = state.activeSet, restored.mergedSetIDs.contains(active.id), !state.isDesktopRevealed {
+            let hidden = active.windowIDs.filter { parkingEngine.isParked($0) }
+            if !hidden.isEmpty { await parkingEngine.unpark(windowIDs: hidden, focusLeadWindow: false) }
+        }
+    }
+
+    private func rememberGroups() {
+        guard let records = groupRecords, !DemoMode.blocks("stage-manager.groups") else { return }
+        let updated = StageGroupMemory.updated(
+            records,
+            sets: displayStates.values.flatMap(\.sets),
+            windows: latestWindows,
+            savedFrame: { [parkingEngine] in parkingEngine.parkedRecord(for: $0.windowID)?.originalFrame ?? $0.frame }
+        )
+        guard StageGroupMemory.needsWrite(records, updated) else { return }
+        groupRecords = updated
+        Task { await StageGroupStore.save(updated) }
+    }
+
     private static func waitUntilDrawn(_ windowID: CGWindowID, activeApp pid: pid_t?) async {
         let deadline = ContinuousClock.now + StageStripLook.landingWaitLimit
         while ContinuousClock.now < deadline {
