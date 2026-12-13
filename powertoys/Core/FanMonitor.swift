@@ -116,6 +116,7 @@ final class FanMonitor: NSObject {
         button.toolTip = "Fan: open the Fan page"
         button.target = self
         button.action = #selector(openFanPage)
+        button.sendAction(on: StatusItemClick.actionMask)
         return item
     }
 
@@ -126,6 +127,9 @@ final class FanMonitor: NSObject {
     }
 
     @objc private func openFanPage() {
+        if StatusItemClick.isSecondary(NSApp.currentEvent), let menu = AppDelegate.current?.statusItemContextMenu() {
+            return StatusItemClick.showMenu(menu, for: statusItem)
+        }
         ToolActionRouter.shared.open(toolID: FanPageView.pageID)
     }
 }
