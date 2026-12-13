@@ -463,26 +463,7 @@ private struct LogsSidebar: View {
             ) { page = .systemIssues }
                 .keyboardShortcut("2")
 
-            SamLinearNavCaption("Levels")
-            if page == .systemIssues {
-                ForEach(SystemLogLine.Level.allCases, id: \.self) { level in
-                    SamLinearNavRow(
-                        level.rawValue,
-                        systemImage: selectedSystemLevels.contains(level) ? level.icon : "circle",
-                        count: systemLogs.entries.count(where: { $0.level == level })
-                    ) { if selectedSystemLevels.remove(level) == nil { selectedSystemLevels.insert(level) } }
-                        .accessibilityValue(selectedSystemLevels.contains(level) ? "Included" : "Excluded")
-                }
-            } else {
-                ForEach(LogLevel.allCases, id: \.self) { level in
-                    SamLinearNavRow(
-                        level.name,
-                        systemImage: selectedLevels.contains(level) ? level.icon : "circle",
-                        count: counts[level, default: 0]
-                    ) { toggle(level) }
-                        .accessibilityValue(selectedLevels.contains(level) ? "Included" : "Excluded")
-                }
-            }
+            levelRows
         } bottom: {
             SamLinearNavRow("Settings", systemImage: "gearshape", selected: page == .settings, shortcut: "⌘,") {
                 page = .settings
@@ -495,6 +476,29 @@ private struct LogsSidebar: View {
         .onDisappear {
             countTask?.cancel()
             countTask = nil
+        }
+    }
+
+    @ViewBuilder private var levelRows: some View {
+        SamLinearNavCaption("Levels")
+        if page == .systemIssues {
+            ForEach(SystemLogLine.Level.allCases, id: \.self) { level in
+                SamLinearNavRow(
+                    level.rawValue,
+                    systemImage: selectedSystemLevels.contains(level) ? level.icon : "circle",
+                    count: systemLogs.entries.count(where: { $0.level == level })
+                ) { if selectedSystemLevels.remove(level) == nil { selectedSystemLevels.insert(level) } }
+                    .accessibilityValue(selectedSystemLevels.contains(level) ? "Included" : "Excluded")
+            }
+        } else {
+            ForEach(LogLevel.allCases, id: \.self) { level in
+                SamLinearNavRow(
+                    level.name,
+                    systemImage: selectedLevels.contains(level) ? level.icon : "circle",
+                    count: counts[level, default: 0]
+                ) { toggle(level) }
+                    .accessibilityValue(selectedLevels.contains(level) ? "Included" : "Excluded")
+            }
         }
     }
 
