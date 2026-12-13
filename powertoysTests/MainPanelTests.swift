@@ -187,6 +187,33 @@ final class MainPanelTests: XCTestCase {
         XCTAssertEqual(MainPanelReadings.percentRange([90]).upperBound, 100)
     }
 
+    /// Rates keep three digits, so the upload text fits beside the Network label.
+    func testRatesKeepThreeDigits() {
+        let rates = [3_140.0, 40_840, 128_400, 999_600, 12_400_000].map { MainPanelReadings.rate($0) }
+        XCTAssertEqual(rates.map(\.0), ["3.1", "40.8", "128", "1", "12.4"])
+        XCTAssertEqual(rates.map(\.1), ["KB/s", "KB/s", "KB/s", "MB/s", "MB/s"])
+    }
+
+    /// A Mac on its adapter with the charge held at 80% is not charging, and says so.
+    func testBatteryOnAdapterSaysChargingOnlyWhileItCharges() {
+        func caption(_ percent: Int, charging: Bool, onACPower: Bool) -> (String, String) {
+            let sample = SystemMonitorSample(
+                timestamp: Date(), cpuUsage: nil, memoryUsed: nil, memoryTotal: nil, gpuUsage: nil, networkDownload: nil,
+                networkUpload: nil, diskUsed: nil, diskTotal: nil, batteryPercent: percent, batteryCharging: charging,
+                thermalState: nil, loadAverage: nil, unavailableMetrics: [], cpuDetails: nil,
+                batteryDetails: SystemMonitorBatteryDetails(cycleCount: nil, health: nil, currentCapacity: nil,
+                                                            maximumCapacity: nil, voltageMillivolts: nil,
+                                                            amperageMilliamps: nil, onACPower: onACPower))
+            let readings = MainPanelReadings(sample: sample, history: SystemMonitorHistory(),
+                                             hardware: MainPanelHardware(hasBattery: true, hasGPU: false, cores: 8, chip: nil))
+            return (readings.batteryCaption, readings.batterySymbol)
+        }
+        XCTAssertTrue(caption(80, charging: false, onACPower: true) == ("Not charging", "battery.75percent"))
+        XCTAssertTrue(caption(62, charging: true, onACPower: true) == ("Charging", "battery.100percent.bolt"))
+        XCTAssertTrue(caption(100, charging: false, onACPower: true) == ("Charged", "battery.100percent"))
+        XCTAssertTrue(caption(80, charging: false, onACPower: false) == ("Estimating", "battery.75percent"))
+    }
+
     /// No test may reach the real fan helper: every test service gets a fake writer, and no test selects on the shared one.
     func testNoTestSendsAFanWrite() throws {
         let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent()

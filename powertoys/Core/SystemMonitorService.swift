@@ -64,6 +64,8 @@ nonisolated struct SystemMonitorBatteryDetails: Sendable {
     let amperageMilliamps: Int?
     /// Seconds until empty on battery power; nil while macOS is still estimating or on AC power.
     var timeRemaining: TimeInterval? = nil
+    /// On a power adapter. macOS can hold the charge there (such as at 80%), so this is not the same as charging.
+    var onACPower = false
 }
 
 nonisolated enum SystemMonitorBatteryProperties {
@@ -261,9 +263,10 @@ nonisolated private final class SystemMonitorGPUReader: @unchecked Sendable {
             return nil
         }
         let keys = ["Device Utilization %", "GPU Core Utilization", "GPU Activity(%)", "GPU Busy"]
-        guard let number = keys.compactMap({ values[$0] as? NSNumber }).first else { return nil }
-        let raw = number.doubleValue
-        return min(max(raw <= 1 ? raw * 100 : raw, 0), 100)
+        guard let key = keys.first(where: { values[$0] is NSNumber }),
+              let raw = (values[key] as? NSNumber)?.doubleValue else { return nil }
+        // A "%" key is already a percent: its 1 means 1%, not a 0-1 fraction that reads as 100%.
+        return min(max(key.contains("%") || raw > 1 ? raw : raw * 100, 0), 100)
     }
 }
 
@@ -297,17 +300,27 @@ nonisolated private final class SystemMonitorSampler: @unchecked Sendable {
     private var previousCPU: (timestamp: Date, aggregate: CPUCounters, cores: [CPUCounters])?
     private var previousNetwork: (timestamp: UInt64, received: UInt64, sent: UInt64)?
     private var previousDisk: (timestamp: UInt64, read: UInt64, write: UInt64)?
+    private var lastSample: UInt64?
     private let gpuReader = SystemMonitorGPUReader()
+    /// A gap this short holds only a few 10 ms CPU ticks, so CPU reads anywhere from 0% to 100% and network spikes.
+    /// A timer restart right after another owner's sample made such a gap when the panel opened.
+    static let minimumGap: TimeInterval = 0.5
 
     func reset() {
         previousCPU = nil
         previousNetwork = nil
         previousDisk = nil
+        lastSample = nil
     }
 
-    func sample(detailedMetrics: Set<SystemMonitorMetric>, metrics: Set<SystemMonitorMetric>) -> SystemMonitorSample {
+    /// Nil when the last sample is under `minimumGap` old; the counters keep that sample as their baseline.
+    func sample(detailedMetrics: Set<SystemMonitorMetric>, metrics: Set<SystemMonitorMetric>) -> SystemMonitorSample? {
         let now = Date()
         let uptime = DispatchTime.now().uptimeNanoseconds
+        if let lastSample, SystemMonitorDelta.elapsedSeconds(previous: lastSample, current: uptime) < Self.minimumGap {
+            return nil
+        }
+        lastSample = uptime
         let requested = detailedMetrics.union(metrics)
         let needsCPU = requested.contains(.cpu)
         let needsMemory = requested.contains(.memory)
@@ -490,8 +503,10 @@ nonisolated private final class SystemMonitorSampler: @unchecked Sendable {
         guard result == KERN_SUCCESS else { return nil }
         var pageSize: vm_size_t = 0
         guard host_page_size(mach_host_self(), &pageSize) == KERN_SUCCESS else { return nil }
-        let pages = UInt64(info.active_count) + UInt64(info.inactive_count)
-            + UInt64(info.wire_count) + UInt64(info.compressor_page_count)
+        // Activity Monitor's Memory Used: app memory (anonymous pages that are not purgeable), wired, and compressed.
+        // Inactive pages are mostly file cache that macOS frees on demand; counting them read about 96% all the time.
+        let appPages = UInt64(info.internal_page_count) - min(UInt64(info.purgeable_count), UInt64(info.internal_page_count))
+        let pages = appPages + UInt64(info.wire_count) + UInt64(info.compressor_page_count)
         let total = min(ProcessInfo.processInfo.physicalMemory, UInt64(Int64.max))
         let pageBytes = UInt64(pageSize)
         let bytes: (UInt64) -> Int64 = { count in
@@ -508,13 +523,16 @@ nonisolated private final class SystemMonitorSampler: @unchecked Sendable {
             details: SystemMonitorMemoryDetails(
                 wired: bytes(UInt64(info.wire_count)),
                 compressed: bytes(UInt64(info.compressor_page_count)),
-                cached: bytes(UInt64(info.inactive_count) + UInt64(info.speculative_count)),
+                cached: bytes(UInt64(info.external_page_count) + UInt64(info.purgeable_count)),
                 swapUsed: swapUsed,
                 pageIns: UInt64(info.pageins),
                 pageOuts: UInt64(info.pageouts)
             )
         )
     }
+
+    /// VPN tunnels and bridges pass on traffic that Wi-Fi or Ethernet also counts, so adding them counted it twice.
+    private static let relayInterfacePrefixes = ["utun", "ipsec", "gif", "stf", "bridge"]
 
     private static func networkCounters() -> NetworkSnapshot? {
         var addresses: UnsafeMutablePointer<ifaddrs>?
@@ -527,6 +545,7 @@ nonisolated private final class SystemMonitorSampler: @unchecked Sendable {
             let interface = current.pointee
             if interface.ifa_addr?.pointee.sa_family == UInt8(AF_LINK),
                interface.ifa_flags & UInt32(IFF_LOOPBACK) == 0,
+               !Self.relayInterfacePrefixes.contains(where: { String(cString: interface.ifa_name).hasPrefix($0) }),
                let data = interface.ifa_data?.assumingMemoryBound(to: if_data.self) {
                 received += UInt64(data.pointee.ifi_ibytes)
                 sent += UInt64(data.pointee.ifi_obytes)
@@ -540,9 +559,15 @@ nonisolated private final class SystemMonitorSampler: @unchecked Sendable {
     }
 
     private static func diskUsage() -> (used: Int64, total: Int64)? {
-        let values = try? URL(fileURLWithPath: "/").resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityKey])
-        guard let total = values?.volumeTotalCapacity, let available = values?.volumeAvailableCapacity else { return nil }
-        return (max(Int64(total) - Int64(available), 0), Int64(total))
+        // Finder's free space: it includes purgeable files, such as caches and local snapshots, that macOS removes
+        // when space runs low. The plain available capacity left them out and read about 60 GB less on a 494 GB disk.
+        let values = try? URL(fileURLWithPath: "/").resourceValues(forKeys: [
+            .volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey
+        ])
+        guard let total = values?.volumeTotalCapacity,
+              let available = values?.volumeAvailableCapacityForImportantUsage ?? values?.volumeAvailableCapacity.map(Int64.init)
+        else { return nil }
+        return (min(max(Int64(total) - available, 0), Int64(total)), Int64(total))
     }
 
     private static func diskCounters() -> (read: UInt64, write: UInt64)? {
@@ -585,7 +610,7 @@ nonisolated private final class SystemMonitorSampler: @unchecked Sendable {
                   let maximum = values[kIOPSMaxCapacityKey] as? Int, maximum > 0 else { continue }
             return BatterySnapshot(
                 percent: Int((Double(current) / Double(maximum) * 100).rounded()),
-                charging: values[kIOPSPowerSourceStateKey] as? String == kIOPSACPowerValue,
+                charging: values[kIOPSIsChargingKey] as? Bool == true,
                 details: SystemMonitorBatteryDetails(
                     cycleCount: smartDetails?.cycleCount ?? (values["Cycle Count"] as? NSNumber)?.intValue,
                     health: smartDetails?.health ?? values["BatteryHealth"] as? String,
@@ -595,7 +620,8 @@ nonisolated private final class SystemMonitorSampler: @unchecked Sendable {
                         ?? (values["Voltage"] as? NSNumber)?.intValue,
                     amperageMilliamps: smartDetails?.amperageMilliamps
                         ?? (values["Amperage"] as? NSNumber)?.intValue,
-                    timeRemaining: { let estimate = IOPSGetTimeRemainingEstimate(); return estimate > 0 ? estimate : nil }()
+                    timeRemaining: { let estimate = IOPSGetTimeRemainingEstimate(); return estimate > 0 ? estimate : nil }(),
+                    onACPower: values[kIOPSPowerSourceStateKey] as? String == kIOPSACPowerValue
                 )
             )
         }
@@ -720,10 +746,11 @@ final class SystemMonitorService {
         source.schedule(deadline: .now(), repeating: interval, leeway: .milliseconds(Int(interval * 150)))
         source.setEventHandler { @Sendable [weak self, sampler] in autoreleasepool {
             #if MPT_DEMO
-            let sample = DemoMenuPanelData.sample()
+            let sample: SystemMonitorSample? = DemoMenuPanelData.sample()
             #else
             let sample = sampler.sample(detailedMetrics: detailedMetrics, metrics: [])
             #endif
+            guard let sample else { return }
             Task { @MainActor [weak self] in
                 self?.receive(sample, metrics: detailedMetrics, generation: currentGeneration)
             }
