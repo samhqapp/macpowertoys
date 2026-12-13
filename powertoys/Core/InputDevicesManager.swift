@@ -489,7 +489,7 @@ final class InputDevicesManager {
     }
 
     fileprivate func scrollTapWasDisabled(timeout: Bool, trusted: Bool) {
-        EventTapThread.logDisabled(source: "Input Devices", timeout: timeout, trusted: trusted)
+        EventTapThread.logDisabled(source: "Input Control", timeout: timeout, trusted: trusted)
         guard !trusted else { return }
         permissionGranted = false
         applyInterceptionState()

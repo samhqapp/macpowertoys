@@ -65,8 +65,8 @@
     },
     {
       "name": "input-devices",
-      "title": "Input Devices",
-      "description": "Open Input Devices",
+      "title": "Input Control",
+      "description": "Open Input Control",
       "icon": "input-devices.png",
       "mode": "no-view"
     },
