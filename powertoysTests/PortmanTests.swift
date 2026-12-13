@@ -560,6 +560,19 @@ final class PortmanTests: XCTestCase {
         XCTAssertThrowsError(try PortmanScanner.tunnelArguments(host: "my-server", remotePort: 0, localPort: 4200))
     }
 
+    func testOnlyOrphanedPortmanTunnelsAreStoppedAtLaunch() throws {
+        let tunnel = try "/usr/bin/ssh " + PortmanScanner.tunnelArguments(
+            host: "my-server", remotePort: 3000, localPort: 4200, sshPort: 2222).joined(separator: " ")
+        let ps = """
+          701     1   501 \(tunnel)
+          702   900   501 \(tunnel)
+          703     1   502 \(tunnel)
+          704     1   501 /usr/bin/ssh -N -T -o BatchMode=yes -o ExitOnForwardFailure=yes -o ConnectTimeout=10 -L 127.0.0.1:6768:127.0.0.1:6768 lin1
+          705     1   501 /usr/bin/ssh-agent -l
+        """
+        XCTAssertEqual(PortmanScanner.orphanTunnelPIDs(psOutput: ps, userID: 501), [701])
+    }
+
     func testRemoteScanReportsMissingListenerTools() throws {
         let process = Process()
         let error = Pipe()

@@ -764,11 +764,29 @@ nonisolated enum PortmanScanner {
         }
         return (configurationFile.map { ["-F", $0.path] } ?? [])
             + authenticationArguments(password: password) + portArguments(sshPort)
-            + ["-o", "ConnectTimeout=5",
-                "-o", "ExitOnForwardFailure=yes",
-                "-o", "StrictHostKeyChecking=accept-new", "-o", "ServerAliveInterval=15",
-                "-o", "ServerAliveCountMax=2", "-N", "-L",
-                "127.0.0.1:\(localPort):localhost:\(remotePort)", "--", host]
+            + tunnelOptions + ["127.0.0.1:\(localPort):localhost:\(remotePort)", "--", host]
+    }
+
+    static let tunnelOptions = ["-o", "ConnectTimeout=5", "-o", "ExitOnForwardFailure=yes",
+                                "-o", "StrictHostKeyChecking=accept-new", "-o", "ServerAliveInterval=15",
+                                "-o", "ServerAliveCountMax=2", "-N", "-L"]
+
+    /// Tunnels a crashed or force-quit Portman left behind: own user, adopted by launchd, Portman's exact ssh options.
+    /// A running app's tunnels keep it as their parent, so they never match.
+    static func orphanTunnelPIDs(psOutput: String, userID: UInt32) -> [Int32] {
+        let form = " " + tunnelOptions.joined(separator: " ") + " 127.0.0.1:"
+        return psOutput.split(whereSeparator: \.isNewline).compactMap { line in
+            let fields = line.split(maxSplits: 3, whereSeparator: \.isWhitespace)
+            guard fields.count == 4, let pid = Int32(fields[0]), fields[1] == "1", UInt32(fields[2]) == userID,
+                  fields[3].hasPrefix("/usr/bin/ssh "), fields[3].contains(form) else { return nil }
+            return pid
+        }
+    }
+
+    /// Frees the local ports those tunnels still hold, so saved forwards can start again.
+    static func stopOrphanTunnels() {
+        guard let output = try? run("/bin/ps", ["-axww", "-o", "pid=,ppid=,uid=,args="]) else { return }
+        for pid in orphanTunnelPIDs(psOutput: output, userID: geteuid()) { _ = kill(pid, SIGTERM) }
     }
 }
 
@@ -1253,7 +1271,11 @@ final class PortmanService {
         }
         monitor.start(queue: .main)
         pathMonitor = monitor
-        reconnectSavedForwards(startingStopped: true)
+        Task {
+            await Task.detached(priority: .utility) { PortmanScanner.stopOrphanTunnels() }.value
+            guard wakeObserver != nil else { return }
+            reconnectSavedForwards(startingStopped: true)
+        }
     }
 
     func endSavedForwards() {
