@@ -50,8 +50,11 @@ final class StageFlyAnimator {
         let startRect = isEnteringStrip ? stageRect : stripRect
         let endRect = isEnteringStrip ? stripRect : stageRect
 
-        // Each card window turns about the middle of its own outer edge, so the copy uses that same point.
-        let anchor = CGPoint(x: edge == .left ? 0 : 1, y: 0.5)
+        // The copy turns about the strip's one camera, the same point its card uses, so it lands without a jump.
+        let cameraY = display.stripPanelFrame(edge: edge, cardWidth: stripSlot.width).midY - display.frame.minY
+        let anchor = CGPoint(x: edge == .left ? 0 : 1,
+                             y: StageStripLook.cameraAnchorY(windowMinY: stripRect.minY, windowHeight: stripRect.height,
+                                                             cameraY: cameraY))
         let anchoredPosition = { (rect: CGRect) in
             CGPoint(x: rect.minX + anchor.x * rect.width, y: rect.minY + anchor.y * rect.height)
         }

@@ -597,6 +597,18 @@ final class StageManagerService {
         if changed { updateAllStripPanels() }
     }
 
+    /// Nothing reacts until the button comes up; then the drop is handled as one change.
+    private func waitForDrop() {
+        isDraggingWindow = true
+        Task { [weak self] in
+            while NSEvent.pressedMouseButtons & 1 != 0 {
+                try? await Task.sleep(for: Self.ownPointerPollInterval)
+            }
+            guard let self, self.isDraggingWindow else { return }
+            self.endMouseDrag()
+        }
+    }
+
     /// A title-bar drag that ends over a strip sends its window there.
     private func endMouseDrag() {
         let wasDragging = isDraggingWindow
@@ -756,6 +768,12 @@ final class StageManagerService {
 
     private func reconcileNow() async {
         guard isRunning, !isPaused, !isTransitioning, !isDraggingWindow else { return }
+        // A window that moves while the button is down is mid-drag, even when no drag event reached the monitor.
+        // Reconciled there, a window dragged in from another display parked the stage under the pointer and jumped.
+        if NSEvent.pressedMouseButtons & 1 != 0 {
+            waitForDrop()
+            return
+        }
         guard StageAXBridge.isAccessibilityGranted else {
             tearDownAllStrips()
             return
@@ -819,6 +837,7 @@ final class StageManagerService {
 
         var newPausedDisplays = Set<StageDisplayID>()
         var captureCandidates: [CGWindowID] = []
+        var handoffs: [(plan: StageTransitionPlan, state: StageDisplayState)] = []
 
         for display in displayTracker.displays {
             let cfg = config.displayConfig(for: display.id, name: display.name)
@@ -855,9 +874,6 @@ final class StageManagerService {
             )
             let restored = StageGroupMemory.restore(records: groupRecords ?? [], state: &state, windows: mapped,
                                                     newWindowIDs: newWindowIDs, groupingMode: config.groupingMode)
-            displayStates[display.id] = state
-            await applyRestoredGroups(restored, state: state, windows: &mapped)
-
             let shouldBeParked = StageManagerRules.windowsToAutoPark(
                 state: state,
                 previousActiveWindowIDs: previousActiveWindowIDs,
@@ -866,19 +882,19 @@ final class StageManagerService {
                 frontmostPID: NSWorkspace.shared.frontmostApplication?.processIdentifier,
                 windows: mapped
             )
+            // The set that was on stage flies to the strip like a switch; parked in place it vanished in one frame.
+            // Its card stays hidden from this same turn until the copy lands.
+            let handoff = handoffs.isEmpty && !isTransitioning
+                ? StageManagerRules.focusHandoff(previous: previousState, current: state, parking: shouldBeParked) : nil
+            if let handoff {
+                landingSetID = handoff.outgoingSet?.id
+                handoffs.append((handoff, state))
+            }
+            displayStates[display.id] = state
+            await applyRestoredGroups(restored, state: state, windows: &mapped)
 
-            if !shouldBeParked.isEmpty {
-                let toParkInfos = mapped.filter { shouldBeParked.contains($0.windowID) }
-                await thumbnails.captureBatch(windowIDs: shouldBeParked)
-                let methods = StageManagerRules.parkingMethods(
-                    for: toParkInfos,
-                    allWindows: mapped,
-                    targetDisplayFrame: display.axFrame,
-                    allDisplayFrames: displayTracker.displays.map(\.axFrame),
-                    stripEdge: cfg.stripEdge,
-                    fallback: config.multiMonitorFallback
-                )
-                await parkingEngine.park(windows: toParkInfos, methods: methods, displayID: display.id)
+            if handoff == nil {
+                await parkNow(shouldBeParked, windows: mapped, on: display, cfg: cfg)
             }
 
             // Queue thumbnail capture for any recent set still missing a snapshot.
@@ -902,6 +918,33 @@ final class StageManagerService {
         if !captureCandidates.isEmpty {
             await thumbnails.captureBatch(windowIDs: captureCandidates)
         }
+        for (plan, state) in handoffs {
+            if !isTransitioning {
+                beginTransition(plan, state: state, from: nil)
+                continue
+            }
+            // A switch began meanwhile and owns the strip now; this set's windows are parked in place as before.
+            if landingSetID == plan.outgoingSet?.id { landingSetID = nil }
+            guard let display = displayTracker.display(for: plan.displayID) else { continue }
+            await parkNow(plan.parkWindowIDs, windows: latestWindows, on: display,
+                          cfg: config.displayConfig(for: display.id, name: display.name))
+        }
+    }
+
+    private func parkNow(_ windowIDs: [CGWindowID], windows: [StageWindowInfo], on display: StageConnectedDisplay,
+                         cfg: StageDisplayConfig) async {
+        guard !windowIDs.isEmpty else { return }
+        let toParkInfos = windows.filter { windowIDs.contains($0.windowID) }
+        await thumbnails.captureBatch(windowIDs: windowIDs)
+        let methods = StageManagerRules.parkingMethods(
+            for: toParkInfos,
+            allWindows: windows,
+            targetDisplayFrame: display.axFrame,
+            allDisplayFrames: displayTracker.displays.map(\.axFrame),
+            stripEdge: cfg.stripEdge,
+            fallback: config.multiMonitorFallback
+        )
+        await parkingEngine.park(windows: toParkInfos, methods: methods, displayID: display.id)
     }
 
     private func executeTransition(_ plan: StageTransitionPlan, state: StageDisplayState, incomingSlot: StageStripSlot?,
@@ -949,6 +992,8 @@ final class StageManagerService {
         }
         landingSetID = plan.outgoingSet?.id
         displayStates[plan.displayID] = state
+        // A strip hidden under the leaving window (or empty until now) comes in while the copy flies to it.
+        updateAllStripPanels()
         let recentList = recentSets(for: display.id)
         let visibleCount = max(1, min(recentList.count, config.maxVisibleSets))
         let meter = StageSwitchMeter()
@@ -973,6 +1018,8 @@ final class StageManagerService {
                     guard let self, landingSetID == landingID else { return }
                     landingSetID = nil
                     stripCtrl.drawNow()
+                    // The strip may follow its auto-hide again now that the card is drawn.
+                    updateAllStripPanels()
                     Self.logSwitch("card shown, outgoing copy released with its shadow at \(elapsed()) ms")
                 }
             )
@@ -1274,7 +1321,10 @@ final class StageManagerService {
                 .filter { $0.displayID == display.id && activeIDs.contains($0.windowID) }
                 .map(\.frame)
             let stripAX = display.axStripFrame(edge: cfg.stripEdge, cardWidth: stripCardWidth)
-            let shouldHide = StageManagerRules.shouldHideStrip(
+            // A copy flying into this strip hands off to its card the moment it lands, so the strip is already
+            // shown under it. Hidden there, the card vanished with the copy and the strip faded back in after.
+            let holdsLandingCard = landingSetID.map { id in recent.contains { $0.id == id } } ?? false
+            let shouldHide = !holdsLandingCard && StageManagerRules.shouldHideStrip(
                 activeWindowFrames: activeFrames,
                 stripFrame: stripAX,
                 autoHide: cfg.autoHide,

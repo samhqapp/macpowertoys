@@ -575,6 +575,58 @@ final class StageManagerTests: XCTestCase {
         XCTAssertEqual(1 / w, 0.886, accuracy: 0.01, "a slot-wide window's far edge must shrink like Apple's (310 of 350 px)")
     }
 
+    /// One camera for the whole strip, at its vertical middle (owner, 2026-12-14): a card above the middle narrows
+    /// downward toward its far edge, a card below narrows upward, a card on the middle stays level, as in macOS.
+    func testStripCardsTurnTowardOneCameraAtTheStripMiddle() {
+        let size = StageStripLook.cardSize(width: StageStripLook.defaultCardWidth)
+        let turn = StageFlyAnimator.stripTransform(edge: .left, isHovered: false, style: StageStripStyle(),
+                                                   slotWidth: size.width)
+        let cameraY: CGFloat = 500
+        // AppKit y (up). Returns how far the far edge's top and bottom corners moved up from the near edge.
+        func farEdgeRise(cardMinY: CGFloat) -> (top: CGFloat, bottom: CGFloat) {
+            let anchorY = StageStripLook.cameraAnchorY(windowMinY: cardMinY, windowHeight: size.height, cameraY: cameraY)
+            let pivotY = cardMinY + anchorY * size.height
+            XCTAssertEqual(pivotY, cameraY, accuracy: 0.001, "every card turns about the same point")
+            let w = size.width * turn.m14 + turn.m44
+            let project = { (y: CGFloat) in pivotY + (y - pivotY) * turn.m22 / w }
+            return (project(cardMinY + size.height) - (cardMinY + size.height), project(cardMinY) - cardMinY)
+        }
+        let above = farEdgeRise(cardMinY: cameraY + 200)
+        XCTAssertLessThan(above.top, -1)
+        XCTAssertLessThan(above.bottom, -1, "a card above the camera converges downward")
+        let below = farEdgeRise(cardMinY: cameraY - 200 - size.height)
+        XCTAssertGreaterThan(below.top, 1)
+        XCTAssertGreaterThan(below.bottom, 1, "a card below the camera converges upward")
+        XCTAssertEqual(above.bottom, -below.top, accuracy: 0.001, "cards mirrored about the middle mirror their angles")
+        let middle = farEdgeRise(cardMinY: cameraY - size.height / 2)
+        XCTAssertEqual(middle.top, -middle.bottom, accuracy: 0.001, "a card on the middle narrows evenly")
+    }
+
+    /// A window dragged in from another display takes the stage; the set that was there flies to the strip.
+    func testFocusMovingToAnotherSetHandsTheOldOneToTheStrip() {
+        let displayID: StageDisplayID = "D"
+        func set(_ id: CGWindowID) -> StageSet {
+            StageSet(id: UUID(), displayID: displayID, windowIDs: [id], bundleIDs: ["app\(id)"], primaryBundleID: "app\(id)",
+                     primaryAppName: "App \(id)", primaryTitle: "App \(id)", lastActiveAt: Date())
+        }
+        let old = set(10), dragged = set(20)
+        var previous = StageDisplayState(displayID: displayID)
+        previous.sets = [old]
+        previous.activeSetID = old.id
+        var current = previous
+        current.sets = [dragged, old]
+        current.activeSetID = dragged.id
+        let plan = StageManagerRules.focusHandoff(previous: previous, current: current, parking: [10])
+        XCTAssertEqual(plan?.outgoingSet?.id, old.id)
+        XCTAssertEqual(plan?.incomingSet?.id, dragged.id)
+        XCTAssertEqual(plan?.showWindowIDs, [], "the dragged window is already on screen; only the old set flies")
+        XCTAssertEqual(plan?.parkWindowIDs, [10])
+        XCTAssertNil(StageManagerRules.focusHandoff(previous: previous, current: current, parking: []),
+                     "a set that stays on screen does not fly")
+        XCTAssertNil(StageManagerRules.focusHandoff(previous: previous, current: previous, parking: [10]),
+                     "no focus change, no flight")
+    }
+
     func testSameHeightCardsShareOneEdgeAngle() {
         let slot: CGFloat = 152, height: CGFloat = 100
         let turn = StageFlyAnimator.stripTransform(edge: .left, isHovered: false, style: StageStripStyle(), slotWidth: slot)
