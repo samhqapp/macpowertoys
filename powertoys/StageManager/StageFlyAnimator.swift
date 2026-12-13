@@ -12,6 +12,8 @@ final class StageFlyAnimator {
 
     /// The strip end matches the card exactly (same spot, shape, turn, opacity, and shadow), so the swap is invisible.
     /// `holdsAtEnd` keeps the copy on its landing spot until `release` is called, once the real window is drawn under it.
+    /// `behind`: a window already shown in front (Cmd-Tab); the copy flies just below it, as macOS keeps the
+    /// incoming window in front, instead of over it.
     @discardableResult
     func animate(
         image: CGImage,
@@ -24,6 +26,7 @@ final class StageFlyAnimator {
         isEnteringStrip: Bool,
         appIcon: NSImage? = nil,
         holdsAtEnd: Bool = false,
+        behind window: CGWindowID? = nil,
         onLanded: (@MainActor () -> Void)? = nil
     ) -> CALayer? {
         guard !DemoMode.blocks("stage-manager.animate") else { return nil }
@@ -86,7 +89,13 @@ final class StageFlyAnimator {
         let (startPose, endPose) = isEnteringStrip ? (CATransform3DIdentity, stripPose) : (stripPose, CATransform3DIdentity)
         let (startShadow, endShadow) = isEnteringStrip ? (stageShadow, stripShadow) : (stripShadow, stageShadow)
 
-        overlay.orderFrontRegardless()
+        if let window {
+            overlay.level = .normal
+            overlay.order(.below, relativeTo: Int(window))
+        } else {
+            overlay.level = .floating
+            overlay.orderFrontRegardless()
+        }
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -94,9 +103,9 @@ final class StageFlyAnimator {
             Task { @MainActor [weak self] in
                 onLanded?()
                 guard !holdsAtEnd else { return }
-                // One more frame so the strip has drawn the card before the copy goes.
-                try? await Task.sleep(for: StageStripLook.landingHandoff)
-                self?.release(flight, on: display.id, dropsShadow: true)
+                // Same main-thread turn as `onLanded` showing the card: the card's shadow and the copy's shadow
+                // swap in one commit. A wait here stacked both shadows for its whole length.
+                self?.release(flight, on: display.id)
             }
         }
 
@@ -205,14 +214,13 @@ final class StageFlyAnimator {
     /// Removes a landed copy; the overlay leaves the screen once nothing is flying on it.
     /// The copy fades out over the real window or card rather than vanishing, so a small difference between them
     /// (an inactive title bar turning active, a fresher picture) blends instead of swapping.
-    /// `dropsShadow`: on a card the copy's shadow would stack on the card's own and linger as a dark rim.
-    func release(_ layer: CALayer?, on displayID: StageDisplayID, dropsShadow: Bool = false) {
+    /// The copy's shadow goes at once: a copy is only released over something that casts the same shadow (the
+    /// active real window, or the card), and the two stacked read as a darker shadow that then faded back.
+    func release(_ layer: CALayer?, on displayID: StageDisplayID) {
         guard let layer else { return orderOutIfEmpty(displayID) }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        if dropsShadow {
-            for sublayer in layer.sublayers ?? [] { sublayer.shadowOpacity = 0 }
-        }
+        dropShadow(layer)
         CATransaction.setCompletionBlock { [weak self, weak layer] in
             Task { @MainActor in
                 layer?.removeFromSuperlayer()
@@ -229,6 +237,24 @@ final class StageFlyAnimator {
         layer.add(fade, forKey: "release")
         CATransaction.commit()
     }
+
+    /// Takes the copy's shadow away now, even mid-flight: the real window's own shadow is drawn under it.
+    /// Added after the flight, the hold wins over the flight's shadow animation for the rest of the flight.
+    func dropShadow(_ flight: CALayer?) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for layer in flight?.sublayers ?? [] where layer.animation(forKey: Self.shadowOffKey) == nil {
+            layer.shadowOpacity = 0
+            let hold = CABasicAnimation(keyPath: "shadowOpacity")
+            hold.fromValue = 0
+            hold.toValue = 0
+            hold.duration = StageStripLook.flyDuration
+            layer.add(hold, forKey: Self.shadowOffKey)
+        }
+        CATransaction.commit()
+    }
+
+    nonisolated static let shadowOffKey = "shadowOff"
 
     private func orderOutIfEmpty(_ displayID: StageDisplayID) {
         guard let overlay = overlaysByDisplay[displayID],
