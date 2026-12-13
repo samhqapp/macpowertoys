@@ -96,7 +96,7 @@ final class LauncherGridTests: XCTestCase {
         let captures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("tmp/redesign/captures")
         try FileManager.default.createDirectory(at: captures, withIntermediateDirectories: true)
-        for page in ["all-tools", "ruler", "settings"] {
+        for page in ["all-tools", "ruler", "stage-manager", "settings"] {
             for scheme in [ColorScheme.dark, .light] {
                 let bitmap = try Self.render(MainWindowSample(page: page), size: SamWindowCanvas.mainWindow.size, scheme: scheme)
                 let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
@@ -233,7 +233,7 @@ private struct MainWindowSample: View {
 
     var body: some View {
         MainWindowShell {
-            ToolSidebarView(selectedTool: .constant(page), searchText: .constant(""))
+            MainSidebar(selectedTool: .constant(page), searchText: .constant(""))
         } content: {
             VStack(spacing: 0) {
                 SamLinearPaneToolbar(title: title, canGoBack: true, canGoForward: false, back: {}, forward: {}) {
@@ -256,7 +256,7 @@ private struct MainWindowSample: View {
         switch page {
         case "all-tools": "All tools"
         case "settings": "Settings"
-        default: ToolRegistry.tool(for: page)?.name ?? page
+        default: ToolPages.page("", for: page).title
         }
     }
 }

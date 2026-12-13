@@ -24,14 +24,16 @@ struct HomeView: View {
 
     var body: some View {
         MainWindowShell {
-            ToolSidebarView(selectedTool: selectedToolBinding, searchText: $query,
-                            searchFocusTrigger: searchFocusTrigger)
+            MainSidebar(selectedTool: selectedToolBinding, searchText: $query, searchFocusTrigger: searchFocusTrigger)
         } content: {
             VStack(spacing: 0) {
-                SamLinearPaneToolbar(title: pageTitle, canGoBack: !history.back.isEmpty,
+                ToolPageTitleReader(toolID: selectedToolID, fallback: pageTitle) { title in
+                    SamLinearPaneToolbar(title: title, canGoBack: !history.back.isEmpty,
                                          canGoForward: !history.forward.isEmpty, back: goBack, forward: goForward) {
-                    toolbarTabs
+                        toolbarTabs
+                    }
                 }
+                .id(selectedToolID)
                 .accessibilityIdentifier("main.toolbar")
                 SamLinearPageSwitch(selectedTool) { content }
             }
@@ -132,6 +134,11 @@ struct HomeView: View {
         }.hidden().accessibilityHidden(true)
     }
 
+    private var selectedToolID: String? {
+        guard let selectedTool, ToolRegistry.tool(for: selectedTool) != nil else { return nil }
+        return selectedTool
+    }
+
     private var selectedLaunchToolID: String? {
         if let selectedTool, ToolRegistry.tool(for: selectedTool) != nil { return selectedTool }
         return focusedToolID
@@ -178,6 +185,7 @@ struct HomeView: View {
     }
 
     private func focusSearch() {
+        if selectedToolID != nil { selectedTool = "all-tools" }
         searchFocusTrigger &+= 1
     }
 
@@ -187,6 +195,23 @@ struct HomeView: View {
 
     private func saveSelectedPage() {
         if let selectedPage, storedPage != selectedPage { storedPage = selectedPage }
+    }
+}
+
+/// Hands the title row the drilled-in tool's current page name, or `fallback` on other pages.
+private struct ToolPageTitleReader<Content: View>: View {
+    let toolID: String?
+    let fallback: String
+    @ViewBuilder let content: (String) -> Content
+    @AppStorage private var storedPage: String
+
+    init(toolID: String?, fallback: String, @ViewBuilder content: @escaping (String) -> Content) {
+        self.toolID = toolID; self.fallback = fallback; self.content = content
+        _storedPage = AppStorage(wrappedValue: "", ToolPages.storageKey(for: toolID ?? ""))
+    }
+
+    var body: some View {
+        content(toolID.map { ToolPages.page(storedPage, for: $0).title } ?? fallback)
     }
 }
 
