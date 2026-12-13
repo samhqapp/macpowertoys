@@ -24,7 +24,8 @@ enum MacPowerToysAbout {
         case .available(let version, _): .available(version)
         case .failed: .failed
         }
-        return SamAboutUpdate(state, check: { checker.check() })
+        let download: URL? = if case .available(_, let url) = checker.state { url } else { nil }
+        return SamAboutUpdate(state, check: { checker.check() }, download: download)
     }
 
     static func show() {
