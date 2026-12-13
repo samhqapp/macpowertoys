@@ -185,8 +185,11 @@ final class TextExtractorService {
     }
 
     private static func requestScreenCapturePermission() -> ScreenCapturePermissionDecision {
+        let firstAsk = SamPermissions.shared.access(.screenRecording) == .notAsked
         // The macOS prompt is the only ask; no app dialog before it.
-        SamPermissions.shared.request(.screenRecording) { true }
+        let answer = SamPermissions.shared.request(.screenRecording) { true }
+        // The first macOS prompt answers no while it is still on screen; the blocked banner waits for a later press.
+        return firstAsk && answer == .denied ? .cancelled : answer
     }
 
     private func captureAndRecognize(selection: CGRect, screen: NSScreen) async {
