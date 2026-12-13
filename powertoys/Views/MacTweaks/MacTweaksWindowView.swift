@@ -79,7 +79,6 @@ struct MacTweaksSettingsContent: View {
     @State private var backedUpIdentities: Set<String> = []
     @State private var isLoaded = false
     @State private var notice: MacTweaksNotice?
-    @State private var micLock = MicLockService.shared
 
     var body: some View {
         VStack(spacing: SamLinearMetrics.appletSectionGap) {
@@ -135,11 +134,7 @@ struct MacTweaksSettingsContent: View {
 
     private var inputSection: some View {
         SamLinearAppletSection("Input") {
-            SamLinearAppletRow("Mic Lock", systemImage: "mic") {
-                Toggle("Mic Lock", isOn: Binding(get: { micLock.isEnabled }, set: micLock.setEnabled))
-                    .labelsHidden().toggleStyle(SamLinearSwitchStyle())
-                    .accessibilityLabel("Mic Lock")
-            }
+            SamLinearAppletRow("Mic Lock", systemImage: "mic") { MicLockToggle() }
             .help(TweakSearch.micLock.summary)
         }
     }
@@ -369,12 +364,7 @@ struct MacTweaksWindowView: View {
     private var inputPage: some View {
         VStack(spacing: MacTweaksLayout.panelGap) {
             SamLinearAppletGroup {
-                MacTweaksInlineRow("Mic Lock") {
-                    Toggle("Mic Lock", isOn: Binding(get: { micLock.isEnabled }, set: micLock.setEnabled))
-                        .labelsHidden().toggleStyle(SamLinearSwitchStyle())
-                        .accessibilityLabel("Mic Lock")
-                        .accessibilityIdentifier("mac-tweaks.mic-lock.enabled")
-                }
+                MacTweaksInlineRow("Mic Lock") { MicLockToggle(accessibilityIdentifier: "mac-tweaks.mic-lock.enabled") }
             }
             VStack(spacing: MacTweaksLayout.panelGap) {
                 MacTweaksPanel("Input priority", glyph: .priority) {
@@ -480,11 +470,7 @@ struct MacTweaksWindowView: View {
         let category = category(for: item)
         MacTweaksPanel(item.title, glyph: category.glyph) {
             if item.id == "mic-lock" {
-                MacTweaksInlineRow("Enabled") {
-                    Toggle("Mic Lock", isOn: Binding(get: { micLock.isEnabled }, set: micLock.setEnabled))
-                        .labelsHidden().toggleStyle(SamLinearSwitchStyle())
-                        .accessibilityLabel("Mic Lock")
-                }
+                MacTweaksInlineRow("Enabled") { MicLockToggle() }
             } else if item.id == "helper.keep-awake" {
                 MacTweaksInlineRow("Keep this Mac awake") {
                     Toggle("Keep this Mac awake", isOn: Binding(
@@ -1016,6 +1002,18 @@ private struct MacTweaksInlineRow<Control: View>: View {
     }
     var body: some View {
         SamLinearAppletRow(title) { control }
+    }
+}
+
+private struct MicLockToggle: View {
+    var accessibilityIdentifier = ""
+    private var micLock: MicLockService { .shared }
+
+    var body: some View {
+        Toggle("Mic Lock", isOn: Binding(get: { micLock.isEnabled }, set: micLock.setEnabled))
+            .labelsHidden().toggleStyle(SamLinearSwitchStyle())
+            .accessibilityLabel("Mic Lock")
+            .accessibilityIdentifier(accessibilityIdentifier)
     }
 }
 
