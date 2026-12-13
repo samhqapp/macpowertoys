@@ -203,7 +203,6 @@ final class StageAXBridge {
                       role == kAXWindowRole else { continue }
 
                 let subrole: String = axValue(axWin, attribute: kAXSubroleAttribute) ?? ""
-                let isStandard = (subrole == kAXStandardWindowSubrole)
                 let isMinimized: Bool = axValue(axWin, attribute: kAXMinimizedAttribute) ?? false
                 let isFullScreen: Bool = axValue(axWin, attribute: "AXFullScreen") ?? false
                 let title: String = axValue(axWin, attribute: kAXTitleAttribute) ?? ""
@@ -226,7 +225,7 @@ final class StageAXBridge {
                     title: title,
                     frame: frame,
                     isMinimized: isMinimized,
-                    isStandard: isStandard,
+                    isStandard: StageManagerRules.joinsStage(subrole: subrole, layer: cgLayerByID[windowID]),
                     isFullScreen: isFullScreen
                 ))
             }
