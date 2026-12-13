@@ -871,7 +871,8 @@ final class PortmanTests: XCTestCase {
         }
         let threeDaysAgo = now.timeIntervalSince1970 - 3 * 86_400
         XCTAssertFalse(suggested(port(started: threeDaysAgo + 1, connected: true)))
-        XCTAssertTrue(suggested(port(started: threeDaysAgo, connected: true)))
+        XCTAssertFalse(suggested(port(started: threeDaysAgo, connected: true)))
+        XCTAssertTrue(suggested(port(started: threeDaysAgo)))
         XCTAssertFalse(suggested(port(started: threeDaysAgo), highUsage: true))
         XCTAssertFalse(suggested(port(started: threeDaysAgo), highUsage: true, mode: .automatic))
         XCTAssertFalse(suggested(port(started: threeDaysAgo, command: "postgres")))
