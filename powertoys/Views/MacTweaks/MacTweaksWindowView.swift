@@ -880,7 +880,7 @@ struct MacTweaksWindowView: View {
             .accessibilityValue("\(Int(meter.level * 100)) percent")
             Group {
                 if meter.permission == .authorized {
-                    MacTweaksBorderedButton(meter.level > 0 ? "Live" : "Test") { meter.start() }
+                    MacTweaksBorderedButton(meter.isRunning ? "Live" : "Test") { meter.start() }
                 } else if meter.permission == .notDetermined {
                     MacTweaksBorderedButton("Test") { Task { await meter.requestAndStart() } }
                 } else {
