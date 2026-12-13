@@ -251,6 +251,18 @@ final class DevSyncPairEngineTests: XCTestCase {
         XCTAssertEqual(operations.count, 0)
     }
 
+    func testMirrorDropCountCountsMirroredFilesANewRuleSkips() async throws {
+        let fixture = try await makeFixture()
+        await fixture.engine.start()
+        var policy = fixture.pair.configuration.policy
+        let unchanged = await fixture.engine.mirrorDropCount(policy: policy)
+        policy.explicitExcludes = ["source.swift"]
+        let dropped = await fixture.engine.mirrorDropCount(policy: policy)
+
+        XCTAssertEqual(unchanged, 0)
+        XCTAssertEqual(dropped, 1)
+    }
+
     func testScenario24GitManifestFiltersPairEnginePlan() async throws {
         let fixture = try await makeFixture(
             gitRepository: true,
