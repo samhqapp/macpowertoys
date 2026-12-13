@@ -70,7 +70,10 @@ nonisolated enum StageStripLook {
     /// The bar that shows mid-edge while the pointer is on the resize edge (owner pick: "Grabber on hover").
     static let grabberSize = CGSize(width: 4, height: 24)
 
-    static let perspective: CGFloat = 0.1
+    /// Camera strength, as a share of the window's width. In Apple's Ventura Stage Manager photo the far edge of a
+    /// strip window is about 11% shorter than the near one (Safari 310 of 350 px, Photos 350 of 400 px); 0.21 at a
+    /// 38° turn gives that. At 0.1 the far edge was only 6% shorter and the windows read as flat, squeezed cards.
+    static let perspective: CGFloat = 0.21
     /// Back windows sit a little smaller, darker, and softer than the front one (owner pick "Soft", 2026-12-13).
     static let backWindowColor: Double = 0.72
     static let backWindowScale: CGFloat = 0.94

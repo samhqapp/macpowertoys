@@ -238,11 +238,12 @@ final class StageManagerService {
 
     // MARK: - Stage Actions
 
-    func activateSet(setID: UUID, on displayID: StageDisplayID) {
+    /// `fromStrip` is false when the app came forward on its own (Cmd-Tab, a link, a Dock click).
+    func activateSet(setID: UUID, on displayID: StageDisplayID, fromStrip: Bool = true) {
         guard isRunning, !isPaused, !isTransitioning else { return }
         guard var state = displayStates[displayID],
               let plan = StageManagerRules.switchToSet(setID: setID, state: &state) else { return }
-        beginTransition(plan, state: state, from: stripSlot(of: setID, on: displayID))
+        beginTransition(plan, state: state, from: stripSlot(of: setID, on: displayID), fromStrip: fromStrip)
     }
 
     func addSetToCurrentStage(setID: UUID, on displayID: StageDisplayID) {
@@ -268,10 +269,18 @@ final class StageManagerService {
     }
 
     /// The strip reorders at once, so the outgoing card hides in the same update; it shows when its window lands.
-    private func beginTransition(_ plan: StageTransitionPlan, state: StageDisplayState, from slot: StageStripSlot?) {
+    private func beginTransition(_ plan: StageTransitionPlan, state: StageDisplayState, from slot: StageStripSlot?,
+                                 fromStrip: Bool = true) {
         landingSetID = plan.outgoingSet?.id
         displayStates[plan.displayID] = state
-        Task { await executeTransition(plan, incomingSlot: slot) }
+        Task { await executeTransition(plan, incomingSlot: slot, fromStrip: fromStrip) }
+    }
+
+    /// macOS unhides a hidden app the moment it comes forward on its own, so its window is already on screen
+    /// and a fly-in would play over it. Tucked and minimized windows still fly in.
+    private func isAlreadyShowing(_ windowID: CGWindowID) -> Bool {
+        guard let record = parkingEngine.parkedRecord(for: windowID) else { return true }
+        return record.kind == .hiddenApp && NSRunningApplication(processIdentifier: record.pid)?.isHidden == false
     }
 
     func cycleStageOnCurrentMonitor(forward: Bool) {
@@ -422,7 +431,7 @@ final class StageManagerService {
             if let state = displayStates[displayID],
                let matchingSet = state.sets.first(where: { $0.contains(windowID: focused.windowID) }),
                (state.activeSetID != matchingSet.id || state.isDesktopRevealed) {
-                activateSet(setID: matchingSet.id, on: displayID)
+                activateSet(setID: matchingSet.id, on: displayID, fromStrip: false)
                 return
             }
         }
@@ -434,7 +443,7 @@ final class StageManagerService {
                   !pausedByFullScreenDisplayIDs.contains(display.id),
                   let state = displayStates[display.id] else { continue }
             if let parkedSet = state.recentSets.first(where: { $0.contains(bundleID: bundleID) }) {
-                activateSet(setID: parkedSet.id, on: display.id)
+                activateSet(setID: parkedSet.id, on: display.id, fromStrip: false)
                 return
             }
         }
@@ -756,7 +765,7 @@ final class StageManagerService {
         }
     }
 
-    private func executeTransition(_ plan: StageTransitionPlan, incomingSlot: StageStripSlot?) async {
+    private func executeTransition(_ plan: StageTransitionPlan, incomingSlot: StageStripSlot?, fromStrip: Bool) async {
         guard let display = displayTracker.display(for: plan.displayID) else {
             landingSetID = nil
             return
@@ -778,17 +787,18 @@ final class StageManagerService {
         let style = config.stripStyle
         let reservesSpace = cfg.reserveStripSpace && cfg.autoHide == .alwaysShow
         let incomingLeadID = plan.incomingSet?.windowIDs.first
+        let incomingFlies = fromStrip || !(incomingLeadID.map(isAlreadyShowing) ?? true)
         var landingCopy: CALayer?
 
         // 1. The incoming window gets its final size and spot while still parked, so its copy flies to exactly
         //    the frame the real window shows. Both windows are then captured at full size in one pass.
         var landingFrame: CGRect?
-        if let incomingLeadID {
+        if let incomingLeadID, incomingFlies {
             landingFrame = await prepareLanding(incomingLeadID, current: byID[incomingLeadID], on: display, cfg: cfg,
                                                 reservesSpace: reservesSpace)
         }
         let flightImages = await thumbnails.flightImages(
-            windowIDs: [incomingLeadID, plan.outgoingSet?.windowIDs.first].compactMap { $0 })
+            windowIDs: [landingFrame == nil ? nil : incomingLeadID, plan.outgoingSet?.windowIDs.first].compactMap { $0 })
         let flightStart = ContinuousClock.now
 
         // 2. Both windows fly at once. The outgoing one goes into its new card, which stays hidden until it lands.

@@ -66,7 +66,7 @@ final class StageFlyAnimator {
         rootLayer.addSublayer(flight)
 
         let stripPose = reduceMotion ? CATransform3DIdentity
-            : stripTransform(edge: edge, isHovered: isHovered, style: style, windowWidth: stripRect.width)
+            : Self.stripTransform(edge: edge, isHovered: isHovered, style: style, windowWidth: stripRect.width)
         // The card lowers its contrast (SwiftUI `contrast`): mid gray over the window's own shape at
         // 1 - contrast opacity gives the same colors.
         let stripDim = Float(1 - style.contrast(hovered: isHovered))
@@ -331,7 +331,7 @@ final class StageFlyAnimator {
 
     /// The card's own pose: the camera distance follows each window's width, so every far edge shrinks by the same
     /// share whatever the window's shape.
-    private func stripTransform(edge: StageStripEdge, isHovered: Bool, style: StageStripStyle, windowWidth: CGFloat) -> CATransform3D {
+    nonisolated static func stripTransform(edge: StageStripEdge, isHovered: Bool, style: StageStripStyle, windowWidth: CGFloat) -> CATransform3D {
         var transform = CATransform3DIdentity
         transform.m34 = -StageStripLook.perspective / max(1, windowWidth)
         let degrees = style.tilt(hovered: isHovered) * (edge == .left ? 1 : -1)
