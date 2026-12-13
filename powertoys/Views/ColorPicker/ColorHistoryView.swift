@@ -295,7 +295,7 @@ struct ColorHistoryView: View {
                     .frame(width: SamLinearMetrics.appletSwatch)
             }
         }
-        .buttonStyle(SamLinearButtonStyle(.plain, radius: 0))
+        .buttonStyle(.plain)
         .focusEffectDisabled()
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityValue("\(count) saved colors")
