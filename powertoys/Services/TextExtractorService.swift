@@ -28,7 +28,8 @@ final class TextExtractorService {
     private let selectionScreens: () -> [NSScreen]
     private var selector: TextRegionSelector?
     private var shareableContentTask: Task<SCShareableContent, Error>?
-    private var recognitionWarmupTask: Task<Void, Never>?
+    private var fastWarmupTask: Task<Void, Never>?
+    private var accurateWarmupTask: Task<Void, Never>?
     private var didPrewarm = false
 
     init(
@@ -114,8 +115,14 @@ final class TextExtractorService {
         guard !didPrewarm else { return }
         didPrewarm = true
         let settings = settings
-        recognitionWarmupTask = Task.detached(priority: .userInitiated) {
-            Self.prewarmRecognition(settings: settings)
+        // One task per level, so a Fast capture never waits for the much slower Accurate warmup.
+        let fast: Task<Void, Never>? = settings.speed == .fast
+            ? Task.detached(priority: .userInitiated) { Self.prewarmRecognition(level: .fast, settings: settings) }
+            : nil
+        fastWarmupTask = fast
+        accurateWarmupTask = Task.detached(priority: .userInitiated) {
+            await fast?.value
+            Self.prewarmRecognition(level: .accurate, settings: settings)
         }
         if PermissionCenter.canCaptureScreen { prepareShareableContent() }
     }
@@ -226,10 +233,8 @@ final class TextExtractorService {
 
     func recognize(_ image: CGImage, sourceScale: CGFloat = 2) async throws -> String {
         let settings = settings
-        if let recognitionWarmupTask {
-            await recognitionWarmupTask.value
-            self.recognitionWarmupTask = nil
-        }
+        let accurateWarmup = accurateWarmupTask
+        await (settings.speed == .accurate ? accurateWarmup : fastWarmupTask)?.value
         return try await Task.detached(priority: .userInitiated) {
             let lowDensity = sourceScale < 2
             let recognitionImage = lowDensity
@@ -258,6 +263,7 @@ final class TextExtractorService {
             } catch where level == .accurate {
                 throw error
             }
+            await accurateWarmup?.value
             return try recognize(level: .accurate)
         }.value
     }
@@ -318,17 +324,14 @@ final class TextExtractorService {
         return request
     }
 
-    private nonisolated static func prewarmRecognition(settings: TextExtractorSettings) {
-        _ = fastRecognitionLanguages
-        _ = accurateRecognitionLanguages
+    private nonisolated static func prewarmRecognition(level: VNRequestTextRecognitionLevel, settings: TextExtractorSettings) {
+        _ = supportedRecognitionLanguages(level: level)
         guard let image = prewarmImage() else { return }
-        let levels: [VNRequestTextRecognitionLevel] = settings.speed == .accurate ? [.accurate] : [.fast, .accurate]
-        for (index, level) in levels.enumerated() {
-            let text = textRecognitionRequest(level: level, settings: settings, lowDensity: false)
-            let barcode = settings.detectCodes && index == 0 ? VNDetectBarcodesRequest() : nil
-            let requests: [VNRequest] = [text] + (barcode.map { [$0] } ?? [])
-            try? VNImageRequestHandler(cgImage: image).perform(requests)
-        }
+        let configuredLevel: VNRequestTextRecognitionLevel = settings.speed == .accurate ? .accurate : .fast
+        let text = textRecognitionRequest(level: level, settings: settings, lowDensity: false)
+        let barcode = settings.detectCodes && level == configuredLevel ? VNDetectBarcodesRequest() : nil
+        let requests: [VNRequest] = [text] + (barcode.map { [$0] } ?? [])
+        try? VNImageRequestHandler(cgImage: image).perform(requests)
     }
 
     nonisolated static func prewarmImage() -> CGImage? {
