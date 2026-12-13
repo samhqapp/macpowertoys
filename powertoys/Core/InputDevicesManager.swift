@@ -330,6 +330,7 @@ final class InputDevicesManager {
     private var rescanQueued = false
     nonisolated private static let deviceQueue = DispatchQueue(label: "MacPowerToys.input-devices", qos: .utility)
     nonisolated(unsafe) private static var deviceNotifier: IOHIDManager?
+    nonisolated(unsafe) private static var knownDevices = Set<IOHIDDevice>()
     private static let permissionWatchID = UUID()
     nonisolated private static let scrollTap = ScrollEventTap()
     private var scrollTap: ScrollEventTap { Self.scrollTap }
@@ -401,6 +402,7 @@ final class InputDevicesManager {
         if !active, let notifier = deviceNotifier {
             IOHIDManagerCancel(notifier)
             deviceNotifier = nil
+            knownDevices = []
         }
         guard active, deviceNotifier == nil else { return }
         let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
@@ -408,8 +410,10 @@ final class InputDevicesManager {
             [kIOHIDPrimaryUsagePageKey: kHIDPage_GenericDesktop, kIOHIDPrimaryUsageKey: $0]
         }
         IOHIDManagerSetDeviceMatchingMultiple(manager, matching as CFArray)
-        IOHIDManagerRegisterDeviceMatchingCallback(manager, hidDeviceCallback, nil)
-        IOHIDManagerRegisterDeviceRemovalCallback(manager, hidDeviceCallback, nil)
+        // Activation reports every device already connected; the caller's scan covers those.
+        knownDevices = (IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice>) ?? []
+        IOHIDManagerRegisterDeviceMatchingCallback(manager, hidDeviceMatched, nil)
+        IOHIDManagerRegisterDeviceRemovalCallback(manager, hidDeviceRemoved, nil)
         IOHIDManagerSetDispatchQueue(manager, deviceQueue)
         // IOKit requires the manager to stay alive until its cancel handler runs.
         let retained = Unmanaged.passRetained(manager)
@@ -418,7 +422,13 @@ final class InputDevicesManager {
         deviceNotifier = manager
     }
 
-    nonisolated private static let hidDeviceCallback: IOHIDDeviceCallback = { _, _, _, _ in
+    nonisolated private static let hidDeviceMatched: IOHIDDeviceCallback = { _, _, _, device in
+        guard InputDevicesManager.knownDevices.insert(device).inserted else { return }
+        Task { @MainActor in InputDevicesManager.current?.devicesChanged() }
+    }
+
+    nonisolated private static let hidDeviceRemoved: IOHIDDeviceCallback = { _, _, _, device in
+        guard InputDevicesManager.knownDevices.remove(device) != nil else { return }
         Task { @MainActor in InputDevicesManager.current?.devicesChanged() }
     }
 
