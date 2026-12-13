@@ -140,7 +140,7 @@ final class StageWindowServerEvents {
             return false
         }
         isOn = true
-        LogManager.shared.debug("SkyLight events on", source: "StageManager")
+        LogManager.shared.debug("SkyLight events on", source: "Window Control")
         return true
     }
 
