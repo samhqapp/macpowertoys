@@ -48,6 +48,8 @@ final class StageManagerService {
     private var liveStripCardWidth: CGFloat?
     @ObservationIgnored private var edgeRevealedDisplayIDs: Set<StageDisplayID> = []
     @ObservationIgnored private var lastPointerCheckAt: Date = .distantPast
+    /// A click on the wallpaper activates Finder; that activation is not a request for Finder's set.
+    @ObservationIgnored private var lastDesktopClickAt: Date = .distantPast
     @ObservationIgnored private var reconcileWindowStart: Date = .distantPast
     @ObservationIgnored private var reconcileBurstCount = 0
 
@@ -299,7 +301,7 @@ final class StageManagerService {
 
     func refreshThumbnailsOnHover(for set: StageSet) {
         guard PermissionCenter.canCaptureScreen else { return }
-        Task { await thumbnails.captureBatch(windowIDs: Array(set.windowIDs.prefix(2))) }
+        Task { await thumbnails.captureBatch(windowIDs: Array(set.windowIDs.prefix(StageStripLook.maxStackedWindows))) }
     }
 
     // MARK: - Internal Engine Startup
@@ -426,6 +428,9 @@ final class StageManagerService {
         guard isRunning, !isPaused, !isTransitioning else { return }
         let bundleID = app.bundleIdentifier ?? ""
         if StageManagerRules.isBuiltInIgnored(bundleID: bundleID) { return }
+        let isOwnApp = app.processIdentifier == ProcessInfo.processInfo.processIdentifier
+        // Bringing Finder's set on stage here raced the desktop reveal, which then parked Finder again.
+        if bundleID == StageManagerRules.finderBundleID && Date().timeIntervalSince(lastDesktopClickAt) < 1 { return }
 
         // Check if this app has a focused window on an unmanaged display — if so, do NOTHING to managed displays.
         if let focused = await StageAXBridge.focusedWindow(for: app.processIdentifier),
@@ -443,8 +448,10 @@ final class StageManagerService {
         }
 
         // If user Cmd+Tabbed or Spotlight-activated an app that is currently parked in a managed strip,
-        // bring its stage set onto that managed display!
-        for display in displayTracker.displays {
+        // bring its stage set onto that managed display! MacPowerToys activates when it opens a tool or a
+        // ruler from the menu bar, which must not pull its parked main window back, so it follows only its
+        // focused window above.
+        for display in displayTracker.displays where !isOwnApp {
             guard config.displayConfig(for: display.id, name: display.name).isEnabled,
                   !pausedByFullScreenDisplayIDs.contains(display.id),
                   let state = displayStates[display.id] else { continue }
@@ -492,9 +499,7 @@ final class StageManagerService {
             if event.clickCount == 2, let pressedWindow {
                 fitZoomedWindowBesideStrip(pressedWindow, pressedAt: NSEvent.mouseLocation)
             }
-            if config.clickDesktopToShowDesktop {
-                handlePotentialDesktopClick(at: NSEvent.mouseLocation)
-            }
+            handlePotentialDesktopClick(at: NSEvent.mouseLocation)
 
         default:
             break
@@ -604,6 +609,8 @@ final class StageManagerService {
             win.displayID == display.id && activeIDs.contains(win.windowID) && win.frame.contains(axPoint)
         }
         if !hitActiveWindow {
+            lastDesktopClickAt = Date()
+            guard config.clickDesktopToShowDesktop else { return }
             // Delay slightly so Finder's desktop activation settles cleanly, then confirm Finder is frontmost.
             Task {
                 try? await Task.sleep(for: .milliseconds(60))
@@ -661,12 +668,17 @@ final class StageManagerService {
         }
         let processNames = Set(NSWorkspace.shared.runningApplications.compactMap { $0.executableURL?.lastPathComponent })
 
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        let ownOffStageIDs = Set(NSApp.windows.filter {
+            StageManagerRules.keepsOwnWindowOffStage(isPanel: $0 is NSPanel, level: $0.level.rawValue)
+        }.map { CGWindowID($0.windowNumber) })
+
         let (snapshots, focusedWindowID) = await StageAXBridge.snapshotWindows(apps: appSpecs)
         guard !Task.isCancelled, isRunning else { return }
 
         // Map snapshots onto connected displays (preserving parked records' original displayID).
         var mapped: [StageWindowInfo] = []
-        for snap in snapshots {
+        for snap in snapshots where !(snap.pid == ownPID && ownOffStageIDs.contains(snap.windowID)) {
             let displayID: StageDisplayID
             if let parkedRecord = parkingEngine.parkedRecord(for: snap.windowID) {
                 displayID = parkedRecord.displayID
@@ -720,10 +732,15 @@ final class StageManagerService {
                 continue
             }
 
-            var state = displayStates[display.id] ?? StageDisplayState(displayID: display.id)
+            let previousState = displayStates[display.id]
+            let previousActiveWindowIDs = previousState.map {
+                Set($0.isDesktopRevealed ? [] : ($0.activeSet?.windowIDs ?? []))
+            }
+            var state = previousState ?? StageDisplayState(displayID: display.id)
             StageManagerRules.reconcile(
                 windows: mapped,
-                focusedWindowID: focusedWindowID,
+                // A window we parked cannot hold focus the user gave it; following it would leave an empty stage.
+                focusedWindowID: focusedWindowID.flatMap { parkingEngine.isParked($0) ? nil : $0 },
                 displayID: display.id,
                 config: config,
                 ourParkedWindowIDs: parkingEngine.parkedWindowIDs,
@@ -734,11 +751,14 @@ final class StageManagerService {
             displayStates[display.id] = state
             await applyRestoredGroups(restored, state: state, windows: &mapped)
 
-            // Auto-park any newly discovered non-active windows on this managed display.
-            let activeWindowIDs = Set(state.isDesktopRevealed ? [] : (state.activeSet?.windowIDs ?? []))
-            let shouldBeParked = state.sets
-                .flatMap(\.windowIDs)
-                .filter { !activeWindowIDs.contains($0) && !parkingEngine.isParked($0) }
+            let shouldBeParked = StageManagerRules.windowsToAutoPark(
+                state: state,
+                previousActiveWindowIDs: previousActiveWindowIDs,
+                newWindowIDs: newWindowIDs,
+                parkedWindowIDs: parkingEngine.parkedWindowIDs,
+                frontmostPID: NSWorkspace.shared.frontmostApplication?.processIdentifier,
+                windows: mapped
+            )
 
             if !shouldBeParked.isEmpty {
                 let toParkInfos = mapped.filter { shouldBeParked.contains($0.windowID) }
@@ -759,6 +779,12 @@ final class StageManagerService {
                 if let lead = recent.windowIDs.first, thumbnails.image(for: lead) == nil {
                     captureCandidates.append(lead)
                 }
+            }
+            // A switch pictures only the lead window, and a hidden or minimized window has no picture to take,
+            // so the windows stacked behind it in its card are pictured while the set is still on stage.
+            if !state.isDesktopRevealed, let active = state.activeSet {
+                captureCandidates += active.windowIDs.prefix(StageStripLook.maxStackedWindows).dropFirst()
+                    .filter { thumbnails.image(for: $0) == nil }
             }
         }
 
