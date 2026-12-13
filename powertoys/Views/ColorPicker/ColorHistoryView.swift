@@ -294,10 +294,9 @@ struct ColorHistoryView: View {
                     .foregroundStyle(selected ? SamLinearColor.ink : SamLinearColor.appletSecondary)
                     .frame(width: SamLinearMetrics.appletSwatch)
             }
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .focusEffectDisabled(!SamFocusPolicy.shared.showsFocus)
+        .buttonStyle(SamLinearButtonStyle(.plain, radius: 0))
+        .focusEffectDisabled()
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityValue("\(count) saved colors")
         .contextMenu {
