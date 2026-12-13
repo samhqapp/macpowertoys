@@ -108,8 +108,8 @@ enum TweakPreferences {
         ]
         case "windows.scroll-animation": return [.flag("Page-scroll animation", global, "NSScrollAnimationEnabled", default: true)]
         case "menubar.spacing": return [
-            points("Item spacing", global, "NSStatusItemSpacing", [2, 4, 6, 8, 10, 12, 14, 16], default: "Always"),
-            points("Selection padding", global, "NSStatusItemSelectionPadding", [2, 4, 6, 8, 10, 12, 14, 16], default: "Always")
+            points("Item spacing", global, "NSStatusItemSpacing", [2, 4, 6, 8, 10, 12, 14, 16], default: "System"),
+            points("Selection padding", global, "NSStatusItemSelectionPadding", [2, 4, 6, 8, 10, 12, 14, 16], default: "System")
         ]
         case "screenshots.format": return [.init(label: "Image format", domain: capture, key: "type",
                                                   choices: ["png", "jpg", "pdf", "tiff"].map { .init(label: $0.uppercased(), value: $0) },
