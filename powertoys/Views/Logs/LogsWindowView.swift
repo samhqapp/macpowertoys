@@ -44,7 +44,13 @@ enum SystemLogRange: TimeInterval, CaseIterable, Identifiable, Sendable {
 }
 
 struct SystemLogLine: Identifiable, Sendable, Codable {
-    enum Level: String, Sendable, Codable { case error = "Error", fault = "Fault" }
+    enum Level: String, CaseIterable, Sendable, Codable {
+        case error = "Error", fault = "Fault"
+
+        /// Shares `LogLevel`'s scale, so a fault sorts just above an error.
+        nonisolated var severity: Int { self == .fault ? LogLevel.error.rawValue - 1 : LogLevel.error.rawValue }
+        nonisolated var icon: String { self == .fault ? "bolt.trianglebadge.exclamationmark.fill" : "xmark.circle.fill" }
+    }
     let id: UUID
     let timestamp: Date
     let level: Level
@@ -169,7 +175,8 @@ nonisolated struct LogsRow: Identifiable, Sendable {
     let detailTime: String
     let exportTime: String
     let level: String
-    let levelFilter: LogLevel
+    /// `LogLevel.rawValue`, or `SystemLogLine.Level.severity`; lower is more severe.
+    let severity: Int
     let symbol: String
     let source: String
     let message: String
@@ -180,7 +187,7 @@ nonisolated struct LogsRow: Identifiable, Sendable {
         self.time = time
         self.detailTime = detailTime
         self.exportTime = exportTime
-        levelFilter = entry.level
+        severity = entry.level.rawValue
         switch entry.level {
         case .error: (level, symbol) = ("Error", "xmark.circle.fill")
         case .warning: (level, symbol) = ("Warning", "exclamationmark.triangle.fill")
@@ -198,8 +205,8 @@ nonisolated struct LogsRow: Identifiable, Sendable {
         self.detailTime = detailTime
         self.exportTime = exportTime
         level = entry.level.rawValue
-        levelFilter = .error
-        symbol = entry.level == .fault ? "bolt.trianglebadge.exclamationmark.fill" : "xmark.circle.fill"
+        severity = entry.level.severity
+        symbol = entry.level.icon
         source = entry.source
         message = entry.message
     }
@@ -222,9 +229,9 @@ nonisolated private struct LogsVersion: Equatable, Sendable {
 }
 
 nonisolated enum LogsPresentation {
-    static func includes(level: LogLevel, source: String, message: String,
-                         levels: Set<LogLevel>, sourceFilter: String?, search: String) -> Bool {
-        levels.contains(level) && (sourceFilter == nil || source == sourceFilter)
+    static func includes(severity: Int, source: String, message: String,
+                         severities: Set<Int>, sourceFilter: String?, search: String) -> Bool {
+        severities.contains(severity) && (sourceFilter == nil || source == sourceFilter)
             && (search.isEmpty || source.localizedCaseInsensitiveContains(search)
                 || message.localizedCaseInsensitiveContains(search))
     }
@@ -272,7 +279,7 @@ nonisolated enum LogsPresentation {
         let order: SortOrder = direction == "ascending" ? .forward : .reverse
         switch column {
         case "time": return [KeyPathComparator(\LogsRow.timestamp, order: order)]
-        case "level": return [KeyPathComparator(\LogsRow.level, order: order)]
+        case "level": return [KeyPathComparator(\LogsRow.severity, order: order)]
         case "source": return [KeyPathComparator(\LogsRow.source, order: order)]
         case "message": return [KeyPathComparator(\LogsRow.message, order: order)]
         default: return [KeyPathComparator(\LogsRow.timestamp, order: .reverse)]
@@ -282,7 +289,7 @@ nonisolated enum LogsPresentation {
     static func sortColumn(for comparator: KeyPathComparator<LogsRow>) -> String? {
         switch comparator.keyPath {
         case \LogsRow.timestamp: "time"
-        case \LogsRow.level: "level"
+        case \LogsRow.severity: "level"
         case \LogsRow.source: "source"
         case \LogsRow.message: "message"
         default: nil
@@ -297,6 +304,7 @@ struct LogsWindowView: View {
         nonmutating set { storedPage = newValue.rawValue }
     }
     @State private var selectedLevels = Set(LogLevel.allCases)
+    @State private var selectedSystemLevels = Set(SystemLogLine.Level.allCases)
     @State private var systemRange = SystemLogRange.oneHour
     @State private var systemLogs = SystemLogReader()
     @State private var search = ""
@@ -307,6 +315,7 @@ struct LogsWindowView: View {
             LogsSidebar(
                 page: Binding(get: { page }, set: { page = $0 }),
                 selectedLevels: $selectedLevels,
+                selectedSystemLevels: $selectedSystemLevels,
                 systemLogs: systemLogs,
                 search: $search,
                 searchFocus: searchFocus
@@ -353,6 +362,7 @@ struct LogsWindowView: View {
             LogsPageView(
                 page: page,
                 selectedLevels: selectedLevels,
+                selectedSystemLevels: selectedSystemLevels,
                 systemRange: $systemRange,
                 systemLogs: systemLogs,
                 search: search
@@ -370,6 +380,7 @@ struct LogsWindowView: View {
 private struct LogsSidebar: View {
     @Binding var page: LogsPage
     @Binding var selectedLevels: Set<LogLevel>
+    @Binding var selectedSystemLevels: Set<SystemLogLine.Level>
     let systemLogs: SystemLogReader
     @Binding var search: String
     let searchFocus: Int
@@ -404,13 +415,24 @@ private struct LogsSidebar: View {
                 .keyboardShortcut("2")
 
             SamLinearNavCaption("Levels")
-            ForEach(LogLevel.allCases, id: \.self) { level in
-                SamLinearNavRow(
-                    level.name,
-                    systemImage: selectedLevels.contains(level) ? level.icon : "circle",
-                    count: count(for: level)
-                ) { toggle(level) }
-                    .accessibilityValue(selectedLevels.contains(level) ? "Included" : "Excluded")
+            if page == .systemIssues {
+                ForEach(SystemLogLine.Level.allCases, id: \.self) { level in
+                    SamLinearNavRow(
+                        level.rawValue,
+                        systemImage: selectedSystemLevels.contains(level) ? level.icon : "circle",
+                        count: systemLogs.entries.count(where: { $0.level == level })
+                    ) { if selectedSystemLevels.remove(level) == nil { selectedSystemLevels.insert(level) } }
+                        .accessibilityValue(selectedSystemLevels.contains(level) ? "Included" : "Excluded")
+                }
+            } else {
+                ForEach(LogLevel.allCases, id: \.self) { level in
+                    SamLinearNavRow(
+                        level.name,
+                        systemImage: selectedLevels.contains(level) ? level.icon : "circle",
+                        count: counts[level, default: 0]
+                    ) { toggle(level) }
+                        .accessibilityValue(selectedLevels.contains(level) ? "Included" : "Excluded")
+                }
             }
         } bottom: {
             SamLinearNavRow("Settings", systemImage: "gearshape", selected: page == .settings, shortcut: "⌘,") {
@@ -430,13 +452,6 @@ private struct LogsSidebar: View {
     private func toggle(_ level: LogLevel) {
         if selectedLevels.contains(level) { selectedLevels.remove(level) }
         else { selectedLevels.insert(level) }
-    }
-
-    private func count(for level: LogLevel) -> Int {
-        if page == .systemIssues {
-            return level == .error ? systemLogs.entries.count : 0
-        }
-        return counts[level, default: 0]
     }
 
     private func rebuildCounts() {
@@ -462,6 +477,7 @@ private struct LogsPageView: View {
 
     let page: LogsPage
     let selectedLevels: Set<LogLevel>
+    let selectedSystemLevels: Set<SystemLogLine.Level>
     @Binding var systemRange: SystemLogRange
     let systemLogs: SystemLogReader
     let search: String
@@ -551,7 +567,7 @@ private struct LogsPageView: View {
                                 .samTableCell(Self.columns[0], position: .first)
                         }
                         .width(Self.columns[0].width)
-                        TableColumn("Level", value: \LogsRow.level) { row in
+                        TableColumn("Level", value: \LogsRow.severity) { row in
                             HStack(spacing: SamLinearSpace.tight) {
                                 Image(systemName: row.symbol)
                                     .foregroundStyle(levelGlyphColor(row))
@@ -613,6 +629,7 @@ private struct LogsPageView: View {
         .onChange(of: search) { rebuildRows() }
         .onChange(of: sourceFilter) { rebuildRows() }
         .onChange(of: selectedLevels) { rebuildRows() }
+        .onChange(of: selectedSystemLevels) { rebuildRows() }
         .onChange(of: internalVersion) { rebuildRows() }
         .onChange(of: systemVersion) { rebuildRows() }
         .onChange(of: AppInitializer.shared.formattingRevision) { rebuildRows() }
@@ -662,7 +679,8 @@ private struct LogsPageView: View {
         let internalEntries = page == .internalLogs ? logManager.logs : []
         let systemEntries = page == .systemIssues ? systemLogs.entries : []
         let page = page
-        let selectedLevels = selectedLevels
+        let severities = page == .internalLogs
+            ? Set(selectedLevels.map(\.rawValue)) : Set(selectedSystemLevels.map(\.severity))
         let sourceFilter = sourceFilter
         let search = search
         let sortOrder = sortOrder
@@ -686,8 +704,8 @@ private struct LogsPageView: View {
                                                exportTime: exportFormatter.string(from: $0.timestamp)) }
                 let rows = source
                     .filter {
-                        LogsPresentation.includes(level: $0.levelFilter, source: $0.source, message: $0.message,
-                                                  levels: selectedLevels, sourceFilter: sourceFilter, search: search)
+                        LogsPresentation.includes(severity: $0.severity, source: $0.source, message: $0.message,
+                                                  severities: severities, sourceFilter: sourceFilter, search: search)
                     }
                     .sorted(using: sortOrder)
                 let firstTimestamp = rows.map(\.timestamp).min()
@@ -723,12 +741,11 @@ private struct LogsPageView: View {
     }
 
     private func levelGlyphColor(_ row: LogsRow) -> Color {
-        if row.level == SystemLogLine.Level.fault.rawValue { return SamLinearColor.destructiveText }
-        switch row.levelFilter {
-        case .error: return SamLinearColor.destructiveText
+        switch LogLevel(rawValue: row.severity) {
         case .warning: return SamLinearColor.warning
         case .info: return SamLinearColor.secondary
         case .debug: return SamLinearColor.muted
+        case .error, nil: return SamLinearColor.destructiveText
         }
     }
 

@@ -6,8 +6,8 @@ final class SystemLogReaderTests: XCTestCase {
     func testSourceSearchAndLevelFiltersCompose() {
         func matches(_ level: LogLevel = .warning, source: String = "Sync", filter: String? = nil,
                      search: String = "", levels: Set<LogLevel> = Set(LogLevel.allCases)) -> Bool {
-            LogsPresentation.includes(level: level, source: source, message: "Disk is unavailable",
-                                      levels: levels, sourceFilter: filter, search: search)
+            LogsPresentation.includes(severity: level.rawValue, source: source, message: "Disk is unavailable",
+                                      severities: Set(levels.map(\.rawValue)), sourceFilter: filter, search: search)
         }
         XCTAssertTrue(matches(filter: "Sync", search: "DISK", levels: [.warning]))
         XCTAssertTrue(matches(search: "sync"))
@@ -16,6 +16,25 @@ final class SystemLogReaderTests: XCTestCase {
         XCTAssertFalse(matches(search: "missing"))
         XCTAssertFalse(matches(levels: []))
         XCTAssertFalse(matches(.info, levels: [.error, .warning]))
+    }
+
+    func testLevelSortsBySeverityAndFaultsFilterApartFromErrors() {
+        let internalRows = [LogLevel.debug, .error, .info, .warning].map {
+            LogsRow(LogEntryData(id: UUID(), timestamp: .now, level: $0, source: "Fixture", message: ""),
+                    time: "", detailTime: "", exportTime: "")
+        }
+        let systemRows = [SystemLogLine.Level.error, .fault].map {
+            LogsRow(SystemLogLine(id: UUID(), timestamp: .now, level: $0, source: "Fixture", message: ""),
+                    time: "", detailTime: "", exportTime: "")
+        }
+        let ascending = LogsPresentation.sortOrder(column: "level", direction: "ascending")
+        XCTAssertEqual(internalRows.sorted(using: ascending).map(\.level), ["Error", "Warning", "Info", "Debug"])
+        XCTAssertEqual(systemRows.sorted(using: ascending).map(\.level), ["Fault", "Error"])
+        let faultsOnly = systemRows.filter {
+            LogsPresentation.includes(severity: $0.severity, source: $0.source, message: $0.message,
+                                      severities: [SystemLogLine.Level.fault.severity], sourceFilter: nil, search: "")
+        }
+        XCTAssertEqual(faultsOnly.map(\.level), ["Fault"])
     }
 
     func testStartupMergeKeepsNewEntriesWithoutDuplicatesAndCapsOldest() {
