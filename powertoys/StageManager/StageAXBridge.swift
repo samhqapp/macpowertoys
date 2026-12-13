@@ -55,12 +55,15 @@ final class StageAXBridge {
     private static let observedNotifications: [CFString] = [
         kAXFocusedWindowChangedNotification as CFString,
         kAXWindowCreatedNotification as CFString,
-        kAXUIElementDestroyedNotification as CFString,
         kAXWindowMovedNotification as CFString,
         kAXWindowResizedNotification as CFString,
         kAXWindowMiniaturizedNotification as CFString,
-        kAXWindowDeminiaturizedNotification as CFString,
-        kAXTitleChangedNotification as CFString
+        kAXWindowDeminiaturizedNotification as CFString
+    ]
+    /// On the app element these fire for every element (tabs, rows, labels, page content), so each window gets them.
+    fileprivate nonisolated static let windowNotifications: [String] = [
+        kAXUIElementDestroyedNotification,
+        kAXTitleChangedNotification
     ]
 
     static var isAccessibilityGranted: Bool {
@@ -92,11 +95,13 @@ final class StageAXBridge {
         for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
             attachObserver(for: app)
         }
+        isObservingApps = true
     }
 
-    /// False until Accessibility is granted and the running apps are attached.
+    /// False until Accessibility is granted and the running apps are attached. An app launched in between is
+    /// attached on its own, so the observer table alone cannot tell.
     @MainActor
-    var isObservingApps: Bool { !observers.isEmpty }
+    private(set) var isObservingApps = false
 
     @MainActor
     func attachObserver(for app: NSRunningApplication) {
@@ -117,6 +122,19 @@ final class StageAXBridge {
         for notification in Self.observedNotifications {
             AXObserverAddNotification(observer, appElement, notification, refcon)
         }
+        // Our own windows cannot be listed from main (an AX call into ourselves only times out); the app element
+        // covers them. Windows opened later are added from their window-created notification.
+        if pid == ProcessInfo.processInfo.processIdentifier {
+            Self.observeWindowNotifications(on: appElement, observer: observer, refcon: refcon)
+        } else {
+            var raw: CFTypeRef?
+            if AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &raw) == .success,
+               let windows = raw as? [AXUIElement] {
+                for window in windows {
+                    Self.observeWindowNotifications(on: window, observer: observer, refcon: refcon)
+                }
+            }
+        }
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
         observers[pid] = observer
     }
@@ -132,7 +150,16 @@ final class StageAXBridge {
         for pid in Array(observers.keys) {
             detachObserver(for: pid)
         }
+        isObservingApps = false
         eventHandler = nil
+    }
+
+    nonisolated fileprivate static func observeWindowNotifications(on element: AXUIElement, observer: AXObserver,
+                                                                   refcon: UnsafeMutableRawPointer) {
+        AXUIElementSetMessagingTimeout(element, axMessagingTimeoutSeconds)
+        for notification in windowNotifications {
+            AXObserverAddNotification(observer, element, notification as CFString, refcon)
+        }
     }
 
     nonisolated fileprivate func dispatchObserverEvent(pid: pid_t, notification: String) {
@@ -375,17 +402,8 @@ private nonisolated func stageAXObserverCallback(
     guard let refcon else { return }
     var pid: pid_t = 0
     AXUIElementGetPid(element, &pid)
-    // The app element reports title changes and teardown for every element (tabs, rows, labels); only windows matter.
-    // A destroyed window often cannot answer anymore, so only a readable non-window role is dropped. Our own elements
-    // are not asked: this runs on main, and an AX call into ourselves from main only times out.
-    if pid != ProcessInfo.processInfo.processIdentifier,
-       notification as String == kAXTitleChangedNotification || notification as String == kAXUIElementDestroyedNotification {
-        var role: CFTypeRef?
-        AXUIElementSetMessagingTimeout(element, StageAXBridge.axMessagingTimeoutSeconds)
-        if AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role) == .success,
-           role as? String != kAXWindowRole {
-            return
-        }
+    if notification as String == kAXWindowCreatedNotification, pid != ProcessInfo.processInfo.processIdentifier {
+        StageAXBridge.observeWindowNotifications(on: element, observer: observer, refcon: refcon)
     }
     let bridge = Unmanaged<StageAXBridge>.fromOpaque(refcon).takeUnretainedValue()
     bridge.dispatchObserverEvent(pid: pid, notification: notification as String)
