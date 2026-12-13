@@ -266,7 +266,7 @@ private struct StageStripView: View {
     }
 
     private func cardStack(sets: [StageSet], size: CGSize, spacing: CGFloat) -> some View {
-        VStack(spacing: spacing) {
+        VStack(alignment: edge == .left ? .leading : .trailing, spacing: spacing) {
             ForEach(sets) { set in
                 StageStripCard(
                     set: set,
@@ -288,9 +288,6 @@ private struct StageStripView: View {
                     onPinApp: { service.pinBundleID(set.primaryBundleID) },
                     onExcludeApp: { service.excludeBundleID(set.primaryBundleID) }
                 )
-                // Lay the card out at its turned width: at its flat width the strip content is wider than the
-                // panel, and the window grows to fit it (220 pt cards made a 237 pt strip, not 229 pt).
-                .frame(width: StageStripLook.visibleCardWidth(cardWidth: size.width), alignment: edge == .left ? .leading : .trailing)
                 .onHover { isOver in
                     hoveredSetID = isOver ? set.id : (hoveredSetID == set.id ? nil : hoveredSetID)
                     if isOver { service.refreshThumbnailsOnHover(for: set) }
@@ -391,6 +388,9 @@ private struct StageStripCard: View {
         .scaleEffect(isHovered ? style.hoverScale : 1, anchor: edge == .left ? .leading : .trailing)
         .opacity(isLanding ? 0 : 1)
         .transaction(value: isLanding) { $0.animation = nil }
+        // Laid out at its turned width: at its flat width the strip content is wider than the panel, and the window
+        // grows to fit it (220 pt cards made a 237 pt strip, not 229 pt). This is also its hover and click area.
+        .frame(width: hitWidth, alignment: edge == .left ? .leading : .trailing)
         .contentShape(Rectangle())
         .onTapGesture(perform: onActivate)
         .accessibilityElement(children: .ignore)
@@ -407,9 +407,21 @@ private struct StageStripCard: View {
         }
     }
 
+    private var backCount: Int { min(set.windowCount, StageStripLook.maxStackedWindows) - 1 }
+
+    /// A wide window that overflows its slot still hovers and clicks along its whole reach, up to the resize edge.
+    private var hitWidth: CGFloat {
+        StageStripLook.cardHitWidth(flatWidths: (0...max(0, backCount)).map { fittedSize(thumbnail($0)).width },
+                                    cardWidth: cardSize.width, style: style)
+    }
+
+    private func fittedSize(_ image: NSImage?) -> CGSize {
+        let windowSize = image?.size ?? CGSize(width: StageStripLook.placeholderWindowAspect, height: 1)
+        return StageStripLook.windowFrame(inSlot: CGRect(origin: .zero, size: cardSize), windowSize: windowSize, edge: edge).size
+    }
+
     private var windowStack: some View {
         let shift = style.backShift(hovered: isHovered)
-        let backCount = min(set.windowCount, StageStripLook.maxStackedWindows) - 1
         return ZStack {
             // Every window shares the outer bottom corner; back ones step toward the screen and up, so none sticks out.
             ForEach(Array(stride(from: backCount, through: 1, by: -1)), id: \.self) { depth in
@@ -428,14 +440,11 @@ private struct StageStripCard: View {
     private var windowAlignment: Alignment { edge == .left ? .bottomLeading : .bottomTrailing }
     private var windowAnchor: UnitPoint { edge == .left ? .bottomLeading : .bottomTrailing }
 
-    /// Fits the window at its own shape inside the card slot, never cropped or stretched, and turns it about the
-    /// middle of its own outer edge with a camera set by its own size. Turned about the slot instead, a short window
-    /// sitting low in the slot looked less turned than a tall one.
+    /// Shows the window at the slot's height and its own shape, never cropped or stretched; a wide window overflows
+    /// the slot toward the screen. It turns about the middle of its own outer edge with the camera every card shares.
     private func windowImage(_ image: NSImage?) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        let windowSize = image?.size ?? CGSize(width: StageStripLook.placeholderWindowAspect, height: 1)
-        let fitted = StageStripLook.windowFrame(inSlot: CGRect(origin: .zero, size: cardSize), windowSize: windowSize,
-                                                edge: edge).size
+        let fitted = fittedSize(image)
         return Group {
             if let image {
                 Image(nsImage: image).resizable()
