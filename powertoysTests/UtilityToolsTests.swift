@@ -131,9 +131,6 @@ final class UtilityToolsTests: XCTestCase {
 
     func testDockIconMatchesActiveToolWindow() throws {
         XCTAssertEqual(AppDelegate.dockIconAsset(for: "ruler-window"), "RulerLogo")
-        XCTAssertEqual(AppDelegate.dockIconAsset(for: "ruler-settings-window"), "RulerLogo")
-        XCTAssertEqual(AppDelegate.dockIconAsset(for: "preferences-window"), "RulerLogo")
-        XCTAssertEqual(AppDelegate.dockIconAsset(for: "ruler-color-panel"), "RulerLogo")
         XCTAssertEqual(AppDelegate.dockIconAsset(for: "rclone-AppWindow-1"), "CloudSyncLogo")
         XCTAssertEqual(AppDelegate.dockIconAsset(for: "logs"), "LogsLogo")
         XCTAssertEqual(AppDelegate.dockIconAsset(for: "color-picker"), "ColorPickerLogo")
@@ -154,9 +151,7 @@ final class UtilityToolsTests: XCTestCase {
             delegate.dockIconAssetToApply(for: "ruler-window", appearance: light),
             "RulerLogo"
         )
-        XCTAssertNil(
-            delegate.dockIconAssetToApply(for: "ruler-settings-window", appearance: light)
-        )
+        XCTAssertNil(delegate.dockIconAssetToApply(for: "ruler-window", appearance: light))
         XCTAssertEqual(
             delegate.dockIconAssetToApply(for: "ruler-window", appearance: dark),
             "RulerLogo"

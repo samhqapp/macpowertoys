@@ -16,7 +16,7 @@ struct StageManagerTrayView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: TrayPopoverLayout.style.blockGap) {
             if permissions.isMissing(.accessibility) {
-                SamLinearBanner(.warning, title: "Stage Manager needs Accessibility") {
+                SamLinearBanner(.warning, title: "Window Control needs Accessibility") {
                     Button("Fix") { permissions.fixAccessibility() }
                         .buttonStyle(SamLinearKeyButtonStyle.compact)
                 }
@@ -49,7 +49,7 @@ struct StageManagerTrayView: View {
                     status: cfg.isEnabled ? "Strip \(cfg.stripEdge.title.lowercased())" : nil,
                     titleWidth: nil
                 ) {
-                    Toggle("Stage Manager on \(display.name)", isOn: Binding(
+                    Toggle("Window Control on \(display.name)", isOn: Binding(
                         get: { cfg.isEnabled },
                         set: { service.toggleDisplay(display, enabled: $0) }
                     ))

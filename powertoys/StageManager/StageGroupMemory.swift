@@ -211,8 +211,8 @@ nonisolated enum StageGroupStore {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try JSONEncoder().encode(records).write(to: url, options: .atomic)
         } catch {
-            await LogManager.shared.warning("Failed to save Stage Manager groups: \(error.localizedDescription)",
-                                            source: "StageManager")
+            await LogManager.shared.warning("Failed to save Window Control groups: \(error.localizedDescription)",
+                                            source: "Window Control")
         }
     }
 }

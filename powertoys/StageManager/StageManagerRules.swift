@@ -48,10 +48,22 @@ nonisolated struct StageDisplayState: Equatable, Sendable {
         return sets.first { $0.id == activeSetID }
     }
 
+    /// Strip order is the order of `sets`: a switch swaps the two sets in place, so no other card moves.
     var recentSets: [StageSet] {
-        sets
-            .filter { $0.id != activeSetID || isDesktopRevealed }
-            .sorted { $0.lastActiveAt > $1.lastActiveAt }
+        sets.filter { $0.id != activeSetID || isDesktopRevealed }
+    }
+
+    /// The set leaving the stage takes the array spot of the set coming on, so it lands in the clicked card's slot.
+    mutating func swapIntoActiveSlot(_ setID: UUID) {
+        guard let activeSetID, activeSetID != setID, !isDesktopRevealed,
+              let from = sets.firstIndex(where: { $0.id == activeSetID }),
+              let to = sets.firstIndex(where: { $0.id == setID }) else { return }
+        sets.swapAt(from, to)
+    }
+
+    mutating func moveToFront(_ setID: UUID) {
+        guard let index = sets.firstIndex(where: { $0.id == setID }), index > 0 else { return }
+        sets.insert(sets.remove(at: index), at: 0)
     }
 }
 
@@ -210,7 +222,7 @@ nonisolated enum StageManagerRules {
                     primaryTitle: window.title.isEmpty ? window.appName : window.title,
                     lastActiveAt: now
                 )
-                updatedSets.append(newSet)
+                updatedSets.insert(newSet, at: 0)
             }
             assignedWindowIDs.insert(window.windowID)
         }
@@ -220,8 +232,10 @@ nonisolated enum StageManagerRules {
         // 3. Ensure activeSetID remains valid (and follows focused window on this display when unparked).
         if let focusedWindowID,
            let focusedSetIndex = state.sets.firstIndex(where: { $0.contains(windowID: focusedWindowID) }) {
-            state.activeSetID = state.sets[focusedSetIndex].id
             state.sets[focusedSetIndex].lastActiveAt = now
+            let focusedID = state.sets[focusedSetIndex].id
+            state.swapIntoActiveSlot(focusedID)
+            state.activeSetID = focusedID
             state.isDesktopRevealed = false
         } else if let currentID = state.activeSetID, !state.sets.contains(where: { $0.id == currentID }) {
             state.activeSetID = state.sets.max(by: { $0.lastActiveAt < $1.lastActiveAt })?.id
@@ -260,6 +274,7 @@ nonisolated enum StageManagerRules {
 
         state.sets[targetIndex].lastActiveAt = now
         let incoming = state.sets[targetIndex]
+        state.swapIntoActiveSlot(setID)
         state.activeSetID = setID
         state.isDesktopRevealed = false
 
@@ -341,14 +356,14 @@ nonisolated enum StageManagerRules {
             primaryTitle: windowInfo.title.isEmpty ? windowInfo.appName : windowInfo.title,
             lastActiveAt: now.addingTimeInterval(-1)
         )
-        state.sets.append(splitSet)
+        state.sets.insert(splitSet, at: 0)
 
         return StageTransitionPlan(
             displayID: state.displayID,
             showWindowIDs: [],
             parkWindowIDs: [windowID],
             outgoingSet: splitSet,
-            incomingSet: state.sets[activeIndex]
+            incomingSet: state.activeSet
         )
     }
 
@@ -368,6 +383,7 @@ nonisolated enum StageManagerRules {
             )
         } else {
             guard let active = state.activeSet else { return nil }
+            state.moveToFront(active.id)
             state.isDesktopRevealed = true
             return StageTransitionPlan(
                 displayID: state.displayID,
@@ -379,9 +395,14 @@ nonisolated enum StageManagerRules {
         }
     }
 
+    /// The strip card the outgoing copy flies into, read after the switch.
+    static func landingSlot(of setID: UUID, in recent: [StageSet]) -> Int {
+        recent.firstIndex { $0.id == setID } ?? 0
+    }
+
     static func nextSetID(in state: StageDisplayState, forward: Bool) -> UUID? {
-        let recent = state.recentSets
-        guard !recent.isEmpty else { return nil }
+        // By last use, not strip spot: forward flips to the previous set, backward walks through every set.
+        let recent = state.recentSets.sorted { $0.lastActiveAt > $1.lastActiveAt }
         return forward ? recent.first?.id : recent.last?.id
     }
 

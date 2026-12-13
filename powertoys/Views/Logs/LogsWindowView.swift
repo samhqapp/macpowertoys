@@ -8,27 +8,20 @@ import UniformTypeIdentifiers
 nonisolated enum LogsPage: String, CaseIterable, Identifiable, Sendable {
     case internalLogs = "internal"
     case systemIssues = "system"
-    case settings
 
-    /// Settings is a detour, so a reopened window starts on a log page.
-    static func restored(_ id: String) -> Self {
-        let page = Self(rawValue: id) ?? .internalLogs
-        return page == .settings ? .internalLogs : page
-    }
+    static func restored(_ id: String) -> Self { Self(rawValue: id) ?? .internalLogs }
 
     var id: String { rawValue }
     var title: String {
         switch self {
         case .internalLogs: "Internal Logs"
         case .systemIssues: "System Issues"
-        case .settings: "Settings"
         }
     }
     var icon: String {
         switch self {
         case .internalLogs: "app.badge.checkmark"
         case .systemIssues: "desktopcomputer.trianglebadge.exclamationmark"
-        case .settings: "gearshape"
         }
     }
 }
@@ -337,13 +330,9 @@ nonisolated enum LogsPresentation {
 
 struct LogsWindowView: View {
     @AppStorage("logs.page") private var storedPage = LogsPage.internalLogs.rawValue
-    @State private var showsSettings = false
     private var page: LogsPage {
-        get { showsSettings ? .settings : LogsPage.restored(storedPage) }
-        nonmutating set {
-            showsSettings = newValue == .settings
-            if newValue != .settings { storedPage = newValue.rawValue }
-        }
+        get { LogsPage.restored(storedPage) }
+        nonmutating set { storedPage = newValue.rawValue }
     }
     @State private var selectedLevels = Set(LogLevel.allCases)
     @State private var selectedSystemLevels = Set(SystemLogLine.Level.allCases)
@@ -384,10 +373,6 @@ struct LogsWindowView: View {
                 if page == .systemIssues { systemLogs.refresh(range: systemRange) }
             }
             .onDisappear { systemLogs.close() }
-            .onReceive(NotificationCenter.default.publisher(for: .commandOpenSettings)) { _ in
-                guard NSApp.keyWindow?.identifier?.rawValue.hasPrefix("logs") == true else { return }
-                page = .settings
-            }
             .onOpenToolPage("logs") { open(page: $0) }
             .overlay(alignment: .topLeading) {
                 Button("") { searchFocus &+= 1 }
@@ -398,20 +383,16 @@ struct LogsWindowView: View {
             }
     }
 
-    @ViewBuilder private var content: some View {
-        switch page {
-        case .internalLogs, .systemIssues:
-            LogsPageView(
-                page: page,
-                selectedLevels: selectedLevels,
-                selectedSystemLevels: selectedSystemLevels,
-                systemRange: $systemRange,
-                systemLogs: systemLogs,
-                search: search,
-                clearFilters: clearFilters
-            )
-        case .settings: LogsSettingsPage()
-        }
+    private var content: some View {
+        LogsPageView(
+            page: page,
+            selectedLevels: selectedLevels,
+            selectedSystemLevels: selectedSystemLevels,
+            systemRange: $systemRange,
+            systemLogs: systemLogs,
+            search: search,
+            clearFilters: clearFilters
+        )
     }
 
     private func clearFilters() {
@@ -465,8 +446,8 @@ private struct LogsSidebar: View {
 
             levelRows
         } bottom: {
-            SamLinearNavRow("Settings", systemImage: "gearshape", selected: page == .settings, shortcut: "⌘,") {
-                page = .settings
+            SamLinearNavRow("Settings", systemImage: "gearshape", shortcut: "⌘,") {
+                ToolActionRouter.shared.openMainPage(toolID: "logs")
             }
                 .keyboardShortcut(",")
         }
@@ -916,15 +897,6 @@ struct LogDetailSheet: View {
                 .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
                 .padding(.vertical, SamLinearSpace.tight)
         }
-    }
-}
-
-struct LogsSettingsPage: View {
-    var body: some View {
-        SamLinearEditorialBody {
-            LogsSettingsView()
-        }
-        .accessibilityIdentifier("logs.settings")
     }
 }
 
