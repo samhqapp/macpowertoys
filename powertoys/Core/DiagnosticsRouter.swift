@@ -203,9 +203,9 @@ final class DiagnosticsMenuPanels: NSObject {
         window.contentView = SamHostingContainer(controller: hosting)
         let size = hosting.sizeThatFits(in: NSSize(width: SamMenuMetrics.width,
                                                    height: visible.height * SamMenuMetrics.heightFraction))
-        hosting.view.setFrameSize(size)
-        hosting.view.layoutSubtreeIfNeeded()
+        // The container resizes the host with the window, so sizing the host first would add the growth twice.
         window.setContentSize(size)
+        hosting.view.layoutSubtreeIfNeeded()
         window.setFrameTopLeftPoint(CGPoint(x: x, y: top))
         SamFocusPolicy.shared.configure(window)
         captureWindow = window

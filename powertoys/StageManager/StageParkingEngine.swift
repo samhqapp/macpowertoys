@@ -121,7 +121,7 @@ final class StageParkingEngine {
                 _ = await StageAXBridge.setWindowPosition(
                     pid: record.pid,
                     windowID: windowID,
-                    origin: record.originalFrame.origin
+                    origin: Self.restoreOrigin(of: record)
                 )
                 await StageAXBridge.raiseAndFocusWindow(pid: record.pid, windowID: windowID)
 
@@ -171,7 +171,7 @@ final class StageParkingEngine {
                 var raw: CFTypeRef?
                 if AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &raw) == .success,
                    let windows = raw as? [AXUIElement] {
-                    var origin = record.originalFrame.origin
+                    var origin = Self.restoreOrigin(of: record)
                     if let posVal = AXValueCreate(.cgPoint, &origin) {
                         for win in windows {
                             AXUIElementSetMessagingTimeout(win, 0.15)
@@ -195,6 +195,21 @@ final class StageParkingEngine {
         clearJournal()
     }
 
+    /// Where a tucked window comes back to, checked against the displays connected now.
+    private static func restoreOrigin(of record: ParkedWindowRecord) -> CGPoint {
+        let displays = StageDisplayTracker.enumerateDisplays()
+        return restoreOrigin(for: record.originalFrame, displayFrames: displays.map(\.axFrame),
+                             fallbackArea: (displays.first(where: \.isMain) ?? displays.first)?.axVisibleFrame)
+    }
+
+    /// The saved spot, or the middle of the fallback area when most of that spot is off every display (its display
+    /// was unplugged), so the window does not come back stranded off screen.
+    nonisolated static func restoreOrigin(for frame: CGRect, displayFrames: [CGRect], fallbackArea: CGRect?) -> CGPoint {
+        guard StageGroupMemory.usableFrame(frame, displayFrames: displayFrames) == nil,
+              let area = fallbackArea else { return frame.origin }
+        return CGPoint(x: max(area.minX, area.midX - frame.width / 2), y: max(area.minY, area.midY - frame.height / 2))
+    }
+
     /// Removes dead/closed windows from our parked index without touching live ones.
     func pruneClosed(livingWindowIDs: Set<CGWindowID>, runningPIDs: Set<pid_t>) {
         let beforeCount = parked.count
@@ -213,7 +228,7 @@ final class StageParkingEngine {
               let stale = try? JSONDecoder().decode([ParkedWindowRecord].self, from: data),
               !stale.isEmpty else { return }
 
-        LogManager.shared.info("Recovering \(stale.count) Stage Manager windows from previous session", source: "StageManager")
+        LogManager.shared.info("Recovering \(stale.count) Window Control windows from previous session", source: "Window Control")
         let runningPIDs = Set(NSWorkspace.shared.runningApplications.map(\.processIdentifier))
         for record in stale where runningPIDs.contains(record.pid) {
             switch record.kind {
@@ -223,7 +238,7 @@ final class StageParkingEngine {
                 _ = await StageAXBridge.setWindowPosition(
                     pid: record.pid,
                     windowID: record.windowID,
-                    origin: record.originalFrame.origin
+                    origin: Self.restoreOrigin(of: record)
                 )
             case .minimized:
                 _ = await StageAXBridge.setWindowMinimized(
@@ -242,24 +257,34 @@ final class StageParkingEngine {
         AppDataLocation.directory.appendingPathComponent("stage-manager-recovery.json")
     }
 
+    /// One serial queue keeps writes in order; a switch parks inside its flight, and a write on main cost frames.
+    private nonisolated static let journalQueue = DispatchQueue(label: "stage-manager.journal", qos: .utility)
+
     private func persistJournal() {
         guard !DemoMode.blocks("stage-manager.journal") else { return }
         let url = Self.journalURL()
-        if parked.isEmpty {
-            clearJournal()
-            return
-        }
-        do {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let data = try JSONEncoder().encode(Array(parked.values))
-            try data.write(to: url, options: .atomic)
-        } catch {
-            LogManager.shared.warning("Failed to save Stage Manager recovery journal: \(error.localizedDescription)", source: "StageManager")
+        let records = Array(parked.values)
+        Self.journalQueue.async {
+            do {
+                if records.isEmpty {
+                    try? FileManager.default.removeItem(at: url)
+                    return
+                }
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try JSONEncoder().encode(records).write(to: url, options: .atomic)
+            } catch {
+                let message = error.localizedDescription
+                Task { @MainActor in
+                    LogManager.shared.warning("Failed to save Window Control recovery journal: \(message)", source: "Window Control")
+                }
+            }
         }
     }
 
+    /// Waits for queued writes, so a quit never leaves a journal behind.
     private func clearJournal() {
         guard !DemoMode.blocks("stage-manager.journal") else { return }
-        try? FileManager.default.removeItem(at: Self.journalURL())
+        let url = Self.journalURL()
+        Self.journalQueue.sync { try? FileManager.default.removeItem(at: url) }
     }
 }

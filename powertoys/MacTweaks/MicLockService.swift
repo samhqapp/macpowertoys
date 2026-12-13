@@ -44,6 +44,7 @@ final class MicLockService {
     private var refreshTask: Task<Void, Never>?
     private var controlsTask: Task<Void, Never>?
     @ObservationIgnored private var lastEnforcedWrite: (uid: String, date: Date)?
+    @ObservationIgnored private var lastWriteWasRetry = false
     private var windowIsOpen = false
 
     private(set) var devices: [MicInputDevice] = []
@@ -91,6 +92,7 @@ final class MicLockService {
         isEnabled = enabled
         UserDefaults.standard.set(enabled, forKey: Self.enabledKey)
         message = nil
+        lastWriteWasRetry = false
         if enabled { startIfNeeded() } else if !windowIsOpen { stop() }
     }
 
@@ -123,10 +125,11 @@ final class MicLockService {
             }
         }
         UserDefaults.standard.set(try? JSONEncoder().encode(savedInputs), forKey: Self.savedKey)
+        lastWriteWasRetry = false
         refresh()
     }
 
-    func refresh(onComplete: ((Int) -> Void)? = nil) {
+    func refresh(isRetry: Bool = false, onComplete: ((Int) -> Void)? = nil) {
         refreshTask?.cancel()
         controlsTask?.cancel()
         let enforce = isEnabled && SettingsManager.shared.isToolEnabled("mac-tweaks")
@@ -138,17 +141,23 @@ final class MicLockService {
             }.value
             guard let self else { return }
             // Record the write even when cancelled: its own listener echo cancels this task.
-            if case .wrote(let uid, let date)? = snapshot.enforcement { lastEnforcedWrite = (uid, date) }
+            if case .wrote(let uid, let date)? = snapshot.enforcement {
+                lastEnforcedWrite = (uid, date)
+                lastWriteWasRetry = isRetry
+            }
             guard !Task.isCancelled else { return }
             devices = snapshot.devices
             currentUID = snapshot.currentUID
             applyControls(volume: snapshot.volume, muted: snapshot.muted)
             switch snapshot.enforcement {
             case .noTarget?: message = "No safe microphone is available. Connect one or turn off Mic Lock."
-            case .alreadySelected?, .wrote?: message = nil
-            case .recentlyWritten?: message = "Another app keeps changing the microphone."
+            case .alreadySelected?, .wrote?, nil: message = nil
+            case .recentlyWritten?:
+                message = "Another app keeps changing the microphone."
+                if let delay = Self.retryDelay(after: lastWrite?.date, lastWriteWasRetry: lastWriteWasRetry, now: Date()) {
+                    scheduleRefresh(after: .seconds(delay), isRetry: true)
+                }
             case .failed(let name)?: message = "Could not select \(name). Refresh devices and try again."
-            case nil: break
             }
             onComplete?(devices.count)
         }
@@ -193,12 +202,12 @@ final class MicLockService {
         message = "This microphone does not allow mute changes."
     }
 
-    private func scheduleRefresh() {
+    private func scheduleRefresh(after delay: Duration = .milliseconds(200), isRetry: Bool = false) {
         refreshTask?.cancel()
         refreshTask = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(200))
+            try? await Task.sleep(for: delay)
             guard !Task.isCancelled else { return }
-            refresh()
+            refresh(isRetry: isRetry)
         }
     }
 
@@ -236,6 +245,12 @@ final class MicLockService {
     nonisolated static func isRecentWrite(of uid: String, lastWrite: (uid: String, date: Date)?, now: Date) -> Bool {
         guard let lastWrite, lastWrite.uid == uid else { return false }
         return now.timeIntervalSince(lastWrite.date) < reenforceInterval
+    }
+
+    /// One retry per fight: a writer that switches back after the retry wins, so the two never trade the input every 2 s.
+    nonisolated static func retryDelay(after lastWrite: Date?, lastWriteWasRetry: Bool, now: Date) -> TimeInterval? {
+        guard let lastWrite, !lastWriteWasRetry else { return nil }
+        return max(0, reenforceInterval - now.timeIntervalSince(lastWrite))
     }
 
     nonisolated private static func readControls(_ deviceID: AudioDeviceID?) -> (volume: Float?, muted: Bool?) {

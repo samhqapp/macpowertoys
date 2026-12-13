@@ -419,8 +419,8 @@ struct MainPanelBento: View {
                 range: readings.networkRange, height: layout.networkChart, slots: MainPanelReadings.historySeconds, order: 2),
                 tint: SamLinearColor.networkDown) {
                 SamLinearTileLabel("Network", systemImage: "network", color: SamLinearColor.networkDown) {
-                    HStack(spacing: 2) {
-                        Image(systemName: "arrow.up").font(.system(size: 9, weight: .medium))
+                    HStack(spacing: SamMetrics.spacing[0]) {
+                        Image(systemName: "arrow.up").font(.system(size: SamLinearMetrics.rowStatusGlyph, weight: .medium))
                             .foregroundStyle(SamLinearColor.secondary).accessibilityHidden(true)
                         SamLinearNumberText(readings.up, pace: .network).font(.system(size: SamLinearMetrics.caption)).monospacedDigit()
                             .foregroundStyle(SamLinearColor.networkUp)
@@ -446,7 +446,29 @@ private struct MainPanelControlCard: View {
             } else {
                 FanControlView(owner: TrayHomeView.owner)
             }
-            if showsAwake { MainPanelAwakeControl() }
+            if showsAwake {
+                MainPanelAwakeControl()
+                MainPanelSleepTimerRow()
+            }
+        }
+    }
+}
+
+/// A running sleep timer, so the panel never shows Awake on while the Mac is about to sleep.
+struct MainPanelSleepTimerRow: View {
+    var service = SleepTimerService.shared
+
+    var body: some View {
+        if service.deadline != nil {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                SamLinearControlRow("Sleep timer", systemImage: "timer",
+                                    status: "Sleeps in \(AwakeService.duration(service.remaining(at: context.date) ?? 0))",
+                                    titleWidth: nil) {
+                    Button("Cancel") { service.cancel() }
+                        .buttonStyle(SamLinearKeyButtonStyle.compact)
+                        .accessibilityIdentifier("awake.sleep-timer.panel-cancel")
+                }
+            }
         }
     }
 }
@@ -479,16 +501,8 @@ private struct MainPanelAwakeControl: View {
         let service = AwakeService.shared
         MainPanelAwakeRow(isOn: Binding(get: { service.configuration.mode != .passive },
                                         set: { service.setMode($0 ? .indefinite : .passive) }),
-                          status: Self.status(service))
+                          status: service.panelStatus)
             .samLinearRowMark(pending: $mark.pending)
-    }
-
-    static func status(_ service: AwakeService) -> String {
-        if let error = service.assertionError { return error }
-        guard service.configuration.mode != .passive else { return "Off" }
-        guard let remaining = service.remaining else { return service.configuration.mode.title }
-        let seconds = max(Int(remaining), 0)
-        return String(format: "%d:%02d:%02d left", seconds / 3_600, seconds / 60 % 60, seconds % 60)
     }
 }
 
@@ -548,18 +562,20 @@ struct AwakeTrayRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: TrayPopoverLayout.style.blockGap) {
             SamLinearList(style: .panel) {
-                SamLinearControlRow("Awake", systemImage: ToolGlyph.awake.symbol, status: status) {
+                SamLinearControlRow("Awake", systemImage: ToolGlyph.awake.symbol, status: service.panelStatus) {
                     SamLinearSegmented(
                         choices: [
                             (AwakeQuickMode?.some(.off), "Off"),
-                            (AwakeQuickMode?.some(.thirtyMinutes), "30m"),
-                            (AwakeQuickMode?.some(.oneHour), "1h"),
+                            (AwakeQuickMode?.some(.thirtyMinutes), "30 min"),
+                            (AwakeQuickMode?.some(.oneHour), "1 h"),
                             (AwakeQuickMode?.some(.indefinite), "∞"),
                         ],
                         selection: quickMode,
-                        accessibilityLabel: "Awake duration"
+                        accessibilityLabel: "Awake duration",
+                        sizing: .snug
                     )
                 }
+                MainPanelSleepTimerRow()
                 SamLinearControlRow("Keep display on", systemImage: "display", titleWidth: nil) {
                     Toggle("Keep display on", isOn: Binding(
                         get: { service.configuration.keepDisplayOn },
@@ -573,12 +589,5 @@ struct AwakeTrayRow: View {
                 SamLinearBanner(.warning, title: assertionError)
             }
         }
-    }
-
-    private var status: String {
-        guard service.configuration.mode != .passive else { return "Off" }
-        guard let remaining = service.remaining else { return "On" }
-        let seconds = max(Int(remaining), 0)
-        return String(format: "%d:%02d:%02d left", seconds / 3_600, seconds / 60 % 60, seconds % 60)
     }
 }

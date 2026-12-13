@@ -96,11 +96,7 @@ nonisolated enum PortmanRestart {
         try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
         let log = logs.appendingPathComponent("port-\(port.port).log")
         boundLogs(in: logs, current: log)
-        if !FileManager.default.fileExists(atPath: log.path) {
-            FileManager.default.createFile(atPath: log.path, contents: nil)
-        }
-        let handle = try FileHandle(forWritingTo: log)
-        try handle.seekToEnd()
+        let handle = try appendHandle(for: log)
         defer { try? handle.close() }
 
         try PortmanScanner.stop(port)
@@ -121,12 +117,25 @@ nonisolated enum PortmanRestart {
         process.standardOutput = handle
         process.standardError = handle
         try process.run()
+        Task.detached(priority: .background) {
+            while process.isRunning {
+                try? await Task.sleep(for: logCheckInterval)
+                keepNewestBytes(of: log, limit: logByteLimit)
+            }
+        }
     }
 
     static let logByteLimit: UInt64 = 5 * 1_024 * 1_024
     static let logMaximumAge: TimeInterval = 14 * 24 * 60 * 60
+    static let logCheckInterval: Duration = .seconds(60)
 
-    // shortcut: the cap applies at each relaunch, not while the server writes; pipe output through a bounded pump if one run must stay capped.
+    /// O_APPEND, so the server's writes follow the end of the file after `keepNewestBytes` shortens it.
+    static func appendHandle(for log: URL) throws -> FileHandle {
+        let descriptor = Darwin.open(log.path, O_WRONLY | O_APPEND | O_CREAT, 0o644)
+        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+    }
+
     static func boundLogs(in folder: URL, current: URL, now: Date = Date()) {
         let fileManager = FileManager.default
         let keys: Set<URLResourceKey> = [.contentModificationDateKey]
@@ -139,16 +148,19 @@ nonisolated enum PortmanRestart {
         keepNewestBytes(of: current, limit: logByteLimit)
     }
 
-    // Keeps the newest half of an over-limit log so the oldest output goes first.
+    // Keeps the newest half of an over-limit log so the oldest output goes first. Rewrites in place: a replaced file
+    // would leave a running server writing to the old, unlinked one.
     static func keepNewestBytes(of file: URL, limit: UInt64) {
-        guard let reader = try? FileHandle(forReadingFrom: file) else { return }
-        defer { try? reader.close() }
+        guard let handle = try? FileHandle(forUpdating: file) else { return }
+        defer { try? handle.close() }
         do {
-            let size = try reader.seekToEnd()
+            let size = try handle.seekToEnd()
             guard size > limit else { return }
-            try reader.seek(toOffset: size - limit / 2)
-            let tail = try reader.readToEnd() ?? Data()
-            try tail.write(to: file, options: .atomic)
+            try handle.seek(toOffset: size - limit / 2)
+            let tail = try handle.readToEnd() ?? Data()
+            try handle.seek(toOffset: 0)
+            try handle.write(contentsOf: tail)
+            try handle.truncate(atOffset: UInt64(tail.count))
         } catch {
             return
         }

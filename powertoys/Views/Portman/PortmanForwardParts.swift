@@ -416,8 +416,8 @@ private struct PortmanHostCardRow: View {
                     .frame(width: PortmanForwardMetrics.sparkline.width, height: PortmanForwardMetrics.sparkline.height)
             }
             Text(model.memory ?? "").linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
-                .monospacedDigit().lineLimit(1)
-                .frame(width: PortmanForwardMetrics.memoryColumn, alignment: .trailing)
+                .monospacedDigit().lineLimit(1).fixedSize()
+                .frame(minWidth: PortmanForwardMetrics.memoryColumn, alignment: .trailing)
         case .offline(let label):
             Text(label).linearText(SamLinearMetrics.control, color: SamLinearColor.panelMuted).lineLimit(1).fixedSize()
         case .waiting, .unmonitored:

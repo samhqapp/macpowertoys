@@ -24,6 +24,7 @@ final class SettingsSyncManagerTests: XCTestCase {
     private var writtenToolPrefs: [(bundleID: String, key: String, value: Any)] = []
     private var toolPrefs: [String: Any] = [:]
     private var receipts: [MarketplaceReceipt] = []
+    private var appliedAppearances: [AppAppearance] = []
 
     override func setUp() {
         super.setUp()
@@ -31,6 +32,7 @@ final class SettingsSyncManagerTests: XCTestCase {
         suiteName = "settings-sync-tests-\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suiteName)
         appliedSourceLists = []
+        appliedAppearances = []
         writtenToolPrefs = []
         toolPrefs = [:]
         receipts = []
@@ -51,7 +53,8 @@ final class SettingsSyncManagerTests: XCTestCase {
             readToolPreference: { [weak self] bundleID, key in self?.toolPrefs["\(bundleID)/\(key)"] },
             writeToolPreference: { [weak self] bundleID, key, value in
                 self?.writtenToolPrefs.append((bundleID, key, value))
-            }
+            },
+            applyAppearance: { [weak self] in self?.appliedAppearances.append($0) }
         )
     }
 
@@ -70,14 +73,14 @@ final class SettingsSyncManagerTests: XCTestCase {
     }
 
     func testEnableWithEmptyCloudPushesAllowlistedStateAndMarker() {
-        defaults.set("Dark", forKey: "appTheme")
+        defaults.set("dark", forKey: AppAppearance.storageKey)
         defaults.set("session-junk", forKey: "rclone.lastContent")
         let manager = makeManager(sourceURLs: ["https://example.com/catalog.json"])
 
         XCTAssertEqual(manager.enable(), .enabled)
 
         XCTAssertTrue(manager.isEnabled)
-        XCTAssertEqual(cloud.storage["defaults.appTheme"] as? String, "Dark")
+        XCTAssertEqual(cloud.storage["defaults.app.appearance"] as? String, "dark")
         XCTAssertEqual(cloud.storage["marketplace.sourceURLs"] as? [String], ["https://example.com/catalog.json"])
         XCTAssertNotNil(cloud.storage["settingsSync.seededAt"])
         XCTAssertFalse(cloud.storage.keys.contains { $0.contains("rclone.lastContent") })
@@ -85,41 +88,41 @@ final class SettingsSyncManagerTests: XCTestCase {
 
     func testEnableWithExistingCloudDataReportsConflictAndChangesNothing() {
         cloud.storage["settingsSync.seededAt"] = 1_780_000_000.0
-        cloud.storage["defaults.appTheme"] = "Light"
+        cloud.storage["defaults.app.appearance"] = "light"
         let manager = makeManager()
 
         XCTAssertEqual(manager.enable(), .conflict)
 
         XCTAssertFalse(manager.isEnabled)
-        XCTAssertNil(defaults.string(forKey: "appTheme"))
+        XCTAssertNil(defaults.string(forKey: AppAppearance.storageKey))
         XCTAssertEqual(cloud.storage.count, 2)
     }
 
     func testResolveConflictUseCloudAppliesCloudState() {
         cloud.storage["settingsSync.seededAt"] = 1_780_000_000.0
-        cloud.storage["defaults.appTheme"] = "Light"
+        cloud.storage["defaults.app.appearance"] = "light"
         cloud.storage["marketplace.sourceURLs"] = ["https://example.com/catalog.json"]
-        defaults.set("Dark", forKey: "appTheme")
+        defaults.set("dark", forKey: AppAppearance.storageKey)
         let manager = makeManager()
 
         manager.resolveConflict(useCloud: true)
 
         XCTAssertTrue(manager.isEnabled)
-        XCTAssertEqual(defaults.string(forKey: "appTheme"), "Light")
+        XCTAssertEqual(defaults.string(forKey: AppAppearance.storageKey), "light")
         XCTAssertEqual(appliedSourceLists, [["https://example.com/catalog.json"]])
-        XCTAssertEqual(cloud.storage["defaults.appTheme"] as? String, "Light")
+        XCTAssertEqual(cloud.storage["defaults.app.appearance"] as? String, "light")
     }
 
     func testResolveConflictReplaceCloudPushesLocalState() {
         cloud.storage["settingsSync.seededAt"] = 1_780_000_000.0
-        cloud.storage["defaults.appTheme"] = "Light"
-        defaults.set("Dark", forKey: "appTheme")
+        cloud.storage["defaults.app.appearance"] = "light"
+        defaults.set("dark", forKey: AppAppearance.storageKey)
         let manager = makeManager()
 
         manager.resolveConflict(useCloud: false)
 
-        XCTAssertEqual(defaults.string(forKey: "appTheme"), "Dark")
-        XCTAssertEqual(cloud.storage["defaults.appTheme"] as? String, "Dark")
+        XCTAssertEqual(defaults.string(forKey: AppAppearance.storageKey), "dark")
+        XCTAssertEqual(cloud.storage["defaults.app.appearance"] as? String, "dark")
         XCTAssertTrue(appliedSourceLists.isEmpty)
     }
 
@@ -127,18 +130,19 @@ final class SettingsSyncManagerTests: XCTestCase {
         let manager = makeManager()
         XCTAssertEqual(manager.enable(), .enabled)
 
-        cloud.storage["defaults.appTheme"] = "Light"
+        cloud.storage["defaults.app.appearance"] = "light"
         cloud.storage["defaults.rclone.lastContent"] = "evil"
         cloud.storage["marketplace.sourceURLs"] = ["https://other.example/catalog.json"]
         NotificationCenter.default.post(
             name: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
             object: cloud,
             userInfo: [NSUbiquitousKeyValueStoreChangedKeysKey: [
-                "defaults.appTheme", "defaults.rclone.lastContent", "marketplace.sourceURLs"
+                "defaults.app.appearance", "defaults.rclone.lastContent", "marketplace.sourceURLs"
             ]]
         )
 
-        XCTAssertEqual(defaults.string(forKey: "appTheme"), "Light")
+        XCTAssertEqual(defaults.string(forKey: AppAppearance.storageKey), "light")
+        XCTAssertEqual(appliedAppearances, [.light])
         XCTAssertNil(defaults.string(forKey: "rclone.lastContent"))
         XCTAssertEqual(appliedSourceLists.last, ["https://other.example/catalog.json"])
         XCTAssertNotNil(manager.lastSyncDescription)
@@ -174,17 +178,17 @@ final class SettingsSyncManagerTests: XCTestCase {
         let manager = makeManager()
         XCTAssertEqual(manager.enable(), .enabled)
 
-        defaults.set("Light", forKey: "appTheme")
+        defaults.set("light", forKey: AppAppearance.storageKey)
         NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: defaults)
-        XCTAssertEqual(cloud.storage["defaults.appTheme"] as? String, "Light")
+        XCTAssertEqual(cloud.storage["defaults.app.appearance"] as? String, "light")
 
         let writesBefore = cloud.synchronizeCount
         NotificationCenter.default.post(
             name: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
             object: cloud,
-            userInfo: [NSUbiquitousKeyValueStoreChangedKeysKey: ["defaults.appTheme"]]
+            userInfo: [NSUbiquitousKeyValueStoreChangedKeysKey: ["defaults.app.appearance"]]
         )
-        XCTAssertEqual(cloud.storage["defaults.appTheme"] as? String, "Light")
+        XCTAssertEqual(cloud.storage["defaults.app.appearance"] as? String, "light")
         XCTAssertEqual(cloud.synchronizeCount, writesBefore)
     }
 
@@ -204,14 +208,14 @@ final class SettingsSyncManagerTests: XCTestCase {
         XCTAssertEqual(manager.enable(), .enabled)
         manager.disable()
 
-        cloud.storage["defaults.appTheme"] = "Light"
+        cloud.storage["defaults.app.appearance"] = "light"
         NotificationCenter.default.post(
             name: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
             object: cloud,
-            userInfo: [NSUbiquitousKeyValueStoreChangedKeysKey: ["defaults.appTheme"]]
+            userInfo: [NSUbiquitousKeyValueStoreChangedKeysKey: ["defaults.app.appearance"]]
         )
 
         XCTAssertFalse(manager.isEnabled)
-        XCTAssertNil(defaults.string(forKey: "appTheme"))
+        XCTAssertNil(defaults.string(forKey: AppAppearance.storageKey))
     }
 }
