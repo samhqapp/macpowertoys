@@ -156,6 +156,19 @@ nonisolated enum StageManagerRules {
         }
     }
 
+    /// Focus moved the stage to another set on its own (a window dragged in from another display, a new window):
+    /// the set that was on stage leaves for the strip as in a switch, its copy passing behind the window now in front.
+    /// Nil when that set is not among the windows to park (it joined the new set, or it is already gone).
+    static func focusHandoff(previous: StageDisplayState?, current: StageDisplayState,
+                             parking: [CGWindowID]) -> StageTransitionPlan? {
+        guard let previous, !previous.isDesktopRevealed, !current.isDesktopRevealed,
+              let lead = previous.activeSet?.windowIDs.first, parking.contains(lead),
+              let incoming = current.activeSet, !incoming.contains(windowID: lead),
+              let outgoing = current.recentSets.first(where: { $0.contains(windowID: lead) }) else { return nil }
+        return StageTransitionPlan(displayID: current.displayID, showWindowIDs: [], parkWindowIDs: parking,
+                                   outgoingSet: outgoing, incomingSet: incoming)
+    }
+
     static func shouldManage(
         window: StageWindowInfo,
         config: StageManagerConfig,
