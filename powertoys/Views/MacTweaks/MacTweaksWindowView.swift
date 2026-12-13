@@ -79,10 +79,12 @@ struct MacTweaksSettingsContent: View {
     @State private var backedUpIdentities: Set<String> = []
     @State private var isLoaded = false
     @State private var notice: MacTweaksNotice?
+    @State private var micLock = MicLockService.shared
 
     var body: some View {
         VStack(spacing: SamLinearMetrics.appletSectionGap) {
             VStack(spacing: SamLinearMetrics.appletSectionGap) {
+                inputSection
                 SamLinearAppletSection("Window") {
                     ForEach(Self.preferences, id: \.item.id) { preference in
                         if isLoaded {
@@ -127,6 +129,18 @@ struct MacTweaksSettingsContent: View {
         .task(id: revision) { await reloadPreferences() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             revision += 1
+        }
+        .onReceive(NotificationCenter.default.publisher(for: TweakPreferenceStore.didChange)) { _ in revision &+= 1 }
+    }
+
+    private var inputSection: some View {
+        SamLinearAppletSection("Input") {
+            SamLinearAppletRow("Mic Lock", systemImage: "mic") {
+                Toggle("Mic Lock", isOn: Binding(get: { micLock.isEnabled }, set: micLock.setEnabled))
+                    .labelsHidden().toggleStyle(SamLinearSwitchStyle())
+                    .accessibilityLabel("Mic Lock")
+            }
+            .help(TweakSearch.micLock.summary)
         }
     }
 
@@ -228,6 +242,7 @@ struct MacTweaksWindowView: View {
             }
         }
         .task(id: preferenceRevision) { await reloadPreferenceState() }
+        .onReceive(NotificationCenter.default.publisher(for: TweakPreferenceStore.didChange)) { _ in preferenceRevision &+= 1 }
         #if MPT_DEMO
         .onReceive(NotificationCenter.default.publisher(for: DemoMacTweaks.didChange)) { _ in preferenceRevision &+= 1 }
         #endif
