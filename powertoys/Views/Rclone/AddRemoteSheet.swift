@@ -408,7 +408,7 @@ private struct ProviderDropdown: View {
             SamMenuLabel(title: selectedName, width: width, expanded: isPresented)
         }
         .buttonStyle(.plain)
-        .focusEffectDisabled(!SamFocusPolicy.shared.showsFocus)
+        .focusEffectDisabled()
         .help(selectedName)
         .accessibilityLabel("Connector")
         .accessibilityValue(selectedName)
@@ -468,7 +468,7 @@ private struct ProviderDropdown: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .focusEffectDisabled(!SamFocusPolicy.shared.showsFocus)
+        .focusEffectDisabled()
         .accessibilityLabel(provider.displayName)
     }
 

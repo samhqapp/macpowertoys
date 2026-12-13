@@ -4,7 +4,9 @@ import CoreGraphics
 import CoreText
 import Observation
 import SamPermissions
+import SamUI
 import ScreenCaptureKit
+import SwiftUI
 import Vision
 
 typealias ScreenCapturePermissionDecision = Answer
@@ -28,8 +30,10 @@ final class TextExtractorService {
     private let selectionScreens: () -> [NSScreen]
     private var selector: TextRegionSelector?
     private var shareableContentTask: Task<SCShareableContent, Error>?
-    private var recognitionWarmupTask: Task<Void, Never>?
+    private var fastWarmupTask: Task<Void, Never>?
+    private var accurateWarmupTask: Task<Void, Never>?
     private var didPrewarm = false
+    private let toast = TextExtractorToast()
 
     init(
         defaults: UserDefaults = .standard,
@@ -93,14 +97,15 @@ final class TextExtractorService {
             openTextExtractor()
             return
         }
+        toast.hide()
         state = .selecting
         if shareableContentTask == nil { prepareShareableContent() }
         let selector = TextRegionSelector()
         self.selector = selector
-        selector.begin(screens: selectionScreens()) { [weak self] selection, screen in
+        selector.begin(screens: selectionScreens()) { [weak self] selection, screen, previousApp in
             guard let self else { return }
             self.selector = nil
-            Task { await self.captureAndRecognize(selection: selection, screen: screen) }
+            Task { await self.captureAndRecognize(selection: selection, screen: screen, previousApp: previousApp) }
         } cancellation: { [weak self] in
             self?.selector = nil
             self?.shareableContentTask?.cancel()
@@ -114,10 +119,20 @@ final class TextExtractorService {
         guard !didPrewarm else { return }
         didPrewarm = true
         let settings = settings
-        recognitionWarmupTask = Task.detached(priority: .userInitiated) {
-            Self.prewarmRecognition(settings: settings)
+        // One task per level, so a Fast capture never waits for the much slower Accurate warmup.
+        let fast: Task<Void, Never>? = settings.speed == .fast
+            ? Task.detached(priority: .userInitiated) { Self.prewarmRecognition(level: .fast, settings: settings) }
+            : nil
+        fastWarmupTask = fast
+        accurateWarmupTask = Task.detached(priority: .userInitiated) {
+            await fast?.value
+            Self.prewarmRecognition(level: .accurate, settings: settings)
         }
         if PermissionCenter.canCaptureScreen { prepareShareableContent() }
+    }
+
+    func dismissFailure() {
+        if case .failed = state { state = .idle }
     }
 
     func record(_ text: String, createdAt: Date = Date()) {
@@ -178,26 +193,27 @@ final class TextExtractorService {
     }
 
     private static func requestScreenCapturePermission() -> ScreenCapturePermissionDecision {
+        let firstAsk = SamPermissions.shared.access(.screenRecording) == .notAsked
         // The macOS prompt is the only ask; no app dialog before it.
-        SamPermissions.shared.request(.screenRecording) { true }
+        let answer = SamPermissions.shared.request(.screenRecording) { true }
+        // The first macOS prompt answers no while it is still on screen; the blocked banner waits for a later press.
+        return firstAsk && answer == .denied ? .cancelled : answer
     }
 
-    private func captureAndRecognize(selection: CGRect, screen: NSScreen) async {
+    private func captureAndRecognize(selection: CGRect, screen: NSScreen, previousApp: NSRunningApplication?) async {
         state = .recognizing
         do {
-            let content: SCShareableContent
+            var content: SCShareableContent?
             if let task = shareableContentTask {
                 shareableContentTask = nil
-                do {
-                    content = try await task.value
-                } catch {
-                    content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-                }
-            } else {
+                content = try? await task.value
+            }
+            guard let displayID = screen.displayID else { throw ExtractorError.displayUnavailable }
+            // The prepared list predates a display attached since then; fetch once more before giving up.
+            if content?.displays.contains(where: { $0.displayID == displayID }) != true {
                 content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             }
-            guard let displayID = screen.displayID,
-                  let display = content.displays.first(where: { $0.displayID == displayID })
+            guard let display = content?.displays.first(where: { $0.displayID == displayID })
             else { throw ExtractorError.displayUnavailable }
 
             let filter = SCContentFilter(display: display, excludingApplications: [], exceptingWindows: [])
@@ -213,12 +229,17 @@ final class TextExtractorService {
             configuration.showsCursor = false
             configuration.colorSpaceName = CGColorSpace.sRGB
             let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
+            // Handed back only now: reactivating the app earlier can reshow its panels inside the image.
+            TextRegionSelector.returnActivation(to: previousApp)
+            // Shown only after the capture, so it can never appear in the image.
+            toast.show(copied: false, below: selection, on: screen)
             let text = try await recognize(image, sourceScale: screen.backingScaleFactor)
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 fail("No text was found. The clipboard was not changed.")
                 return
             }
             finishRecognition(text)
+            toast.show(copied: true, below: selection, on: screen)
         } catch {
             fail(error.localizedDescription)
         }
@@ -226,10 +247,8 @@ final class TextExtractorService {
 
     func recognize(_ image: CGImage, sourceScale: CGFloat = 2) async throws -> String {
         let settings = settings
-        if let recognitionWarmupTask {
-            await recognitionWarmupTask.value
-            self.recognitionWarmupTask = nil
-        }
+        let accurateWarmup = accurateWarmupTask
+        await (settings.speed == .accurate ? accurateWarmup : fastWarmupTask)?.value
         return try await Task.detached(priority: .userInitiated) {
             let lowDensity = sourceScale < 2
             let recognitionImage = lowDensity
@@ -242,16 +261,13 @@ final class TextExtractorService {
                 let requests: [VNRequest] = [textRequest] + (barcodeRequest.map { [$0] } ?? [])
                 let handler = VNImageRequestHandler(cgImage: recognitionImage, options: [:])
                 try handler.perform(requests)
-                if let payload = barcodeRequest?.results?.compactMap(\.payloadStringValue).first,
-                   !payload.isEmpty {
-                    return payload
-                }
-                let observations = (textRequest.results ?? []).sorted { left, right in
-                    let verticalDifference = abs(left.boundingBox.midY - right.boundingBox.midY)
-                    if verticalDifference > 0.015 { return left.boundingBox.midY > right.boundingBox.midY }
-                    return left.boundingBox.minX < right.boundingBox.minX
-                }
-                return observations.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+                let codes = (barcodeRequest?.results ?? []).filter { $0.payloadStringValue?.isEmpty == false }
+                // OCR reads noise inside a code's modules; only text outside every code counts.
+                let observations = (textRequest.results ?? [])
+                    .filter { line in !codes.contains { $0.boundingBox.contains(CGPoint(x: line.boundingBox.midX, y: line.boundingBox.midY)) } }
+                    .sorted { Self.readsBefore($0.boundingBox, $1.boundingBox) }
+                let text = observations.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+                return Self.extractedText(text, codePayload: codes.first?.payloadStringValue)
             }
 
             let level: VNRequestTextRecognitionLevel = settings.speed == .accurate ? .accurate : .fast
@@ -261,8 +277,20 @@ final class TextExtractorService {
             } catch where level == .accurate {
                 throw error
             }
+            await accurateWarmup?.value
             return try recognize(level: .accurate)
         }.value
+    }
+
+    // Same row by line height: a fixed share of the image height merged neighbouring lines in tall selections.
+    nonisolated static func readsBefore(_ left: CGRect, _ right: CGRect) -> Bool {
+        if abs(left.midY - right.midY) >= min(left.height, right.height) / 2 { return left.midY > right.midY }
+        return left.minX < right.minX
+    }
+
+    nonisolated static func extractedText(_ text: String, codePayload: String?) -> String {
+        guard let codePayload, !codePayload.isEmpty, !text.contains(codePayload) else { return text }
+        return text.isEmpty ? codePayload : text + "\n" + codePayload
     }
 
     nonisolated static func captureRect(selection: CGRect, screenFrame: CGRect) -> CGRect {
@@ -310,17 +338,14 @@ final class TextExtractorService {
         return request
     }
 
-    private nonisolated static func prewarmRecognition(settings: TextExtractorSettings) {
-        _ = fastRecognitionLanguages
-        _ = accurateRecognitionLanguages
+    private nonisolated static func prewarmRecognition(level: VNRequestTextRecognitionLevel, settings: TextExtractorSettings) {
+        _ = supportedRecognitionLanguages(level: level)
         guard let image = prewarmImage() else { return }
-        let levels: [VNRequestTextRecognitionLevel] = settings.speed == .accurate ? [.accurate] : [.fast, .accurate]
-        for (index, level) in levels.enumerated() {
-            let text = textRecognitionRequest(level: level, settings: settings, lowDensity: false)
-            let barcode = settings.detectCodes && index == 0 ? VNDetectBarcodesRequest() : nil
-            let requests: [VNRequest] = [text] + (barcode.map { [$0] } ?? [])
-            try? VNImageRequestHandler(cgImage: image).perform(requests)
-        }
+        let configuredLevel: VNRequestTextRecognitionLevel = settings.speed == .accurate ? .accurate : .fast
+        let text = textRecognitionRequest(level: level, settings: settings, lowDensity: false)
+        let barcode = settings.detectCodes && level == configuredLevel ? VNDetectBarcodesRequest() : nil
+        let requests: [VNRequest] = [text] + (barcode.map { [$0] } ?? [])
+        try? VNImageRequestHandler(cgImage: image).perform(requests)
     }
 
     nonisolated static func prewarmImage() -> CGImage? {
@@ -369,6 +394,7 @@ final class TextExtractorService {
     }
 
     private func fail(_ message: String) {
+        toast.hide()
         state = .failed(message)
         openTextExtractor()
     }
@@ -410,11 +436,12 @@ private enum ExtractorError: LocalizedError {
 @MainActor
 private final class TextRegionSelector {
     private var panels: [NSPanel] = []
-    private var completion: ((CGRect, NSScreen) -> Void)?
+    private var completion: ((CGRect, NSScreen, NSRunningApplication?) -> Void)?
     private var cancellation: (() -> Void)?
     private var observers: [NSObjectProtocol] = []
+    private var previousApp: NSRunningApplication?
 
-    func begin(screens: [NSScreen], completion: @escaping (CGRect, NSScreen) -> Void, cancellation: @escaping () -> Void) {
+    func begin(screens: [NSScreen], completion: @escaping (CGRect, NSScreen, NSRunningApplication?) -> Void, cancellation: @escaping () -> Void) {
         self.completion = completion
         self.cancellation = cancellation
         // AppKit hides these panels on deactivation without ending the session, and a display change leaves stale frames.
@@ -444,12 +471,15 @@ private final class TextRegionSelector {
         let pointer = NSEvent.mouseLocation
         let activeIndex = screens.firstIndex { $0.frame.contains(pointer) } ?? 0
         if panels.indices.contains(activeIndex) { panels[activeIndex].makeKey() }
+        previousApp = NSWorkspace.shared.frontmostApplication.flatMap { $0.processIdentifier == getpid() ? nil : $0 }
         NSApp.activate(ignoringOtherApps: true)
     }
 
     private func finish(_ rect: CGRect, screen: NSScreen) {
+        let app = previousApp
+        previousApp = nil
         close()
-        completion?(rect, screen)
+        completion?(rect, screen, app)
         completion = nil
         cancellation = nil
     }
@@ -466,6 +496,62 @@ private final class TextRegionSelector {
         observers.removeAll()
         panels.forEach { $0.close() }
         panels.removeAll()
+        Self.returnActivation(to: previousApp)
+        previousApp = nil
+    }
+
+    // The overlay took the keys only for Escape; the next paste or keystroke belongs to the user's app.
+    static func returnActivation(to app: NSRunningApplication?) {
+        guard NSApp.isActive, let app, !app.isTerminated else { return }
+        NSApp.yieldActivation(to: app)
+        app.activate()
+    }
+}
+
+@MainActor
+private final class TextExtractorToast {
+    private static let copiedDuration: Duration = .seconds(1)
+    private var panel: NSPanel?
+    private var hideTask: Task<Void, Never>?
+
+    func show(copied: Bool, below selection: CGRect, on screen: NSScreen) {
+        hideTask?.cancel()
+        let host = NSHostingView(rootView: copied ? SamToast("Copied") : SamToast("Recognizing text…", systemImage: "text.viewfinder"))
+        let size = host.fittingSize
+        let visible = screen.visibleFrame
+        let origin = CGPoint(x: min(max(selection.midX - size.width / 2, visible.minX), visible.maxX - size.width),
+                             y: max(selection.minY - size.height, visible.minY))
+        let panel = panel ?? Self.makePanel()
+        self.panel = panel
+        panel.contentView = host
+        panel.setFrame(CGRect(origin: origin, size: size), display: true)
+        panel.orderFrontRegardless()
+        guard copied else { return }
+        hideTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.copiedDuration)
+            guard !Task.isCancelled else { return }
+            self?.hide()
+        }
+    }
+
+    func hide() {
+        hideTask?.cancel()
+        hideTask = nil
+        panel?.orderOut(nil)
+    }
+
+    private static func makePanel() -> NSPanel {
+        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.level = .floating
+        panel.ignoresMouseEvents = true
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.sharingType = .none
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        return panel
     }
 }
 

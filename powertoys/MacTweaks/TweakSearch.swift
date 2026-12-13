@@ -11,7 +11,8 @@ enum TweakSearch {
     static func results(for query: String, in items: [TweakItem] = [micLock] + TweakCatalog.items) -> [TweakItem] {
         let query = normalize(query)
         guard !query.isEmpty else { return items }
-        let terms = words(query)
+        let meaningful = words(query).filter { !stopWords.contains($0) }
+        let terms = meaningful.isEmpty ? words(query) : meaningful
         return items.compactMap { item -> (TweakItem, Int)? in
             let title = normalize(item.title)
             let allFields: [(String, Int)] =
@@ -36,6 +37,11 @@ enum TweakSearch {
         .sorted { $0.1 == $1.1 ? $0.0.title < $1.0.title : $0.1 > $1.1 }
         .map(\.0)
     }
+
+    // Filler words in a typed question ("make the dock appear faster") must not drop every result.
+    private static let stopWords: Set<String> = [
+        "a", "an", "and", "are", "can", "do", "for", "how", "i", "in", "is", "it", "make", "my", "of", "the", "to", "with"
+    ]
 
     private static func normalize(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
