@@ -382,6 +382,21 @@ final class StageManagerTests: XCTestCase {
         XCTAssertEqual(StageParkingEngine.restoreOrigin(for: stranded, displayFrames: [], fallbackArea: nil), stranded.origin)
     }
 
+    @MainActor
+    func testStripTakesClicksOnlyOverItsCardRows() {
+        let strip = CGRect(x: 6, y: 100, width: 175, height: 800)
+        let width: CGFloat = 152
+        let rowHeight = StageStripLook.cardSize(width: width).height + StageStripLook.spacing(cardWidth: width)
+        let rows = StageStripController.cardRowsFrame(in: strip, visibleCount: 3, cardWidth: width)
+        XCTAssertEqual(rows.height, 3 * rowHeight + StageStripLook.spacing(cardWidth: width), accuracy: 0.001)
+        XCTAssertEqual(rows.midY, strip.midY, accuracy: 0.001)
+        XCTAssertEqual(rows.width, strip.width)
+        XCTAssertTrue(rows.contains(CGPoint(x: strip.midX, y: strip.midY)))
+        XCTAssertFalse(rows.contains(CGPoint(x: strip.midX, y: strip.maxY - 1)))
+        XCTAssertTrue(StageStripController.cardRowsFrame(in: strip, visibleCount: 0, cardWidth: width).isNull)
+        XCTAssertEqual(StageStripController.cardRowsFrame(in: strip, visibleCount: 50, cardWidth: width).height, strip.height)
+    }
+
     func testMatchMacOSOverridesStripLook() throws {
         var saved = StageManagerConfig()
         saved.maxVisibleSets = 6
