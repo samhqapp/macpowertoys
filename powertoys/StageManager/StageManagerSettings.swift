@@ -68,7 +68,7 @@ nonisolated enum StageStripLook {
     static let verticalMargin: CGFloat = 14
     static let resizeHandleWidth: CGFloat = 8
     /// The bar that shows mid-edge while the pointer is on the resize edge (owner pick: "Grabber on hover").
-    static let grabberSize = CGSize(width: 4, height: 44)
+    static let grabberSize = CGSize(width: 4, height: 24)
 
     static let perspective: CGFloat = 0.1
     /// Back windows sit a little smaller, darker, and softer than the front one (owner pick "Soft", 2026-12-13).
@@ -89,12 +89,20 @@ nonisolated enum StageStripLook {
     static let shadowDrop: CGFloat = 10
     static let hoverShadowDrop: CGFloat = 14
 
-    /// Switch: windows fly between the stage and the strip on an ease-in-out curve (owner pick, 2026-12-13).
-    static let flyDuration: TimeInterval = 0.55
+    /// Switch: both windows start at once at full speed and ease out, fitted to a 56 fps recording of macOS
+    /// Stage Manager (2026-12-13: about 68% of the travel done at 100 ms, 90% at 200 ms, 97% at 300 ms,
+    /// still at 633-659 ms).
+    static let flyDuration: TimeInterval = 0.65
+    static let flyCurve: (Float, Float, Float, Float) = (0.2, 1, 0.25, 1)
+    /// The flying app icon: a leaving icon fades in about 180 ms; an arriving one shows partway through the flight.
+    static let iconFadeDuration: TimeInterval = 0.18
+    static let iconFadeInDelay: TimeInterval = 0.12
+    /// The incoming window is shown this long before its copy lands; by then the copy covers all but a
+    /// fraction of a point of it, and the window is drawn the moment the copy stops.
+    static let unparkLead: Duration = .milliseconds(90)
     /// After the real window is back on screen, the flying copy stays this long so the swap is never seen.
     static let landingHandoff: Duration = .milliseconds(34)
     static let landingWaitLimit: Duration = .milliseconds(300)
-    static let flyCurve: (Float, Float, Float, Float) = (0.65, 0, 0.35, 1)
     static let reducedFlyDuration: TimeInterval = 0.15
     static let stripSlideDuration: TimeInterval = 0.3
     static let hoverDuration: TimeInterval = 0.2
@@ -128,7 +136,10 @@ nonisolated enum StageStripLook {
 
     static func stripWidth(cardWidth: CGFloat) -> CGFloat { visibleCardWidth(cardWidth: cardWidth).rounded(.up) + stripChrome }
     static func spacing(cardWidth: CGFloat) -> CGFloat { max(8, (cardWidth * 16 / 152).rounded()) }
-    static func badgeSize(cardWidth: CGFloat) -> CGFloat { max(22, (cardWidth * 34 / 152).rounded()) }
+    /// Owner: app icons 25% smaller (2026-12-13), so 25.5 pt on the default 152 pt card.
+    static func badgeSize(cardWidth: CGFloat) -> CGFloat { max(16, (cardWidth * 25.5 / 152).rounded()) }
+    /// Card width change that moves the strip edge by one point, so the edge stays under the pointer.
+    static func cardWidthPerStripPoint(style: StageStripStyle = .macOS) -> CGFloat { 1 / visibleCardWidth(cardWidth: 1, style: style) }
     static func cornerRadius(cardWidth: CGFloat) -> CGFloat { cardWidth < 130 ? 8 : 10 }
 }
 

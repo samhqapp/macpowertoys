@@ -117,8 +117,29 @@ final class StageThumbnailStore {
         return batch[windowID]
     }
 
+    /// Full-resolution pictures for the switch animation, taken in one pass so both flights start together.
+    /// Not cached: the strip keeps its small thumbnails.
+    func flightImages(windowIDs: [CGWindowID]) async -> [CGWindowID: CGImage] {
+        guard !windowIDs.isEmpty, !DemoMode.blocks("stage-manager.capture"), PermissionCenter.canCaptureScreen else {
+            return [:]
+        }
+        return await Self.captureBatchCGImages(windowIDs: windowIDs, maxPixelSize: Self.flightMaxPixelSize)
+    }
+
+    nonisolated static let flightMaxPixelSize = CGSize(width: 5120, height: 2880)
+
+    /// The pixel size of a window picture: the window's own shape, never padded, at most `maxPixelSize`.
+    nonisolated static func pixelSize(for frame: CGSize, maxPixelSize: CGSize, pixelsPerPoint: CGFloat) -> CGSize {
+        guard frame.width > 0, frame.height > 0 else { return CGSize(width: 1, height: 1) }
+        let scale = min(pixelsPerPoint, maxPixelSize.width / frame.width, maxPixelSize.height / frame.height)
+        return CGSize(width: max(1, (frame.width * scale).rounded()), height: max(1, (frame.height * scale).rounded()))
+    }
+
     @concurrent
-    private nonisolated static func captureBatchCGImages(windowIDs: [CGWindowID]) async -> [CGWindowID: CGImage] {
+    private nonisolated static func captureBatchCGImages(
+        windowIDs: [CGWindowID],
+        maxPixelSize: CGSize = CGSize(width: thumbnailMaxPixelWidth, height: thumbnailMaxPixelHeight)
+    ) async -> [CGWindowID: CGImage] {
         guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false) else {
             return [:]
         }
@@ -129,11 +150,11 @@ final class StageThumbnailStore {
         for scWindow in matching {
             let filter = SCContentFilter(desktopIndependentWindow: scWindow)
             let config = SCStreamConfiguration()
-            let aspect = scWindow.frame.height > 0 ? (scWindow.frame.width / scWindow.frame.height) : 1.5
-            let targetWidth = min(thumbnailMaxPixelWidth, max(160, Int(scWindow.frame.width)))
-            let targetHeight = min(thumbnailMaxPixelHeight, max(100, Int(Double(targetWidth) / max(0.4, aspect))))
-            config.width = targetWidth
-            config.height = targetHeight
+            // A padded picture would fly smaller than the real window, so the shape always matches the window.
+            let size = pixelSize(for: scWindow.frame.size, maxPixelSize: maxPixelSize,
+                                 pixelsPerPoint: CGFloat(filter.pointPixelScale))
+            config.width = Int(size.width)
+            config.height = Int(size.height)
             config.showsCursor = false
             config.scalesToFit = true
             // The window shadow adds an empty transparent margin around the thumbnail.
