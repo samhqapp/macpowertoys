@@ -8,6 +8,11 @@ nonisolated enum ParkedWindowKind: String, Codable, Sendable {
     case minimized
 }
 
+nonisolated enum ParkAXJob: Sendable {
+    case tuck(CGWindowID, CGPoint)
+    case minimize(CGWindowID)
+}
+
 nonisolated struct ParkedWindowRecord: Codable, Equatable, Sendable {
     let windowID: CGWindowID
     let pid: pid_t
@@ -45,6 +50,7 @@ final class StageParkingEngine {
     ) async {
         guard !DemoMode.blocks("stage-manager.park") else { return }
         let byID = Dictionary(uniqueKeysWithValues: windows.map { ($0.windowID, $0) })
+        var axJobs: [pid_t: [ParkAXJob]] = [:]
 
         for method in methods {
             switch method {
@@ -75,7 +81,7 @@ final class StageParkingEngine {
                     originalFrame: savedFrame,
                     kind: .tuckedCorner
                 )
-                _ = await StageAXBridge.setWindowPosition(pid: win.pid, windowID: windowID, origin: targetOrigin)
+                axJobs[win.pid, default: []].append(.tuck(windowID, targetOrigin))
 
             case .minimizeWindow(let windowID):
                 guard let win = byID[windowID] else { continue }
@@ -88,10 +94,29 @@ final class StageParkingEngine {
                     originalFrame: savedFrame,
                     kind: .minimized
                 )
-                _ = await StageAXBridge.setWindowMinimized(pid: win.pid, windowID: windowID, minimized: true)
+                axJobs[win.pid, default: []].append(.minimize(windowID))
             }
         }
+        await Self.runPerApp(axJobs)
         persistJournal()
+    }
+
+    /// One app's AX calls run in order; different apps run at once, so one slow app no longer holds up the rest.
+    private static func runPerApp(_ jobs: [pid_t: [ParkAXJob]]) async {
+        await withTaskGroup(of: Void.self) { group in
+            for (pid, appJobs) in jobs {
+                group.addTask {
+                    for job in appJobs {
+                        switch job {
+                        case .tuck(let windowID, let origin):
+                            _ = await StageAXBridge.setWindowPosition(pid: pid, windowID: windowID, origin: origin)
+                        case .minimize(let windowID):
+                            _ = await StageAXBridge.setWindowMinimized(pid: pid, windowID: windowID, minimized: true)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// Where a parked window comes back to, once it is known before the window shows (for example beside the strip).
@@ -106,8 +131,10 @@ final class StageParkingEngine {
     func unpark(windowIDs: [CGWindowID], focusLeadWindow: Bool = true) async {
         guard !DemoMode.blocks("stage-manager.unpark") else { return }
         var unhiddenPIDs = Set<pid_t>()
+        var lead: ParkedWindowRecord?
 
-        for (index, windowID) in windowIDs.enumerated() {
+        // Back windows first, so each raise lands below the next and the lead ends up in front.
+        for (index, windowID) in windowIDs.enumerated().reversed() {
             guard let record = parked.removeValue(forKey: windowID) else { continue }
             switch record.kind {
             case .hiddenApp:
@@ -115,7 +142,6 @@ final class StageParkingEngine {
                    let app = NSRunningApplication(processIdentifier: record.pid) {
                     app.unhide()
                 }
-                await StageAXBridge.raiseAndFocusWindow(pid: record.pid, windowID: windowID)
 
             case .tuckedCorner:
                 _ = await StageAXBridge.setWindowPosition(
@@ -123,19 +149,28 @@ final class StageParkingEngine {
                     windowID: windowID,
                     origin: record.originalFrame.origin
                 )
-                await StageAXBridge.raiseAndFocusWindow(pid: record.pid, windowID: windowID)
 
             case .minimized:
                 _ = await StageAXBridge.setWindowMinimized(pid: record.pid, windowID: windowID, minimized: false)
-                await StageAXBridge.raiseAndFocusWindow(pid: record.pid, windowID: windowID)
             }
-
-            if focusLeadWindow && index == 0,
-               let app = NSRunningApplication(processIdentifier: record.pid) {
-                app.activate(options: [])
+            if focusLeadWindow && index == 0 {
+                lead = record
+            } else {
+                await StageAXBridge.raiseWindow(pid: record.pid, windowID: windowID)
             }
         }
+        if let lead { await focus(lead) }
         persistJournal()
+    }
+
+    /// Only the lead window comes forward and takes focus; the app's other windows stay where they are.
+    private func focus(_ lead: ParkedWindowRecord) async {
+        if await StageAXBridge.focusWindow(pid: lead.pid, windowID: lead.windowID) {
+            LogManager.shared.debug("SkyLight focus window \(lead.windowID) ok", source: "StageManager")
+        } else {
+            NSRunningApplication(processIdentifier: lead.pid)?.activate(options: [])
+            LogManager.shared.debug("SkyLight focus window \(lead.windowID) fallback", source: "StageManager")
+        }
     }
 
     /// Immediately restores every parked window on one display (used on monitor disable or unplug).
