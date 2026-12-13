@@ -173,7 +173,7 @@ final class SystemLogReaderTests: XCTestCase {
         ).first)
         XCTAssertEqual(savedSort.keyPath, \LogsRow.source)
         XCTAssertEqual(savedSort.order, .forward)
-        XCTAssertEqual(LogsPage.restored(reopened.string(forKey: "logs.page") ?? "internal"), .settings)
+        XCTAssertEqual(LogsPage.restored(reopened.string(forKey: "logs.page") ?? "internal"), .internalLogs)
         var buddhist = Calendar(identifier: .buddhist)
         buddhist.timeZone = timeZone
         let buddhistSpan = LogsPresentation.span(from: first, to: last, locale: Locale(identifier: "en_US"),
@@ -181,7 +181,7 @@ final class SystemLogReaderTests: XCTestCase {
         XCTAssertTrue(buddhistSpan.contains("2569"), buddhistSpan)
 
         XCTAssertEqual(LogsPage.restored("system"), .systemIssues)
-        XCTAssertEqual(LogsPage.restored("settings"), .settings)
+        XCTAssertEqual(LogsPage.restored("settings"), .internalLogs)
         XCTAssertEqual(LogsPage.restored("removed"), .internalLogs)
     }
 }

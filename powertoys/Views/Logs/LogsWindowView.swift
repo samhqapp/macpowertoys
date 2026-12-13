@@ -9,7 +9,11 @@ nonisolated enum LogsPage: String, CaseIterable, Identifiable, Sendable {
     case systemIssues = "system"
     case settings
 
-    static func restored(_ id: String) -> Self { Self(rawValue: id) ?? .internalLogs }
+    /// Settings is a detour, so a reopened window starts on a log page.
+    static func restored(_ id: String) -> Self {
+        let page = Self(rawValue: id) ?? .internalLogs
+        return page == .settings ? .internalLogs : page
+    }
 
     var id: String { rawValue }
     var title: String {
@@ -314,9 +318,13 @@ nonisolated enum LogsPresentation {
 
 struct LogsWindowView: View {
     @AppStorage("logs.page") private var storedPage = LogsPage.internalLogs.rawValue
+    @State private var showsSettings = false
     private var page: LogsPage {
-        get { LogsPage.restored(storedPage) }
-        nonmutating set { storedPage = newValue.rawValue }
+        get { showsSettings ? .settings : LogsPage.restored(storedPage) }
+        nonmutating set {
+            showsSettings = newValue == .settings
+            if newValue != .settings { storedPage = newValue.rawValue }
+        }
     }
     @State private var selectedLevels = Set(LogLevel.allCases)
     @State private var selectedSystemLevels = Set(SystemLogLine.Level.allCases)
