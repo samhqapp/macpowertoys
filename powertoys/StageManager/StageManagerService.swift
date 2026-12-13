@@ -893,7 +893,7 @@ final class StageManagerService {
     }
 
     private func rememberGroups() {
-        guard let records = groupRecords, !DemoMode.blocks("stage-manager.groups") else { return }
+        guard let records = groupRecords else { return }
         let updated = StageGroupMemory.updated(
             records,
             sets: displayStates.values.flatMap(\.sets),
