@@ -38,14 +38,17 @@ final class StageFlyAnimator {
                    width: max(24, rect.width), height: max(24, rect.height))
         }
         let stageRect = toLocal(stageFrame)
-        let stripRect = toLocal(StageStripLook.windowFrame(inSlot: stripSlot, windowSize: stageFrame.size, edge: edge))
         let slotRect = toLocal(stripSlot)
+        // A hovered card grows about the middle of its slot's outer edge; the copy lands on that grown spot.
+        let stripRect = Self.grown(
+            toLocal(StageStripLook.windowFrame(inSlot: stripSlot, windowSize: stageFrame.size, edge: edge)),
+            by: isHovered ? style.hoverScale : 1,
+            about: CGPoint(x: edge == .left ? slotRect.minX : slotRect.maxX, y: slotRect.midY))
         let startRect = isEnteringStrip ? stageRect : stripRect
         let endRect = isEnteringStrip ? stripRect : stageRect
 
-        // The card turns and grows about the middle of its slot's outer edge, so the copy uses that same point.
-        let anchor = CGPoint(x: edge == .left ? 0 : 1,
-                             y: stripRect.height > 0 ? (slotRect.midY - stripRect.minY) / stripRect.height : 0.5)
+        // Each card window turns about the middle of its own outer edge, so the copy uses that same point.
+        let anchor = CGPoint(x: edge == .left ? 0 : 1, y: 0.5)
         let anchoredPosition = { (rect: CGRect) in
             CGPoint(x: rect.minX + anchor.x * rect.width, y: rect.minY + anchor.y * rect.height)
         }
@@ -63,7 +66,7 @@ final class StageFlyAnimator {
         rootLayer.addSublayer(flight)
 
         let stripPose = reduceMotion ? CATransform3DIdentity
-            : stripTransform(edge: edge, isHovered: isHovered, style: style, slotSize: stripSlot.size)
+            : stripTransform(edge: edge, isHovered: isHovered, style: style, windowWidth: stripRect.width)
         // The card lowers its contrast (SwiftUI `contrast`): mid gray over the window's own shape at
         // 1 - contrast opacity gives the same colors.
         let stripDim = Float(1 - style.contrast(hovered: isHovered))
@@ -77,7 +80,8 @@ final class StageFlyAnimator {
         layer.addSublayer(dim)
         let stageShadow = (opacity: Self.stageShadowOpacity, radius: Self.stageShadowRadius, drop: Self.stageShadowDrop)
         let stripShadow = isHovered
-            ? (opacity: StageStripLook.hoverShadowOpacity, radius: StageStripLook.hoverShadowRadius, drop: StageStripLook.hoverShadowDrop)
+            ? (opacity: StageStripLook.hoverShadowOpacity, radius: StageStripLook.hoverShadowRadius * style.hoverScale,
+               drop: StageStripLook.hoverShadowDrop * style.hoverScale)
             : (opacity: StageStripLook.shadowOpacity, radius: StageStripLook.shadowRadius, drop: StageStripLook.shadowDrop)
         let (startPose, endPose) = isEnteringStrip ? (CATransform3DIdentity, stripPose) : (stripPose, CATransform3DIdentity)
         let (startShadow, endShadow) = isEnteringStrip ? (stageShadow, stripShadow) : (stripShadow, stageShadow)
@@ -92,7 +96,7 @@ final class StageFlyAnimator {
                 guard !holdsAtEnd else { return }
                 // One more frame so the strip has drawn the card before the copy goes.
                 try? await Task.sleep(for: StageStripLook.landingHandoff)
-                self?.release(flight, on: display.id)
+                self?.release(flight, on: display.id, dropsShadow: true)
             }
         }
 
@@ -199,10 +203,14 @@ final class StageFlyAnimator {
     /// Removes a landed copy; the overlay leaves the screen once nothing is flying on it.
     /// The copy fades out over the real window or card rather than vanishing, so a small difference between them
     /// (an inactive title bar turning active, a fresher picture) blends instead of swapping.
-    func release(_ layer: CALayer?, on displayID: StageDisplayID) {
+    /// `dropsShadow`: on a card the copy's shadow would stack on the card's own and linger as a dark rim.
+    func release(_ layer: CALayer?, on displayID: StageDisplayID, dropsShadow: Bool = false) {
         guard let layer else { return orderOutIfEmpty(displayID) }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        if dropsShadow {
+            for sublayer in layer.sublayers ?? [] { sublayer.shadowOpacity = 0 }
+        }
         CATransaction.setCompletionBlock { [weak self, weak layer] in
             Task { @MainActor in
                 layer?.removeFromSuperlayer()
@@ -321,13 +329,17 @@ final class StageFlyAnimator {
         sublayer.add(flyAnimation("position", from: center(from), to: center(to), reduceMotion: reduceMotion), forKey: "fillPosition")
     }
 
-    /// The card's own pose: SwiftUI's `rotation3DEffect` puts its camera at `perspective / max(width, height)`.
-    private func stripTransform(edge: StageStripEdge, isHovered: Bool, style: StageStripStyle, slotSize: CGSize) -> CATransform3D {
+    /// The card's own pose: the camera distance follows each window's width, so every far edge shrinks by the same
+    /// share whatever the window's shape.
+    private func stripTransform(edge: StageStripEdge, isHovered: Bool, style: StageStripStyle, windowWidth: CGFloat) -> CATransform3D {
         var transform = CATransform3DIdentity
-        transform.m34 = -StageStripLook.perspective / max(slotSize.width, slotSize.height)
+        transform.m34 = -StageStripLook.perspective / max(1, windowWidth)
         let degrees = style.tilt(hovered: isHovered) * (edge == .left ? 1 : -1)
-        transform = CATransform3DRotate(transform, CGFloat(degrees * .pi / 180), 0, 1, 0)
-        guard isHovered else { return transform }
-        return CATransform3DConcat(transform, CATransform3DMakeScale(style.hoverScale, style.hoverScale, 1))
+        return CATransform3DRotate(transform, CGFloat(degrees * .pi / 180), 0, 1, 0)
+    }
+
+    private static func grown(_ rect: CGRect, by scale: CGFloat, about point: CGPoint) -> CGRect {
+        CGRect(x: point.x + (rect.minX - point.x) * scale, y: point.y + (rect.minY - point.y) * scale,
+               width: rect.width * scale, height: rect.height * scale)
     }
 }
