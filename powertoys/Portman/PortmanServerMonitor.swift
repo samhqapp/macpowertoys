@@ -19,7 +19,8 @@ nonisolated protocol PortmanServerTransport: Sendable {
 nonisolated struct PortmanSSHServerTransport: PortmanServerTransport {
     static let connectTimeout = 5
     static let deadline: TimeInterval = 12
-    static let persistSeconds = 60
+    /// Shorter than the 45 s slow poll, so an idle host's master closes between samples once the panel closes.
+    static let persistSeconds = 30
     /// sun_path is 104 bytes and ssh adds a 17-byte suffix while it creates the master socket.
     static let maximumControlPathBytes = 86
 
