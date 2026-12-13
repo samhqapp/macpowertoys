@@ -125,6 +125,7 @@ final class StageManagerService {
         tileCheckTasks.removeAll()
         tearDownEventMonitors()
         axBridge.stopObserving()
+        StageWindowServerEvents.shared.stop()
         displayTracker.stopObserving()
         tearDownAllStrips()
         flyAnimator.tearDownAll()
@@ -143,6 +144,7 @@ final class StageManagerService {
         liveRefreshTask?.cancel()
         tearDownEventMonitors()
         axBridge.stopObserving()
+        StageWindowServerEvents.shared.stop()
         displayTracker.stopObserving()
         tearDownAllStrips()
         flyAnimator.tearDownAll()
@@ -339,6 +341,10 @@ final class StageManagerService {
         axBridge.startObserving { [weak self] event in
             self?.handleAXEvent(event)
         }
+        StageWindowServerEvents.shared.start { [weak self] destroyed in
+            destroyed.forEach(StageAXWindowCache.shared.remove(windowID:))
+            self?.handleWindowServerEvent()
+        }
         updateLiveRefreshTimer()
         scheduleReconcile(debounceMilliseconds: 80)
         LogManager.shared.info("Window Control started for \(config.enabledDisplayIDs.count) display(s)", source: "Window Control")
@@ -349,6 +355,7 @@ final class StageManagerService {
         let activated = nc.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             Task { @MainActor [weak self] in
+                StageWindowServerEvents.shared.wakeWaiters()
                 guard let self, let app else { return }
                 await self.handleAppActivated(app)
             }
@@ -483,6 +490,12 @@ final class StageManagerService {
         case .titleChanged:
             scheduleReconcile(debounceMilliseconds: 220)
         }
+    }
+
+    /// The window server already settled the order or the close, so there is nothing left to wait out.
+    private func handleWindowServerEvent() {
+        guard isRunning, !isPaused, !isTransitioning, !isDraggingWindow else { return }
+        scheduleReconcile(debounceMilliseconds: 0)
     }
 
     /// Crucial multi-monitor invariant: inspects AXFocusedWindow before touching any managed display.
@@ -798,6 +811,7 @@ final class StageManagerService {
         let livingIDs = Set(mapped.map(\.windowID))
         let newWindowIDs = livingIDs.subtracting(knownWindowIDs)
         knownWindowIDs = livingIDs
+        StageWindowServerEvents.shared.watch(livingIDs)
         if groupRecords == nil { groupRecords = await StageGroupStore.load() }
         let runningPIDs = Set(runningRegular.map(\.processIdentifier))
         parkingEngine.pruneClosed(livingWindowIDs: livingIDs, runningPIDs: runningPIDs)
@@ -1075,20 +1089,39 @@ final class StageManagerService {
     /// True once the window is on screen and its app frontmost; false when the limit ran out first.
     @discardableResult
     private static func waitUntilDrawn(_ windowID: CGWindowID, activeApp pid: pid_t?) async -> Bool {
-        let deadline = ContinuousClock.now + StageStripLook.landingWaitLimit
+        let start = ContinuousClock.now
+        let deadline = start + StageStripLook.landingWaitLimit
+        let events = StageWindowServerEvents.shared
         var drawn = false
+        var viaEvent = false
         while !drawn && ContinuousClock.now < deadline {
             let isActive = pid == nil || NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
             drawn = isActive ? await isOnScreen(windowID) : false
-            if !drawn { try? await Task.sleep(for: .milliseconds(16)) }
+            guard !drawn else { break }
+            if events.isOn {
+                // The app's activation can land after the window's order event, so a short tick checks again.
+                let remaining = ContinuousClock.now.duration(to: deadline)
+                viaEvent = await events.waitForOrderIn(windowID, timeout: min(remaining, eventWaitTick))
+            } else {
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+        }
+        if drawn && events.isOn {
+            let ms = Int(start.duration(to: .now) / .milliseconds(1))
+            LogManager.shared.debug("SkyLight waitUntilDrawn via \(viaEvent ? "event" : "check") at \(ms) ms",
+                                    source: "Window Control")
         }
         try? await Task.sleep(for: StageStripLook.landingHandoff)
         return drawn
     }
 
-    /// Off the main thread: this poll runs while both copies fly.
+    private static let eventWaitTick = Duration.milliseconds(50)
+
+    /// Off the main thread: this check runs while both copies fly. The window server's own answer when it has
+    /// one, else the public window list.
     @concurrent
     private nonisolated static func isOnScreen(_ windowID: CGWindowID) async -> Bool {
+        if let orderedIn = StageSkyLight.isOrderedIn(windowID) { return orderedIn }
         let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, windowID) as? [[String: Any]]
         return info?.first?[kCGWindowIsOnscreen as String] as? Bool == true
     }
