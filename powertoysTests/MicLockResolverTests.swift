@@ -22,5 +22,7 @@ final class MicLockResolverTests: XCTestCase {
         XCTAssertFalse(MicLockService.isRecentWrite(of: "usb", lastWrite: lastWrite, now: written.addingTimeInterval(2)))
         XCTAssertFalse(MicLockService.isRecentWrite(of: "internal", lastWrite: lastWrite, now: written.addingTimeInterval(0.1)))
         XCTAssertFalse(MicLockService.isRecentWrite(of: "usb", lastWrite: nil, now: written))
+        XCTAssertEqual(MicLockService.retryDelay(after: written, now: written.addingTimeInterval(0.5)), 1.5, accuracy: 0.001)
+        XCTAssertEqual(MicLockService.retryDelay(after: written, now: written.addingTimeInterval(3)), 0)
     }
 }
