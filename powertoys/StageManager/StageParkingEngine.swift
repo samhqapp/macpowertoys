@@ -158,7 +158,8 @@ final class StageParkingEngine {
         let records = Array(parked.values)
         parked.removeAll()
         var unhidden = Set<pid_t>()
-        for record in records {
+        // Our own windows quit with us, and an AX call into our own process from the main thread only times out.
+        for record in records where record.pid != ProcessInfo.processInfo.processIdentifier {
             switch record.kind {
             case .hiddenApp:
                 if unhidden.insert(record.pid).inserted {
