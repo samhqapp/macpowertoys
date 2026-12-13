@@ -44,10 +44,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         !isRunningUnitTests && userInfo?[NSApplication.launchIsDefaultUserInfoKey] as? Bool == true
     }
 
-    private static let nativeSceneToolIDs: Set<String> = [
+    private static let nativeSceneToolIDs: Set<String> = Set([
         "main", "rclone", "logs", "color-picker",
         "text-extractor", "input-devices", "mac-tweaks", "open-with",
-    ]
+    ] + AppletHooks.all.map(\.id))
 
     @MainActor
     func configureApplication(startup: @escaping @MainActor () async -> Void) {
@@ -335,7 +335,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if isFreeRulerWindowIdentifier(identifier) { return "ruler" }
         return nativeSceneToolIDs
             .filter { $0 != "main" }
-            .first { ToolActionRouter.windowIdentifier(identifier, matches: $0) }
+            .filter { ToolActionRouter.windowIdentifier(identifier, matches: $0) }
+            .max { $0.count < $1.count }
     }
 
     static func window(_ window: NSWindow, belongsTo toolID: String) -> Bool {
@@ -357,6 +358,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         windows: [NSWindow]
     ) {
         endAttachedSheet(for: activeWindow)
+        if let close = AppletHooks.find(toolID)?.closeWindows {
+            close()
+            return
+        }
         // performClose beeps on a borderless panel; its owner closes it instead.
         windows
             .filter { window($0, belongsTo: toolID) && $0.styleMask.contains(.closable) }
@@ -551,6 +556,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private func finishWebLinks() async {
         guard pendingWebLinks > 0 else { return }
         ProPackage.prepareForQuit()
+        for applet in AppletHooks.all where SettingsManager.shared.isToolEnabled(applet.id) {
+            applet.stop?()
+        }
         let deadline = ContinuousClock.now + .seconds(2)
         while pendingWebLinks > 0 && ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(50))

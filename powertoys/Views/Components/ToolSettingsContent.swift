@@ -9,6 +9,18 @@ struct ToolSettingsContent: View {
 
     @ViewBuilder
     var body: some View {
+        if !SettingsManager.shared.isToolEnabled(toolID),
+           toolID == "input-devices" || ProPackage.settingsIDs.contains(toolID) {
+            SamEmptyState("Enable this tool to change settings", systemImage: "slider.horizontal.3")
+        } else if let settings = AppletHooks.find(toolID)?.settings {
+            settings()
+        } else {
+            builtInSettings
+        }
+    }
+
+    @ViewBuilder
+    private var builtInSettings: some View {
         switch toolID {
         case "rclone": ProPackage.gate(toolID, AnyView(RcloneSettingsView()))
         case "ruler": RulerLauncherSettingsView()
@@ -16,9 +28,7 @@ struct ToolSettingsContent: View {
         case "color-picker": ColorPickerSettingsView()
         case "text-extractor": TextExtractorSettingsView()
         case "mac-tweaks": MacTweaksSettingsContent()
-        case "input-devices":
-            if SettingsManager.shared.isToolEnabled(toolID) { InputDevicesSettingsContent() }
-            else { SamEmptyState("Enable this tool to change settings", systemImage: "slider.horizontal.3") }
+        case "input-devices": InputDevicesSettingsContent()
         case "portman": ProPackage.gate(toolID, AnyView(PortmanSettingsView()))
         case "logs": LogsSettingsView()
         case "stage-manager": StageManagerSettingsView(page: WindowControlPage(rawValue: pageID) ?? .stageManager)

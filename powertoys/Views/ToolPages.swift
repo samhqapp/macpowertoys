@@ -37,7 +37,7 @@ enum ToolPages {
                                                "input-devices", "portman", "logs", "stage-manager"]
 
     private static func hasSettings(_ toolID: String) -> Bool {
-        settingsToolIDs.contains(toolID) || ProPackage.settingsView(for: toolID) != nil
+        settingsToolIDs.contains(toolID) || ProPackage.settingsIDs.contains(toolID)
     }
 }
 

@@ -46,38 +46,66 @@ nonisolated struct OpenToolRoute: Equatable, Sendable {
     }
 }
 
-enum ToolActionID: String, CaseIterable, Codable, Sendable {
-    case rulerOpen = "ruler.open"
-    case rulerSettings = "ruler.settings"
-    case awakeOpen = "awake.open"
-    case awakeToggle = "awake.toggle"
-    case awakeIndefinite = "awake.indefinite"
-    case awakeTimed = "awake.timed"
-    case awakeUntil = "awake.until"
-    case colorPickerPick = "color-picker.pick"
-    case colorPickerHistory = "color-picker.history"
-    case colorPickerCopyLast = "color-picker.copy-last"
-    case colorPickerQuick = "color-picker.quick"
-    case textExtractorCapture = "text-extractor.capture"
-    case textExtractorOpen = "text-extractor.open"
-    case portmanOpen = "portman.open"
-    case stageManagerToggle = "stage-manager.toggle"
-    case stageManagerNext = "stage-manager.next"
-    case stageManagerPrevious = "stage-manager.previous"
-    case stageWindowLeftHalf = "stage-manager.window.left-half"
-    case stageWindowRightHalf = "stage-manager.window.right-half"
-    case stageWindowTopHalf = "stage-manager.window.top-half"
-    case stageWindowBottomHalf = "stage-manager.window.bottom-half"
-    case stageWindowTopLeft = "stage-manager.window.top-left"
-    case stageWindowTopRight = "stage-manager.window.top-right"
-    case stageWindowBottomLeft = "stage-manager.window.bottom-left"
-    case stageWindowBottomRight = "stage-manager.window.bottom-right"
-    case stageWindowMaximize = "stage-manager.window.maximize"
-    case stageWindowCenter = "stage-manager.window.center"
-    case stageWindowLeft80 = "stage-manager.window.left-80"
-    case stageWindowRight80 = "stage-manager.window.right-80"
-    case stageWindowCenterHalf = "stage-manager.window.center-half"
-    case stageWindowNextDisplay = "stage-manager.window.next-display"
+/// Keep the enum-style allowlist when a build adds IDs at registration time.
+nonisolated protocol RegisteredID: RawRepresentable, CaseIterable, Hashable where RawValue: Equatable {}
+
+extension RegisteredID {
+    nonisolated init?(rawValue: RawValue) {
+        guard let match = Self.allCases.first(where: { $0.rawValue == rawValue }) else { return nil }
+        self = match
+    }
+}
+
+nonisolated struct ToolActionID: RegisteredID, Codable, Sendable {
+    let rawValue: String
+    private init(_ value: String) { rawValue = value }
+    static let rulerOpen = Self("ruler.open")
+    static let rulerSettings = Self("ruler.settings")
+    static let awakeOpen = Self("awake.open")
+    static let awakeToggle = Self("awake.toggle")
+    static let awakeIndefinite = Self("awake.indefinite")
+    static let awakeTimed = Self("awake.timed")
+    static let awakeUntil = Self("awake.until")
+    static let colorPickerPick = Self("color-picker.pick")
+    static let colorPickerHistory = Self("color-picker.history")
+    static let colorPickerCopyLast = Self("color-picker.copy-last")
+    static let colorPickerQuick = Self("color-picker.quick")
+    static let textExtractorCapture = Self("text-extractor.capture")
+    static let textExtractorOpen = Self("text-extractor.open")
+    static let portmanOpen = Self("portman.open")
+    static let stageManagerToggle = Self("stage-manager.toggle")
+    static let stageManagerNext = Self("stage-manager.next")
+    static let stageManagerPrevious = Self("stage-manager.previous")
+    static let stageWindowLeftHalf = Self("stage-manager.window.left-half")
+    static let stageWindowRightHalf = Self("stage-manager.window.right-half")
+    static let stageWindowTopHalf = Self("stage-manager.window.top-half")
+    static let stageWindowBottomHalf = Self("stage-manager.window.bottom-half")
+    static let stageWindowTopLeft = Self("stage-manager.window.top-left")
+    static let stageWindowTopRight = Self("stage-manager.window.top-right")
+    static let stageWindowBottomLeft = Self("stage-manager.window.bottom-left")
+    static let stageWindowBottomRight = Self("stage-manager.window.bottom-right")
+    static let stageWindowMaximize = Self("stage-manager.window.maximize")
+    static let stageWindowCenter = Self("stage-manager.window.center")
+    static let stageWindowLeft80 = Self("stage-manager.window.left-80")
+    static let stageWindowRight80 = Self("stage-manager.window.right-80")
+    static let stageWindowCenterHalf = Self("stage-manager.window.center-half")
+    static let stageWindowNextDisplay = Self("stage-manager.window.next-display")
+
+    static let allCases: [Self] = {
+        var ids: [Self] = [
+            .rulerOpen, .rulerSettings, .awakeOpen, .awakeToggle, .awakeIndefinite, .awakeTimed, .awakeUntil,
+            .colorPickerPick, .colorPickerHistory, .colorPickerCopyLast, .colorPickerQuick,
+            .textExtractorCapture, .textExtractorOpen, .portmanOpen, .stageManagerToggle, .stageManagerNext,
+            .stageManagerPrevious, .stageWindowLeftHalf, .stageWindowRightHalf, .stageWindowTopHalf,
+            .stageWindowBottomHalf, .stageWindowTopLeft, .stageWindowTopRight, .stageWindowBottomLeft,
+            .stageWindowBottomRight, .stageWindowMaximize, .stageWindowCenter, .stageWindowLeft80,
+            .stageWindowRight80, .stageWindowCenterHalf, .stageWindowNextDisplay
+        ]
+        #if MPT_PRO
+        ids += AppletHooks.actions.map { Self($0.id) }
+        #endif
+        return ids
+    }()
 
     var toolID: String {
         rawValue.split(separator: ".").first.map(String.init) ?? rawValue
@@ -125,6 +153,11 @@ extension ToolActionRouter {
         guard components.count == 1, let value = components.first,
               let action = ToolActionID(rawValue: value)
         else { return nil }
+        #if MPT_PRO
+        if let registered = AppletHooks.actions.first(where: { $0.id == value }), !registered.action.allowsURL {
+            return nil
+        }
+        #endif
 
         var parameters = URLComponents(url: url, resolvingAgainstBaseURL: false)?
             .queryItems?
