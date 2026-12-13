@@ -37,3 +37,14 @@ enum ProPackage {
     @MainActor static func colorPickerText(_ sample: ColorSample) -> String? { nil }
 }
 #endif
+
+extension ProPackage {
+    /// Every Pro tool, whether its code ships in Pro or is gated here (RSync UI, Portman).
+    @MainActor static func sells(_ toolID: String) -> Bool {
+        #if MPT_PRO
+        ProLicenseModel.toolIDs.contains(toolID)
+        #else
+        false
+        #endif
+    }
+}
