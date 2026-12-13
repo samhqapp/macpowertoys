@@ -405,15 +405,10 @@ private struct StageStripCard: View {
 
     private var backCount: Int { min(set.windowCount, StageStripLook.maxStackedWindows) - 1 }
 
-    /// As wide as the card's widest window reaches when hovered, never narrower than a hovered slot-wide card, so
-    /// most cards share one width and a wide window that overflows its slot still hovers and clicks.
+    /// A wide window that overflows its slot still hovers and clicks along its whole reach, up to the resize edge.
     private var hitWidth: CGFloat {
-        let reaches = (0...max(0, backCount)).map { depth in
-            StageStripLook.turnedWidth(flatWidth: fittedSize(thumbnail(depth)).width, cardWidth: cardSize.width,
-                                       hovered: true, style: style) * pow(StageStripLook.backWindowScale, CGFloat(depth))
-                + style.backShift(hovered: true) * style.hoverScale * CGFloat(depth)
-        }
-        return max(StageStripLook.visibleCardWidth(cardWidth: cardSize.width, style: style), reaches.max() ?? 0)
+        StageStripLook.cardHitWidth(flatWidths: (0...max(0, backCount)).map { fittedSize(thumbnail($0)).width },
+                                    cardWidth: cardSize.width, style: style)
     }
 
     private func fittedSize(_ image: NSImage?) -> CGSize {

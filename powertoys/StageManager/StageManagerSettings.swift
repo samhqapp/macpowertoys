@@ -131,18 +131,14 @@ nonisolated enum StageStripLook {
         CGSize(width: width, height: width * cardAspect)
     }
 
-    /// The widest window shape a card shows at the full slot height. A wider window (a 32:9 full screen) keeps its
-    /// shape and gets shorter, so its edges tilt a little flatter. 2.4 is the widest card whose hovered turn still
-    /// fits inside the strip panel at the largest card width.
-    static let maxWindowAspect: CGFloat = 2.4
-
     /// Where a window sits in its card slot: the slot's height at its own shape, on the slot's outer bottom corner.
-    /// A window wider than the slot overflows toward the screen. Fitted inside the slot instead, wide windows came out
-    /// shorter, and a shorter card tilts flatter under the shared camera (owner report, 2026-12-13).
+    /// A window wider than the slot overflows toward the screen, and the strip panel cuts off what reaches past it
+    /// (a hovered 32:9 window). Fitted to any width limit instead, wide windows came out shorter, and a shorter card
+    /// tilts flatter under the shared camera (owner, 2026-12-13: "if it overflows it overflows").
     /// AppKit coordinates, so the bottom is `minY`.
     static func windowFrame(inSlot slot: CGRect, windowSize: CGSize, edge: StageStripEdge) -> CGRect {
         guard windowSize.width > 0, windowSize.height > 0 else { return slot }
-        let scale = min(slot.height / windowSize.height, slot.height * maxWindowAspect / windowSize.width)
+        let scale = slot.height / windowSize.height
         let size = CGSize(width: windowSize.width * scale, height: windowSize.height * scale)
         return CGRect(x: edge == .left ? slot.minX : slot.maxX - size.width, y: slot.minY,
                       width: size.width, height: size.height)
@@ -162,6 +158,24 @@ nonisolated enum StageStripLook {
         return turned * (hovered ? style.hoverScale : 1)
     }
 
+    /// How far a hovered card reaches from its outer edge, front window first: back windows are smaller but shifted
+    /// inward, so on small cards they reach further. Never less than a hovered slot-wide card, so most cards share one
+    /// hover and click width.
+    static func hoveredReach(flatWidths: [CGFloat], cardWidth: CGFloat, style: StageStripStyle = .macOS) -> CGFloat {
+        let reaches = flatWidths.enumerated().map { depth, flatWidth in
+            turnedWidth(flatWidth: flatWidth, cardWidth: cardWidth, hovered: true, style: style) * pow(backWindowScale, CGFloat(depth))
+                + style.backShift(hovered: true) * style.hoverScale * CGFloat(depth)
+        }
+        return max(visibleCardWidth(cardWidth: cardWidth, style: style), reaches.max() ?? 0)
+    }
+
+    /// A card's hover and click width: its whole hovered reach, but never into the resize edge. A wider card (a 32:9
+    /// window) is cut off by the panel there anyway, and laid out past it, it would push the resize edge off the panel.
+    static func cardHitWidth(flatWidths: [CGFloat], cardWidth: CGFloat, style: StageStripStyle = .macOS) -> CGFloat {
+        min(hoveredReach(flatWidths: flatWidths, cardWidth: cardWidth, style: style),
+            stripWidth(cardWidth: cardWidth) - outerPadding - resizeHandleWidth)
+    }
+
     static func stripWidth(cardWidth: CGFloat) -> CGFloat { visibleCardWidth(cardWidth: cardWidth).rounded(.up) + stripChrome }
 
     /// Gap between the resting cards and the windows beside them.
@@ -176,8 +190,9 @@ nonisolated enum StageStripLook {
         }.max() ?? front
     }
 
-    /// The band beside the screen edge that windows keep clear of an always-shown strip. It ends at the resting
-    /// cards, not at the strip panel, which stays wide enough for a hovered card; a hovered card may float over a window.
+    /// The band beside the screen edge that windows keep clear of an always-shown strip. It ends at resting cards of
+    /// slot-wide windows, not at the strip panel, which stays wide enough for a hovered one; a hovered card may float
+    /// over a window. A resting window wider than about 2.2:1 overflows past the band, behind the windows there.
     static func windowBandWidth(cardWidth: CGFloat) -> CGFloat {
         screenInset + outerPadding + restingCardReach(cardWidth: cardWidth) + windowGap
     }
