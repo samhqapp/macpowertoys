@@ -300,10 +300,12 @@ nonisolated struct MainPanelReadings: Equatable, Sendable {
         if let percent = sample.batteryPercent {
             battery = "\(percent)"
             batteryFraction = Double(percent) / 100
-            let onPower = sample.batteryCharging == true
-            batteryCaption = onPower ? (percent >= 100 ? "Charged" : "Charging")
+            let charging = sample.batteryCharging == true
+            // On a power adapter macOS can hold the charge, such as at 80%; that read "Charging" before.
+            batteryCaption = charging ? "Charging"
+                : sample.batteryDetails?.onACPower == true ? (percent >= 100 ? "Charged" : "Not charging")
                 : sample.batteryDetails?.timeRemaining.map(Self.timeLeft) ?? "Estimating"
-            batterySymbol = onPower ? "battery.100percent.bolt"
+            batterySymbol = charging ? "battery.100percent.bolt"
                 : "battery.\([0, 25, 50, 75, 100].min { abs($0 - percent) < abs($1 - percent) } ?? 100)percent"
         }
         if let download = sample.networkDownload { (down, downUnit) = Self.rate(download) }
@@ -319,9 +321,13 @@ nonisolated struct MainPanelReadings: Equatable, Sendable {
         return "\(Int(min(max(value, 0), 100).rounded()))"
     }
 
-    /// Bytes per second as a decimal value and unit, such as `2.4` and `MB/s`.
+    /// Bytes per second as a decimal value and unit, such as `2.4` and `MB/s`. Three digits at most, such as `128`:
+    /// the upload text `128.4 KB/s` did not fit beside the Network label and was cut to `128.4 K…`.
     static func rate(_ bytesPerSecond: Double) -> (String, String) {
-        let (value, unit) = split(TrayPopoverLayout.compactDiskBytes(Int64(max(0, bytesPerSecond).rounded())))
+        let bytes = Int64(max(0, bytesPerSecond).rounded())
+        let text = TrayPopoverLayout.compactDiskBytes(bytes)
+        let (value, unit) = split((Double(split(text).0) ?? 0) >= 100
+                                  ? TrayPopoverLayout.compactDiskBytes(bytes, fractionLength: 0) : text)
         return (value, unit + "/s")
     }
 
