@@ -567,3 +567,81 @@ final class StageManagerTests: XCTestCase {
         XCTAssertNotNil(StageGroupMemory.usableFrame(CGRect(x: 1000, y: 0, width: 800, height: 600), displayFrames: [display]))
     }
 }
+
+final class StageSwitchOrderTests: XCTestCase {
+    private func parked(_ id: CGWindowID, pid: pid_t, _ kind: ParkedWindowKind) -> (CGWindowID, ParkedWindowRecord) {
+        (id, ParkedWindowRecord(windowID: id, pid: pid, bundleID: "com.example.\(pid)", displayID: "D",
+                                originalFrame: CGRect(x: 0, y: 0, width: 800, height: 600), kind: kind))
+    }
+
+    func testStripClickAlwaysFliesIn() {
+        let records = Dictionary(uniqueKeysWithValues: [parked(10, pid: 100, .hiddenApp)])
+        XCTAssertTrue(StageManagerRules.incomingFlies(showWindowIDs: [10], broughtForwardPID: nil, parked: records))
+        XCTAssertTrue(StageManagerRules.incomingFlies(showWindowIDs: [10], broughtForwardPID: nil, parked: [:]))
+    }
+
+    /// The app unhides itself on Cmd-Tab while `isHidden` can still read true: only the record decides.
+    func testCmdTabToAppWeHidNeverFliesIn() {
+        let records = Dictionary(uniqueKeysWithValues: [parked(10, pid: 100, .hiddenApp)])
+        XCTAssertFalse(StageManagerRules.incomingFlies(showWindowIDs: [10], broughtForwardPID: 100, parked: records))
+    }
+
+    func testCmdTabToSecondAppOfASetNeverFliesIn() {
+        let records = Dictionary(uniqueKeysWithValues: [parked(10, pid: 200, .hiddenApp), parked(11, pid: 100, .hiddenApp)])
+        XCTAssertFalse(StageManagerRules.incomingFlies(showWindowIDs: [10, 11], broughtForwardPID: 100, parked: records),
+                       "the brought-forward app's window is already shown even though the lead belongs to another app")
+    }
+
+    func testCmdTabToTuckedOrMinimizedWindowStillFliesIn() {
+        for kind in [ParkedWindowKind.tuckedCorner, .minimized] {
+            let records = Dictionary(uniqueKeysWithValues: [parked(10, pid: 100, kind)])
+            XCTAssertTrue(StageManagerRules.incomingFlies(showWindowIDs: [10], broughtForwardPID: 100, parked: records))
+        }
+    }
+
+    func testCmdTabToWindowNotParkedNeverFliesIn() {
+        XCTAssertFalse(StageManagerRules.incomingFlies(showWindowIDs: [10], broughtForwardPID: 100, parked: [:]))
+        XCTAssertFalse(StageManagerRules.incomingFlies(showWindowIDs: [], broughtForwardPID: nil, parked: [:]))
+    }
+
+    func testOutgoingCopyPassesBehindTheWholeShownIncomingSet() {
+        XCTAssertEqual(StageManagerRules.backmostShown([7, 9, 11], onScreen: [5, 7, 3, 9, 2]), 9)
+        XCTAssertNil(StageManagerRules.backmostShown([11], onScreen: [5, 7]), "not shown yet: the copy stays on top")
+    }
+
+    private func flightCopy() -> (flight: CALayer, copy: CALayer) {
+        let flight = CALayer(), copy = CALayer()
+        copy.shadowOpacity = 0.67
+        let fly = CABasicAnimation(keyPath: "shadowOpacity")
+        fly.fromValue = 0.38
+        fly.toValue = 0.67
+        fly.duration = StageStripLook.flyDuration
+        copy.add(fly, forKey: "stageFly")
+        flight.addSublayer(copy)
+        return (flight, copy)
+    }
+
+    /// Two equal shadows stacked read darker; the copy's must be gone once the real window's is drawn.
+    @MainActor
+    func testDroppedShadowWinsOverTheFlightAnimation() {
+        let (flight, copy) = flightCopy()
+        StageFlyAnimator().dropShadow(flight)
+        XCTAssertEqual(copy.shadowOpacity, 0)
+        XCTAssertEqual(copy.animationKeys(), ["stageFly", StageFlyAnimator.shadowOffKey],
+                       "the hold must be added after the flight so it wins for the rest of the flight")
+        let hold = copy.animation(forKey: StageFlyAnimator.shadowOffKey) as? CABasicAnimation
+        XCTAssertEqual(hold?.toValue as? Int, 0)
+        XCTAssertGreaterThanOrEqual(hold?.duration ?? 0, StageStripLook.flyDuration)
+    }
+
+    /// A released copy never fades its shadow over the real window's or the card's: it goes in the same commit.
+    @MainActor
+    func testReleaseDropsTheShadowAtOnceAndFadesOnlyTheBody() {
+        let (flight, copy) = flightCopy()
+        StageFlyAnimator().release(flight, on: "D")
+        XCTAssertEqual(copy.shadowOpacity, 0)
+        XCTAssertNotNil(copy.animation(forKey: StageFlyAnimator.shadowOffKey))
+        XCTAssertEqual(flight.opacity, 0)
+        XCTAssertNotNil(flight.animation(forKey: "release"))
+    }
+}
