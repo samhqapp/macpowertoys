@@ -168,7 +168,7 @@ struct MacTweaksSettingsContent: View {
 
 struct MacTweaksWindowView: View {
     @State private var search = ""
-    @State private var selectedPage = "dock"
+    @AppStorage("macTweaks.page") private var selectedPage = "dock"
     @State private var preferenceRevision = 0
     @State private var preferenceSelections: [String: Int] = [:]
     @State private var modifiedIdentities: Set<String> = []
