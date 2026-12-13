@@ -90,6 +90,22 @@ final class StageThumbnailStore {
         revision &+= 1
     }
 
+    /// The strip card takes the picture its window flew in with, so the card under the landing copy matches it.
+    func adopt(_ image: CGImage, for windowID: CGWindowID) {
+        let size = Self.pixelSize(for: CGSize(width: image.width, height: image.height),
+                                  maxPixelSize: CGSize(width: Self.thumbnailMaxPixelWidth, height: Self.thumbnailMaxPixelHeight),
+                                  pixelsPerPoint: 1)
+        let space = image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? CGColorSpaceCreateDeviceRGB()
+        guard let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8,
+                                      bytesPerRow: 0, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        else { return }
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(origin: .zero, size: size))
+        guard let small = context.makeImage() else { return }
+        store(NSImage(cgImage: small, size: NSSize(width: size.width / 2, height: size.height / 2)), for: windowID)
+    }
+
     func storeForTesting(_ image: NSImage, for windowID: CGWindowID) {
         store(image, for: windowID)
     }

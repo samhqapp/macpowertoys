@@ -368,4 +368,91 @@ final class StageManagerTests: XCTestCase {
         }
         XCTAssertFalse(invalidated, "Reading cached thumbnails inside SwiftUI body must never mutate observed state")
     }
+
+    // MARK: - Remembered groups
+
+    private func makeSet(_ windows: [StageWindowInfo], active: Date = Date()) -> StageSet {
+        StageSet(id: UUID(), displayID: display1, windowIDs: windows.map(\.windowID),
+                 bundleIDs: Array(NSOrderedSet(array: windows.map(\.bundleID))) as? [String] ?? [],
+                 primaryBundleID: windows[0].bundleID, primaryAppName: windows[0].appName,
+                 primaryTitle: windows[0].title, lastActiveAt: active)
+    }
+
+    private let savedMailFrame = CGRect(x: 900, y: 60, width: 700, height: 900)
+
+    private func notesMailRecord(mailWindowID: CGWindowID = 2) -> StageGroupRecord {
+        StageGroupRecord(members: [
+            StageGroupMember(windowID: 1, bundleID: "com.apple.Notes", title: "Shopping", frame: CGRect(x: 0, y: 30, width: 800, height: 900)),
+            StageGroupMember(windowID: mailWindowID, bundleID: "com.apple.mail", title: "Inbox", frame: savedMailFrame),
+        ], savedAt: Date())
+    }
+
+    func testRelaunchedAppRejoinsItsGroupAtItsSavedSpot() {
+        let notes = makeWindow(id: 1, pid: 10, bundleID: "com.apple.Notes", appName: "Notes", title: "Shopping", displayID: display1)
+        let mail = makeWindow(id: 20, pid: 30, bundleID: "com.apple.mail", appName: "Mail", title: "Inbox", displayID: display1)
+        let notesSet = makeSet([notes])
+        var state = StageDisplayState(displayID: display1, activeSetID: notesSet.id, sets: [notesSet, makeSet([mail])])
+
+        let restored = StageGroupMemory.restore(records: [notesMailRecord()], state: &state, windows: [notes, mail],
+                                                newWindowIDs: [20], groupingMode: .oneAppAtATime)
+
+        XCTAssertEqual(state.sets.count, 1)
+        XCTAssertEqual(state.sets[0].windowIDs, [1, 20], "Notes first, as saved")
+        XCTAssertEqual(state.activeSetID, state.sets[0].id, "The group stays on stage")
+        XCTAssertEqual(restored.frames, [20: savedMailFrame])
+    }
+
+    func testGroupSplitWhileBothAppsStayOpenIsNotForcedBack() {
+        let notes = makeWindow(id: 1, pid: 10, bundleID: "com.apple.Notes", appName: "Notes", title: "Shopping", displayID: display1)
+        let mail = makeWindow(id: 2, pid: 30, bundleID: "com.apple.mail", appName: "Mail", title: "Inbox", displayID: display1)
+        var state = StageDisplayState(displayID: display1, sets: [makeSet([notes]), makeSet([mail])])
+
+        let restored = StageGroupMemory.restore(records: [notesMailRecord()], state: &state, windows: [notes, mail],
+                                                newWindowIDs: [], groupingMode: .oneAppAtATime)
+        XCTAssertEqual(state.sets.count, 2)
+        XCTAssertTrue(restored.mergedSetIDs.isEmpty)
+
+        let records = StageGroupMemory.updated([notesMailRecord()], sets: state.sets, windows: [notes, mail], savedFrame: \.frame)
+        XCTAssertTrue(records.isEmpty, "A group the user split is forgotten")
+    }
+
+    func testMacPowerToysRelaunchRegroupsWithoutMovingWindows() {
+        let notes = makeWindow(id: 1, pid: 10, bundleID: "com.apple.Notes", appName: "Notes", title: "Shopping", displayID: display1)
+        let mail = makeWindow(id: 2, pid: 30, bundleID: "com.apple.mail", appName: "Mail", title: "Renamed", displayID: display1)
+        var state = StageDisplayState(displayID: display1, sets: [makeSet([notes]), makeSet([mail])])
+
+        let restored = StageGroupMemory.restore(records: [notesMailRecord()], state: &state, windows: [notes, mail],
+                                                newWindowIDs: [1, 2], groupingMode: .oneAppAtATime)
+        XCTAssertEqual(state.sets.map(\.windowIDs), [[1, 2]])
+        XCTAssertTrue(restored.frames.isEmpty, "Windows that never closed stay where the user has them")
+    }
+
+    func testGroupRecordWaitsForClosedAppAndIsReplacedByLiveGroup() {
+        let notes = makeWindow(id: 1, pid: 10, bundleID: "com.apple.Notes", appName: "Notes", title: "Shopping", displayID: display1)
+        let kept = StageGroupMemory.updated([notesMailRecord()], sets: [makeSet([notes])], windows: [notes], savedFrame: \.frame)
+        XCTAssertEqual(kept.map(\.members), [notesMailRecord().members], "Mail is closed; the group waits for it")
+
+        let mail = makeWindow(id: 20, pid: 30, bundleID: "com.apple.mail", appName: "Mail", title: "Inbox", frame: savedMailFrame, displayID: display1)
+        let live = StageGroupMemory.updated([notesMailRecord()], sets: [makeSet([notes, mail])], windows: [notes, mail], savedFrame: \.frame)
+        XCTAssertEqual(live.count, 1)
+        XCTAssertEqual(live[0].members.map(\.windowID), [1, 20])
+
+        let stale = StageGroupRecord(members: notesMailRecord().members, savedAt: Date().addingTimeInterval(-StageGroupMemory.maxAge - 1))
+        XCTAssertTrue(StageGroupMemory.updated([stale], sets: [], windows: [], savedFrame: \.frame).isEmpty)
+    }
+
+    func testDuplicateTitlesPairEachWindowOnce() {
+        let record = StageGroupRecord(members: [
+            StageGroupMember(windowID: 7, bundleID: "com.apple.Terminal", title: "zsh", frame: .zero),
+            StageGroupMember(windowID: 8, bundleID: "com.apple.Terminal", title: "zsh", frame: .zero),
+        ], savedAt: Date())
+        let windows = [40, 41].map { makeWindow(id: $0, pid: 5, bundleID: "com.apple.Terminal", appName: "Terminal", title: "zsh", displayID: display1) }
+        XCTAssertEqual(Set(StageGroupMemory.match(record, windows: windows).values), [40, 41])
+    }
+
+    func testSavedSpotOffEveryDisplayIsSkipped() {
+        let display = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        XCTAssertNil(StageGroupMemory.usableFrame(CGRect(x: 3000, y: 0, width: 800, height: 600), displayFrames: [display]))
+        XCTAssertNotNil(StageGroupMemory.usableFrame(CGRect(x: 1000, y: 0, width: 800, height: 600), displayFrames: [display]))
+    }
 }
