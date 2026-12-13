@@ -147,8 +147,8 @@ final class TrayPopoverLayoutTests: XCTestCase {
             (.home, .dark, "Home — Dark"),
             (.cloudSync, .dark, "RSync UI — Dark"),
             (.cloudSync, .light, "RSync UI — Light"),
-            (.inputDevices, .dark, "Input Devices — Dark"),
-            (.inputDevices, .light, "Input Devices — Light"),
+            (.inputDevices, .dark, "Input Control — Dark"),
+            (.inputDevices, .light, "Input Control — Light"),
         ] {
             let attachment = XCTAttachment(image: try render(tab: tab, colorScheme: scheme))
             attachment.name = "Menu Bar — \(name)"

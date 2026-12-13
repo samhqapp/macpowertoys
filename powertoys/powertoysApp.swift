@@ -221,7 +221,7 @@ struct MacPowerToysApp: App {
         .handlesExternalEvents(matching: [])
         .restorationBehavior(.disabled)
 
-        Window("Input Devices", id: "input-devices") {
+        Window("Input Control", id: "input-devices") {
             Self.windowContent(id: "input-devices")
         }
         .defaultSize(SamWindowCanvas.macTweaks.size)

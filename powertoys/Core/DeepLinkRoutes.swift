@@ -105,7 +105,9 @@ extension ToolActionRouter {
         "cloudsync": "rclone",
         "rsync": "rclone",
         "settings": "main",
-        "home": "main"
+        "home": "main",
+        "window-control": "stage-manager",
+        "input-control": "input-devices"
     ]
 
     static func resolvedWindowID(_ toolID: String) -> String {
