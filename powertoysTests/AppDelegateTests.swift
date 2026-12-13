@@ -271,6 +271,20 @@ final class AppDelegateTests: XCTestCase {
     }
 
     @MainActor
+    func testDisablingAToolClosesOnlyItsOpenWindows() {
+        let toolWindow = CloseTrackingWindow(identifier: "logs")
+        let toolPanel = CloseTrackingWindow(identifier: "logs-panel", styleMask: .borderless)
+        let otherWindow = CloseTrackingWindow(identifier: "color-picker")
+        defer { [toolWindow, toolPanel, otherWindow].forEach { $0.close() } }
+
+        AppDelegate.closeAllToolWindows("logs")
+
+        XCTAssertEqual(toolWindow.performCloseCount, 1)
+        XCTAssertEqual(toolPanel.performCloseCount, 0)
+        XCTAssertEqual(otherWindow.performCloseCount, 0)
+    }
+
+    @MainActor
     func testQuitCommandClosesEveryRulerInTheToolScope() {
         let appDelegate = AppDelegate()
         let layout = RulerLayoutState(
@@ -615,10 +629,10 @@ final class AppDelegateTests: XCTestCase {
 private final class CloseTrackingWindow: NSWindow {
     private(set) var performCloseCount = 0
 
-    convenience init(identifier: String) {
+    convenience init(identifier: String, styleMask: NSWindow.StyleMask = [.titled, .closable]) {
         self.init(
             contentRect: NSRect(x: 0, y: 0, width: 320, height: 240),
-            styleMask: [.titled, .closable],
+            styleMask: styleMask,
             backing: .buffered,
             defer: false
         )

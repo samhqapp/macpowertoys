@@ -47,6 +47,12 @@ final class ToolOpenRoutingTests: XCTestCase {
         XCTAssertEqual(ToolActionRouter.openTarget(for: "some-plugin", isEnabled: enabled), .marketplace("some-plugin"))
     }
 
+    /// Tool windows link to the main window tool page for settings, so no window shows a second copy.
+    func testToolWindowSettingsOpenTheMainWindowPage() {
+        XCTAssertEqual(ToolActionRouter.mainPageSettingsToolIDs.intersection(ToolActionRouter.windowIDs),
+                       ToolActionRouter.windowIDs.subtracting(["main", "mac-tweaks"]))
+    }
+
     func testDisabledToolsOpenNothingButMainStillOpens() {
         for tool in ToolRegistry.builtInTools {
             XCTAssertEqual(ToolActionRouter.openTarget(for: tool.id, isEnabled: { _ in false }), .ignored, tool.id)

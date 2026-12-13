@@ -12,7 +12,6 @@ enum RSyncContent: Hashable {
     case browse(RcloneRemote)
     case activity
     case devSync
-    case settings
 }
 
 struct RcloneWindowView: View {
@@ -41,7 +40,7 @@ struct RcloneWindowView: View {
         .buttonStyle(SamLinearButtonStyle(.soft))
         .background(WindowAccessor(identifier: "rclone"))
         .focusedSceneValue(\.appNewTransfer, manager.isPresentingNewTransfer || showAddRemote || manager.isShuttingDown ? nil : { manager.isPresentingNewTransfer = true })
-        .focusedSceneValue(\.appOpenSettings, manager.isPresentingNewTransfer || showAddRemote || manager.isShuttingDown ? nil : { content = .settings })
+        .focusedSceneValue(\.appOpenSettings, manager.isPresentingNewTransfer || showAddRemote || manager.isShuttingDown ? nil : { ToolActionRouter.shared.openMainPage(toolID: "rclone") })
         .sheet(isPresented: $manager.isPresentingNewTransfer) {
             NewTransferSheet()
                 .environment(manager)
@@ -66,7 +65,6 @@ struct RcloneWindowView: View {
             case .transfers: lastContent = "transfers"
             case .activity: lastContent = "activity"
             case .devSync: lastContent = "devSync"
-            case .settings: lastContent = "settings"
             case .browse: lastContent = "transfers"
             }
         }
@@ -83,7 +81,6 @@ struct RcloneWindowView: View {
         switch lastContent {
         case "activity": content = .activity
         case "devSync": content = .devSync
-        case "settings": content = .settings
         default: content = .transfers
         }
     }
@@ -97,7 +94,6 @@ struct RcloneWindowView: View {
         switch page {
         case "activity": content = .activity
         case "dev-sync": content = .devSync
-        case "settings": content = .settings
         case "new-transfer": manager.isPresentingNewTransfer = true
         default:
             guard page.hasPrefix("remote/") else { return }
@@ -114,7 +110,6 @@ struct RcloneWindowView: View {
         case .browse(let remote): remote.displayName
         case .activity: "Activity"
         case .devSync: DevSyncPage.title(for: .shared)
-        case .settings: "Settings"
         }
     }
 
@@ -152,8 +147,6 @@ struct RcloneWindowView: View {
             ActivityView()
         case .devSync:
             DevSyncPage()
-        case .settings:
-            RcloneSettingsPage()
         }
     }
 }

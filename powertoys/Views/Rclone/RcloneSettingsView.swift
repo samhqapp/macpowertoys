@@ -53,8 +53,6 @@ struct RcloneSettingsView: View {
             SamLinearAppletRow("Animate menu bar icon", detail: "Briefly, when a transfer starts.", systemImage: "sparkles") {
                 Toggle("Animate menu bar icon", isOn: $animatedIcon).labelsHidden().toggleStyle(SamLinearSwitchStyle())
             }
-            SamLinearAppletRow("Retry interrupted transfers", value: "On", systemImage: "arrow.clockwise")
-                .help("Always on; unfinished transfers resume.")
         }
     }
 
