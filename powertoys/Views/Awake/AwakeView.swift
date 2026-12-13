@@ -21,10 +21,10 @@ enum SleepTimerPreset: Hashable, CaseIterable {
 
     var title: String {
         switch self {
-        case .quarterHour: "15m"
-        case .halfHour: "30m"
-        case .oneHour: "1h"
-        case .twoHours: "2h"
+        case .quarterHour: "15 min"
+        case .halfHour: "30 min"
+        case .oneHour: "1 h"
+        case .twoHours: "2 h"
         case .custom: "Custom"
         }
     }
@@ -140,7 +140,7 @@ struct AwakeSettingsView: View {
         .buttonStyle(SamLinearButtonStyle(.soft))
         .transformEnvironment(\.samLinearControlLook) { if $0 == nil { $0 = .quietRaised } }
         .onAppear {
-            let seconds = max(60, Int(service.configuration.intervalSeconds))
+            let seconds = AwakeService.pickerSeconds(service.configuration.intervalSeconds)
             hours = min(168, seconds / 3600)
             minutes = (seconds / 60) % 60
             expiration = service.configuration.expiresAt ?? Date().addingTimeInterval(3600)
