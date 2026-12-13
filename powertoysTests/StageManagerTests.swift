@@ -433,15 +433,29 @@ final class StageManagerTests: XCTestCase {
         } onChange: {
             redrawn = true
         }
-        service.resizeStrip(cardWidth: service.stripCardWidth + 7.5, commit: false)
+        // Step toward the middle of the range, so a saved width at either limit cannot clamp the drag to no change.
+        let step: CGFloat = service.stripCardWidth + 7.5 <= StageStripLook.cardWidthRange.upperBound ? 7.5 : -7.5
+        service.resizeStrip(cardWidth: service.stripCardWidth + step, commit: false)
         XCTAssertTrue(redrawn, "the strip view must see the live width, or its cards resize in steps")
     }
 
     func testFarEdgeIsElevenPercentShorterLikeApple() {
         let width: CGFloat = 300
-        let turn = StageFlyAnimator.stripTransform(edge: .left, isHovered: false, style: StageStripStyle(), windowWidth: width)
+        let turn = StageFlyAnimator.stripTransform(edge: .left, isHovered: false, style: StageStripStyle(), slotWidth: width)
         let w = width * turn.m14 + turn.m44
-        XCTAssertEqual(1 / w, 0.886, accuracy: 0.01, "the far edge must shrink like Apple's (310 of 350 px)")
+        XCTAssertEqual(1 / w, 0.886, accuracy: 0.01, "a slot-wide window's far edge must shrink like Apple's (310 of 350 px)")
+    }
+
+    func testSameHeightCardsShareOneEdgeAngle() {
+        let slot: CGFloat = 152, height: CGFloat = 100
+        let turn = StageFlyAnimator.stripTransform(edge: .left, isHovered: false, style: StageStripStyle(), slotWidth: slot)
+        // Slope of the top edge from the near (anchored) edge to the far edge, after the perspective divide.
+        func topSlope(width: CGFloat) -> CGFloat {
+            let w = width * turn.m14 + turn.m44
+            return (height / 2) * (1 - 1 / w) / (width * turn.m11 / w)
+        }
+        XCTAssertEqual(topSlope(width: 132), topSlope(width: 120), accuracy: 0.0005,
+                       "a narrow window must not tilt steeper than a wide one of the same height")
     }
 
     func testShadowFollowsTheWindowCorner() throws {
