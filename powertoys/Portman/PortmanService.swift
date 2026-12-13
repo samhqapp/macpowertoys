@@ -321,6 +321,16 @@ nonisolated enum PortmanScanner {
         return String(decoding: data, as: UTF8.self)
     }
 
+    /// ps etime ("[[dd-]hh:]mm:ss") in the Forward host wording ("5 d"); text it cannot read stays as is.
+    static func uptimeText(elapsed: String) -> String {
+        let dayParts = elapsed.split(separator: "-", omittingEmptySubsequences: false)
+        let clockParts = dayParts.last?.split(separator: ":", omittingEmptySubsequences: false) ?? []
+        let clock = clockParts.compactMap { Int($0) }
+        guard dayParts.count <= 2, (2...3).contains(clockParts.count), clock.count == clockParts.count,
+              let days = dayParts.count == 2 ? Int(dayParts[0]) : 0 else { return elapsed }
+        return PortmanServerSample.duration(TimeInterval(days * 86_400 + clock.reduce(0) { $0 * 60 + $1 }))
+    }
+
     static func parseLocal(
         _ lsof: String, _ ps: String,
         identities: [Int32: (UInt64, UInt32)] = [:],
@@ -332,7 +342,7 @@ nonisolated enum PortmanScanner {
             let fields = line.split(maxSplits: 4, whereSeparator: \.isWhitespace)
             guard fields.count == 5, let pid = Int32(fields[0]),
                   let rss = Int64(fields[1]), let cpu = Double(fields[2]) else { continue }
-            details[pid] = (rss * 1024, cpu, String(fields[3]), String(fields[4]))
+            details[pid] = (rss * 1024, cpu, uptimeText(elapsed: String(fields[3])), String(fields[4]))
         }
         var pid: Int32?
         var command = ""
@@ -715,11 +725,16 @@ nonisolated enum PortmanScanner {
             .contains { $0.first == "n" && $0.hasSuffix(":\(localPort)") }
     }
 
+    /// lsof prints its error text ("cwd|rtd info error: …") in the n field when it cannot read the folder.
+    static func workingFolder(lsofOutput output: String) -> String? {
+        guard let line = output.split(whereSeparator: \.isNewline).first(where: { $0.first == "n" }) else { return nil }
+        let folder = String(line.dropFirst())
+        return folder.hasPrefix("/") ? folder : nil
+    }
+
     static func metadata(pid: Int32) -> PortmanMetadata? {
         guard let output = try? run("/usr/sbin/lsof", ["-a", "-p", String(pid), "-d", "cwd", "-Fn"]),
-              let folder = output.split(whereSeparator: \.isNewline)
-                .first(where: { $0.first == "n" }).map({ String($0.dropFirst()) }),
-              !folder.isEmpty else { return nil }
+              let folder = workingFolder(lsofOutput: output) else { return nil }
         let project = (try? run("/usr/bin/git", ["-C", folder, "rev-parse", "--show-toplevel"]))?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let branch = (try? run("/usr/bin/git", ["-C", folder, "branch", "--show-current"]))?

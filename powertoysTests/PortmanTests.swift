@@ -163,6 +163,18 @@ final class PortmanTests: XCTestCase {
         XCTAssertEqual(ports[0].memoryBytes, 1_048_576)
         XCTAssertEqual(ports[0].cpuPercent, 1.5)
         XCTAssertEqual(ports[2].command, "python3")
+        XCTAssertEqual(ports.map(\.uptime), ["7 min", "7 min", "1 min"])
+    }
+
+    func testElapsedTimeAndWorkingFolderParsing() {
+        XCTAssertEqual(PortmanScanner.uptimeText(elapsed: "05-18:37:42"), "5 d")
+        XCTAssertEqual(PortmanScanner.uptimeText(elapsed: "01:02:03"), "1 h")
+        XCTAssertEqual(PortmanScanner.uptimeText(elapsed: "07:12"), "7 min")
+        XCTAssertEqual(PortmanScanner.uptimeText(elapsed: "1m"), "1m")
+        XCTAssertEqual(PortmanScanner.workingFolder(lsofOutput: "p42\nfcwd\nn/Users/me/app\n"), "/Users/me/app")
+        XCTAssertNil(PortmanScanner.workingFolder(
+            lsofOutput: "p42\nfcwd\nncwd|rtd info error: No such file or directory\n"))
+        XCTAssertNil(PortmanScanner.workingFolder(lsofOutput: "p42\nfcwd\n"))
     }
 
     func testOverviewPresentationSortsAndAggregatesAwayFromViewRendering() {
