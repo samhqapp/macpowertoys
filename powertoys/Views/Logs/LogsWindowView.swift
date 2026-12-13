@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import SamUI
 import OSLog
 import SwiftUI
@@ -111,6 +112,7 @@ final class SystemLogReader {
     }
 
     nonisolated static let childFlag = "--read-system-log"
+    nonisolated static let childDeadline: TimeInterval = 30
 
     /// Every in-process OSLogStore read keeps about 15 MB for good (macOS 27.2), so the app reads in a short-lived
     /// copy of its own binary and the memory goes back when that copy exits.
@@ -124,13 +126,30 @@ final class SystemLogReader {
         child.standardOutput = output
         child.standardError = FileHandle.nullDevice
         try child.run()
-        let data = try output.fileHandleForReading.readToEnd() ?? Data()
-        child.waitUntilExit()
+        let deadline = Date().addingTimeInterval(childDeadline)
+        let captured = PipeCapture()
+        let reader = DispatchGroup()
+        let handle = output.fileHandleForReading
+        DispatchQueue.global(qos: .utility).async(group: reader) {
+            captured.read(handle, maximumBytes: .max, process: child, deadline: deadline.addingTimeInterval(4))
+        }
+        while child.isRunning, !Task.isCancelled, Date() < deadline { usleep(20_000) }
+        let finished = !child.isRunning
+        if !finished {
+            child.terminate()
+            let killDeadline = Date().addingTimeInterval(2)
+            while child.isRunning, Date() < killDeadline { usleep(20_000) }
+            if child.isRunning { Darwin.kill(child.processIdentifier, SIGKILL) }
+        }
+        reader.wait()
         try Task.checkCancellation()
+        guard finished else {
+            throw CocoaError(.fileReadUnknown, userInfo: [NSLocalizedDescriptionKey: "Reading the system log took too long."])
+        }
         guard child.terminationStatus == 0 else {
             throw CocoaError(.fileReadUnknown, userInfo: [NSLocalizedDescriptionKey: "Could not read the system log."])
         }
-        return try JSONDecoder().decode([SystemLogLine].self, from: data)
+        return try JSONDecoder().decode([SystemLogLine].self, from: captured.data)
     }
 
     /// The child side of `readEntriesInChild`: prints the entries as JSON and exits before the app starts.
