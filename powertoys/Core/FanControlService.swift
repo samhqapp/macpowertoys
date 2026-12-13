@@ -505,10 +505,19 @@ final class FanControlService {
     var canInstallHelper: Bool { FanHelperService.shared.canInstall }
     var isUnsupportedBuild: Bool { FanHelperService.shared.status == .unsupported }
 
-    /// Tries the last chosen mode again. It asks for the password only when the helper is missing or older.
+    /// Tries the last chosen mode again. It asks for the password only when the helper is missing or older. While the
+    /// fans are read only, it checks the helper and the fans again instead, since a selection would do nothing.
     func retry() {
         errorMessage = nil
-        select(lastRequested ?? .auto)
+        let preset = lastRequested ?? .auto
+        if hasNoFans || FanControlPresentation.canSelect(preset, canControl: canControl,
+                                                         canRestoreAutomatic: canRestoreAutomatic, isChanging: isChanging) {
+            return select(preset)
+        }
+        Task {
+            await FanHelperService.shared.refresh()
+            await refresh()
+        }
     }
 
     func start(owner: String) {
