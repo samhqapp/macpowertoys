@@ -94,6 +94,14 @@ final class StageParkingEngine {
         persistJournal()
     }
 
+    /// Where a parked window comes back to, once it is known before the window shows (for example beside the strip).
+    func retarget(_ windowID: CGWindowID, to frame: CGRect) {
+        guard let record = parked[windowID], record.originalFrame != frame else { return }
+        parked[windowID] = ParkedWindowRecord(windowID: record.windowID, pid: record.pid, bundleID: record.bundleID,
+                                              displayID: record.displayID, originalFrame: frame, kind: record.kind)
+        persistJournal()
+    }
+
     /// Restores specific windows back onto stage and brings the lead window to front.
     func unpark(windowIDs: [CGWindowID], focusLeadWindow: Bool = true) async {
         guard !DemoMode.blocks("stage-manager.unpark") else { return }

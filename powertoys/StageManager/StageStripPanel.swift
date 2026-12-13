@@ -91,6 +91,8 @@ final class StageStripController {
                 .samFocusPolicy()
             )
             let host = NSHostingView(rootView: root)
+            // Turned cards are wider flat than the strip; their size must never push back on the panel's frame.
+            host.sizingOptions = []
             host.frame = CGRect(origin: .zero, size: targetFrame.size)
             host.autoresizingMask = [.width, .height]
             newPanel.contentView = host
@@ -306,7 +308,8 @@ private struct StageStripResizeHandle: View {
                         let start = dragStart ?? (mouseX, service.stripCardWidth)
                         dragStart = start
                         let delta = (mouseX - start.mouseX) * (edge == .left ? 1 : -1)
-                        service.resizeStrip(cardWidth: start.width + delta, commit: false)
+                        service.resizeStrip(cardWidth: start.width + delta * StageStripLook.cardWidthPerStripPoint(),
+                                            commit: false)
                     }
                     .onEnded { _ in
                         dragStart = nil
