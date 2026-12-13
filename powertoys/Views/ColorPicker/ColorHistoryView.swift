@@ -287,16 +287,17 @@ struct ColorHistoryView: View {
             actions.append(SamLinearAction("Export \(name) as CSS", systemImage: "square.and.arrow.up", id: "export",
                                                action: { exportProject(project) }))
         }
-        return SamLinearAppletListRow(name, metadata: count.formatted(), actions: actions) {
-            Image(systemName: selected ? "checkmark" : "folder")
-                .font(.system(size: SamLinearMetrics.body))
-                .foregroundStyle(selected ? SamLinearColor.ink : SamLinearColor.appletSecondary)
-                .frame(width: SamLinearMetrics.appletSwatch)
+        return Button { selectProject(id) } label: {
+            SamLinearAppletListRow(name, metadata: count.formatted(), actions: actions) {
+                Image(systemName: selected ? "checkmark" : "folder")
+                    .font(.system(size: SamLinearMetrics.body))
+                    .foregroundStyle(selected ? SamLinearColor.ink : SamLinearColor.appletSecondary)
+                    .frame(width: SamLinearMetrics.appletSwatch)
+            }
         }
-        .contentShape(Rectangle())
-        .onTapGesture { selectProject(id) }
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction { selectProject(id) }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityValue("\(count) saved colors")
         .contextMenu {
             SamNativeMenuItem("Use project", systemImage: "folder", picked: selected) { selectProject(id) }
