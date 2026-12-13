@@ -259,7 +259,9 @@ private struct StageStripView: View {
         .onChange(of: recentSets.map(\.id)) { _, ids in
             if let hovered = hoveredSetID, !ids.contains(hovered) { hoveredSetID = nil }
         }
-        .animation(SamMotion.reducesMotion ? nil : .spring(duration: StageStripLook.reorderDuration, bounce: 0),
+        // A switch swaps two cards in place under the flying copies; only a set opening or closing slides the list.
+        .animation(SamMotion.reducesMotion || service.isTransitioning
+                   ? nil : .spring(duration: StageStripLook.reorderDuration, bounce: 0),
                    value: recentSets.map(\.id))
     }
 
@@ -271,7 +273,8 @@ private struct StageStripView: View {
                     cardSize: size,
                     edge: edge,
                     thumbnails: service.thumbnails,
-                    isHovered: hoveredSetID == set.id,
+                    // The copy lands in the plain pose; a card grown under a resting pointer would pop.
+                    isHovered: hoveredSetID == set.id && service.landingSetID != set.id,
                     isLanding: service.landingSetID == set.id,
                     style: service.config.stripStyle,
                     onActivate: {
@@ -369,7 +372,8 @@ private struct StageStripCard: View {
     }
 
     var body: some View {
-        ZStack(alignment: edge == .left ? .bottomLeading : .bottomTrailing) {
+        StageSwitchMeter.cardDraws += 1
+        return ZStack(alignment: edge == .left ? .bottomLeading : .bottomTrailing) {
             windowStack
                 .contrast(style.contrast(hovered: isHovered))
                 .shadow(color: .black.opacity(Double(isHovered ? StageStripLook.hoverShadowOpacity : StageStripLook.shadowOpacity)),
