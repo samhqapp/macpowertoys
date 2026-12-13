@@ -224,6 +224,7 @@ final class StageManagerService {
                 cfg.pinnedBundleIDs.append(bundleID)
             }
         }
+        unparkWindows(ofBundleID: bundleID)
     }
 
     func unpinBundleID(_ bundleID: String) {
@@ -240,6 +241,14 @@ final class StageManagerService {
                 cfg.excludedBundleIDs.append(bundleID)
             }
         }
+        unparkWindows(ofBundleID: bundleID)
+    }
+
+    /// A pinned or excluded app leaves the strip, so its parked windows come back instead of staying tucked away.
+    private func unparkWindows(ofBundleID bundleID: String) {
+        let ids = parkingEngine.parked.values.filter { $0.bundleID == bundleID }.map(\.windowID)
+        guard !ids.isEmpty else { return }
+        Task { await parkingEngine.unpark(windowIDs: ids, focusLeadWindow: false) }
     }
 
     func unexcludeBundleID(_ bundleID: String) {
