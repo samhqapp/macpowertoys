@@ -25,8 +25,7 @@ struct ToolSettingsContent: View {
     }
 }
 
-/// Ruler defaults inline on the tool page. Reads and writes the FreeRuler `prefs`, so the Defaults window and
-/// this page stay in step through KVO and UserDefaults.
+/// The one place for Ruler settings. Each change saves the FreeRuler `prefs` and updates every open ruler.
 struct RulerLauncherSettingsView: View {
     @State private var settings = SettingsManager.shared
     @State private var revision = 0
@@ -34,10 +33,10 @@ struct RulerLauncherSettingsView: View {
     var body: some View {
         let _ = revision
         VStack(alignment: .leading, spacing: SamLinearEditorialMetrics.blockGap) {
-            SamLinearAppletSection("Defaults for new rulers") {
+            SamLinearAppletSection("Ruler") {
                 SamLinearAppletRow("Unit", systemImage: "ruler") {
                     SamLinearSegmented(choices: [(Unit.pixels, "px"), (.millimeters, "mm"), (.inches, "in")],
-                                           selection: binding(\.unit), accessibilityLabel: "Unit")
+                                           selection: binding(\.unit, ruler: \.unit), accessibilityLabel: "Unit")
                 }
                 SamLinearAppletRow("Dimensions", systemImage: "arrow.up.left.and.arrow.down.right") {
                     HStack(spacing: 6) {
@@ -46,26 +45,19 @@ struct RulerLauncherSettingsView: View {
                         SamStepperField("Height", value: length(horizontal: false), in: 1...10000)
                     }
                 }
-                SamLinearAppletRow("Ruler color", systemImage: "paintpalette") { SamLinearColorWell("Ruler color", color: binding(\.rulerColor)) }
-                SamLinearAppletSliderRow("Foreground opacity", value: percent(\.foregroundOpacity), in: 0.05...1, systemImage: "circle.lefthalf.filled")
-                SamLinearAppletSliderRow("Background opacity", value: percent(\.backgroundOpacity), in: 0.05...1, systemImage: "square.lefthalf.filled")
-                SamLinearAppletSliderRow("Border opacity", value: percent(\.borderOpacity), systemImage: "square.dashed")
+                SamLinearAppletRow("Ruler color", systemImage: "paintpalette") {
+                    SamLinearColorWell("Ruler color", color: binding(\.rulerColor, ruler: \.rulerColor))
+                }
+                SamLinearAppletSliderRow("Foreground opacity", value: percent(\.foregroundOpacity, ruler: \.foregroundOpacity), in: 0.05...1, systemImage: "circle.lefthalf.filled")
+                SamLinearAppletSliderRow("Background opacity", value: percent(\.backgroundOpacity, ruler: \.backgroundOpacity), in: 0.05...1, systemImage: "square.lefthalf.filled")
+                SamLinearAppletSliderRow("Border opacity", value: percent(\.borderOpacity, ruler: \.borderOpacity), systemImage: "square.dashed")
             }
             SamLinearAppletSection("Behavior") {
                 toggleRow("Float ruler above other applications", \.floatRulers, glyph: "square.stack.3d.up")
                 toggleRow("Show ruler shadow", \.rulerShadow, glyph: "shadow")
-                toggleRow("Move both wings together", \.groupRulers, glyph: "link")
+                toggleRow("Drag touching rulers together", \.groupRulers, glyph: "link")
             }
-            SamLinearAppletGroup {
-                SamLinearAppletRow("Settings for the active rulers", detail: "Each ruler keeps its own color, size, and opacity.",
-                                       systemImage: "rectangle.on.rectangle") {
-                    Button("Open Ruler Settings") {
-                        ToolActionRouter.shared.execute(ToolActionRequest(action: .rulerSettings))
-                    }
-                    .buttonStyle(SamLinearButtonStyle(.raised))
-                }
-            }
-            Button("Reset to Factory Defaults", role: .destructive) { prefs.resetRulerDefaultsToFactoryDefaults() }
+            Button("Reset to Factory Defaults", role: .destructive) { resetToFactoryDefaults() }
                 .buttonStyle(SamLinearButtonStyle(.resetBlock))
         }
         .transformEnvironment(\.samLinearControlLook) { if $0 == nil { $0 = .quietRaised } }
@@ -79,16 +71,23 @@ struct RulerLauncherSettingsView: View {
         }
     }
 
-    private func binding<Value>(_ key: ReferenceWritableKeyPath<Prefs, Value>) -> Binding<Value> {
-        Binding(get: { prefs[keyPath: key] }, set: { prefs[keyPath: key] = $0; revision &+= 1 })
+    /// `ruler` is the same value on each open ruler; nil for settings only the defaults hold.
+    private func binding<Value>(_ key: ReferenceWritableKeyPath<Prefs, Value>,
+                                ruler: WritableKeyPath<RulerSettings, Value>? = nil) -> Binding<Value> {
+        Binding(get: { prefs[keyPath: key] }, set: { value in
+            prefs[keyPath: key] = value
+            // Read back: Prefs normalizes some values (the color) as they are written.
+            if let ruler { AppDelegate.current?.updateOpenRulers { $0[keyPath: ruler] = prefs[keyPath: key] } }
+            revision &+= 1
+        })
     }
 
-    private func percent(_ key: ReferenceWritableKeyPath<Prefs, Int>) -> Binding<Double> {
-        Binding(get: { Double(prefs[keyPath: key]) / 100 },
-                set: { prefs[keyPath: key] = Int(($0 * 100).rounded()); revision &+= 1 })
+    private func percent(_ key: ReferenceWritableKeyPath<Prefs, Int>, ruler: WritableKeyPath<RulerSettings, Int>) -> Binding<Double> {
+        let percent = binding(key, ruler: ruler)
+        return Binding(get: { Double(percent.wrappedValue) / 100 }, set: { percent.wrappedValue = Int(($0 * 100).rounded()) })
     }
 
-    // shortcut: whole units only (1 in steps for inches); the Defaults window keeps decimals. Upgrade if asked.
+    // shortcut: whole units only (1 in steps for inches). Upgrade if decimals are asked for.
     private func length(horizontal: Bool) -> Binding<Int> {
         Binding(get: {
             let pixels = horizontal ? prefs.effectiveDefaultHorizontalLength() : prefs.effectiveDefaultVerticalLength()
@@ -96,7 +95,19 @@ struct RulerLauncherSettingsView: View {
         }, set: { value in
             let pixels = Double(rulerPixelLength(fromDimensionValue: CGFloat(value), unit: prefs.unit, screen: NSScreen.main))
             if horizontal { prefs.defaultHorizontalLength = pixels } else { prefs.defaultVerticalLength = pixels }
+            AppDelegate.current?.resizeOpenRulersToDefaults()
             revision &+= 1
         })
+    }
+
+    private func resetToFactoryDefaults() {
+        prefs.resetRulerDefaultsToFactoryDefaults()
+        AppDelegate.current?.updateOpenRulers { settings in
+            let zeroCorner = settings.zeroCorner
+            settings = RulerSettings(defaults: prefs)
+            settings.zeroCorner = zeroCorner
+        }
+        AppDelegate.current?.resizeOpenRulersToDefaults()
+        revision &+= 1
     }
 }
