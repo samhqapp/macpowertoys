@@ -64,6 +64,20 @@ enum ToolActionID: String, CaseIterable, Codable, Sendable {
     case stageManagerToggle = "stage-manager.toggle"
     case stageManagerNext = "stage-manager.next"
     case stageManagerPrevious = "stage-manager.previous"
+    case stageWindowLeftHalf = "stage-manager.window.left-half"
+    case stageWindowRightHalf = "stage-manager.window.right-half"
+    case stageWindowTopHalf = "stage-manager.window.top-half"
+    case stageWindowBottomHalf = "stage-manager.window.bottom-half"
+    case stageWindowTopLeft = "stage-manager.window.top-left"
+    case stageWindowTopRight = "stage-manager.window.top-right"
+    case stageWindowBottomLeft = "stage-manager.window.bottom-left"
+    case stageWindowBottomRight = "stage-manager.window.bottom-right"
+    case stageWindowMaximize = "stage-manager.window.maximize"
+    case stageWindowCenter = "stage-manager.window.center"
+    case stageWindowLeft80 = "stage-manager.window.left-80"
+    case stageWindowRight80 = "stage-manager.window.right-80"
+    case stageWindowCenterHalf = "stage-manager.window.center-half"
+    case stageWindowNextDisplay = "stage-manager.window.next-display"
 
     var toolID: String {
         rawValue.split(separator: ".").first.map(String.init) ?? rawValue
