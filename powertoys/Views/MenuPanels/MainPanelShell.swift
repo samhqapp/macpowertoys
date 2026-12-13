@@ -325,7 +325,7 @@ struct IndividualToolMenuPanel: View {
         case .inputDevices:
             InputDevicesTrayView(showsOpenKey: false)
         case .stageManager:
-            StageManagerTrayView(showsOpenKey: false)
+            StageManagerTrayView()
         }
     }
 
