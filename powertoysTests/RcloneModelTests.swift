@@ -347,6 +347,10 @@ final class RcloneModelTests: XCTestCase {
         XCTAssertEqual(RcloneFormat.bytes(715_465_841_769), "715.5 GB")
         XCTAssertEqual(RcloneFormat.speed(0), "Not available")
         XCTAssertEqual(RcloneFormat.speed(1_024), "1.0 KB/s")
+        for (rate, value, unit) in [(0.0, "0", "B/s"), (1_024.0, "1.0", "KB/s")] {
+            let tile = CloudSyncTiles.speed(rate)
+            XCTAssertEqual([tile.value, tile.unit], [value, unit], "the Speed tile never splits \"Not available\"")
+        }
         XCTAssertEqual(RcloneFormat.eta(nil), "Not available")
         XCTAssertEqual(RcloneFormat.eta(.infinity), "Not available")
         XCTAssertEqual(RcloneFormat.eta(9), "9s")
