@@ -158,6 +158,19 @@ final class LogManager {
         logs.removeAll()
     }
 
+    /// Clears the stored rows too, so cleared logs do not load again on the next launch.
+    func clearLogs() async {
+        flushTask?.cancel()
+        flushTask = nil
+        logs.removeAll()
+        pendingPersist.removeAll()
+        do {
+            try await persistence?.prune(before: .distantFuture)
+        } catch {
+            persistenceError = error.localizedDescription
+        }
+    }
+
     /// Logs live 2 days, so one prune an hour is enough; pruning on every 2 s flush cost a delete, save, and history sweep on the main thread.
     nonisolated static let pruneInterval: TimeInterval = 3600
 
