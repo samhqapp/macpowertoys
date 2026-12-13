@@ -102,8 +102,18 @@ final class StageFlyAnimator {
         layer.shadowOpacity = endShadow.opacity
         layer.shadowRadius = endShadow.radius
         layer.shadowOffset = CGSize(width: 0, height: -endShadow.drop)
+        // A shadow path is drawn straight from the shape; without one the shadow is worked out from the
+        // picture's alpha on every frame of the flight.
+        let cornerPixels = Self.cornerRadius(of: image)
+        let shadowPath = { (size: CGSize) -> CGPath? in
+            guard let cornerPixels else { return nil }
+            let radius = min(cornerPixels * size.width / CGFloat(image.width), size.width / 2, size.height / 2)
+            return CGPath(roundedRect: CGRect(origin: .zero, size: size), cornerWidth: radius, cornerHeight: radius,
+                          transform: nil)
+        }
+        layer.shadowPath = shadowPath(endRect.size)
 
-        let pairs: [(String, Any, Any)] = [
+        var pairs: [(String, Any, Any)] = [
             ("bounds", NSValue(rect: CGRect(origin: .zero, size: startRect.size)), NSValue(rect: layer.bounds)),
             ("position", NSValue(point: anchoredPosition(startRect)), NSValue(point: layer.position)),
             ("transform", NSValue(caTransform3D: startPose), NSValue(caTransform3D: endPose)),
@@ -111,7 +121,11 @@ final class StageFlyAnimator {
             ("shadowRadius", startShadow.radius, endShadow.radius),
             ("shadowOffset", NSValue(size: CGSize(width: 0, height: -startShadow.drop)), NSValue(size: layer.shadowOffset)),
         ]
+        if let from = shadowPath(startRect.size), let to = layer.shadowPath {
+            pairs.append(("shadowPath", from, to))
+        }
         let group = CAAnimationGroup()
+        group.preferredFrameRateRange = Self.fullFrameRate
         group.animations = pairs.map { keyPath, from, to in
             let animation = Self.flyAnimation(keyPath, reduceMotion: reduceMotion)
             animation.fromValue = from
@@ -176,6 +190,7 @@ final class StageFlyAnimator {
         fade.beginTime = CACurrentMediaTime() + (isEnteringStrip ? StageStripLook.iconFadeInDelay : 0)
         fade.fillMode = .backwards
         fade.timingFunction = SamMotion.easeOutTiming
+        fade.preferredFrameRateRange = fullFrameRate
         iconLayer.opacity = isEnteringStrip ? 1 : 0
         iconLayer.add(fade, forKey: "iconFade")
         return iconLayer
@@ -227,10 +242,31 @@ final class StageFlyAnimator {
         return window
     }
 
-    /// A window on the stage casts the same soft shadow macOS draws under it.
-    private static let stageShadowOpacity: Float = 0.42
-    private static let stageShadowRadius: CGFloat = 18
-    private static let stageShadowDrop: CGFloat = 8
+    /// A window on the stage casts the shadow macOS draws under the active window: fitted to a capture of it
+    /// (2026-12-13), about 52% dark at the edge and gone 37 pt below. The old 0.42/18/8 was half as dark,
+    /// so the real shadow popped in after landing.
+    private static let stageShadowOpacity: Float = 0.67
+    private static let stageShadowRadius: CGFloat = 10
+    private static let stageShadowDrop: CGFloat = 9
+    /// The flight runs at the display's full rate (120 Hz on ProMotion).
+    private static let fullFrameRate = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+
+    /// The window's corner radius in image pixels, read along the diagonal of its transparent top-left
+    /// corner; nil when the corner is not a plain rounded one, so the shadow then follows the picture itself.
+    nonisolated static func cornerRadius(of image: CGImage) -> CGFloat? {
+        let side = min(96, image.width / 2, image.height / 2)
+        guard side > 4,
+              let ctx = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side,
+                                  space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue)
+        else { return nil }
+        ctx.draw(image, in: CGRect(x: 0, y: side - image.height, width: image.width, height: image.height))
+        guard let pixels = ctx.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        let isOpaque = { (x: Int, y: Int) in pixels[y * side + x] > 127 }
+        // The top edge past the curve and the inside must be solid, or this is not a rounded window.
+        guard isOpaque(side - 1, 0), isOpaque(side - 1, side - 1) else { return nil }
+        guard let diagonal = (0..<side).first(where: { isOpaque($0, $0) }) else { return nil }
+        return CGFloat(diagonal) / (1 - 1 / 2.0.squareRoot())
+    }
 
     private static let flyTiming: CAMediaTimingFunction = {
         let c = StageStripLook.flyCurve
@@ -242,6 +278,7 @@ final class StageFlyAnimator {
         let animation = CABasicAnimation(keyPath: keyPath)
         animation.duration = reduceMotion ? StageStripLook.reducedFlyDuration : StageStripLook.flyDuration
         animation.timingFunction = reduceMotion ? SamMotion.easeOutTiming : flyTiming
+        animation.preferredFrameRateRange = fullFrameRate
         return animation
     }
 
