@@ -327,14 +327,14 @@ final class InputDevicesTests: XCTestCase {
     func testMouseAndTrackpadProfileCardsShareOneHeight() {
         let mouse = InputScrollProfileCard(
             title: "Mouse",
-            icon: InputDeviceDescriptor.Kind.mouse.icon,
             deviceCount: 3,
+            scrollControlEnabled: true,
             profile: .constant(InputScrollProfile(smooth: true))
         )
         let trackpad = InputScrollProfileCard(
             title: "Trackpad",
-            icon: InputDeviceDescriptor.Kind.trackpad.icon,
             deviceCount: 0,
+            scrollControlEnabled: false,
             profile: .constant(InputScrollProfile(enabled: false, horizontalEnabled: false))
         )
 
@@ -344,10 +344,10 @@ final class InputDevicesTests: XCTestCase {
     func testScrollSettingsStackInOneColumnAtTheWindowWidth() {
         let width = SamWindowCanvas.macTweaks.size.width - SamWindowCanvas.macTweaks.sidebarWidth
             - 2 * SamMetrics.gutter
-        let mouse = InputScrollProfileCard(title: "Mouse", icon: "computermouse", deviceCount: 1,
+        let mouse = InputScrollProfileCard(title: "Mouse", deviceCount: 1, scrollControlEnabled: true,
                                            profile: .constant(InputScrollProfile()))
-        let trackpad = InputScrollProfileCard(title: "Trackpad", icon: "rectangle.and.hand.point.up.left",
-                                              deviceCount: 1, profile: .constant(InputScrollProfile()))
+        let trackpad = InputScrollProfileCard(title: "Trackpad", deviceCount: 1, scrollControlEnabled: true,
+                                              profile: .constant(InputScrollProfile()))
         let stacked = cardHeight(InputDevicesSettingsContent(includesDeviceFooter: false), width: width)
         XCTAssertGreaterThanOrEqual(stacked, cardHeight(mouse, width: width) + cardHeight(trackpad, width: width))
     }
@@ -387,21 +387,27 @@ final class InputDevicesTests: XCTestCase {
 
     func testProfileDisclosureRowKeepsDirectionAndSpeedWhenCollapsed() {
         let reversed = InputScrollProfile(reverseVertical: true, speed: 3)
-        XCTAssertEqual(InputPanelProfileGroup.detail(reversed, expanded: false, deviceCount: 2),
-                       "Reversed \(3.0.formatted(.number.precision(.fractionLength(2))))×")
+        let threeX = "Reversed \(3.0.formatted(.number.precision(.fractionLength(2))))×"
+        XCTAssertEqual(InputPanelProfileGroup.detail(reversed, expanded: false, deviceCount: 2, scrollControlEnabled: true),
+                       threeX)
+        XCTAssertEqual(InputPanelProfileGroup.detail(reversed, expanded: false, deviceCount: 2, scrollControlEnabled: false),
+                       "Off · \(threeX)")
         let system = InputScrollProfile(speed: 0.35)
-        XCTAssertEqual(InputPanelProfileGroup.detail(system, expanded: false, deviceCount: 2),
+        XCTAssertEqual(InputPanelProfileGroup.detail(system, expanded: false, deviceCount: 2, scrollControlEnabled: true),
                        "System \(0.35.formatted(.number.precision(.fractionLength(2))))×")
-        XCTAssertEqual(InputPanelProfileGroup.detail(system, expanded: true, deviceCount: 2), "2 connected")
+        XCTAssertEqual(InputPanelProfileGroup.detail(system, expanded: true, deviceCount: 2, scrollControlEnabled: false),
+                       "2 connected")
     }
 
-    func testProfileRowsFollowTheirGates() throws {
-        let source = try String(contentsOf: URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("powertoys/Views/MenuPanels/MainPanelInputDevices.swift"),
-                                encoding: .utf8)
-        XCTAssertEqual(source.components(separatedBy: ".disabled(!profile.horizontalEnabled)").count - 1, 1)
-        XCTAssertEqual(source.components(separatedBy: ".disabled(!profile.enabled)").count - 1, 1)
+    func testProfileRowsFollowTheirGates() {
+        func rows(_ scrolling: Bool, _ profile: InputScrollProfile) -> InputScrollProfileRows {
+            InputScrollProfileRows(title: "Mouse", scrollControlEnabled: scrolling, profile: .constant(profile))
+        }
+        XCTAssertTrue(rows(true, InputScrollProfile()).horizontalSettingsEnabled)
+        XCTAssertFalse(rows(false, InputScrollProfile()).settingsEnabled, "custom scrolling off locks every setting")
+        XCTAssertFalse(rows(true, InputScrollProfile(enabled: false)).settingsEnabled)
+        XCTAssertTrue(rows(true, InputScrollProfile(horizontalEnabled: false)).settingsEnabled)
+        XCTAssertFalse(rows(true, InputScrollProfile(horizontalEnabled: false)).horizontalSettingsEnabled)
     }
 
     @MainActor

@@ -62,8 +62,8 @@ struct InputDevicesSettingsContent: View {
     private var mouseProfile: some View {
         InputScrollProfileCard(
             title: "Mouse",
-            icon: InputDeviceDescriptor.Kind.mouse.icon,
             deviceCount: deviceCount(of: .mouse),
+            scrollControlEnabled: manager.settings.scrollControlEnabled,
             profile: profileBinding(\.mouse)
         )
     }
@@ -71,8 +71,8 @@ struct InputDevicesSettingsContent: View {
     private var trackpadProfile: some View {
         InputScrollProfileCard(
             title: "Trackpad",
-            icon: InputDeviceDescriptor.Kind.trackpad.icon,
             deviceCount: deviceCount(of: .trackpad),
+            scrollControlEnabled: manager.settings.scrollControlEnabled,
             profile: profileBinding(\.trackpad)
         )
     }
