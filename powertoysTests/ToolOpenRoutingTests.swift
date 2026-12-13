@@ -29,9 +29,12 @@ final class ToolOpenRoutingTests: XCTestCase {
             XCTAssertEqual(ToolActionRouter.openTarget(for: id, isEnabled: enabled), target, id)
         }
         for (alias, id) in ["cloud-sync": "rclone", "cloudsync": "rclone", "rsync": "rclone",
-                            "settings": "main", "home": "main"] {
+                            "settings": "main", "home": "main",
+                            "input-control": "input-devices"] {
             XCTAssertEqual(ToolActionRouter.openTarget(for: alias, isEnabled: enabled), .window(id), alias)
         }
+        XCTAssertEqual(ToolActionRouter.openTarget(for: "window-control", isEnabled: enabled),
+                       .mainPage("tool/stage-manager"))
         XCTAssertEqual(Set(expected.values.compactMap { target -> String? in
                            if case .window(let id) = target { return id }
                            return nil

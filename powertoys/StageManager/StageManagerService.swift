@@ -323,7 +323,7 @@ final class StageManagerService {
         }
         updateLiveRefreshTimer()
         scheduleReconcile(debounceMilliseconds: 80)
-        LogManager.shared.info("Stage Manager started for \(config.enabledDisplayIDs.count) display(s)", source: "StageManager")
+        LogManager.shared.info("Window Control started for \(config.enabledDisplayIDs.count) display(s)", source: "Window Control")
     }
 
     private func installWorkspaceObservers() {
@@ -959,7 +959,7 @@ final class StageManagerService {
     }
 
     private static func logSwitch(_ message: String) {
-        LogManager.shared.debug("Switch \(message)", source: "StageManager")
+        LogManager.shared.debug("Switch \(message)", source: "Window Control")
     }
 
     /// Moves windows of a rejoined group back to their saved spots and shows the rest of the group when it is on stage.
@@ -1087,7 +1087,7 @@ final class StageManagerService {
                 moved = await StageAXBridge.setWindowFrame(pid: pid, windowID: window.windowID, frame: target)
             }
             LogManager.shared.info("Window shortcut \(action.title): \(app.localizedName ?? "app")\(moved ? "" : " refused")",
-                                   source: "StageManager")
+                                   source: "Window Control")
         }
     }
 

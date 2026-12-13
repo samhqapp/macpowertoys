@@ -71,7 +71,7 @@ struct InputDevicesWindowView: View {
         } bottom: {
             navRow(.about)
         }
-        .linearSidebarTitle("Input Devices")
+        .linearSidebarTitle("Input Control")
     }
 
     private func navRow(_ destination: InputDevicesPage) -> some View {
@@ -132,7 +132,7 @@ struct InputDevicesWindowView: View {
 
     private var aboutPage: some View {
         SamLinearPaneBody {
-            SamLinearAppletSection("Input Devices") {
+            SamLinearAppletSection("Input Control") {
                 SamLinearAppletRow("Profiles", detail: "Mouse and trackpad settings stay independent.") {
                     SamStatus("Saved locally")
                 }
