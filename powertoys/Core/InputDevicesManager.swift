@@ -376,6 +376,7 @@ final class InputDevicesManager {
     func stop() {
         refreshTask?.cancel()
         refreshTask = nil
+        PermissionCenter.shared.watch(Self.permissionWatchID, kind: nil)
         stopInterception()
     }
 
