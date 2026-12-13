@@ -43,10 +43,13 @@ final class StageStripWindow: NSPanel {
         backgroundColor = .clear
         hasShadow = false
         isReleasedWhenClosed = false
-        level = .floating
+        level = Self.restingLevel
         collectionBehavior = [.canJoinAllSpaces, .fullScreenNone, .stationary, .ignoresCycle]
         animationBehavior = .none
     }
+
+    /// Like macOS, the strip sits behind app windows, above the desktop; the edge reveal brings it to the front.
+    static let restingLevel = NSWindow.Level(rawValue: NSWindow.Level.normal.rawValue - 1)
 }
 
 /// Manages one display's Stage Strip panel, its off-edge auto-hide slide, and card rect lookup.
@@ -71,6 +74,7 @@ final class StageStripController {
         displayConfig: StageDisplayConfig,
         service: StageManagerService,
         shouldHide: Bool,
+        isRaised: Bool,
         isDropHighlighted: Bool
     ) {
         let targetFrame = display.stripPanelFrame(edge: displayConfig.stripEdge, cardWidth: service.stripCardWidth)
@@ -101,6 +105,8 @@ final class StageStripController {
         }
 
         guard let panel else { return }
+        let level = isRaised ? NSWindow.Level.floating : StageStripWindow.restingLevel
+        if panel.level != level { panel.level = level }
         let placed = frameForVisibility(hidden: shouldHide, edge: displayConfig.stripEdge, base: targetFrame)
         if !panel.isVisible || isFadingOut {
             if panel.isVisible {
@@ -360,12 +366,6 @@ private struct StageStripCard: View {
         ZStack(alignment: edge == .left ? .bottomLeading : .bottomTrailing) {
             windowStack
                 .contrast(style.contrast(hovered: isHovered))
-                .rotation3DEffect(
-                    .degrees(sign * style.tilt(hovered: isHovered)),
-                    axis: (x: 0, y: 1, z: 0),
-                    anchor: edge == .left ? .leading : .trailing,
-                    perspective: StageStripLook.perspective
-                )
                 .shadow(color: .black.opacity(Double(isHovered ? StageStripLook.hoverShadowOpacity : StageStripLook.shadowOpacity)),
                         radius: isHovered ? StageStripLook.hoverShadowRadius : StageStripLook.shadowRadius,
                         y: isHovered ? StageStripLook.hoverShadowDrop : StageStripLook.shadowDrop)
@@ -418,27 +418,36 @@ private struct StageStripCard: View {
     private var windowAlignment: Alignment { edge == .left ? .bottomLeading : .bottomTrailing }
     private var windowAnchor: UnitPoint { edge == .left ? .bottomLeading : .bottomTrailing }
 
-    /// Fits the window at its own shape inside the card slot, never cropped or stretched.
-    @ViewBuilder
+    /// Fits the window at its own shape inside the card slot, never cropped or stretched, and turns it about the
+    /// middle of its own outer edge with a camera set by its own size. Turned about the slot instead, a short window
+    /// sitting low in the slot looked less turned than a tall one.
     private func windowImage(_ image: NSImage?) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        if let image {
-            Image(nsImage: image)
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .clipShape(shape)
-                .frame(width: cardSize.width, height: cardSize.height, alignment: windowAlignment)
-        } else {
-            ZStack {
-                SamLinearColor.window
-                Image(nsImage: appIcon)
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: badgeSize, height: badgeSize)
+        let windowSize = image?.size ?? CGSize(width: StageStripLook.placeholderWindowAspect, height: 1)
+        let fitted = StageStripLook.windowFrame(inSlot: CGRect(origin: .zero, size: cardSize), windowSize: windowSize,
+                                                edge: edge).size
+        return Group {
+            if let image {
+                Image(nsImage: image).resizable()
+            } else {
+                ZStack {
+                    SamLinearColor.window
+                    Image(nsImage: appIcon)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: badgeSize, height: badgeSize)
+                }
             }
-            .aspectRatio(StageStripLook.placeholderWindowAspect, contentMode: .fit)
-            .clipShape(shape)
-            .frame(width: cardSize.width, height: cardSize.height, alignment: windowAlignment)
         }
+        .frame(width: fitted.width, height: fitted.height)
+        .clipShape(shape)
+        .rotation3DEffect(
+            .degrees(sign * style.tilt(hovered: isHovered)),
+            axis: (x: 0, y: 1, z: 0),
+            anchor: edge == .left ? .leading : .trailing,
+            // SwiftUI sets the camera from the larger side; scaled so it follows the width, as the flight copy does.
+            perspective: StageStripLook.perspective * max(fitted.width, fitted.height) / max(1, fitted.width)
+        )
+        .frame(width: cardSize.width, height: cardSize.height, alignment: windowAlignment)
     }
 }
