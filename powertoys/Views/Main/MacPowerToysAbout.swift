@@ -4,12 +4,15 @@ import SwiftUI
 
 @MainActor
 enum MacPowerToysAbout {
+    static let forum = SamAboutLink.forum()
+
     static let info: SamAboutInfo = {
         let repository = HostAppMetadata.repository
         return SamAboutInfo(
             tagline: "Small Mac utilities in one native app.",
             website: SamAboutLink("Website", title: "GitHub", url: repository),
             releaseNotes: SamAboutLink("Release notes", title: "Changelog", url: HostAppMetadata.releases),
+            forum: forum,
             support: HostAppMetadata.contact,
             license: SamAboutLink("License and privacy", title: "MIT license",
                                       url: URL(string: "https://macpowertoys.samhq.app/terms")!),
@@ -29,13 +32,22 @@ enum MacPowerToysAbout {
     }
 
     static func show() {
-        SamAboutWindow.show(size: SamAboutColorField.size) { MacPowerToysAboutWindow() }
+        let size = SamAboutColorField.size
+        SamAboutWindow.show(size: CGSize(width: size.width, height: size.height + 28)) {
+            MacPowerToysAboutWindow()
+        }
     }
 }
 
 private struct MacPowerToysAboutWindow: View {
     @State private var updates = HostUpdateChecker.shared
     var body: some View {
-        SamAboutColorField(info: MacPowerToysAbout.info, update: MacPowerToysAbout.update(updates))
+        VStack(spacing: 0) {
+            SamAboutColorField(info: MacPowerToysAbout.info, update: MacPowerToysAbout.update(updates))
+            Link(HostAppMetadata.contact, destination: HostAppMetadata.supportEmailURL)
+                .font(.caption)
+                .frame(height: 28, alignment: .top)
+        }
+        .background(SamLinearColor.window)
     }
 }

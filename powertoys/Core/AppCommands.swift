@@ -292,6 +292,11 @@ struct AppCommands: Commands {
             .disabled(HostUpdateChecker.shared.isChecking)
         }
 
+        CommandGroup(after: .help) {
+            Button("Ask on the forum") { NSWorkspace.shared.open(MacPowerToysAbout.forum.url) }
+            Button("Email support") { NSWorkspace.shared.open(HostAppMetadata.supportEmailURL) }
+        }
+
         CommandGroup(after: .textEditing) {
             Button(find?.title ?? "Find") { find?.perform() }
                 .keyboardShortcut("f", modifiers: .command)
