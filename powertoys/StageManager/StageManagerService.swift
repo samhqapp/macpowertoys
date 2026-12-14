@@ -304,7 +304,7 @@ final class StageManagerService {
     private func beginTransition(_ plan: StageTransitionPlan, state: StageDisplayState, from slot: StageStripSlot?,
                                  broughtForwardPID: pid_t? = nil) {
         isTransitioning = true
-        Task { await executeTransition(plan, state: state, incomingSlot: slot, broughtForwardPID: broughtForwardPID) }
+        Task.immediate { await executeTransition(plan, state: state, incomingSlot: slot, broughtForwardPID: broughtForwardPID) }
     }
 
     /// On-screen normal windows, front to back.
@@ -327,7 +327,11 @@ final class StageManagerService {
 
     func refreshThumbnailsOnHover(for set: StageSet) {
         guard PermissionCenter.canCaptureScreen, !isTransitioning else { return }
-        Task { await thumbnails.captureBatch(windowIDs: Array(set.windowIDs.prefix(StageStripLook.maxStackedWindows))) }
+        var ids = Array(set.windowIDs.prefix(StageStripLook.maxStackedWindows))
+        if let active = activeSet(for: set.displayID)?.windowIDs.first, !ids.contains(active) {
+            ids.insert(active, at: 0)
+        }
+        Task { await thumbnails.captureBatch(windowIDs: ids) }
     }
 
     // MARK: - Internal Engine Startup
@@ -911,10 +915,9 @@ final class StageManagerService {
                     captureCandidates.append(lead)
                 }
             }
-            // A switch pictures only the lead window, and a hidden or minimized window has no picture to take,
-            // so the windows stacked behind it in its card are pictured while the set is still on stage.
+            // Keep both leads ready for the next click, including the first switch after launch.
             if !state.isDesktopRevealed, let active = state.activeSet {
-                captureCandidates += active.windowIDs.prefix(StageStripLook.maxStackedWindows).dropFirst()
+                captureCandidates += active.windowIDs.prefix(StageStripLook.maxStackedWindows)
                     .filter { thumbnails.image(for: $0) == nil }
             }
         }
@@ -966,8 +969,8 @@ final class StageManagerService {
             displayStates[plan.displayID] = state
             return
         }
+        let meter = StageSwitchMeter()
         let cfg = config.displayConfig(for: display.id, name: display.name)
-
         let byID = Dictionary(uniqueKeysWithValues: latestWindows.map { ($0.windowID, $0) })
         // A window dropped onto an existing card joins its stack without switching either stage.
         if plan.outgoingSet == nil, plan.incomingSet == nil {
@@ -981,28 +984,37 @@ final class StageManagerService {
         let flyTime = SamMotion.reducesMotion ? StageStripLook.reducedFlyDuration : StageStripLook.flyDuration
         let style = config.stripStyle
         let reservesSpace = cfg.reserveStripSpace && cfg.autoHide == .alwaysShow
-        let incomingLeadID = plan.incomingSet?.windowIDs.first
-        let incomingFlies = StageManagerRules.incomingFlies(showWindowIDs: plan.incomingSet?.windowIDs ?? [],
+        let incomingLeadID = plan.showWindowIDs.first
+        let outgoingLeadID = plan.outgoingSet?.windowIDs.first
+        let incomingFlies = StageManagerRules.incomingFlies(showWindowIDs: plan.showWindowIDs,
                                                             broughtForwardPID: broughtForwardPID,
                                                             parked: parkingEngine.parked)
         var landingCopy: CALayer?
-
-        // 1. The incoming window gets its final size and spot while still parked, so its copy flies to exactly
-        //    the frame the real window shows. Both windows are then captured at full size in one pass.
         var landingFrame: CGRect?
-        if let incomingLeadID, incomingFlies {
-            landingFrame = await prepareLanding(incomingLeadID, current: byID[incomingLeadID], on: display, cfg: cfg,
-                                                reservesSpace: reservesSpace)
+        var flightImages: [CGWindowID: CGImage] = [:]
+        let cached = incomingFlies ? incomingLeadID.flatMap { thumbnails.cgImage(for: $0) } : nil
+        if let id = incomingLeadID, incomingFlies {
+            if cached != nil, let record = parkingEngine.parkedRecord(for: id) {
+                let frame = CGRect(origin: record.originalFrame.origin, size: byID[id]?.frame.size ?? record.originalFrame.size)
+                landingFrame = reservesSpace ? reservedFrame(for: frame, on: display, cfg: cfg) : frame
+            } else if cached != nil {
+                landingFrame = byID[id]?.frame
+            } else {
+                landingFrame = await prepareLanding(id, current: byID[id], on: display, cfg: cfg, reservesSpace: reservesSpace)
+                meter.mark("cold AX ready")
+            }
         }
-        let flightImages = await thumbnails.flightImages(
-            windowIDs: [landingFrame == nil ? nil : incomingLeadID, plan.outgoingSet?.windowIDs.first].compactMap { $0 })
+        if cached == nil {
+            flightImages = await thumbnails.flightImages(
+                windowIDs: [landingFrame == nil ? nil : incomingLeadID, outgoingLeadID].compactMap { $0 })
+            meter.mark("cold capture ready")
+        }
         // An incoming window already shown (Cmd-Tab) stays in front; the outgoing copy passes behind it.
         let shownIncoming = incomingFlies ? nil
             : StageManagerRules.backmostShown(plan.incomingSet?.windowIDs ?? [], onScreen: Self.onScreenWindowIDs())
 
-        // 2. One main-thread turn: the new order, the hidden landing card and its picture go to the strip, both
-        //    copies take off, and the strip draws once. The clicked card hands its slot to the outgoing set.
-        if let outgoingLeadID = plan.outgoingSet?.windowIDs.first, let picture = flightImages[outgoingLeadID] {
+        // Publish the new order and hide the landing card in the same turn the copies take off.
+        if let outgoingLeadID, let picture = flightImages[outgoingLeadID] {
             thumbnails.adopt(picture, for: outgoingLeadID)
         }
         landingSetID = plan.outgoingSet?.id
@@ -1011,11 +1023,30 @@ final class StageManagerService {
         updateAllStripPanels()
         let recentList = recentSets(for: display.id)
         let visibleCount = max(1, min(recentList.count, config.maxVisibleSets))
-        let meter = StageSwitchMeter()
         let flightStart = ContinuousClock.now
+        let flightEnd = flightStart + .seconds(flyTime)
         let elapsed = { Int((ContinuousClock.now - flightStart) / .milliseconds(1)) }
         Self.logSwitch("flight start: incoming flies \(incomingFlies), brought forward pid \(broughtForwardPID.map(String.init) ?? "none"), outgoing copy \(shownIncoming.map { "behind window \($0)" } ?? "on top")")
 
+        if let incomingLeadID, let landingFrame,
+           let image = cached ?? flightImages[incomingLeadID] ?? thumbnails.cgImage(for: incomingLeadID) {
+            let slot = incomingSlot ?? StageStripSlot(index: 0, count: visibleCount, isHovered: false)
+            landingCopy = flyAnimator.animate(
+                image: image,
+                stageFrame: StageDisplayTracker.axToAppKit(landingFrame, primaryMaxY: primaryMaxY),
+                stripSlot: stripCtrl.cardAppKitFrame(at: slot.index, visibleCount: slot.count, edge: cfg.stripEdge),
+                isHovered: slot.isHovered, style: style, on: display, edge: cfg.stripEdge,
+                isEnteringStrip: false, appIcon: plan.incomingSet.map { StageAppIconCache.icon(for: $0.primaryBundleID) },
+                holdsAtEnd: true
+            )
+        }
+        meter.mark(cached == nil ? "cold takeoff" : "cached takeoff")
+
+        // An evicted outgoing picture must be taken before hiding its window. The clicked card is already flying.
+        if cached != nil, let outgoingLeadID, thumbnails.image(for: outgoingLeadID) == nil {
+            stripCtrl.drawNow()
+            await thumbnails.captureBatch(windowIDs: [outgoingLeadID])
+        }
         if let outgoing = plan.outgoingSet,
            let leadID = outgoing.windowIDs.first,
            let leadInfo = byID[leadID],
@@ -1040,24 +1071,32 @@ final class StageManagerService {
         } else {
             landingSetID = nil
         }
-
-        // The incoming window becomes the front window, so its copy flies above the outgoing one.
-        // It leaves the card it sat in, so nothing jumps.
-        if let incomingLeadID, let landingFrame,
-           let image = flightImages[incomingLeadID] ?? thumbnails.cgImage(for: incomingLeadID) {
-            let slot = incomingSlot ?? StageStripSlot(index: 0, count: visibleCount, isHovered: false)
-            landingCopy = flyAnimator.animate(
-                image: image,
-                stageFrame: StageDisplayTracker.axToAppKit(landingFrame, primaryMaxY: primaryMaxY),
-                stripSlot: stripCtrl.cardAppKitFrame(at: slot.index, visibleCount: slot.count, edge: cfg.stripEdge),
-                isHovered: slot.isHovered, style: style, on: display, edge: cfg.stripEdge,
-                isEnteringStrip: false, appIcon: plan.incomingSet.map { StageAppIconCache.icon(for: $0.primaryBundleID) },
-                holdsAtEnd: true
-            )
-        }
         stripCtrl.drawNow()
 
-        // 3. Park outgoing windows (Smart Hybrid: instant hideApp for single-monitor apps, fallback for shared apps).
+        // Only the parked window's live geometry is required before reveal. A slow screenshot must never hold it up.
+        var preparation: Task<Void, Never>?
+        var refresh: Task<Void, Never>?
+        if cached != nil, let id = incomingLeadID, let landingFrame, let landingCopy {
+            preparation = Task.immediate {
+                if let actual = await prepareLanding(id, current: byID[id], on: display, cfg: cfg, reservesSpace: reservesSpace),
+                   actual != landingFrame {
+                    flyAnimator.retarget(landingCopy, from: StageDisplayTracker.axToAppKit(landingFrame, primaryMaxY: primaryMaxY),
+                                         to: StageDisplayTracker.axToAppKit(actual, primaryMaxY: primaryMaxY),
+                                         on: display, until: flightEnd)
+                }
+                meter.mark("AX ready")
+            }
+            refresh = Task { [preparation] in
+                await preparation?.value
+                let reveal = flightEnd - StageStripLook.unparkLead
+                guard !Task.isCancelled, ContinuousClock.now < reveal else { return }
+                let images = await thumbnails.flightImages(windowIDs: [id])
+                guard !Task.isCancelled, let image = images[id], ContinuousClock.now < reveal else { return }
+                flyAnimator.sharpen(landingCopy, with: image)
+                meter.mark("full picture ready")
+            }
+        }
+
         let windowsToPark = plan.parkWindowIDs.compactMap { byID[$0] }
         if !windowsToPark.isEmpty {
             let methods = StageManagerRules.parkingMethods(
@@ -1071,31 +1110,29 @@ final class StageManagerService {
             await parkingEngine.park(windows: windowsToPark, methods: methods, displayID: display.id)
         }
 
-        // 4. The real window comes back under the copy just before it lands; the copy holds still until the
-        //    window is drawn, then goes. The copy already has the window's exact frame, so nothing moves.
-        let flightEnd = flightStart + .seconds(flyTime)
+        await preparation?.value
+        var releaseAt = flightEnd
         if landingCopy != nil {
             try? await Task.sleep(until: flightEnd - StageStripLook.unparkLead, clock: .continuous)
         }
-
-        if !plan.showWindowIDs.isEmpty {
-            let leadPID = plan.showWindowIDs.first.flatMap { parkingEngine.parkedRecord(for: $0)?.pid ?? byID[$0]?.pid }
-            await parkingEngine.unpark(windowIDs: plan.showWindowIDs, focusLeadWindow: true)
-            Self.logSwitch("window unparked at \(elapsed()) ms")
-            if reservesSpace {
-                let prepared = landingFrame == nil ? [] : [incomingLeadID]
-                await reserveStripSpaceIfNeeded(windowIDs: plan.showWindowIDs.filter { !prepared.contains($0) },
-                                                on: display, cfg: cfg)
-            }
-            if let leadID = plan.showWindowIDs.first, landingCopy != nil {
+        refresh?.cancel()
+        if let leadID = incomingLeadID {
+            let leadPID = parkingEngine.parkedRecord(for: leadID)?.pid ?? byID[leadID]?.pid
+            await parkingEngine.unpark(windowIDs: plan.showWindowIDs) {
+                Self.logSwitch("window unparked at \(elapsed()) ms")
+                guard let landingCopy else { return }
                 let drawn = await Self.waitUntilDrawn(leadID, activeApp: leadPID)
-                // The real active window now casts its own shadow under the copy; two stacked read darker.
-                flyAnimator.dropShadow(landingCopy)
+                releaseAt = StageLanding.handoff(flightEnd: flightEnd) { self.flyAnimator.dropShadow(landingCopy) }
+                meter.mark(drawn ? "shadow handed off" : "shadow timeout")
                 Self.logSwitch("window drawn \(drawn ? "and app frontmost" : "NOT frontmost (gave up)"), copy shadow dropped at \(elapsed()) ms")
+            }
+            if reservesSpace {
+                let remaining = plan.showWindowIDs.filter { landingFrame == nil || $0 != leadID }
+                await reserveStripSpaceIfNeeded(windowIDs: remaining, on: display, cfg: cfg)
             }
         }
         if landingCopy != nil {
-            try? await Task.sleep(until: flightEnd, clock: .continuous)
+            try? await Task.sleep(until: releaseAt, clock: .continuous)
             Self.logSwitch("incoming copy released at \(elapsed()) ms")
         }
         flyAnimator.release(landingCopy, on: display.id)
@@ -1144,8 +1181,7 @@ final class StageManagerService {
         Task { await StageGroupStore.save(updated) }
     }
 
-    /// Waits until the window server shows the window and its app is active, plus a couple of frames so it is
-    /// really drawn. An inactive window has a much smaller shadow, so going earlier showed the shadow pop in.
+    /// Return as soon as the active shadow is visible. Only the picture waits for drawing to settle.
     /// True once the window is on screen and its app frontmost; false when the limit ran out first.
     @discardableResult
     private static func waitUntilDrawn(_ windowID: CGWindowID, activeApp pid: pid_t?) async -> Bool {
@@ -1171,11 +1207,10 @@ final class StageManagerService {
             LogManager.shared.debug("SkyLight waitUntilDrawn via \(viaEvent ? "event" : "check") at \(ms) ms",
                                     source: "Window Control")
         }
-        try? await Task.sleep(for: StageStripLook.landingHandoff)
         return drawn
     }
 
-    private static let eventWaitTick = Duration.milliseconds(50)
+    private static let eventWaitTick = Duration.milliseconds(16)
 
     /// Off the main thread: this check runs while both copies fly. The window server's own answer when it has
     /// one, else the public window list.

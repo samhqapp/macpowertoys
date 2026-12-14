@@ -1,0 +1,1 @@
+../../../powertoys/StageManager/StageSwitchMeter.swift
