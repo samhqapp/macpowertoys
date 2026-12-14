@@ -18,7 +18,8 @@
   <a href="https://github.com/samhqapp/macpowertoys/releases/latest"><b>Download for Mac</b></a> &nbsp;·&nbsp;
   <a href="https://macpowertoys.samhq.app/">Website</a> &nbsp;·&nbsp;
   <a href="#installation">Installation</a> &nbsp;·&nbsp;
-  <a href="https://github.com/samhqapp/macpowertoys/issues">Report a problem</a>
+  <a href="https://forum.samhq.app/">Report a problem</a> ·
+  <a href="mailto:support@samhq.app">Email support</a>
 </p>
 
 <p align="center">
