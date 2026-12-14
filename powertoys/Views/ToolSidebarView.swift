@@ -22,7 +22,7 @@ struct MainSidebar: View {
     }
 
     private var currentTool: String? {
-        guard let selectedTool, ToolRegistry.tool(for: selectedTool) != nil else { return nil }
+        guard let selectedTool, ToolPages.drillsIn(selectedTool), ToolRegistry.tool(for: selectedTool) != nil else { return nil }
         return selectedTool
     }
 }

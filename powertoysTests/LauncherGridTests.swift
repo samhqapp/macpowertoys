@@ -110,6 +110,19 @@ final class LauncherGridTests: XCTestCase {
         }
     }
 
+    func testAppletSidebarChoicesRender() throws {
+        for id in ["awake", "input-devices", "portman", "rclone", "sound-control"] where ToolRegistry.tool(for: id) != nil {
+            for scheme in [ColorScheme.dark, .light] {
+                let image = try Self.render(MainWindowSample(page: id), size: SamWindowCanvas.mainWindow.size, scheme: scheme)
+                let data = try XCTUnwrap(image.representation(using: .png, properties: [:]))
+                let shot = XCTAttachment(data: data, uniformTypeIdentifier: "public.png")
+                shot.name = "sidebar-\(id)-\(scheme == .dark ? "dark" : "light").png"
+                shot.lifetime = .keepAlways
+                add(shot)
+            }
+        }
+    }
+
     // MARK: - Helpers
 
     private static let chevronWidth: CGFloat = {
@@ -256,7 +269,7 @@ private struct MainWindowSample: View {
         switch page {
         case "all-tools": "All tools"
         case "settings": "Settings"
-        default: ToolPages.page("", for: page).title
+        default: ToolPages.title("", for: page)
         }
     }
 }

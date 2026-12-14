@@ -15,6 +15,7 @@ nonisolated enum RcloneBandwidthInput {
 }
 
 struct RcloneSettingsView: View {
+    @Environment(\.toolSettingsPage) private var page
     @AppStorage("tool.rclone.startAtLaunch") private var startAtLaunch = false
     @AppStorage("tool.rclone.animatedMenuBarIcon") private var animatedIcon = true
     @AppStorage(RcloneDefaults.ignorePatternsKey) private var ignorePatterns = RcloneDefaults.ignorePatterns
@@ -30,11 +31,11 @@ struct RcloneSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: SamLinearMetrics.appletSectionGap) {
-            syncEngineSection
-            transfersSection
-            ignorePatternsSection
-            retriesSection
-            binarySection
+            if page == nil || page == "engine" { syncEngineSection }
+            if page == nil || page == "transfers" { transfersSection }
+            if page == nil || page == "ignore" { ignorePatternsSection }
+            if page == nil || page == "retries" { retriesSection }
+            if page == nil || page == "binary" { binarySection }
         }
         .onChange(of: startAtLaunch) { _, enabled in
             Task { await RcloneJobManager.shared.backgroundPreferenceDidChange(enabled: enabled) }
