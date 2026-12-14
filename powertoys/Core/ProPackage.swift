@@ -48,6 +48,8 @@ nonisolated struct AppletHooks: Sendable {
     var handleURL: (@MainActor @Sendable (URL) -> Void)?
     var settings: (@MainActor @Sendable () -> AnyView)?
     var panel: (@MainActor @Sendable (_ separate: Bool) -> AnyView)?
+    /// Outer width in points for both menu-bar placements. Use a Sam UI panel metric.
+    var panelWidth: CGFloat?
     var glyph: String?
     var image: (@MainActor @Sendable () -> NSImage?)?
     var actions: [AppletAction] = []

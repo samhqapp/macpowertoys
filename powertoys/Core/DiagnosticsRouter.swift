@@ -183,30 +183,31 @@ final class DiagnosticsMenuPanels: NSObject {
         window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         window.animationBehavior = .none
         let top = anchor?.minY ?? visible.maxY
-        let x = min(max(visible.minX, (anchor?.midX ?? visible.maxX) - SamMenuMetrics.width / 2),
-                    visible.maxX - SamMenuMetrics.width)
-        window.setFrameTopLeftPoint(CGPoint(x: x, y: top))
-        let resize: (CGFloat) -> Void = { [weak window] height in
-            guard let window, height.isFinite, height > 0, abs(window.frame.height - height) > 0.5 else { return }
-            window.setContentSize(CGSize(width: SamMenuMetrics.width, height: height))
-            window.setFrameTopLeftPoint(CGPoint(x: x, y: top))
+        let resize: (CGSize) -> Void = { [weak window] size in
+            guard let window, size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0 else { return }
+            let x = min(max(visible.minX, (anchor?.midX ?? visible.maxX) - size.width / 2), visible.maxX - size.width)
+            let frame = CGRect(x: x, y: top - size.height, width: size.width, height: size.height)
+            if window.frame != frame { window.setFrame(frame, display: false) }
         }
-        guard let content = makeCaptureContent?(panel, resize) else {
+        let resizeHeight: (CGFloat) -> Void = { [weak window] height in
+            guard let window else { return }
+            resize(CGSize(width: window.frame.width, height: height))
+        }
+        guard let content = makeCaptureContent?(panel, resizeHeight) else {
             LogManager.shared.warning("Panel content is not ready: \(panel.rawValue)", source: "DeepLinkHandler")
             return
         }
         let hosting = NSHostingController(rootView: content
             .environment(\.samMenuMaximumHeight, visible.height * SamMenuMetrics.heightFraction)
-            .fixedSize(horizontal: false, vertical: true).frame(width: SamMenuMetrics.width)
-            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: resize)
-            .samFocusPolicy().onSamMenuHeightChange(resize))
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGSize.self, of: { $0.size }, action: resize)
+            .samFocusPolicy().onSamMenuHeightChange(resizeHeight))
         window.contentView = SamHostingContainer(controller: hosting)
         let size = hosting.sizeThatFits(in: NSSize(width: SamMenuMetrics.width,
                                                    height: visible.height * SamMenuMetrics.heightFraction))
         // The container resizes the host with the window, so sizing the host first would add the growth twice.
-        window.setContentSize(size)
+        resize(size)
         hosting.view.layoutSubtreeIfNeeded()
-        window.setFrameTopLeftPoint(CGPoint(x: x, y: top))
         SamFocusPolicy.shared.configure(window)
         captureWindow = window
         cachedWindows[panel] = window

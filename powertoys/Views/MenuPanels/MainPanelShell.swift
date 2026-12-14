@@ -101,10 +101,16 @@ struct TrayPopoverView: View {
     }
 
     var body: some View {
+        let applet = AppletHooks.find(selectedTab.rawValue)
+        let width = TrayPopoverLayout.width(for: applet)
         MainPanelFrame(maximumHeight: TrayPopoverLayout.maximumBodyHeight(panelCeiling: panelCeiling),
+                       width: width,
                        tabs: tabs, selection: Binding(get: { selectedTab }, set: { select($0) }),
                        onMove: move, openSettings: openSettings, openApp: openApp) {
-            MainPanelScrollBody { tabContent }
+            MainPanelScrollBody(width: width - 2 * TrayPopoverLayout.style.bodyInset) {
+                if let panel = applet?.panel { panel(false) }
+                else { builtInTab }
+            }
         }
         .samLiveUpdates()
         .samPanelTimings(panel: "main", tab: selectedTab.panelID)
@@ -117,15 +123,6 @@ struct TrayPopoverView: View {
         .onChange(of: storedTabOrder) { prepareTabs() }
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
             prepareTabs()
-        }
-    }
-
-    @ViewBuilder
-    private var tabContent: some View {
-        if let panel = AppletHooks.find(selectedTab.rawValue)?.panel {
-            panel(false)
-        } else {
-            builtInTab
         }
     }
 
@@ -197,6 +194,7 @@ struct TrayPopoverView: View {
 /// The v15 panel frame: the toolbar with the tab icons, Settings, and Open App above the body regions.
 struct MainPanelFrame<Regions: View>: View {
     let maximumHeight: CGFloat
+    var width: CGFloat = TrayPopoverLayout.width
     let tabs: [TrayTab]
     @Binding var selection: TrayTab
     let onMove: (Int, Int) -> Void
@@ -205,7 +203,7 @@ struct MainPanelFrame<Regions: View>: View {
     @ViewBuilder let regions: Regions
 
     var body: some View {
-        SamLinearPanel(style: TrayPopoverLayout.style) {
+        SamLinearPanel(style: TrayPopoverLayout.style, width: width) {
             SamLinearPanelFooter(edge: .top) {
                 SamLinearIconTabs(tabs: menuTabs, selection: $selection, onMove: onMove)
             } trailing: {
@@ -239,11 +237,12 @@ struct MainPanelFrame<Regions: View>: View {
 
 /// The tab body: natural height, scrolling only when the panel reaches its display ceiling.
 struct MainPanelScrollBody<Content: View>: View {
+    var width: CGFloat = TrayPopoverLayout.bodyWidth
     @ViewBuilder let content: Content
 
     var body: some View {
         ScrollView(.vertical) {
-            content.frame(width: TrayPopoverLayout.bodyWidth)
+            content.frame(width: width)
         }
         .scrollBounceBehavior(.basedOnSize)
         .samScrollIndicators(axes: .vertical)
@@ -298,7 +297,8 @@ struct IndividualToolMenuPanel: View {
     }
 
     var body: some View {
-        SamLinearMenuPanel {
+        let applet = AppletHooks.find(tool.id)
+        SamLinearMenuPanel(width: TrayPopoverLayout.width(for: applet)) {
             HStack(spacing: SamLinearMetrics.rowGap) {
                 if let logo = ToolRegistry.builtInTools.first(where: { $0.id == tool.id }) {
                     ToolIconView(tool: logo, size: SamLinearMetrics.navIcon).accessibilityHidden(true)
@@ -320,7 +320,7 @@ struct IndividualToolMenuPanel: View {
             }
         } content: {
             if SettingsManager.shared.isToolEnabled(tool.id) {
-                if let panel = AppletHooks.find(tool.id)?.panel { panel(true) }
+                if let panel = applet?.panel { panel(true) }
                 else { content }
             }
         }
