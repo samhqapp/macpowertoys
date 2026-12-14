@@ -23,14 +23,15 @@ struct InputScrollDeviceBar: View {
 }
 
 struct InputDevicesSettingsContent: View {
+    @Environment(\.toolSettingsPage) private var page
     @State private var manager = InputDevicesManager.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: SamMetrics.cardGap) {
-            linearScrollControl
-            mouseProfile
-            trackpadProfile
-            InputScrollDeviceBar()
+            if page != "device" { linearScrollControl }
+            if page == nil || page == "mouse" { mouseProfile }
+            if page == nil || page == "trackpad" { trackpadProfile }
+            if page == nil || page == "device" { InputScrollDeviceBar() }
         }
         .inputDevicesWatch()
     }

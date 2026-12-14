@@ -10,8 +10,7 @@ enum MainToolTab: String {
     }
 }
 
-/// A tool pane showing the sidebar's current page: one settings page, or Overview (the editorial header, the
-/// menu-bar placement, then How to use).
+/// Single-page tools keep their settings and overview together.
 struct ToolAboutView: View {
     let toolId: String
     @AppStorage private var storedTab: String
@@ -59,6 +58,10 @@ struct ToolAboutView: View {
 
     private func overview(_ tool: any Tool) -> some View {
         SamLinearEditorialBody {
+            if !ToolPages.drillsIn(tool.id), ToolPages.hasSettings(tool.id) {
+                ToolSettingsContent(toolID: tool.id)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
             header(tool)
             if let menuTool = IndividualMenuBarTool(rawValue: tool.id) {
                 SamLinearAppletGroup { MainMenuBarPlacement(tool: menuTool) }

@@ -14,14 +14,49 @@ struct ToolPage: Hashable {
 enum ToolPages {
     static let overview = ToolPage(id: "overview", title: "Overview", symbol: "info.circle", caption: "About")
 
-    /// Window Control splits its settings into five pages; every other tool with settings has one General page.
+    private static let grouped: [String: [ToolPage]] = [
+        "stage-manager": WindowControlPage.allCases.map(\.page),
+        "input-devices": [
+            ToolPage(id: "mouse", title: "Mouse", symbol: "computermouse", caption: "Scrolling"),
+            ToolPage(id: "trackpad", title: "Trackpad", symbol: "rectangle.and.hand.point.up.left", caption: "Scrolling"),
+            ToolPage(id: "device", title: "Device selection", symbol: "keyboard", caption: "Input")
+        ],
+        "sound-control": [
+            ToolPage(id: "general", title: "General", symbol: "slider.horizontal.3", caption: "Sound"),
+            ToolPage(id: "equalizer", title: "Equalizer", symbol: "slider.vertical.3", caption: "Sound"),
+            ToolPage(id: "hotkeys", title: "Hotkeys & Links", symbol: "command", caption: "Controls")
+        ],
+        "portman": [
+            ToolPage(id: "general", title: "General", symbol: "slider.horizontal.3", caption: "Monitoring"),
+            ToolPage(id: "ports", title: "Ports & processes", symbol: "network", caption: "Monitoring"),
+            ToolPage(id: "cleanup", title: "Clean up", symbol: "trash", caption: "Tools"),
+            ToolPage(id: "integrations", title: "Integrations", symbol: "link", caption: "Tools")
+        ],
+        "rclone": [
+            ToolPage(id: "transfers", title: "Transfers", symbol: "arrow.left.arrow.right", caption: "Sync"),
+            ToolPage(id: "retries", title: "Retries", symbol: "arrow.clockwise", caption: "Sync"),
+            ToolPage(id: "ignore", title: "Ignore patterns", symbol: "line.3.horizontal.decrease", caption: "Sync"),
+            ToolPage(id: "engine", title: "Sync engine", symbol: "gearshape", caption: "Setup"),
+            ToolPage(id: "binary", title: "rclone binary", symbol: "terminal", caption: "Setup")
+        ]
+    ]
+
+    static func drillsIn(_ toolID: String) -> Bool { grouped[toolID] != nil }
+
     static func pages(for toolID: String) -> [ToolPage] {
-        if toolID == "stage-manager" { return WindowControlPage.allCases.map(\.page) + [overview] }
-        guard hasSettings(toolID), let tool = ToolRegistry.tool(for: toolID) else { return [overview] }
-        return [ToolPage(id: "general", title: "General", symbol: "slider.horizontal.3", caption: tool.name), overview]
+        (grouped[toolID] ?? []) + [overview]
     }
 
     static func storageKey(for toolID: String) -> String { "main.tool.\(toolID).page" }
+
+    static func title(_ storedID: String, for toolID: String) -> String {
+        if drillsIn(toolID) { return page(storedID, for: toolID).title }
+        return ToolRegistry.tool(for: toolID)?.name ?? overview.title
+    }
+
+    static func openSettings(for toolID: String) {
+        if let first = grouped[toolID]?.first { select(first, for: toolID) }
+    }
 
     static func select(_ page: ToolPage, for toolID: String) {
         UserDefaults.standard.set(page.id, forKey: storageKey(for: toolID))
@@ -36,7 +71,7 @@ enum ToolPages {
     private static let settingsToolIDs: Set = ["rclone", "ruler", "awake", "color-picker", "text-extractor", "mac-tweaks",
                                                "input-devices", "portman", "logs", "stage-manager"]
 
-    private static func hasSettings(_ toolID: String) -> Bool {
+    static func hasSettings(_ toolID: String) -> Bool {
         settingsToolIDs.contains(toolID) || ProPackage.settingsIDs.contains(toolID)
     }
 }
