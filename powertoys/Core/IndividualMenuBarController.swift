@@ -530,13 +530,14 @@ final class IndividualMenuBarController: NSObject {
             SamPanelTimings.shared.begin(panel: tool.id, tab: tool.id, input: "diagnostics")
         } else { SamPanelTimings.shared.beginOpenIfNeeded(panel: tool.id) }
         let ceiling = (button.window?.screen?.visibleFrame.height ?? 800) * SamMenuMetrics.heightFraction
+        let width = TrayPopoverLayout.width(for: AppletHooks.find(tool.id))
         let popover = popovers[tool] ?? makePopover(for: tool, maximumHeight: ceiling)
         popovers[tool] = popover
         guard let host = popover.contentViewController as? NSHostingController<AnyView> else { return }
         host.rootView = content(for: tool, maximumHeight: ceiling, popover: popover)
-        let fitting = host.sizeThatFits(in: NSSize(width: SamMenuMetrics.width, height: ceiling))
+        let fitting = host.sizeThatFits(in: NSSize(width: width, height: ceiling))
         // The panel sizes the host through its container; sizing the host first drew it half a width to the right.
-        popover.contentSize = NSSize(width: SamMenuMetrics.width, height: min(fitting.height, ceiling))
+        popover.contentSize = NSSize(width: width, height: min(fitting.height, ceiling))
         host.view.layoutSubtreeIfNeeded()
         if diagnostic {
             popover.showInBackground(relativeTo: button.bounds, of: button)
@@ -558,10 +559,11 @@ final class IndividualMenuBarController: NSObject {
     }
 
     private func content(for tool: IndividualMenuBarTool, maximumHeight: CGFloat, popover: SamMenuPresenter) -> AnyView {
-        AnyView(IndividualToolMenuPanel(tool: tool)
+        let width = TrayPopoverLayout.width(for: AppletHooks.find(tool.id))
+        return AnyView(IndividualToolMenuPanel(tool: tool)
             .environment(\.samMenuMaximumHeight, maximumHeight)
             .onSamMenuHeightChange { [weak popover] height in
-                let size = NSSize(width: SamMenuMetrics.width, height: height)
+                let size = NSSize(width: width, height: height)
                 if popover?.contentSize != size { popover?.contentSize = size }
             })
     }
