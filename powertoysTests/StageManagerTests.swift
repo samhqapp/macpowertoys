@@ -188,7 +188,7 @@ final class StageManagerTests: XCTestCase {
         let tinySheet = makeWindow(id: 7, pid: 7, bundleID: "com.apple.Finder", appName: "Finder",
                                    frame: CGRect(x: 0, y: 0, width: 80, height: 40), displayID: display1)
 
-        XCTAssertTrue(StageManagerRules.shouldManage(window: mpt, config: config, ourParkedWindowIDs: []))
+        XCTAssertFalse(StageManagerRules.shouldManage(window: mpt, config: config, ourParkedWindowIDs: []))
         XCTAssertFalse(StageManagerRules.shouldManage(window: raycast, config: config, ourParkedWindowIDs: []))
         XCTAssertFalse(StageManagerRules.shouldManage(window: spotify, config: config, ourParkedWindowIDs: []))
         XCTAssertFalse(StageManagerRules.shouldManage(window: excluded, config: config, ourParkedWindowIDs: []))
@@ -197,23 +197,12 @@ final class StageManagerTests: XCTestCase {
         XCTAssertFalse(StageManagerRules.shouldManage(window: tinySheet, config: config, ourParkedWindowIDs: []))
     }
 
-    func testOwnMainWindowJoinsASetWhileTheStripFlightCopyAndPanelsStayOffStage() {
-        let main = makeWindow(id: 1, pid: 500, bundleID: "com.surajmandal.macpowertoys", appName: "MacPowerToys",
-                              displayID: display1)
-        XCTAssertTrue(StageManagerRules.shouldManage(window: main, config: StageManagerConfig(), ourParkedWindowIDs: []))
-
-        XCTAssertFalse(StageManagerRules.keepsOwnWindowOffStage(isPanel: false, level: 0), "main and tool windows")
-        XCTAssertTrue(StageManagerRules.keepsOwnWindowOffStage(isPanel: true, level: -1), "resting strip")
-        XCTAssertTrue(StageManagerRules.keepsOwnWindowOffStage(isPanel: true, level: 3), "raised strip, floating ruler")
-        XCTAssertTrue(StageManagerRules.keepsOwnWindowOffStage(isPanel: true, level: 0), "ruler that does not float")
-        XCTAssertTrue(StageManagerRules.keepsOwnWindowOffStage(isPanel: false, level: 3), "flight copy")
-
+    func testWindowServerIDRequiresAValidWindowNumber() {
         // An alert or status bar window that is not on screen yet crashed the app on launch.
         XCTAssertEqual(StageManagerRules.windowServerID(windowNumber: 72_895), 72_895)
         XCTAssertNil(StageManagerRules.windowServerID(windowNumber: -1))
         XCTAssertNil(StageManagerRules.windowServerID(windowNumber: 0))
         XCTAssertNil(StageManagerRules.windowServerID(windowNumber: 1 << 32))
-        XCTAssertTrue(StageManagerRules.keepsOwnWindowOffStage(isPanel: true, level: 101), "menu-bar panel")
         // The strip as Accessibility reports it (CGWindowList and AX read on 2026-12-13).
         XCTAssertFalse(StageManagerRules.joinsStage(subrole: "AXSystemDialog", layer: -1))
     }
@@ -228,24 +217,25 @@ final class StageManagerTests: XCTestCase {
         XCTAssertFalse(StageManagerRules.joinsStage(subrole: "", layer: 0))
     }
 
-    func testOwnAppIsParkedWindowByWindowNeverHidden() {
+    func testOwnPIDHostAndProHelperNeverJoinOrPark() {
         let screen = CGRect(x: 0, y: 0, width: 1920, height: 1080)
-        let main = makeWindow(id: 1, pid: 500, bundleID: "com.surajmandal.macpowertoys", appName: "MacPowerToys",
-                              displayID: display1)
-        let safari = makeWindow(id: 2, pid: 100, bundleID: "com.apple.Safari", appName: "Safari", displayID: display1)
+        let own = [
+            makeWindow(id: 1, pid: ProcessInfo.processInfo.processIdentifier, bundleID: "org.example.other",
+                       appName: "Current process", displayID: display1),
+            makeWindow(id: 2, pid: 500, bundleID: AppIdentity.bundleIdentifier, appName: "MacPowerToys", displayID: display1),
+            makeWindow(id: 3, pid: 501, bundleID: "com.surajmandal.macpowertoys.pro", appName: "Pro", displayID: display1)
+        ]
+        for window in own {
+            XCTAssertFalse(StageManagerRules.shouldManage(window: window, config: StageManagerConfig(), ourParkedWindowIDs: []))
+        }
+        let safari = makeWindow(id: 4, pid: 100, bundleID: "com.apple.Safari", appName: "Safari", displayID: display1)
+        let windows = own + [safari]
         for fallback in [StageMultiMonitorFallback.cornerTuck, .minimize] {
             let methods = StageManagerRules.parkingMethods(
-                for: [main, safari], allWindows: [main, safari], targetDisplayFrame: screen, allDisplayFrames: [screen],
-                stripEdge: .left, fallback: fallback, ownPID: 500
+                for: windows, allWindows: windows, targetDisplayFrame: screen, allDisplayFrames: [screen],
+                stripEdge: .left, fallback: fallback
             )
-            XCTAssertFalse(methods.contains(.hideApp(500)))
-            XCTAssertTrue(methods.contains(.hideApp(100)))
-            XCTAssertTrue(methods.contains {
-                switch $0 {
-                case .tuckCorner(1, _), .minimizeWindow(1): return true
-                default: return false
-                }
-            })
+            XCTAssertEqual(methods, [.hideApp(100)])
         }
     }
 
