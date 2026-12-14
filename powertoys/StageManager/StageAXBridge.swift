@@ -91,23 +91,13 @@ final class StageAXBridge {
     @MainActor
     func startObserving(handler: @escaping @MainActor (StageAXEvent) -> Void) {
         self.eventHandler = handler
-        guard Self.isAccessibilityGranted else { return }
-        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
-            attachObserver(for: app)
-        }
-        isObservingApps = true
     }
-
-    /// False until Accessibility is granted and the running apps are attached. An app launched in between is
-    /// attached on its own, so the observer table alone cannot tell.
-    @MainActor
-    private(set) var isObservingApps = false
 
     @MainActor
     func attachObserver(for app: NSRunningApplication) {
-        guard Self.isAccessibilityGranted, app.activationPolicy == .regular else { return }
         let pid = app.processIdentifier
-        guard observers[pid] == nil, StageManagerRules.canManage(pid: pid, bundleID: app.bundleIdentifier ?? "") else { return }
+        guard observers[pid] == nil, app.isFinishedLaunching,
+              StageManagerRules.canManage(pid: pid, bundleID: app.bundleIdentifier ?? "") else { return }
 
         var observerRef: AXObserver?
         let status = AXObserverCreate(pid, stageAXObserverCallback, &observerRef)
@@ -117,7 +107,9 @@ final class StageAXBridge {
         AXUIElementSetMessagingTimeout(appElement, Self.axMessagingTimeoutSeconds)
         let refcon = Unmanaged.passUnretained(self).toOpaque()
         for notification in Self.observedNotifications {
-            AXObserverAddNotification(observer, appElement, notification, refcon)
+            // A launch notification can arrive before the app answers AX. Retry on the next scan.
+            let result = AXObserverAddNotification(observer, appElement, notification, refcon)
+            if result == .cannotComplete || result == .invalidUIElement || result == .apiDisabled { return }
         }
         var raw: CFTypeRef?
         if AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &raw) == .success,
@@ -142,7 +134,6 @@ final class StageAXBridge {
         for pid in Array(observers.keys) {
             detachObserver(for: pid)
         }
-        isObservingApps = false
         eventHandler = nil
     }
 
@@ -179,12 +170,13 @@ final class StageAXBridge {
     nonisolated static func snapshotWindows(
         apps: [(pid: pid_t, bundleID: String, appName: String)],
         frontmostPID: pid_t?
-    ) async -> (windows: [StageAXWindowSnapshot], focusedWindowID: CGWindowID?) {
-        guard AXIsProcessTrusted() else { return ([], nil) }
+    ) async -> (windows: [StageAXWindowSnapshot], focusedWindowID: CGWindowID?, owners: [CGWindowID: pid_t]) {
+        guard AXIsProcessTrusted() else { return ([], nil, [:]) }
 
         // Read on-screen CGWindowInfo first for fast layer filtering and fallback ID lookup.
         let cgList = (CGWindowListCopyWindowInfo([.excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
         var cgLayerByID: [CGWindowID: Int] = [:]
+        var owners: [CGWindowID: pid_t] = [:]
         var cgEntriesByPID: [pid_t: [(id: CGWindowID, bounds: CGRect, layer: Int)]] = [:]
         for entry in cgList {
             guard let idNum = entry[kCGWindowNumber as String] as? NSNumber,
@@ -193,6 +185,7 @@ final class StageAXBridge {
             let winID = CGWindowID(idNum.uint32Value)
             let pid = pid_t(pidNum.int32Value)
             cgLayerByID[winID] = layer
+            if layer == 0 { owners[winID] = pid }
             if let boundsDict = entry[kCGWindowBounds as String] as? NSDictionary,
                let bounds = CGRect(dictionaryRepresentation: boundsDict) {
                 cgEntriesByPID[pid, default: []].append((winID, bounds, layer))
@@ -244,7 +237,7 @@ final class StageAXBridge {
             }
         }
 
-        return (results, focusedWindowID)
+        return (results, focusedWindowID, owners)
     }
 
     /// Shortcuts and recovery can supply a PID without going through discovery.

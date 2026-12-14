@@ -239,6 +239,41 @@ final class StageManagerTests: XCTestCase {
         }
     }
 
+    func testRescansKeepParkedCardsWhenTheActiveWindowCloses() {
+        XCTAssertEqual(StageManagerRules.rescanDelay(sinceActivity: .zero), .milliseconds(150))
+        XCTAssertEqual(StageManagerRules.rescanDelay(sinceActivity: .milliseconds(1999)), .milliseconds(150))
+        XCTAssertEqual(StageManagerRules.rescanDelay(sinceActivity: .seconds(2)), .seconds(4))
+
+        let active = makeWindow(id: 1, pid: 100, bundleID: "com.apple.Safari", appName: "Safari", displayID: display1)
+        let parked = makeWindow(id: 2, pid: 200, bundleID: "com.apple.Notes", appName: "Notes", displayID: display1)
+        var state = StageDisplayState(displayID: display1)
+        StageManagerRules.reconcile(windows: [active, parked], focusedWindowID: 1, displayID: display1,
+                                    config: StageManagerConfig(), ourParkedWindowIDs: [], state: &state)
+        let card = state.recentSets.first?.id
+        var windows: [StageWindowInfo] = []
+        StageManagerRules.keepParkedWindows(in: &windows, previous: [active, parked], parked: [2], owners: [2: 200])
+        XCTAssertEqual(windows, [parked], "AX missed Notes but the window server still sees it")
+        for focus in [CGWindowID?.none, 2] {
+            StageManagerRules.reconcile(windows: windows, focusedWindowID: focus, displayID: display1,
+                                        config: StageManagerConfig(), ourParkedWindowIDs: [2], state: &state)
+            XCTAssertNil(state.activeSet)
+            XCTAssertEqual(state.recentSets.first?.id, card)
+            XCTAssertEqual(state.recentSets.first?.windowIDs, [2])
+        }
+        windows = []
+        StageManagerRules.keepParkedWindows(in: &windows, previous: [parked], parked: [2], owners: [2: 300])
+        XCTAssertTrue(windows.isEmpty, "A different process now owns the ID")
+
+        let opening = makeWindow(id: 1, pid: 100, bundleID: "com.apple.Safari", appName: "Safari",
+                                 frame: .zero, displayID: display1, isStandard: false)
+        for snapshot in [opening, active] {
+            StageManagerRules.reconcile(windows: [snapshot, parked], focusedWindowID: 1, displayID: display1,
+                                        config: StageManagerConfig(), ourParkedWindowIDs: [2], state: &state)
+            XCTAssertEqual(state.activeSet?.windowIDs, snapshot == opening ? nil : [1])
+            XCTAssertEqual(state.recentSets.first?.id, card)
+        }
+    }
+
     func testWindowTheUserBroughtUpOrOpenedIsNeverParkedUntilAnotherSetIsPicked() {
         let safari = makeWindow(id: 1, pid: 100, bundleID: "com.apple.Safari", appName: "Safari", displayID: display1)
         let partition = makeWindow(id: 2, pid: 200, bundleID: "com.surajmandal.samspartitionmaster",
