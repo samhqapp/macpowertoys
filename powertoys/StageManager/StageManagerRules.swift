@@ -209,13 +209,7 @@ nonisolated enum StageManagerRules {
             let kept = set.windowIDs.filter { validIDs.contains($0) && assignedWindowIDs.insert($0).inserted }
             guard !kept.isEmpty else { continue }
             set.windowIDs = kept
-            let keptWindows = kept.compactMap { byID[$0] }
-            set.bundleIDs = orderedUnique(keptWindows.map(\.bundleID))
-            if let primary = keptWindows.first {
-                set.primaryBundleID = primary.bundleID
-                set.primaryAppName = primary.appName
-                set.primaryTitle = primary.title.isEmpty ? primary.appName : primary.title
-            }
+            refreshMetadata(&set, windows: byID)
             updatedSets.append(set)
         }
 
@@ -312,6 +306,39 @@ nonisolated enum StageManagerRules {
         )
     }
 
+    private static func refreshMetadata(_ set: inout StageSet, windows: [CGWindowID: StageWindowInfo]) {
+        let members = set.windowIDs.compactMap { windows[$0] }
+        guard let primary = members.first else { return }
+        set.bundleIDs = orderedUnique(members.map(\.bundleID))
+        set.primaryBundleID = primary.bundleID
+        set.primaryAppName = primary.appName
+        set.primaryTitle = primary.title.isEmpty ? primary.appName : primary.title
+    }
+
+    /// The card stays in its slot. If the last window leaves, keep the group in the strip until picked.
+    static func moveWindowToCard(
+        windowID: CGWindowID, targetSetID: UUID, windows: [StageWindowInfo], state: inout StageDisplayState
+    ) -> StageTransitionPlan? {
+        guard !state.isDesktopRevealed, let active = state.activeSetID, active != targetSetID,
+              let from = state.sets.firstIndex(where: { $0.id == active && $0.contains(windowID: windowID) }),
+              let to = state.sets.firstIndex(where: { $0.id == targetSetID && !$0.contains(windowID: windowID) }),
+              let window = windows.first(where: { $0.windowID == windowID && $0.displayID == state.displayID })
+        else { return nil }
+
+        state.sets[to].windowIDs.append(windowID)
+        state.sets[to].bundleIDs = orderedUnique(state.sets[to].bundleIDs + [window.bundleID])
+        state.sets[from].windowIDs.removeAll { $0 == windowID }
+        if state.sets[from].windowIDs.isEmpty {
+            state.sets.remove(at: from)
+            state.activeSetID = targetSetID
+            state.isDesktopRevealed = true
+        } else {
+            refreshMetadata(&state.sets[from], windows: Dictionary(uniqueKeysWithValues: windows.map { ($0.windowID, $0) }))
+        }
+        return StageTransitionPlan(displayID: state.displayID, showWindowIDs: [], parkWindowIDs: [windowID],
+                                   outgoingSet: nil, incomingSet: nil)
+    }
+
     /// Merges a strip set into the currently active stage set (Shift+click or drag-to-stage).
     static func mergeIntoActiveStage(
         sourceSetID: UUID,
@@ -332,7 +359,6 @@ nonisolated enum StageManagerRules {
         state.sets[activeIndex].windowIDs = combinedWindows
         state.sets[activeIndex].bundleIDs = combinedBundles
         state.sets[activeIndex].lastActiveAt = now
-        let updatedActive = state.sets[activeIndex]
         state.sets.remove(at: sourceIndex)
 
         return StageTransitionPlan(
@@ -340,7 +366,7 @@ nonisolated enum StageManagerRules {
             showWindowIDs: source.windowIDs,
             parkWindowIDs: [],
             outgoingSet: nil,
-            incomingSet: updatedActive
+            incomingSet: source
         )
     }
 
