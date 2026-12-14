@@ -79,7 +79,7 @@ final class StageStripController {
         isDropHighlighted: Bool,
         takesClicks: Bool
     ) {
-        let targetFrame = display.stripPanelFrame(edge: displayConfig.stripEdge, cardWidth: service.stripCardWidth)
+        let targetFrame = display.stripPanelFrame(edge: displayConfig.stripEdge)
         restingFrame = targetFrame
 
         if panel == nil {
@@ -125,7 +125,6 @@ final class StageStripController {
         } else if isHiddenOffEdge != shouldHide {
             applyVisibility(hidden: shouldHide, target: placed)
         } else if !panel.frame.equalTo(placed) {
-            // A width drag or display change follows at once; only the auto-hide slide animates.
             panel.setFrame(placed, display: true)
         }
         panel.ignoresMouseEvents = !isDropHighlighted && (shouldHide || !takesClicks)
@@ -139,10 +138,10 @@ final class StageStripController {
 
     /// The strip's card rows: its full width over the card stack and the scroll view's padding. Only there does the
     /// strip take clicks and hold its edge reveal; the column above and below lets clicks through to the desktop.
-    static func cardRowsFrame(in strip: CGRect, visibleCount: Int, cardWidth: CGFloat) -> CGRect {
+    static func cardRowsFrame(in strip: CGRect, visibleCount: Int) -> CGRect {
         guard visibleCount > 0 else { return .null }
-        let spacing = StageStripLook.spacing(cardWidth: cardWidth)
-        let rowHeight = StageStripLook.cardSize(width: cardWidth).height + spacing
+        let spacing = StageStripLook.spacing
+        let rowHeight = StageStripLook.cardSize.height + spacing
         let height = min(strip.height, CGFloat(visibleCount) * rowHeight + spacing)
         return CGRect(x: strip.minX, y: strip.midY - height / 2, width: strip.width, height: height)
     }
@@ -154,11 +153,11 @@ final class StageStripController {
     }
 
     /// The global AppKit rect of the Nth strip card, where a window flies to or from.
-    func cardAppKitFrame(at index: Int, visibleCount: Int, cardWidth: CGFloat, edge: StageStripEdge) -> CGRect {
+    func cardAppKitFrame(at index: Int, visibleCount: Int, edge: StageStripEdge) -> CGRect {
         let count = max(1, visibleCount)
         let clamped = min(max(0, index), count - 1)
-        let size = StageStripLook.cardSize(width: cardWidth)
-        let spacing = StageStripLook.spacing(cardWidth: cardWidth)
+        let size = StageStripLook.cardSize
+        let spacing = StageStripLook.spacing
         let totalHeight = CGFloat(count) * size.height + CGFloat(count - 1) * spacing
         let topY = restingFrame.midY + totalHeight / 2
         let cardY = topY - CGFloat(clamped + 1) * size.height - CGFloat(clamped) * spacing
@@ -242,9 +241,8 @@ private struct StageStripView: View {
     }
 
     var body: some View {
-        let cardWidth = service.stripCardWidth
-        let size = StageStripLook.cardSize(width: cardWidth)
-        let spacing = StageStripLook.spacing(cardWidth: cardWidth)
+        let size = StageStripLook.cardSize
+        let spacing = StageStripLook.spacing
         let maxSets = service.config.maxVisibleSets
 
         VStack(spacing: 0) {
@@ -268,9 +266,6 @@ private struct StageStripView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edge == .left ? .leading : .trailing)
         .coordinateSpace(.named(StageStripLook.cameraSpace))
         .contentShape(Rectangle())
-        .overlay(alignment: edge == .left ? .trailing : .leading) {
-            StageStripResizeHandle(edge: edge, service: service)
-        }
         .onHover { hovering in
             if !hovering { hoveredSetID = nil }
             onHoverChanged(hovering)
@@ -333,49 +328,6 @@ private struct StageStripView: View {
     }
 }
 
-/// The strip's inner edge: drag it to make the window sets smaller or larger.
-private struct StageStripResizeHandle: View {
-    let edge: StageStripEdge
-    let service: StageManagerService
-    @State private var dragStart: (mouseX: CGFloat, width: CGFloat)?
-    @State private var isHovered = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        Color.clear
-            .frame(width: StageStripLook.resizeHandleWidth)
-            .frame(maxHeight: .infinity)
-            .overlay {
-                Capsule()
-                    .fill(SamLinearColor.quietKnob)
-                    .shadow(color: SamLinearColor.quietKnobShadow, radius: 2, y: 1)
-                    .frame(width: StageStripLook.grabberSize.width, height: StageStripLook.grabberSize.height)
-                    .opacity(isHovered || dragStart != nil ? 1 : 0)
-                    .animation(reduceMotion ? nil : .easeOut(duration: StageStripLook.hoverDuration), value: isHovered || dragStart != nil)
-            }
-            .contentShape(Rectangle())
-            .onHover { isHovered = $0 }
-            .pointerStyle(.columnResize)
-            .gesture(
-                DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                    .onChanged { _ in
-                        // Screen coordinates: the panel moves under the pointer while a right-edge strip widens.
-                        let mouseX = NSEvent.mouseLocation.x
-                        let start = dragStart ?? (mouseX, service.stripCardWidth)
-                        dragStart = start
-                        let delta = (mouseX - start.mouseX) * (edge == .left ? 1 : -1)
-                        service.resizeStrip(cardWidth: start.width + delta * StageStripLook.cardWidthPerStripPoint(),
-                                            commit: false)
-                    }
-                    .onEnded { _ in
-                        dragStart = nil
-                        service.resizeStrip(cardWidth: service.stripCardWidth, commit: true)
-                    }
-            )
-            .help("Drag to resize the strip")
-    }
-}
-
 /// One window set, drawn like macOS Stage Manager: the windows lean in toward the screen with a soft shadow,
 /// the app icon hangs off the outer bottom corner, and hover grows the set a little and brings back full color, like macOS.
 private struct StageStripCard: View {
@@ -393,8 +345,8 @@ private struct StageStripCard: View {
     let onExcludeApp: () -> Void
 
     private var sign: Double { edge == .left ? 1 : -1 }
-    private var cornerRadius: CGFloat { StageStripLook.cornerRadius(cardWidth: cardSize.width) }
-    private var badgeSize: CGFloat { StageStripLook.badgeSize(cardWidth: cardSize.width) }
+    private let cornerRadius = StageStripLook.cornerRadius
+    private let badgeSize = StageStripLook.badgeSize
     private var appIcon: NSImage { StageAppIconCache.icon(for: set.primaryBundleID) }
 
     private func thumbnail(_ index: Int) -> NSImage? {
@@ -423,8 +375,7 @@ private struct StageStripCard: View {
         .scaleEffect(isHovered ? style.hoverScale : 1, anchor: edge == .left ? .leading : .trailing)
         .opacity(isLanding ? 0 : 1)
         .transaction(value: isLanding) { $0.animation = nil }
-        // Laid out at its turned width: at its flat width the strip content is wider than the panel, and the window
-        // grows to fit it (220 pt cards made a 237 pt strip, not 229 pt). This is also its hover and click area.
+        // Use the turned width so an overflowing window never widens the panel.
         .frame(width: hitWidth, alignment: edge == .left ? .leading : .trailing)
         .contentShape(Rectangle())
         .onTapGesture(perform: onActivate)
@@ -444,10 +395,9 @@ private struct StageStripCard: View {
 
     private var backCount: Int { min(set.windowCount, StageStripLook.maxStackedWindows) - 1 }
 
-    /// A wide window that overflows its slot still hovers and clicks along its whole reach, up to the resize edge.
     private var hitWidth: CGFloat {
         StageStripLook.cardHitWidth(flatWidths: (0...max(0, backCount)).map { fittedSize(thumbnail($0)).width },
-                                    cardWidth: cardSize.width, style: style)
+                                    style: style)
     }
 
     private func fittedSize(_ image: NSImage?) -> CGSize {

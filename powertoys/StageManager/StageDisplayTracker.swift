@@ -19,24 +19,24 @@ struct StageConnectedDisplay: Identifiable, Equatable {
     let backingScaleFactor: CGFloat
 
     /// Strip window rect in AppKit screen coordinates, strictly inside visibleFrame (Dock & Menu Bar safe).
-    func stripPanelFrame(edge: StageStripEdge, cardWidth: CGFloat) -> CGRect {
-        Self.stripFrame(in: visibleFrame, edge: edge, cardWidth: cardWidth)
+    func stripPanelFrame(edge: StageStripEdge) -> CGRect {
+        Self.stripFrame(in: visibleFrame, edge: edge)
     }
 
     /// Strip rect in global top-left AX coordinates for overlap checks against AX window frames.
-    func axStripFrame(edge: StageStripEdge, cardWidth: CGFloat) -> CGRect {
-        Self.stripFrame(in: axVisibleFrame, edge: edge, cardWidth: cardWidth)
+    func axStripFrame(edge: StageStripEdge) -> CGRect {
+        Self.stripFrame(in: axVisibleFrame, edge: edge)
     }
 
     /// Where windows may go, in AX coordinates: beside the resting cards while the strip is always shown,
     /// otherwise the whole visible frame.
-    func axWindowArea(edge: StageStripEdge, cardWidth: CGFloat, keepsStripBand: Bool) -> CGRect {
+    func axWindowArea(edge: StageStripEdge, keepsStripBand: Bool) -> CGRect {
         StageWindowLayout.area(visible: axVisibleFrame, edge: edge,
-                               band: keepsStripBand ? StageStripLook.windowBandWidth(cardWidth: cardWidth) : 0)
+                               band: keepsStripBand ? StageStripLook.windowBandWidth : 0)
     }
 
-    private static func stripFrame(in visible: CGRect, edge: StageStripEdge, cardWidth: CGFloat) -> CGRect {
-        let width = StageStripLook.stripWidth(cardWidth: cardWidth)
+    private static func stripFrame(in visible: CGRect, edge: StageStripEdge) -> CGRect {
+        let width = StageStripLook.stripWidth
         let margin = StageStripLook.verticalMargin
         let x: CGFloat = switch edge {
         case .left: visible.minX + StageStripLook.screenInset
