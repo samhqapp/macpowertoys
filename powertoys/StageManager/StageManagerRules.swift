@@ -85,9 +85,8 @@ nonisolated enum StageManagerRules {
     static let minimumManagedWindowWidth: CGFloat = 120
     static let minimumManagedWindowHeight: CGFloat = 80
 
-    /// MacPowerToys is not listed: its main and tool windows join sets like any app's. Its strip, flight copy,
-    /// menus and rulers stay off stage through `joinsStage` and `keepsOwnWindowOffStage`.
     private static let builtInIgnoredBundlePrefixes: [String] = [
+        AppIdentity.bundleIdentifier,
         "com.apple.dock",
         "com.apple.Spotlight",
         "com.apple.notificationcenterui",
@@ -112,19 +111,18 @@ nonisolated enum StageManagerRules {
         }
     }
 
+    /// In-process AX dispatches to AppKit on the calling thread. The bundle prefix also excludes the Pro helper.
+    static func canManage(pid: pid_t, bundleID: String) -> Bool {
+        pid > 0 && pid != ProcessInfo.processInfo.processIdentifier && !isBuiltInIgnored(bundleID: bundleID)
+    }
+
     /// Like macOS, app windows at the normal level join a set, including fixed-size ones that AppKit reports
-    /// as AXDialog (Task Manager Pro, MacPowerToys tools). Utility panels (AXFloatingWindow), borderless
+    /// as AXDialog (Task Manager Pro). Utility panels (AXFloatingWindow), borderless
     /// system panels (AXSystemDialog) and windows above the normal level (float on top, overlays) stay
     /// visible over every set. `layer` is nil when CGWindowList does not list the window.
     static func joinsStage(subrole: String, layer: Int?) -> Bool {
         let setSubroles = ["AXStandardWindow", "AXDialog"]
         return setSubroles.contains(subrole) && (layer ?? 0) == 0
-    }
-
-    /// Our own panels (strip, menus, rulers, bezels) and anything above the normal level (the flight copy)
-    /// are tools over the stage, never part of a set.
-    static func keepsOwnWindowOffStage(isPanel: Bool, level: Int) -> Bool {
-        isPanel || level != 0
     }
 
     /// An NSWindow that is not on screen yet has a number that is no window server id (0, -1, or out of range).
@@ -177,7 +175,7 @@ nonisolated enum StageManagerRules {
         guard window.isStandard, !window.isFullScreen else { return false }
         guard window.frame.width >= minimumManagedWindowWidth,
               window.frame.height >= minimumManagedWindowHeight else { return false }
-        guard !isBuiltInIgnored(bundleID: window.bundleID) else { return false }
+        guard canManage(pid: window.pid, bundleID: window.bundleID) else { return false }
         if config.excludedBundleIDs.contains(window.bundleID) { return false }
         if config.pinnedBundleIDs.contains(window.bundleID) { return false }
         // Respect windows the user explicitly minimized (Cmd+M), while keeping windows WE minimized parked.
@@ -461,21 +459,19 @@ nonisolated enum StageManagerRules {
         targetDisplayFrame: CGRect,
         allDisplayFrames: [CGRect],
         stripEdge: StageStripEdge,
-        fallback: StageMultiMonitorFallback,
-        ownPID: pid_t = ProcessInfo.processInfo.processIdentifier
+        fallback: StageMultiMonitorFallback
     ) -> [StageParkingMethod] {
         let parkIDs = Set(windowsToPark.map(\.windowID))
         let groupedByPID = Dictionary(grouping: windowsToPark, by: \.pid)
         var methods: [StageParkingMethod] = []
 
         for (pid, pidParkWindows) in groupedByPID.sorted(by: { $0.key < $1.key }) {
+            guard let app = pidParkWindows.first, canManage(pid: pid, bundleID: app.bundleID) else { continue }
             let otherVisibleWindowsOfApp = allWindows.filter { window in
                 window.pid == pid && window.isStandard && !window.isMinimized && !parkIDs.contains(window.windowID)
             }
-            // Hiding MacPowerToys would also hide the strip, the flight copy and the menu-bar panels. Every
-            // desktop click activates Finder, and activating a hidden app shows all of its windows again.
-            let neverHidden = pid == ownPID || pidParkWindows.contains { $0.bundleID == finderBundleID }
-            if otherVisibleWindowsOfApp.isEmpty && !neverHidden {
+            // A desktop click activates Finder and would unhide all its windows.
+            if otherVisibleWindowsOfApp.isEmpty && app.bundleID != finderBundleID {
                 methods.append(.hideApp(pid))
             } else {
                 for window in pidParkWindows {

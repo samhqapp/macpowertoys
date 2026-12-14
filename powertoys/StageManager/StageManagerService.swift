@@ -411,23 +411,13 @@ final class StageManagerService {
         }
     }
 
-    /// Pointer moves and title-bar drags over our own windows reach neither monitor, so they are read directly.
+    /// Pointer moves over our own windows may reach neither monitor.
     private func followPointerWhileActive() {
         guard !isFollowingOwnPointer else { return }
         isFollowingOwnPointer = true
         Task { [weak self] in
-            let ownPID = ProcessInfo.processInfo.processIdentifier
-            var wasPressed = false
             while let self, self.isRunning, NSApp.isActive, !self.isPaused {
-                let point = NSEvent.mouseLocation
-                let pressed = NSEvent.pressedMouseButtons & 1 != 0
-                if pressed, !wasPressed, self.titleBarPress == nil,
-                   let window = self.titleBarWindow(at: point), window.pid == ownPID {
-                    self.titleBarPress = (window.id, point)
-                    self.waitForDrop()
-                }
-                wasPressed = pressed
-                if !pressed { self.updateEdgeHover(at: point) }
+                if NSEvent.pressedMouseButtons & 1 == 0 { self.updateEdgeHover(at: NSEvent.mouseLocation) }
                 try? await Task.sleep(for: Self.ownPointerPollInterval)
             }
             self?.isFollowingOwnPointer = false
@@ -499,8 +489,7 @@ final class StageManagerService {
         if app.processIdentifier == ProcessInfo.processInfo.processIdentifier { followPointerWhileActive() }
         guard isRunning, !isPaused, !isTransitioning else { return }
         let bundleID = app.bundleIdentifier ?? ""
-        if StageManagerRules.isBuiltInIgnored(bundleID: bundleID) { return }
-        let isOwnApp = app.processIdentifier == ProcessInfo.processInfo.processIdentifier
+        guard StageManagerRules.canManage(pid: app.processIdentifier, bundleID: bundleID) else { return }
         // Bringing Finder's set on stage here raced the desktop reveal, which then parked Finder again.
         if bundleID == StageManagerRules.finderBundleID && Date().timeIntervalSince(lastDesktopClickAt) < 1 { return }
 
@@ -521,10 +510,8 @@ final class StageManagerService {
         }
 
         // If user Cmd+Tabbed or Spotlight-activated an app that is currently parked in a managed strip,
-        // bring its stage set onto that managed display! MacPowerToys activates when it opens a tool or a
-        // ruler from the menu bar, which must not pull its parked main window back, so it follows only its
-        // focused window above.
-        for display in displayTracker.displays where !isOwnApp {
+        // bring its stage set onto that managed display!
+        for display in displayTracker.displays {
             guard config.displayConfig(for: display.id, name: display.name).isEnabled,
                   !pausedByFullScreenDisplayIDs.contains(display.id),
                   let state = displayStates[display.id] else { continue }
@@ -652,15 +639,16 @@ final class StageManagerService {
               let frame = CGRect(dictionaryRepresentation: bounds),
               StageManagerRules.isTitleBarPress(point, windowFrame: frame),
               let id = info[kCGWindowNumber as String] as? CGWindowID,
-              let pid = info[kCGWindowOwnerPID as String] as? pid_t else { return nil }
+              let pid = info[kCGWindowOwnerPID as String] as? pid_t,
+              StageAXBridge.canAccess(pid: pid) else { return nil }
         return (id, pid)
     }
 
     /// The CGWindowList entry of the window a press at this point lands on, in any app.
     private static func pressedWindowInfo(at appKitPoint: CGPoint) -> [String: Any]? {
         let number = NSWindow.windowNumber(at: appKitPoint, belowWindowWithWindowNumber: 0)
-        guard number > 0 else { return nil }
-        return (CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(number)) as? [[String: Any]])?.first
+        guard let id = StageManagerRules.windowServerID(windowNumber: number) else { return nil }
+        return (CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]])?.first
     }
 
     /// Like macOS, a title-bar double-click zooms a window beside the strip, not under it. A window the user
@@ -800,12 +788,9 @@ final class StageManagerService {
         }
         let processNames = Set(NSWorkspace.shared.runningApplications.compactMap { $0.executableURL?.lastPathComponent })
 
-        let ownPID = ProcessInfo.processInfo.processIdentifier
-        let ownOffStageIDs = Set(NSApp.windows.filter {
-            StageManagerRules.keepsOwnWindowOffStage(isPanel: $0 is NSPanel, level: $0.level.rawValue)
-        }.compactMap { StageManagerRules.windowServerID(windowNumber: $0.windowNumber) })
-
-        let (snapshots, focusedWindowID) = await StageAXBridge.snapshotWindows(apps: appSpecs)
+        let (snapshots, focusedWindowID) = await StageAXBridge.snapshotWindows(
+            apps: appSpecs, frontmostPID: NSWorkspace.shared.frontmostApplication?.processIdentifier
+        )
         guard !Task.isCancelled, isRunning, !isPaused, !isTransitioning, !isDraggingWindow else { return }
         if NSEvent.pressedMouseButtons & 1 != 0 {
             waitForDrop()
@@ -814,7 +799,7 @@ final class StageManagerService {
 
         // Map snapshots onto connected displays (preserving parked records' original displayID).
         var mapped: [StageWindowInfo] = []
-        for snap in snapshots where !(snap.pid == ownPID && ownOffStageIDs.contains(snap.windowID)) {
+        for snap in snapshots {
             let displayID: StageDisplayID
             if let parkedRecord = parkingEngine.parkedRecord(for: snap.windowID) {
                 displayID = parkedRecord.displayID

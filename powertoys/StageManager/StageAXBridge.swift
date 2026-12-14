@@ -107,10 +107,7 @@ final class StageAXBridge {
     func attachObserver(for app: NSRunningApplication) {
         guard Self.isAccessibilityGranted, app.activationPolicy == .regular else { return }
         let pid = app.processIdentifier
-        guard pid > 0, observers[pid] == nil else { return }
-        if let bundleID = app.bundleIdentifier, StageManagerRules.isBuiltInIgnored(bundleID: bundleID) {
-            return
-        }
+        guard observers[pid] == nil, StageManagerRules.canManage(pid: pid, bundleID: app.bundleIdentifier ?? "") else { return }
 
         var observerRef: AXObserver?
         let status = AXObserverCreate(pid, stageAXObserverCallback, &observerRef)
@@ -122,17 +119,11 @@ final class StageAXBridge {
         for notification in Self.observedNotifications {
             AXObserverAddNotification(observer, appElement, notification, refcon)
         }
-        // Our own windows cannot be listed from main (an AX call into ourselves only times out); the app element
-        // covers them. Windows opened later are added from their window-created notification.
-        if pid == ProcessInfo.processInfo.processIdentifier {
-            Self.observeWindowNotifications(on: appElement, observer: observer, refcon: refcon)
-        } else {
-            var raw: CFTypeRef?
-            if AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &raw) == .success,
-               let windows = raw as? [AXUIElement] {
-                for window in windows {
-                    Self.observeWindowNotifications(on: window, observer: observer, refcon: refcon)
-                }
+        var raw: CFTypeRef?
+        if AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &raw) == .success,
+           let windows = raw as? [AXUIElement] {
+            for window in windows {
+                Self.observeWindowNotifications(on: window, observer: observer, refcon: refcon)
             }
         }
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
@@ -186,7 +177,8 @@ final class StageAXBridge {
     /// Captures all visible & hidden standard windows across regular running apps off the main thread.
     @concurrent
     nonisolated static func snapshotWindows(
-        apps: [(pid: pid_t, bundleID: String, appName: String)]
+        apps: [(pid: pid_t, bundleID: String, appName: String)],
+        frontmostPID: pid_t?
     ) async -> (windows: [StageAXWindowSnapshot], focusedWindowID: CGWindowID?) {
         guard AXIsProcessTrusted() else { return ([], nil) }
 
@@ -207,22 +199,18 @@ final class StageAXBridge {
             }
         }
 
-        // Identify the system-wide focused window.
-        let systemWide = AXUIElementCreateSystemWide()
-        AXUIElementSetMessagingTimeout(systemWide, axMessagingTimeoutSeconds)
         var focusedWindowID: CGWindowID?
-        if let focusedApp: AXUIElement = axValue(systemWide, attribute: kAXFocusedApplicationAttribute),
-           let focusedWin: AXUIElement = axValue(focusedApp, attribute: kAXFocusedWindowAttribute) {
-            focusedWindowID = PrivateAXBridge.windowID(for: focusedWin)
-        }
-
         var results: [StageAXWindowSnapshot] = []
         var seenIDs = Set<CGWindowID>()
 
         for app in apps {
-            guard !StageManagerRules.isBuiltInIgnored(bundleID: app.bundleID) else { continue }
+            guard StageManagerRules.canManage(pid: app.pid, bundleID: app.bundleID) else { continue }
             let appElement = AXUIElementCreateApplication(app.pid)
             AXUIElementSetMessagingTimeout(appElement, axMessagingTimeoutSeconds)
+            if app.pid == frontmostPID,
+               let focused: AXUIElement = axValue(appElement, attribute: kAXFocusedWindowAttribute) {
+                focusedWindowID = PrivateAXBridge.windowID(for: focused)
+            }
 
             guard let axWindows: [AXUIElement] = axValue(appElement, attribute: kAXWindowsAttribute) else {
                 continue
@@ -259,10 +247,16 @@ final class StageAXBridge {
         return (results, focusedWindowID)
     }
 
+    /// Shortcuts and recovery can supply a PID without going through discovery.
+    nonisolated static func canAccess(pid: pid_t) -> Bool {
+        guard let bundleID = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier else { return false }
+        return StageManagerRules.canManage(pid: pid, bundleID: bundleID)
+    }
+
     /// Reads the currently focused window ID and frame for one application (fast path on activation).
     @concurrent
     nonisolated static func focusedWindow(for pid: pid_t) async -> (windowID: CGWindowID, frame: CGRect)? {
-        guard AXIsProcessTrusted() else { return nil }
+        guard canAccess(pid: pid), AXIsProcessTrusted() else { return nil }
         let appElement = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(appElement, axMessagingTimeoutSeconds)
         guard let focusedWin: AXUIElement = axValue(appElement, attribute: kAXFocusedWindowAttribute) else {
@@ -340,6 +334,7 @@ final class StageAXBridge {
     /// missing or refused: the window is then made main here and the caller activates its app.
     @concurrent
     nonisolated static func focusWindow(pid: pid_t, windowID: CGWindowID) async -> Bool {
+        guard canAccess(pid: pid) else { return false }
         let focused = StageSkyLight.focusWindow(pid: pid, windowID: windowID)
         _ = withAXWindow(pid: pid, windowID: windowID) { axWin in
             if !focused { _ = AXUIElementSetAttributeValue(axWin, kAXMainAttribute as CFString, kCFBooleanTrue) }
@@ -363,7 +358,8 @@ final class StageAXBridge {
 
     private nonisolated static let enhancedUserInterfaceAttribute = "AXEnhancedUserInterface"
 
-    private nonisolated static func withEnhancedUserInterfaceOff<T>(pid: pid_t, _ body: () -> T) -> T {
+    private nonisolated static func withEnhancedUserInterfaceOff(pid: pid_t, _ body: () -> Bool) -> Bool {
+        guard canAccess(pid: pid) else { return false }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, axMessagingTimeoutSeconds)
         return withEnhancedUserInterfaceOff(
@@ -447,7 +443,7 @@ final class StageAXBridge {
     }
 
     private nonisolated static func findAXWindow(pid: pid_t, windowID: CGWindowID) -> AXUIElement? {
-        guard AXIsProcessTrusted() else { return nil }
+        guard canAccess(pid: pid), AXIsProcessTrusted() else { return nil }
         if let cached = StageAXWindowCache.shared.element(windowID: windowID, pid: pid) { return cached }
         let appElement = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(appElement, axMessagingTimeoutSeconds)
