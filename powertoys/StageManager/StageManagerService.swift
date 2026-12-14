@@ -46,8 +46,6 @@ final class StageManagerService {
     @ObservationIgnored private var titleBarPress: (windowID: CGWindowID, point: CGPoint)?
     /// Observed: the strip skips its list animation while a switch flies.
     private(set) var isTransitioning = false
-    /// Observed: the strip view reads it, and an ignored live width left the cards resizing in steps.
-    private var liveStripCardWidth: CGFloat?
     @ObservationIgnored private var edgeRevealedDisplayIDs: Set<StageDisplayID> = []
     /// A click on the wallpaper activates Finder; that activation is not a request for Finder's set.
     @ObservationIgnored private var lastDesktopClickAt: Date = .distantPast
@@ -81,20 +79,6 @@ final class StageManagerService {
 
     func activeSet(for displayID: StageDisplayID) -> StageSet? {
         displayStates[displayID]?.activeSet
-    }
-
-    var stripCardWidth: CGFloat { liveStripCardWidth ?? config.cardWidth }
-
-    /// Strip edge drag: the strip follows the pointer live and the width is saved when the drag ends.
-    func resizeStrip(cardWidth: CGFloat, commit: Bool) {
-        let width = StageStripLook.clampedCardWidth(cardWidth)
-        if commit {
-            liveStripCardWidth = nil
-            updateConfig { $0.stripCardWidth = width }
-        } else if width != stripCardWidth {
-            liveStripCardWidth = width
-            updateAllStripPanels()
-        }
     }
 
     func recentSets(for displayID: StageDisplayID) -> [StageSet] {
@@ -591,9 +575,8 @@ final class StageManagerService {
             guard cfg.isEnabled, !pausedByFullScreenDisplayIDs.contains(display.id) else { continue }
             let inEdge = display.edgeTriggerRect(edge: cfg.stripEdge).contains(point)
             let cardRows = StageStripController.cardRowsFrame(
-                in: display.stripPanelFrame(edge: cfg.stripEdge, cardWidth: stripCardWidth),
-                visibleCount: min(recentSets(for: display.id).count, config.maxVisibleSets),
-                cardWidth: stripCardWidth)
+                in: display.stripPanelFrame(edge: cfg.stripEdge),
+                visibleCount: min(recentSets(for: display.id).count, config.maxVisibleSets))
             let overCards = cardRows.contains(point)
             let wasRevealed = edgeRevealedDisplayIDs.contains(display.id)
             let nowRevealed = inEdge || (wasRevealed && overCards)
@@ -686,7 +669,7 @@ final class StageManagerService {
             try? await Task.sleep(for: StageStripLook.zoomSettleDelay)
             guard let self, let zoomed = await StageAXBridge.focusedWindow(for: window.pid),
                   zoomed.windowID == window.id else { return }
-            let stripFrame = display.axStripFrame(edge: cfg.stripEdge, cardWidth: self.stripCardWidth)
+            let stripFrame = display.axStripFrame(edge: cfg.stripEdge)
             guard StageManagerRules.isZoomedOverStrip(zoomed.frame, visibleFrame: display.axVisibleFrame,
                                                       stripFrame: stripFrame) else { return }
             let fitted = self.reservedFrame(for: zoomed.frame, on: display, cfg: cfg)
@@ -698,7 +681,7 @@ final class StageManagerService {
         for display in displayTracker.displays {
             let cfg = config.displayConfig(for: display.id, name: display.name)
             guard cfg.isEnabled, !pausedByFullScreenDisplayIDs.contains(display.id) else { continue }
-            let stripZone = display.stripPanelFrame(edge: cfg.stripEdge, cardWidth: stripCardWidth)
+            let stripZone = display.stripPanelFrame(edge: cfg.stripEdge)
             if stripZone.contains(point) {
                 return (display.id, stripControllers[display.id]?.card(at: point))
             }
@@ -1041,8 +1024,7 @@ final class StageManagerService {
             flyAnimator.animate(
                 image: snapshot,
                 stageFrame: StageDisplayTracker.axToAppKit(leadInfo.frame, primaryMaxY: primaryMaxY),
-                stripSlot: stripCtrl.cardAppKitFrame(at: slotIndex, visibleCount: visibleCount, cardWidth: stripCardWidth,
-                                                     edge: cfg.stripEdge),
+                stripSlot: stripCtrl.cardAppKitFrame(at: slotIndex, visibleCount: visibleCount, edge: cfg.stripEdge),
                 isHovered: false, style: style, on: display, edge: cfg.stripEdge, isEnteringStrip: true,
                 appIcon: StageAppIconCache.icon(for: outgoing.primaryBundleID),
                 behind: shownIncoming,
@@ -1067,8 +1049,7 @@ final class StageManagerService {
             landingCopy = flyAnimator.animate(
                 image: image,
                 stageFrame: StageDisplayTracker.axToAppKit(landingFrame, primaryMaxY: primaryMaxY),
-                stripSlot: stripCtrl.cardAppKitFrame(at: slot.index, visibleCount: slot.count, cardWidth: stripCardWidth,
-                                                     edge: cfg.stripEdge),
+                stripSlot: stripCtrl.cardAppKitFrame(at: slot.index, visibleCount: slot.count, edge: cfg.stripEdge),
                 isHovered: slot.isHovered, style: style, on: display, edge: cfg.stripEdge,
                 isEnteringStrip: false, appIcon: plan.incomingSet.map { StageAppIconCache.icon(for: $0.primaryBundleID) },
                 holdsAtEnd: true
@@ -1236,7 +1217,7 @@ final class StageManagerService {
 
     /// Where a window goes when it must stay clear of an always-shown strip: beside the resting cards.
     private func reservedFrame(for frame: CGRect, on display: StageConnectedDisplay, cfg: StageDisplayConfig) -> CGRect {
-        let area = display.axWindowArea(edge: cfg.stripEdge, cardWidth: stripCardWidth, keepsStripBand: true)
+        let area = display.axWindowArea(edge: cfg.stripEdge, keepsStripBand: true)
         return StageWindowLayout.clearOfStrip(frame, visible: display.axVisibleFrame, area: area, edge: cfg.stripEdge)
     }
 
@@ -1272,7 +1253,7 @@ final class StageManagerService {
 
     private func windowArea(on display: StageConnectedDisplay) -> CGRect {
         let cfg = config.displayConfig(for: display.id, name: display.name)
-        return display.axWindowArea(edge: cfg.stripEdge, cardWidth: stripCardWidth, keepsStripBand: keepsStripBand(on: display))
+        return display.axWindowArea(edge: cfg.stripEdge, keepsStripBand: keepsStripBand(on: display))
     }
 
     private func keepsStripBand(on display: StageConnectedDisplay) -> Bool {
@@ -1352,7 +1333,7 @@ final class StageManagerService {
             let activeFrames = latestWindows
                 .filter { $0.displayID == display.id && activeIDs.contains($0.windowID) }
                 .map(\.frame)
-            let stripAX = display.axStripFrame(edge: cfg.stripEdge, cardWidth: stripCardWidth)
+            let stripAX = display.axStripFrame(edge: cfg.stripEdge)
             // A copy flying into this strip hands off to its card the moment it lands, so the strip is already
             // shown under it. Hidden there, the card vanished with the copy and the strip faded back in after.
             let holdsLandingCard = landingSetID.map { id in recent.contains { $0.id == id } } ?? false

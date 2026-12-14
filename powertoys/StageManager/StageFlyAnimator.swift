@@ -51,7 +51,7 @@ final class StageFlyAnimator {
         let endRect = isEnteringStrip ? stripRect : stageRect
 
         // The copy turns about the strip's one camera, the same point its card uses, so it lands without a jump.
-        let cameraY = display.stripPanelFrame(edge: edge, cardWidth: stripSlot.width).midY - display.frame.minY
+        let cameraY = display.stripPanelFrame(edge: edge).midY - display.frame.minY
         let anchor = CGPoint(x: edge == .left ? 0 : 1,
                              y: StageStripLook.cameraAnchorY(windowMinY: stripRect.minY, windowHeight: stripRect.height,
                                                              cameraY: cameraY))
@@ -177,7 +177,7 @@ final class StageFlyAnimator {
         _ icon: NSImage, slot: CGRect, stage: CGRect, isHovered: Bool, style: StageStripStyle,
         edge: StageStripEdge, isEnteringStrip: Bool
     ) -> CALayer {
-        let size = StageStripLook.badgeSize(cardWidth: slot.width)
+        let size = StageStripLook.badgeSize
         let inset = size / 4
         let corner = { (rect: CGRect) in
             CGPoint(x: edge == .left ? rect.minX + inset : rect.maxX - inset, y: rect.minY + inset)
