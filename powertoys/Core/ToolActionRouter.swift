@@ -52,9 +52,7 @@ final class ToolActionRouter {
             return
         }
         if resolved == "awake" || resolved == "stage-manager" || (page == "settings" && Self.mainPageSettingsToolIDs.contains(resolved)) {
-            if page == "settings", let general = ToolPages.pages(for: resolved).first(where: { $0.id == "general" }) {
-                ToolPages.select(general, for: resolved)
-            }
+            if page == "settings" { ToolPages.openSettings(for: resolved) }
             openMainPage(toolID: resolved, activateApp: activateApp)
             return
         }

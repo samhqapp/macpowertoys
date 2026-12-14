@@ -1,10 +1,13 @@
 import SwiftUI
 import SamUI
 
+extension EnvironmentValues {
+    @Entry var toolSettingsPage: String? = nil
+}
+
 /// The host owns the page, scrolling, and gutters. Each tool supplies only cards.
 struct ToolSettingsContent: View {
     let toolID: String
-    /// The sidebar page; only Window Control splits its settings into pages.
     var pageID = ""
 
     @ViewBuilder
@@ -15,7 +18,7 @@ struct ToolSettingsContent: View {
         } else if let settings = AppletHooks.find(toolID)?.settings {
             settings()
         } else {
-            builtInSettings
+            builtInSettings.environment(\.toolSettingsPage, pageID.isEmpty ? nil : pageID)
         }
     }
 

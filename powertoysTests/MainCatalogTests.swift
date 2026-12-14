@@ -3,6 +3,22 @@ import XCTest
 
 @MainActor
 final class MainCatalogTests: XCTestCase {
+    func testOnlyGroupedSettingsReplaceTheToolList() {
+        let groups = ["stage-manager": 5, "input-devices": 3, "sound-control": 3, "portman": 4, "rclone": 5]
+        for id in ToolRegistry.builtInTools.map(\.id) + ["marketplace-example", "fan", "sound-control"] {
+            let pages = ToolPages.pages(for: id)
+            XCTAssertEqual(ToolPages.drillsIn(id), groups[id] != nil, id)
+            XCTAssertEqual(pages.count, (groups[id] ?? 0) + 1, id)
+            XCTAssertEqual(Set(pages.map(\.id)).count, pages.count, id)
+            XCTAssertEqual(pages.last, ToolPages.overview, id)
+            XCTAssertEqual(ToolPages.page("removed", for: id), pages.first, id)
+        }
+        XCTAssertEqual(ToolPages.title("overview", for: "awake"), "Awake")
+        XCTAssertEqual(ToolPages.page("general", for: "awake"), ToolPages.overview)
+        XCTAssertTrue(ToolPages.hasSettings("awake"))
+        XCTAssertFalse(ToolPages.hasSettings("marketplace-example"))
+    }
+
     func testMainNavigationKeepsToolPagesStable() throws {
         let home = try sourceFile("powertoys/Views/HomeView.swift")
         XCTAssertFalse(home.contains("publisher(for: UserDefaults.didChangeNotification)"))
