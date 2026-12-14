@@ -7,19 +7,18 @@ import XCTest
 final class StageWindowLayoutTests: XCTestCase {
     /// A 16-inch MacBook Pro in AX coordinates: menu bar on top, no Dock.
     private let visible = CGRect(x: 0, y: 38, width: 1728, height: 1079)
-    private let band = StageStripLook.windowBandWidth(cardWidth: StageStripLook.defaultCardWidth)
+    private let band = StageStripLook.windowBandWidth
 
     func testWindowBandEndsAtTheRestingCardsNotTheHoverWidth() {
         // 6 inset + 11 outer padding + 127.35 (second back window: 0.94² x 126.01 + 16) + 8 gap.
         XCTAssertEqual(band, 152.35, accuracy: 0.01)
-        let oldBand = StageStripLook.screenInset + StageStripLook.stripWidth(cardWidth: StageStripLook.defaultCardWidth) + 10
+        let oldBand = StageStripLook.screenInset + StageStripLook.stripWidth + 10
         XCTAssertEqual(oldBand, 192)
-        XCTAssertLessThan(band, StageStripLook.screenInset + StageStripLook.stripWidth(cardWidth: StageStripLook.defaultCardWidth),
+        XCTAssertLessThan(band, StageStripLook.screenInset + StageStripLook.stripWidth,
                           "a hovered card may float over the window; the panel keeps room for it")
-        let front = StageStripLook.defaultCardWidth * cos(34 * CGFloat.pi / 180)
+        let front = StageStripLook.cardSize.width * cos(34 * CGFloat.pi / 180)
         XCTAssertGreaterThan(band, StageStripLook.screenInset + StageStripLook.outerPadding + front + StageStripLook.windowGap,
                              "back windows step inward past the front one")
-        XCTAssertLessThan(StageStripLook.windowBandWidth(cardWidth: 100), StageStripLook.windowBandWidth(cardWidth: 200))
     }
 
     func testEveryPlacementFillsItsShareOfTheArea() throws {

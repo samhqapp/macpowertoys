@@ -218,7 +218,7 @@ struct StageManagerSettingsView: View {
         SamLinearAppletSection("Strip", systemImage: "rectangle.leftthird.inset.filled") {
             SamLinearAppletRow(
                 "Match macOS",
-                detail: "Draws the strip exactly like Apple's Stage Manager. Only the strip size stays adjustable.",
+                detail: "Draws the strip like Apple's Stage Manager.",
                 systemImage: "apple.logo"
             ) {
                 Toggle("Match macOS", isOn: Binding(
@@ -240,16 +240,6 @@ struct StageManagerSettingsView: View {
                 systemImage: "circle.lefthalf.filled"
             )
             .disabled(service.config.isMacOSLook)
-
-            SamLinearAppletRow(
-                "Strip size",
-                detail: "Drag the strip's inner edge to make window sets smaller or larger.",
-                systemImage: "arrow.left.and.right"
-            ) {
-                Button("Default Size") { service.updateConfig { $0.stripCardWidth = nil } }
-                    .buttonStyle(SamLinearButtonStyle(.gray))
-                    .disabled(service.config.stripCardWidth == nil)
-            }
 
             SamLinearAppletRow("Visible sets", detail: "Extra sets scroll inside the strip.", systemImage: "square.stack") {
                 SamStepperField(

@@ -369,35 +369,26 @@ final class StageManagerTests: XCTestCase {
         XCTAssertEqual(back, rect)
     }
 
-    func testStripWidthIsClampedAndOldConfigsStillDecode() throws {
-        XCTAssertEqual(StageManagerConfig().cardWidth, StageStripLook.defaultCardWidth)
-
-        var config = StageManagerConfig()
-        config.stripCardWidth = 10
-        config.clamped()
-        XCTAssertEqual(config.cardWidth, StageStripLook.cardWidthRange.lowerBound)
-        config.stripCardWidth = 900
-        config.clamped()
-        XCTAssertEqual(config.cardWidth, StageStripLook.cardWidthRange.upperBound)
-
+    func testOldConfigsIgnoreSavedStripWidth() throws {
         // A config saved before the one-look change still has its display enables, so they must survive.
         let old = #"{"displays":{"d1":{"displayID":"d1","lastKnownName":"Studio","isEnabled":true,"stripEdge":"right","autoHide":"smartOverlap","reserveStripSpace":false}},"groupingMode":"oneAppAtATime","stripStyle":"compactRail","cardSize":"large","maxVisibleSets":6,"tiltStyle":"deep","stackStyle":"cascade","motionStyle":"snappy","showAppBadges":true,"showTitlesOnHover":true,"showWindowCountBadge":true,"liveThumbnails":true,"clickDesktopToShowDesktop":true,"autoPauseForFullScreenAndGames":true,"automaticCrossMonitorHandoff":true,"multiMonitorFallback":"cornerTuck","pinnedBundleIDs":[],"excludedBundleIDs":[]}"#
         let decoded = try JSONDecoder().decode(StageManagerConfig.self, from: Data(old.utf8))
         XCTAssertEqual(decoded.displays["d1"]?.isEnabled, true)
         XCTAssertEqual(decoded.displays["d1"]?.stripEdge, .right)
         XCTAssertEqual(decoded.maxVisibleSets, 6)
-        XCTAssertNil(decoded.stripCardWidth)
+        var saved = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(old.utf8)) as? [String: Any])
+        saved["stripCardWidth"] = 220
+        let restored = try JSONDecoder().decode(StageManagerConfig.self, from: JSONSerialization.data(withJSONObject: saved))
+        XCTAssertEqual(restored, decoded)
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(restored), as: UTF8.self).contains("stripCardWidth"))
     }
 
-    func testStripFrameGrowsWithCardWidthAndHugsItsEdge() {
-        let visible = CGRect(x: 0, y: 0, width: 1728, height: 1080)
-        let small = StageStripLook.stripWidth(cardWidth: 100)
-        let large = StageStripLook.stripWidth(cardWidth: 200)
-        XCTAssertLessThan(small, large)
-        XCTAssertLessThan(large, 200 + StageStripLook.stripChrome, "a turned card needs less than its flat width")
-        XCTAssertGreaterThanOrEqual(large, StageStripLook.visibleCardWidth(cardWidth: 200) + StageStripLook.stripChrome)
-        XCTAssertEqual(StageStripLook.cardSize(width: 152).height, 82, accuracy: 0.001)
-        XCTAssertGreaterThan(visible.width, large)
+    func testStripFitsFixedTurnedCards() {
+        XCTAssertEqual(StageStripLook.cardSize, CGSize(width: 152, height: 82))
+        XCTAssertEqual(StageStripLook.badgeSize, 25.5)
+        XCTAssertEqual(StageStripLook.stripWidth, 176)
+        XCTAssertLessThan(StageStripLook.stripWidth, StageStripLook.cardSize.width + StageStripLook.stripChrome)
+        XCTAssertGreaterThanOrEqual(StageStripLook.stripWidth, StageStripLook.visibleCardWidth + StageStripLook.stripChrome)
     }
 
     @MainActor
@@ -425,16 +416,15 @@ final class StageManagerTests: XCTestCase {
     @MainActor
     func testStripTakesClicksOnlyOverItsCardRows() {
         let strip = CGRect(x: 6, y: 100, width: 175, height: 800)
-        let width: CGFloat = 152
-        let rowHeight = StageStripLook.cardSize(width: width).height + StageStripLook.spacing(cardWidth: width)
-        let rows = StageStripController.cardRowsFrame(in: strip, visibleCount: 3, cardWidth: width)
-        XCTAssertEqual(rows.height, 3 * rowHeight + StageStripLook.spacing(cardWidth: width), accuracy: 0.001)
+        let rowHeight = StageStripLook.cardSize.height + StageStripLook.spacing
+        let rows = StageStripController.cardRowsFrame(in: strip, visibleCount: 3)
+        XCTAssertEqual(rows.height, 3 * rowHeight + StageStripLook.spacing, accuracy: 0.001)
         XCTAssertEqual(rows.midY, strip.midY, accuracy: 0.001)
         XCTAssertEqual(rows.width, strip.width)
         XCTAssertTrue(rows.contains(CGPoint(x: strip.midX, y: strip.midY)))
         XCTAssertFalse(rows.contains(CGPoint(x: strip.midX, y: strip.maxY - 1)))
-        XCTAssertTrue(StageStripController.cardRowsFrame(in: strip, visibleCount: 0, cardWidth: width).isNull)
-        XCTAssertEqual(StageStripController.cardRowsFrame(in: strip, visibleCount: 50, cardWidth: width).height, strip.height)
+        XCTAssertTrue(StageStripController.cardRowsFrame(in: strip, visibleCount: 0).isNull)
+        XCTAssertEqual(StageStripController.cardRowsFrame(in: strip, visibleCount: 50).height, strip.height)
     }
 
     func testMatchMacOSOverridesStripLook() throws {
@@ -477,81 +467,60 @@ final class StageManagerTests: XCTestCase {
     /// Fitted inside the slot, wide windows came out shorter and tilted flatter; each card's own camera made narrow
     /// ones tilt steeper (owner report, 2026-12-13). Every card now has the slot height and one camera.
     func testWindowsOfEveryShapeShowTheSameEdgeAngle() {
-        for cardWidth: CGFloat in [96, 152, 220] {
-            let slotSize = StageStripLook.cardSize(width: cardWidth)
-            let turn = StageFlyAnimator.stripTransform(edge: .left, isHovered: false, style: StageStripStyle(), slotWidth: cardWidth)
-            func topSlope(_ frame: CGRect) -> CGFloat {
-                let w = frame.width * turn.m14 + turn.m44
-                return (frame.height / 2) * (1 - 1 / w) / (frame.width * turn.m11 / w)
-            }
-            let cardSlot = CGRect(origin: .zero, size: slotSize)
-            let landingSlot = CGRect(x: 17, y: 400, width: slotSize.width, height: slotSize.height)
-            let frames = [0.5, 0.8, 1.6, 2.4, 32.0 / 9.0].map { aspect in
-                let window = CGSize(width: 900 * aspect, height: 900)
-                let card = StageStripLook.windowFrame(inSlot: cardSlot, windowSize: window, edge: .left)
-                let landing = StageStripLook.windowFrame(inSlot: landingSlot, windowSize: window, edge: .left)
-                XCTAssertEqual(landing, card.offsetBy(dx: landingSlot.minX, dy: landingSlot.minY), "the copy lands on its card")
-                return card
-            }
-            for frame in frames {
-                XCTAssertEqual(frame.height, slotSize.height, accuracy: 0.001)
-                XCTAssertEqual(topSlope(frame), topSlope(frames[0]), accuracy: 0.0001,
-                               "width \(frame.width) at card width \(cardWidth) tilts differently")
-            }
-            XCTAssertGreaterThan(frames[4].width, slotSize.width, "a 32:9 window overflows its slot")
+        let slotSize = StageStripLook.cardSize
+        let turn = StageFlyAnimator.stripTransform(edge: .left, isHovered: false, style: StageStripStyle(), slotWidth: slotSize.width)
+        func topSlope(_ frame: CGRect) -> CGFloat {
+            let w = frame.width * turn.m14 + turn.m44
+            return (frame.height / 2) * (1 - 1 / w) / (frame.width * turn.m11 / w)
         }
-        let cardWidth = StageStripLook.defaultCardWidth
-        let turn = StageFlyAnimator.stripTransform(edge: .left, isHovered: false, style: StageStripStyle(), slotWidth: cardWidth)
-        XCTAssertEqual(StageStripLook.turnedWidth(flatWidth: 200, cardWidth: cardWidth, hovered: false),
+        let cardSlot = CGRect(origin: .zero, size: slotSize)
+        let landingSlot = CGRect(x: 17, y: 400, width: slotSize.width, height: slotSize.height)
+        let frames = [0.5, 0.8, 1.6, 2.4, 32.0 / 9.0].map { aspect in
+            let window = CGSize(width: 900 * aspect, height: 900)
+            let card = StageStripLook.windowFrame(inSlot: cardSlot, windowSize: window, edge: .left)
+            let landing = StageStripLook.windowFrame(inSlot: landingSlot, windowSize: window, edge: .left)
+            XCTAssertEqual(landing, card.offsetBy(dx: landingSlot.minX, dy: landingSlot.minY), "the copy lands on its card")
+            return card
+        }
+        for frame in frames {
+            XCTAssertEqual(frame.height, slotSize.height, accuracy: 0.001)
+            XCTAssertEqual(topSlope(frame), topSlope(frames[0]), accuracy: 0.0001)
+        }
+        XCTAssertGreaterThan(frames[4].width, slotSize.width, "a 32:9 window overflows its slot")
+        XCTAssertEqual(StageStripLook.turnedWidth(flatWidth: 200, hovered: false),
                        200 * turn.m11 / (200 * turn.m14 + turn.m44), accuracy: 0.001,
                        "the card's reach uses the same camera as the flight copy")
     }
 
-    /// The strip panel cuts off what reaches past it. A hovered stack of 16:10, 16:9 or 21:9 windows, back windows
-    /// included, still fits at every card width; only wider windows (a 32:9 full screen) overflow it.
     func testCommonWindowShapesFitInsideTheStripPanelWhenHovered() {
-        for cardWidth in stride(from: StageStripLook.cardWidthRange.lowerBound, through: StageStripLook.cardWidthRange.upperBound, by: 4) {
-            let slot = CGRect(origin: .zero, size: StageStripLook.cardSize(width: cardWidth))
-            for aspect in [1.6, 16.0 / 9.0, 21.0 / 9.0] {
-                let flat = StageStripLook.windowFrame(inSlot: slot, windowSize: CGSize(width: 1000 * aspect, height: 1000), edge: .left).width
-                let reach = StageStripLook.hoveredReach(flatWidths: Array(repeating: flat, count: StageStripLook.maxStackedWindows),
-                                                        cardWidth: cardWidth)
-                XCTAssertLessThanOrEqual(StageStripLook.outerPadding + reach, StageStripLook.stripWidth(cardWidth: cardWidth),
-                                         "a hovered \(aspect):1 stack is cut off at card width \(cardWidth)")
-            }
+        let slot = CGRect(origin: .zero, size: StageStripLook.cardSize)
+        for aspect in [1.6, 16.0 / 9.0, 21.0 / 9.0] {
+            let flat = StageStripLook.windowFrame(inSlot: slot, windowSize: CGSize(width: 1000 * aspect, height: 1000), edge: .left).width
+            let reach = StageStripLook.hoveredReach(flatWidths: Array(repeating: flat, count: StageStripLook.maxStackedWindows))
+            XCTAssertLessThanOrEqual(StageStripLook.outerPadding + reach, StageStripLook.stripWidth)
         }
     }
 
-    /// The hover and click area covers the furthest window of the stack and is never narrower than a slot-wide card.
     func testHoveredReachCoversTheFurthestWindow() {
-        let small = StageStripLook.cardWidthRange.lowerBound
-        let slotWide = StageStripLook.visibleCardWidth(cardWidth: small)
-        XCTAssertEqual(StageStripLook.hoveredReach(flatWidths: [20], cardWidth: small), slotWide, "a tall window keeps the shared width")
-        let flat = StageStripLook.cardSize(width: small).height * 2.4
-        let front = StageStripLook.hoveredReach(flatWidths: [flat], cardWidth: small)
-        let stack = StageStripLook.hoveredReach(flatWidths: [flat, flat, flat], cardWidth: small)
-        XCTAssertGreaterThan(front, slotWide, "a window wider than its slot widens the area")
-        XCTAssertGreaterThan(stack, front, "on a small card the shifted back window reaches further than the front one")
-        let expectedBack = StageStripLook.turnedWidth(flatWidth: flat, cardWidth: small, hovered: true)
+        let slotWide = StageStripLook.visibleCardWidth
+        XCTAssertEqual(StageStripLook.hoveredReach(flatWidths: [20]), slotWide)
+        let flat = StageStripLook.cardSize.height * 2.4
+        let front = StageStripLook.hoveredReach(flatWidths: [flat])
+        let stack = StageStripLook.hoveredReach(flatWidths: [20, 20, flat])
+        XCTAssertGreaterThan(front, slotWide)
+        let expectedBack = StageStripLook.turnedWidth(flatWidth: flat, hovered: true)
             * pow(StageStripLook.backWindowScale, 2) + StageStripStyle.macOS.backShift(hovered: true) * StageStripStyle.macOS.hoverScale * 2
         XCTAssertEqual(stack, expectedBack, accuracy: 0.001)
     }
 
-    /// The click area is the whole hovered reach, but a 32:9 card stops short of the resize edge so the grabber keeps
-    /// its hits and stays inside the panel.
-    func testCardHitWidthCoversTheReachButNeverTheResizeEdge() {
-        for cardWidth: CGFloat in [96, 152, 220] {
-            let height = StageStripLook.cardSize(width: cardWidth).height
-            let room = StageStripLook.stripWidth(cardWidth: cardWidth) - StageStripLook.outerPadding - StageStripLook.resizeHandleWidth
-            let common = [height * 1.6]
-            XCTAssertEqual(StageStripLook.cardHitWidth(flatWidths: common, cardWidth: cardWidth),
-                           StageStripLook.hoveredReach(flatWidths: common, cardWidth: cardWidth), accuracy: 0.001,
-                           "a 16:10 card hovers and clicks along its whole reach at card width \(cardWidth)")
-            let ultrawide = [height * 32 / 9]
-            XCTAssertGreaterThan(StageStripLook.hoveredReach(flatWidths: ultrawide, cardWidth: cardWidth), room)
-            XCTAssertEqual(StageStripLook.cardHitWidth(flatWidths: ultrawide, cardWidth: cardWidth), room, accuracy: 0.001,
-                           "a 32:9 card stops at the resize edge at card width \(cardWidth)")
-        }
+    func testCardHitWidthCoversTheReachUpToThePanelEdge() {
+        let height = StageStripLook.cardSize.height
+        let room = StageStripLook.stripWidth - StageStripLook.outerPadding
+        let common = [height * 1.6]
+        XCTAssertEqual(StageStripLook.cardHitWidth(flatWidths: common), StageStripLook.hoveredReach(flatWidths: common))
+        let ultrawide = [height * 32 / 9]
+        XCTAssertGreaterThan(StageStripLook.hoveredReach(flatWidths: ultrawide), room)
+        XCTAssertEqual(StageStripLook.cardHitWidth(flatWidths: ultrawide), room)
     }
 
     func testWindowPictureKeepsTheWindowShape() {
@@ -566,42 +535,6 @@ final class StageManagerTests: XCTestCase {
                        CGSize(width: 2400, height: 1600), "the flight picture is the window's full Retina size")
     }
 
-    func testStripEdgeFollowsThePointerOneToOne() {
-        let start = StageStripLook.stripWidth(cardWidth: 152)
-        let dragged = StageStripLook.stripWidth(cardWidth: 152 + 40 * StageStripLook.cardWidthPerStripPoint())
-        XCTAssertEqual(dragged - start, 40, accuracy: 1)
-        XCTAssertEqual(StageStripLook.badgeSize(cardWidth: 152), 25.5, accuracy: 0.001, "icons are 25% smaller than the old 34 pt")
-    }
-
-    /// Whole-point rounding made every size jump while the strip edge was dragged.
-    func testCardSizesChangeSmoothlyWithWidth() {
-        let sizes: [(CGFloat) -> CGFloat] = [
-            { StageStripLook.cardSize(width: $0).height }, { StageStripLook.spacing(cardWidth: $0) },
-            { StageStripLook.badgeSize(cardWidth: $0) }, { StageStripLook.cornerRadius(cardWidth: $0) },
-            { StageStripLook.clampedCardWidth($0) },
-        ]
-        for size in sizes {
-            for width in stride(from: CGFloat(96), to: 220, by: 0.25) {
-                XCTAssertLessThanOrEqual(abs(size(width + 0.25) - size(width)), 0.3, "size jumps at card width \(width)")
-            }
-        }
-    }
-
-    @MainActor
-    func testStripRedrawsWhileItsEdgeIsDragged() {
-        let service = StageManagerService.shared
-        var redrawn = false
-        withObservationTracking {
-            _ = service.stripCardWidth
-        } onChange: {
-            redrawn = true
-        }
-        // Step toward the middle of the range, so a saved width at either limit cannot clamp the drag to no change.
-        let step: CGFloat = service.stripCardWidth + 7.5 <= StageStripLook.cardWidthRange.upperBound ? 7.5 : -7.5
-        service.resizeStrip(cardWidth: service.stripCardWidth + step, commit: false)
-        XCTAssertTrue(redrawn, "the strip view must see the live width, or its cards resize in steps")
-    }
-
     func testFarEdgeIsElevenPercentShorterLikeApple() {
         let width: CGFloat = 300
         let turn = StageFlyAnimator.stripTransform(edge: .left, isHovered: false, style: StageStripStyle(), slotWidth: width)
@@ -612,7 +545,7 @@ final class StageManagerTests: XCTestCase {
     /// One camera for the whole strip, at its vertical middle (owner, 2026-12-14): a card above the middle narrows
     /// downward toward its far edge, a card below narrows upward, a card on the middle stays level, as in macOS.
     func testStripCardsTurnTowardOneCameraAtTheStripMiddle() {
-        let size = StageStripLook.cardSize(width: StageStripLook.defaultCardWidth)
+        let size = StageStripLook.cardSize
         let turn = StageFlyAnimator.stripTransform(edge: .left, isHovered: false, style: StageStripStyle(),
                                                    slotWidth: size.width)
         let cameraY: CGFloat = 500
@@ -944,8 +877,8 @@ final class StageSwitchOrderTests: XCTestCase {
             let landing = StageManagerRules.landingSlot(of: outgoing, in: after)
             XCTAssertEqual(landing, clicked)
             XCTAssertEqual(after.count, before.count)
-            XCTAssertEqual(strip.cardAppKitFrame(at: landing, visibleCount: after.count, cardWidth: 160, edge: .left),
-                           strip.cardAppKitFrame(at: clicked, visibleCount: before.count, cardWidth: 160, edge: .left))
+            XCTAssertEqual(strip.cardAppKitFrame(at: landing, visibleCount: after.count, edge: .left),
+                           strip.cardAppKitFrame(at: clicked, visibleCount: before.count, edge: .left))
         }
     }
 

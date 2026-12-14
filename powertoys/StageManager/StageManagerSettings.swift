@@ -52,26 +52,21 @@ nonisolated enum StageGroupingMode: String, CaseIterable, Codable, Identifiable,
 }
 
 /// The one strip look, macOS Stage Manager's: window sets float tilted on the wallpaper with the app icon
-/// hanging off the outer bottom corner. Only the card width changes, by dragging the strip's inner edge.
+/// hanging off the outer bottom corner.
 nonisolated enum StageStripLook {
-    static let defaultCardWidth: CGFloat = 152
-    static let cardWidthRange: ClosedRange<CGFloat> = 96...220
     /// A card's slot; each window takes its height at its own shape, like macOS (a wide Finder, a tall terminal).
     /// Owner pick "Shortest" (2026-12-13): a low slot keeps tall windows from towering over wide ones.
-    static let cardAspect: CGFloat = 82.0 / 152.0
+    static let cardSize = CGSize(width: 152, height: 82)
+    static let spacing: CGFloat = 16
+    static let badgeSize: CGFloat = 25.5
+    static let cornerRadius: CGFloat = 10
     /// Shape of a window that has no thumbnail yet.
     static let placeholderWindowAspect: CGFloat = 3.0 / 2.0
-    /// Room on each side of the turned windows: the app icon hangs past the outer edge, the shadow and
-    /// resize handle sit past the inner one.
+    /// Room for the app icon on the outer edge and the shadow on the inner edge.
     static let stripChrome: CGFloat = 34
-    /// Astra measured about 8 pt in macOS; 11 pt is the least that keeps the largest hovered app icon
-    /// (badge 37 pt hanging a quarter out, grown 1.12) inside the strip.
     static let outerPadding: CGFloat = 11
     static let screenInset: CGFloat = 6
     static let verticalMargin: CGFloat = 14
-    static let resizeHandleWidth: CGFloat = 8
-    /// The bar that shows mid-edge while the pointer is on the resize edge (owner pick: "Grabber on hover").
-    static let grabberSize = CGSize(width: 4, height: 24)
 
     /// Camera strength, as a share of the card slot's width. In Apple's Ventura Stage Manager photo the far edge of a
     /// strip window is about 11% shorter than the near one (Safari 310 of 350 px, Photos 350 of 400 px); 0.23 at a
@@ -124,8 +119,6 @@ nonisolated enum StageStripLook {
     /// The incoming window is shown this long before its copy lands; by then the copy covers all but a
     /// fraction of a point of it, and the window is drawn the moment the copy stops.
     static let unparkLead: Duration = .milliseconds(90)
-    /// After the real window is back on screen, the flying copy stays this long so the swap is never seen.
-    static let landingHandoff: Duration = .milliseconds(34)
     static let landingWaitLimit: Duration = .milliseconds(300)
     /// Then it fades out over this long instead of vanishing in one frame.
     static let landingFade: TimeInterval = 0.12
@@ -135,15 +128,6 @@ nonisolated enum StageStripLook {
     static let reorderDuration: TimeInterval = 0.3
     /// How long macOS takes to finish a title-bar zoom before the window is moved beside the strip.
     static let zoomSettleDelay: Duration = .milliseconds(350)
-
-    static func clampedCardWidth(_ width: CGFloat) -> CGFloat {
-        min(max(width, cardWidthRange.lowerBound), cardWidthRange.upperBound)
-    }
-
-    // Card sizes stay unrounded: whole-point rounding made a dragged strip resize in visible steps.
-    static func cardSize(width: CGFloat) -> CGSize {
-        CGSize(width: width, height: width * cardAspect)
-    }
 
     /// Where a window sits in its card slot: the slot's height at its own shape, on the slot's outer bottom corner.
     /// A window wider than the slot overflows toward the screen, and the strip panel cuts off what reaches past it
@@ -160,62 +144,50 @@ nonisolated enum StageStripLook {
 
     /// How wide a hovered card looks once turned. Its inner edge swings away from the screen, so the strip needs
     /// only this much room, not the card's flat width (perspective makes the real width a little smaller still).
-    static func visibleCardWidth(cardWidth: CGFloat, style: StageStripStyle = .macOS) -> CGFloat {
-        cardWidth * cos(style.tiltDegrees * .pi / 180) * style.hoverScale
-    }
+    static let visibleCardWidth = cardSize.width * cos(StageStripStyle.macOS.tiltDegrees * .pi / 180) * StageStripStyle.macOS.hoverScale
+    static let stripWidth = visibleCardWidth.rounded(.up) + stripChrome
 
     /// How far a window of this flat width reaches from its outer edge once turned, through the strip's one camera
     /// (`m34 = -perspective / card width`, as in `StageFlyAnimator.stripTransform`).
-    static func turnedWidth(flatWidth: CGFloat, cardWidth: CGFloat, hovered: Bool, style: StageStripStyle = .macOS) -> CGFloat {
+    static func turnedWidth(flatWidth: CGFloat, hovered: Bool, style: StageStripStyle = .macOS) -> CGFloat {
         let angle = style.tilt(hovered: hovered) * .pi / 180
-        let turned = flatWidth * cos(angle) / (1 + flatWidth * sin(angle) * perspective / max(1, cardWidth))
+        let turned = flatWidth * cos(angle) / (1 + flatWidth * sin(angle) * perspective / cardSize.width)
         return turned * (hovered ? style.hoverScale : 1)
     }
 
     /// How far a hovered card reaches from its outer edge, front window first: back windows are smaller but shifted
     /// inward, so on small cards they reach further. Never less than a hovered slot-wide card, so most cards share one
     /// hover and click width.
-    static func hoveredReach(flatWidths: [CGFloat], cardWidth: CGFloat, style: StageStripStyle = .macOS) -> CGFloat {
+    static func hoveredReach(flatWidths: [CGFloat], style: StageStripStyle = .macOS) -> CGFloat {
         let reaches = flatWidths.enumerated().map { depth, flatWidth in
-            turnedWidth(flatWidth: flatWidth, cardWidth: cardWidth, hovered: true, style: style) * pow(backWindowScale, CGFloat(depth))
+            turnedWidth(flatWidth: flatWidth, hovered: true, style: style) * pow(backWindowScale, CGFloat(depth))
                 + style.backShift(hovered: true) * style.hoverScale * CGFloat(depth)
         }
-        return max(visibleCardWidth(cardWidth: cardWidth, style: style), reaches.max() ?? 0)
+        return max(visibleCardWidth, reaches.max() ?? 0)
     }
 
-    /// A card's hover and click width: its whole hovered reach, but never into the resize edge. A wider card (a 32:9
-    /// window) is cut off by the panel there anyway, and laid out past it, it would push the resize edge off the panel.
-    static func cardHitWidth(flatWidths: [CGFloat], cardWidth: CGFloat, style: StageStripStyle = .macOS) -> CGFloat {
-        min(hoveredReach(flatWidths: flatWidths, cardWidth: cardWidth, style: style),
-            stripWidth(cardWidth: cardWidth) - outerPadding - resizeHandleWidth)
+    /// A wide card can take clicks right up to the panel edge.
+    static func cardHitWidth(flatWidths: [CGFloat], style: StageStripStyle = .macOS) -> CGFloat {
+        min(hoveredReach(flatWidths: flatWidths, style: style), stripWidth - outerPadding)
     }
-
-    static func stripWidth(cardWidth: CGFloat) -> CGFloat { visibleCardWidth(cardWidth: cardWidth).rounded(.up) + stripChrome }
 
     /// Gap between the resting cards and the windows beside them.
     static let windowGap: CGFloat = SamMetrics.spacing[3]
 
     /// How far the resting cards reach from their outer edge: the turned front window, or a back window that is
     /// smaller but shifted inward.
-    static func restingCardReach(cardWidth: CGFloat, style: StageStripStyle = .macOS) -> CGFloat {
-        let front = cardWidth * cos(style.tiltDegrees * .pi / 180)
+    private static let restingCardReach: CGFloat = {
+        let style = StageStripStyle.macOS
+        let front = cardSize.width * cos(style.tiltDegrees * .pi / 180)
         return (0..<maxStackedWindows).map { depth in
             pow(backWindowScale, CGFloat(depth)) * front + style.backWindowShift * CGFloat(depth)
         }.max() ?? front
-    }
+    }()
 
     /// The band beside the screen edge that windows keep clear of an always-shown strip. It ends at resting cards of
     /// slot-wide windows, not at the strip panel, which stays wide enough for a hovered one; a hovered card may float
     /// over a window. A resting window wider than about 2.2:1 overflows past the band, behind the windows there.
-    static func windowBandWidth(cardWidth: CGFloat) -> CGFloat {
-        screenInset + outerPadding + restingCardReach(cardWidth: cardWidth) + windowGap
-    }
-    static func spacing(cardWidth: CGFloat) -> CGFloat { max(8, cardWidth * 16 / 152) }
-    /// Owner: app icons 25% smaller (2026-12-13), so 25.5 pt on the default 152 pt card.
-    static func badgeSize(cardWidth: CGFloat) -> CGFloat { max(16, cardWidth * 25.5 / 152) }
-    /// Card width change that moves the strip edge by one point, so the edge stays under the pointer.
-    static func cardWidthPerStripPoint(style: StageStripStyle = .macOS) -> CGFloat { 1 / visibleCardWidth(cardWidth: 1, style: style) }
-    static func cornerRadius(cardWidth: CGFloat) -> CGFloat { min(10, max(8, cardWidth * 10 / 152)) }
+    static let windowBandWidth = screenInset + outerPadding + restingCardReach + windowGap
 }
 
 /// How the strip draws its windows. "Match macOS" uses Apple's look; otherwise the owner's choices apply.
@@ -277,19 +249,16 @@ nonisolated struct StageManagerConfig: Codable, Equatable, Sendable {
     var displays: [StageDisplayID: StageDisplayConfig] = [:]
     var groupingMode: StageGroupingMode = .oneAppAtATime
     var maxVisibleSets: Int = 5
-    /// Optional so configs saved before the strip could be resized still decode.
-    var stripCardWidth: CGFloat?
     var liveThumbnails: Bool = false
     var clickDesktopToShowDesktop: Bool = true
     var autoPauseForFullScreenAndGames: Bool = true
     var multiMonitorFallback: StageMultiMonitorFallback = .cornerTuck
     var pinnedBundleIDs: [String] = []
     var excludedBundleIDs: [String] = []
-    /// Optional so older saved configs still decode. On: Apple's strip look, and only the strip size stays adjustable.
+    /// Optional so older saved configs still decode.
     var matchesMacOS: Bool?
     var stripWindowContrast: Double?
 
-    var cardWidth: CGFloat { StageStripLook.clampedCardWidth(stripCardWidth ?? StageStripLook.defaultCardWidth) }
     var isMacOSLook: Bool { matchesMacOS ?? false }
 
     var stripStyle: StageStripStyle {
@@ -315,7 +284,6 @@ nonisolated struct StageManagerConfig: Codable, Equatable, Sendable {
 
     mutating func clamped() {
         maxVisibleSets = min(max(maxVisibleSets, Self.minVisibleSets), Self.maxVisibleSetsLimit)
-        if let width = stripCardWidth { stripCardWidth = StageStripLook.clampedCardWidth(width) }
         if let contrast = stripWindowContrast {
             let range = StageStripLook.windowContrastRange
             stripWindowContrast = min(max(contrast, range.lowerBound), range.upperBound)

@@ -51,7 +51,7 @@ final class StageFlyAnimator {
         let endRect = isEnteringStrip ? stripRect : stageRect
 
         // The copy turns about the strip's one camera, the same point its card uses, so it lands without a jump.
-        let cameraY = display.stripPanelFrame(edge: edge, cardWidth: stripSlot.width).midY - display.frame.minY
+        let cameraY = display.stripPanelFrame(edge: edge).midY - display.frame.minY
         let anchor = CGPoint(x: edge == .left ? 0 : 1,
                              y: StageStripLook.cameraAnchorY(windowMinY: stripRect.minY, windowHeight: stripRect.height,
                                                              cameraY: cameraY))
@@ -67,9 +67,15 @@ final class StageFlyAnimator {
         layer.shadowColor = NSColor.black.cgColor
         // One container per flight: the window copy and its upright app icon leave together.
         let flight = CALayer()
+        flight.anchorPoint = .zero
         flight.frame = rootLayer.bounds
         flight.addSublayer(layer)
-        rootLayer.addSublayer(flight)
+        // The clicked card can take off before an uncached outgoing picture arrives.
+        if isEnteringStrip {
+            rootLayer.insertSublayer(flight, at: 0)
+        } else {
+            rootLayer.addSublayer(flight)
+        }
 
         let stripPose = reduceMotion ? CATransform3DIdentity
             : Self.stripTransform(edge: edge, isHovered: isHovered, style: style,
@@ -171,13 +177,45 @@ final class StageFlyAnimator {
         return flight
     }
 
+    /// Upgrade the cached picture in place without restarting the flight or changing its shadow.
+    func sharpen(_ flight: CALayer, with image: CGImage) {
+        guard let copy = flight.sublayers?.first else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        copy.contents = image
+        copy.sublayers?.first?.mask?.contents = image
+        CATransaction.commit()
+    }
+
+    /// An app may have resized while parked or refused a requested size. Correct the destination over the
+    /// remaining flight without restarting the copy's turn, icon, mask or shadow animations.
+    func retarget(_ flight: CALayer, from: CGRect, to: CGRect, on display: StageConnectedDisplay,
+                  until end: ContinuousClock.Instant) {
+        guard from.width > 0, from.height > 0 else { return }
+        let sx = to.width / from.width, sy = to.height / from.height
+        let dx = to.minX - display.frame.minX - (from.minX - display.frame.minX) * sx
+        let dy = to.minY - display.frame.minY - (from.minY - display.frame.minY) * sy
+        let remaining = ContinuousClock.now.duration(to: end) / .seconds(1)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        flight.setAffineTransform(CGAffineTransform(a: sx, b: 0, c: 0, d: sy, tx: dx, ty: dy))
+        if remaining > 0 {
+            let correction = Self.flyAnimation("transform", reduceMotion: SamMotion.reducesMotion)
+            correction.fromValue = NSValue(caTransform3D: CATransform3DIdentity)
+            correction.toValue = NSValue(caTransform3D: flight.transform)
+            correction.duration = remaining
+            flight.add(correction, forKey: "landingFrame")
+        }
+        CATransaction.commit()
+    }
+
     /// macOS keeps the app icon upright and at its own size while the window flies: it fades out as a window
     /// leaves the strip and fades in on the way to its card, ending exactly on the card's own icon.
     private static func iconLayer(
         _ icon: NSImage, slot: CGRect, stage: CGRect, isHovered: Bool, style: StageStripStyle,
         edge: StageStripEdge, isEnteringStrip: Bool
     ) -> CALayer {
-        let size = StageStripLook.badgeSize(cardWidth: slot.width)
+        let size = StageStripLook.badgeSize
         let inset = size / 4
         let corner = { (rect: CGRect) in
             CGPoint(x: edge == .left ? rect.minX + inset : rect.maxX - inset, y: rect.minY + inset)
