@@ -985,6 +985,7 @@ final class StageManagerService {
         }
         let cfg = config.displayConfig(for: display.id, name: display.name)
 
+        let byID = Dictionary(uniqueKeysWithValues: latestWindows.map { ($0.windowID, $0) })
         // A window dropped onto an existing card joins its stack without switching either stage.
         if plan.outgoingSet == nil, plan.incomingSet == nil {
             await parkNow(plan.parkWindowIDs, windows: latestWindows, on: display, cfg: cfg)
@@ -992,7 +993,6 @@ final class StageManagerService {
             return
         }
 
-        let byID = Dictionary(uniqueKeysWithValues: latestWindows.map { ($0.windowID, $0) })
         let primaryMaxY = StageDisplayTracker.primaryScreenMaxY
         let stripCtrl = stripController(for: display.id)
         let flyTime = SamMotion.reducesMotion ? StageStripLook.reducedFlyDuration : StageStripLook.flyDuration
