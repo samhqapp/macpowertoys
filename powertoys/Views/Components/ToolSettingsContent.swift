@@ -10,15 +10,19 @@ struct ToolSettingsContent: View {
     let toolID: String
     var pageID = ""
 
-    @ViewBuilder
     var body: some View {
+        settingsContent.environment(\.toolSettingsPage, pageID.isEmpty ? nil : pageID)
+    }
+
+    @ViewBuilder
+    private var settingsContent: some View {
         if !SettingsManager.shared.isToolEnabled(toolID),
            toolID == "input-devices" || ProPackage.settingsIDs.contains(toolID) {
             SamEmptyState("Enable this tool to change settings", systemImage: "slider.horizontal.3")
         } else if let settings = AppletHooks.find(toolID)?.settings {
             settings()
         } else {
-            builtInSettings.environment(\.toolSettingsPage, pageID.isEmpty ? nil : pageID)
+            builtInSettings
         }
     }
 
