@@ -119,8 +119,6 @@ nonisolated enum StageStripLook {
     /// The incoming window is shown this long before its copy lands; by then the copy covers all but a
     /// fraction of a point of it, and the window is drawn the moment the copy stops.
     static let unparkLead: Duration = .milliseconds(90)
-    /// After the real window is back on screen, the flying copy stays this long so the swap is never seen.
-    static let landingHandoff: Duration = .milliseconds(34)
     static let landingWaitLimit: Duration = .milliseconds(300)
     /// Then it fades out over this long instead of vanishing in one frame.
     static let landingFade: TimeInterval = 0.12

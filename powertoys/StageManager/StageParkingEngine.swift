@@ -128,7 +128,8 @@ final class StageParkingEngine {
     }
 
     /// Restores specific windows back onto stage and brings the lead window to front.
-    func unpark(windowIDs: [CGWindowID], focusLeadWindow: Bool = true) async {
+    func unpark(windowIDs: [CGWindowID], focusLeadWindow: Bool = true,
+                whileFocusing: (@MainActor () async -> Void)? = nil) async {
         guard !DemoMode.blocks("stage-manager.unpark") else { return }
         var unhiddenPIDs = Set<pid_t>()
         var lead: ParkedWindowRecord?
@@ -159,7 +160,14 @@ final class StageParkingEngine {
                 await StageAXBridge.raiseWindow(pid: record.pid, windowID: windowID)
             }
         }
-        if let lead { await focus(lead) }
+        // The active shadow can appear before AXRaise returns. Watch after restoring the lead's position.
+        if let lead {
+            async let focusing: Void = focus(lead)
+            await whileFocusing?()
+            await focusing
+        } else {
+            await whileFocusing?()
+        }
         persistJournal()
     }
 
