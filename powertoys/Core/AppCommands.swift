@@ -5,6 +5,7 @@
 
 import AppKit
 import Combine
+import SamUI
 import SwiftUI
 
 extension Notification.Name {
