@@ -1511,6 +1511,7 @@ final class PortmanSettingsState {
 }
 
 struct PortmanSettingsView: View {
+    @Environment(\.toolSettingsPage) private var page
     var search = ""
     @State var state = PortmanSettingsState()
     @Environment(\.samDensity) private var density
@@ -1561,10 +1562,10 @@ struct PortmanSettingsView: View {
             if !generalVisible && !portsVisible && !cleanupVisible && !integrationsVisible {
                 SamEmptyState("No matching settings", systemImage: "magnifyingglass")
             } else {
-                if generalVisible { generalSettings }
-                if portsVisible { portSettings }
-                if cleanupVisible { cleanupSettings }
-                if integrationsVisible { integrationSettings }
+                if generalVisible, page == nil || page == "general" { generalSettings }
+                if portsVisible, page == nil || page == "ports" { portSettings }
+                if cleanupVisible, page == nil || page == "cleanup" { cleanupSettings }
+                if integrationsVisible, page == nil || page == "integrations" { integrationSettings }
             }
         }
         .confirmationDialog("Stop eligible servers automatically?", isPresented: $state.pendingAutomaticCleanup) {
@@ -1574,7 +1575,7 @@ struct PortmanSettingsView: View {
         } message: {
             Text("Portman will send stop requests for eligible servers, including long-running ones, without asking again.")
         }
-        .task { await state.loadEditors() }
+        .task { if page == nil || page == "general" { await state.loadEditors() } }
     }
 
     private var generalSettings: some View {

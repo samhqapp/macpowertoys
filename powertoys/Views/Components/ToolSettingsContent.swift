@@ -1,14 +1,21 @@
 import SwiftUI
 import SamUI
 
+extension EnvironmentValues {
+    @Entry var toolSettingsPage: String? = nil
+}
+
 /// The host owns the page, scrolling, and gutters. Each tool supplies only cards.
 struct ToolSettingsContent: View {
     let toolID: String
-    /// The sidebar page; only Window Control splits its settings into pages.
     var pageID = ""
 
-    @ViewBuilder
     var body: some View {
+        settingsContent.environment(\.toolSettingsPage, pageID.isEmpty ? nil : pageID)
+    }
+
+    @ViewBuilder
+    private var settingsContent: some View {
         if !SettingsManager.shared.isToolEnabled(toolID),
            toolID == "input-devices" || ProPackage.settingsIDs.contains(toolID) {
             SamEmptyState("Enable this tool to change settings", systemImage: "slider.horizontal.3")

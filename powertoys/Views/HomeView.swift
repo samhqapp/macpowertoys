@@ -211,7 +211,7 @@ private struct ToolPageTitleReader<Content: View>: View {
     }
 
     var body: some View {
-        content(toolID.map { ToolPages.page(storedPage, for: $0).title } ?? fallback)
+        content(toolID.map { ToolPages.title(storedPage, for: $0) } ?? fallback)
     }
 }
 

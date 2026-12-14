@@ -101,6 +101,7 @@ struct MainToolContextMenu: View {
     var body: some View {
         let favorites = MainCatalog.favorites(from: storedFavorites)
         Button("Settings") {
+            ToolPages.openSettings(for: tool.id)
             MainToolTab.select(.settings, for: tool.id)
             select()
         }
