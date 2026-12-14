@@ -985,6 +985,13 @@ final class StageManagerService {
         }
         let cfg = config.displayConfig(for: display.id, name: display.name)
 
+        // A window dropped onto an existing card joins its stack without switching either stage.
+        if plan.outgoingSet == nil, plan.incomingSet == nil {
+            await parkNow(plan.parkWindowIDs, windows: latestWindows, on: display, cfg: cfg)
+            displayStates[plan.displayID] = state
+            return
+        }
+
         let byID = Dictionary(uniqueKeysWithValues: latestWindows.map { ($0.windowID, $0) })
         let primaryMaxY = StageDisplayTracker.primaryScreenMaxY
         let stripCtrl = stripController(for: display.id)
@@ -1003,9 +1010,6 @@ final class StageManagerService {
         if let incomingLeadID, incomingFlies {
             landingFrame = await prepareLanding(incomingLeadID, current: byID[incomingLeadID], on: display, cfg: cfg,
                                                 reservesSpace: reservesSpace)
-        }
-        if plan.outgoingSet == nil, !plan.parkWindowIDs.isEmpty {
-            await thumbnails.captureBatch(windowIDs: plan.parkWindowIDs)
         }
         let flightImages = await thumbnails.flightImages(
             windowIDs: [landingFrame == nil ? nil : incomingLeadID, plan.outgoingSet?.windowIDs.first].compactMap { $0 })
