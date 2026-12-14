@@ -18,7 +18,7 @@ enum ToolPages {
         "stage-manager": WindowControlPage.allCases.map(\.page),
         "input-devices": [
             ToolPage(id: "mouse", title: "Mouse", symbol: "computermouse", caption: "Scrolling"),
-            ToolPage(id: "trackpad", title: "Trackpad", symbol: "trackpad", caption: "Scrolling"),
+            ToolPage(id: "trackpad", title: "Trackpad", symbol: "rectangle.and.hand.point.up.left", caption: "Scrolling"),
             ToolPage(id: "device", title: "Device selection", symbol: "keyboard", caption: "Input")
         ],
         "sound-control": [

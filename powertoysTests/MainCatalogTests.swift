@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import powertoys
 
@@ -10,6 +11,10 @@ final class MainCatalogTests: XCTestCase {
             XCTAssertEqual(ToolPages.drillsIn(id), groups[id] != nil, id)
             XCTAssertEqual(pages.count, (groups[id] ?? 0) + 1, id)
             XCTAssertEqual(Set(pages.map(\.id)).count, pages.count, id)
+            for page in pages {
+                XCTAssertNotNil(NSImage(systemSymbolName: page.symbol, accessibilityDescription: nil),
+                                "Choose an available SF Symbol for \(page.title) instead of \(page.symbol)")
+            }
             XCTAssertEqual(pages.last, ToolPages.overview, id)
             XCTAssertEqual(ToolPages.page("removed", for: id), pages.first, id)
         }
