@@ -14,6 +14,11 @@ nonisolated struct StageWindowInfo: Identifiable, Equatable, Hashable, Sendable 
     let isFullScreen: Bool
 
     var id: CGWindowID { windowID }
+
+    var hasManagedShape: Bool {
+        isStandard && frame.width >= StageManagerRules.minimumManagedWindowWidth
+            && frame.height >= StageManagerRules.minimumManagedWindowHeight
+    }
 }
 
 nonisolated struct StageSet: Identifiable, Equatable, Sendable {
@@ -82,6 +87,10 @@ nonisolated struct StageTransitionPlan: Equatable, Sendable {
 }
 
 nonisolated enum StageManagerRules {
+    static func rescanDelay(sinceActivity elapsed: Duration) -> Duration {
+        elapsed < .seconds(2) ? .milliseconds(150) : .seconds(4)
+    }
+
     static let minimumManagedWindowWidth: CGFloat = 120
     static let minimumManagedWindowHeight: CGFloat = 80
 
@@ -132,6 +141,14 @@ nonisolated enum StageManagerRules {
 
     static let finderBundleID = "com.apple.finder"
 
+    /// A slow AX reply must not erase a tucked window's card or its saved restore position.
+    static func keepParkedWindows(in windows: inout [StageWindowInfo], previous: [StageWindowInfo],
+                                  parked: Set<CGWindowID>, owners: [CGWindowID: pid_t]) {
+        guard !parked.isEmpty else { return }
+        let missing = parked.subtracting(windows.map(\.windowID))
+        windows += previous.filter { missing.contains($0.windowID) && owners[$0.windowID] == $0.pid }
+    }
+
     /// Windows a background pass may park. The first pass on a display sorts every window, the set that just
     /// lost focus leaves the stage, and a window that opened behind the user's back joins the strip. Any other
     /// window the user can see, such as one of the app they just activated or just opened, stays until the
@@ -172,9 +189,7 @@ nonisolated enum StageManagerRules {
         config: StageManagerConfig,
         ourParkedWindowIDs: Set<CGWindowID>
     ) -> Bool {
-        guard window.isStandard, !window.isFullScreen else { return false }
-        guard window.frame.width >= minimumManagedWindowWidth,
-              window.frame.height >= minimumManagedWindowHeight else { return false }
+        guard window.hasManagedShape, !window.isFullScreen else { return false }
         guard canManage(pid: window.pid, bundleID: window.bundleID) else { return false }
         if config.excludedBundleIDs.contains(window.bundleID) { return false }
         if config.pinnedBundleIDs.contains(window.bundleID) { return false }
@@ -240,18 +255,20 @@ nonisolated enum StageManagerRules {
         state.sets = updatedSets
 
         // 3. Ensure activeSetID remains valid (and follows focused window on this display when unparked).
-        if let focusedWindowID,
+        // Selecting a parked set here would remove its card without bringing its windows back.
+        func canBeActive(_ set: StageSet) -> Bool {
+            state.isDesktopRevealed || !set.windowIDs.allSatisfy(ourParkedWindowIDs.contains)
+        }
+        if let focusedWindowID, !ourParkedWindowIDs.contains(focusedWindowID),
            let focusedSetIndex = state.sets.firstIndex(where: { $0.contains(windowID: focusedWindowID) }) {
             state.sets[focusedSetIndex].lastActiveAt = now
             let focusedID = state.sets[focusedSetIndex].id
             state.swapIntoActiveSlot(focusedID)
             state.activeSetID = focusedID
             state.isDesktopRevealed = false
-        } else if let currentID = state.activeSetID, !state.sets.contains(where: { $0.id == currentID }) {
-            state.activeSetID = state.sets.max(by: { $0.lastActiveAt < $1.lastActiveAt })?.id
+        } else if state.activeSet.map(canBeActive) != true {
+            state.activeSetID = state.sets.filter(canBeActive).max(by: { $0.lastActiveAt < $1.lastActiveAt })?.id
             if state.activeSetID == nil { state.isDesktopRevealed = false }
-        } else if state.activeSetID == nil && !state.isDesktopRevealed {
-            state.activeSetID = state.sets.max(by: { $0.lastActiveAt < $1.lastActiveAt })?.id
         }
     }
 
