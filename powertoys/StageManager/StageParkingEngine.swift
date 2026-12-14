@@ -201,8 +201,7 @@ final class StageParkingEngine {
         let records = Array(parked.values)
         parked.removeAll()
         var unhidden = Set<pid_t>()
-        // Our own windows quit with us, and an AX call into our own process from the main thread only times out.
-        for record in records where record.pid != ProcessInfo.processInfo.processIdentifier {
+        for record in records where StageManagerRules.canManage(pid: record.pid, bundleID: record.bundleID) {
             switch record.kind {
             case .hiddenApp:
                 if unhidden.insert(record.pid).inserted {
@@ -272,8 +271,9 @@ final class StageParkingEngine {
               !stale.isEmpty else { return }
 
         LogManager.shared.info("Recovering \(stale.count) Window Control windows from previous session", source: "Window Control")
-        let runningPIDs = Set(NSWorkspace.shared.runningApplications.map(\.processIdentifier))
-        for record in stale where runningPIDs.contains(record.pid) {
+        for record in stale {
+            guard StageManagerRules.canManage(pid: record.pid, bundleID: record.bundleID),
+                  NSRunningApplication(processIdentifier: record.pid)?.bundleIdentifier == record.bundleID else { continue }
             switch record.kind {
             case .hiddenApp:
                 NSRunningApplication(processIdentifier: record.pid)?.unhide()

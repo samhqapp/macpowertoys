@@ -5,8 +5,7 @@ import Observation
 import SamUI
 
 /// Master per-monitor Stage Manager coordinator.
-/// Event-driven (zero idle polling): observes NSWorkspace + per-app AXObservers + passive mouse hover
-/// only while at least one connected display has Stage Manager turned on.
+/// Workspace, AX and window server events share one rescan timer with the idle fallback.
 @Observable
 @MainActor
 final class StageManagerService {
@@ -39,8 +38,9 @@ final class StageManagerService {
     @ObservationIgnored private var tileCheckTasks: [pid_t: Task<Void, Never>] = [:]
     @ObservationIgnored private var latestWindows: [StageWindowInfo] = []
     @ObservationIgnored private var groupRecords: [StageGroupRecord]?
-    /// Windows seen in the last pass; empty at launch, so the first pass treats every window as new.
-    @ObservationIgnored private var knownWindowIDs: Set<CGWindowID> = []
+    @ObservationIgnored private var lastActivity = ContinuousClock.now
+    @ObservationIgnored private var lastFocusedWindowID: CGWindowID?
+    @ObservationIgnored private var lastProcessNames: Set<String> = []
     @ObservationIgnored private var isDraggingWindow = false
     /// Only a drag that began on a title bar moves a window; a drag on a window edge resizes it.
     @ObservationIgnored private var titleBarPress: (windowID: CGWindowID, point: CGPoint)?
@@ -203,6 +203,9 @@ final class StageManagerService {
     func togglePaused() {
         isPaused.toggle()
         if isPaused {
+            reconcileTask?.cancel()
+            reconcileTask = nil
+            reconcilePendingSince = nil
             tearDownAllStrips()
             Task { await parkingEngine.restoreAll() }
         } else if isRunning {
@@ -364,12 +367,9 @@ final class StageManagerService {
                 await self.handleAppActivated(app)
             }
         }
-        let launched = nc.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] note in
-            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+        let launched = nc.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, let app else { return }
-                self.axBridge.attachObserver(for: app)
-                self.scheduleReconcile(debounceMilliseconds: 180)
+                self?.scheduleReconcile(debounceMilliseconds: 180)
             }
         }
         let terminated = nc.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] note in
@@ -411,23 +411,13 @@ final class StageManagerService {
         }
     }
 
-    /// Pointer moves and title-bar drags over our own windows reach neither monitor, so they are read directly.
+    /// Pointer moves over our own windows may reach neither monitor.
     private func followPointerWhileActive() {
         guard !isFollowingOwnPointer else { return }
         isFollowingOwnPointer = true
         Task { [weak self] in
-            let ownPID = ProcessInfo.processInfo.processIdentifier
-            var wasPressed = false
             while let self, self.isRunning, NSApp.isActive, !self.isPaused {
-                let point = NSEvent.mouseLocation
-                let pressed = NSEvent.pressedMouseButtons & 1 != 0
-                if pressed, !wasPressed, self.titleBarPress == nil,
-                   let window = self.titleBarWindow(at: point), window.pid == ownPID {
-                    self.titleBarPress = (window.id, point)
-                    self.waitForDrop()
-                }
-                wasPressed = pressed
-                if !pressed { self.updateEdgeHover(at: point) }
+                if NSEvent.pressedMouseButtons & 1 == 0 { self.updateEdgeHover(at: NSEvent.mouseLocation) }
                 try? await Task.sleep(for: Self.ownPointerPollInterval)
             }
             self?.isFollowingOwnPointer = false
@@ -499,8 +489,7 @@ final class StageManagerService {
         if app.processIdentifier == ProcessInfo.processInfo.processIdentifier { followPointerWhileActive() }
         guard isRunning, !isPaused, !isTransitioning else { return }
         let bundleID = app.bundleIdentifier ?? ""
-        if StageManagerRules.isBuiltInIgnored(bundleID: bundleID) { return }
-        let isOwnApp = app.processIdentifier == ProcessInfo.processInfo.processIdentifier
+        guard StageManagerRules.canManage(pid: app.processIdentifier, bundleID: bundleID) else { return }
         // Bringing Finder's set on stage here raced the desktop reveal, which then parked Finder again.
         if bundleID == StageManagerRules.finderBundleID && Date().timeIntervalSince(lastDesktopClickAt) < 1 { return }
 
@@ -521,10 +510,8 @@ final class StageManagerService {
         }
 
         // If user Cmd+Tabbed or Spotlight-activated an app that is currently parked in a managed strip,
-        // bring its stage set onto that managed display! MacPowerToys activates when it opens a tool or a
-        // ruler from the menu bar, which must not pull its parked main window back, so it follows only its
-        // focused window above.
-        for display in displayTracker.displays where !isOwnApp {
+        // bring its stage set onto that managed display!
+        for display in displayTracker.displays {
             guard config.displayConfig(for: display.id, name: display.name).isEnabled,
                   !pausedByFullScreenDisplayIDs.contains(display.id),
                   let state = displayStates[display.id] else { continue }
@@ -652,15 +639,16 @@ final class StageManagerService {
               let frame = CGRect(dictionaryRepresentation: bounds),
               StageManagerRules.isTitleBarPress(point, windowFrame: frame),
               let id = info[kCGWindowNumber as String] as? CGWindowID,
-              let pid = info[kCGWindowOwnerPID as String] as? pid_t else { return nil }
+              let pid = info[kCGWindowOwnerPID as String] as? pid_t,
+              StageAXBridge.canAccess(pid: pid) else { return nil }
         return (id, pid)
     }
 
     /// The CGWindowList entry of the window a press at this point lands on, in any app.
     private static func pressedWindowInfo(at appKitPoint: CGPoint) -> [String: Any]? {
         let number = NSWindow.windowNumber(at: appKitPoint, belowWindowWithWindowNumber: 0)
-        guard number > 0 else { return nil }
-        return (CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(number)) as? [[String: Any]])?.first
+        guard let id = StageManagerRules.windowServerID(windowNumber: number) else { return nil }
+        return (CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]])?.first
     }
 
     /// Like macOS, a title-bar double-click zooms a window beside the strip, not under it. A window the user
@@ -740,6 +728,8 @@ final class StageManagerService {
     // MARK: - Reconciliation & Transitions
 
     private func scheduleReconcile(debounceMilliseconds: Int) {
+        guard isRunning, !isPaused else { return }
+        lastActivity = .now
         let now = Date()
         if now.timeIntervalSince(reconcileWindowStart) > 1.0 {
             reconcileWindowStart = now
@@ -753,19 +743,25 @@ final class StageManagerService {
         reconcilePendingSince = pendingSince
         let delayMs = Self.reconcileDelayMilliseconds(requested: requestedMs,
                                                       pendingMilliseconds: Int(now.timeIntervalSince(pendingSince) * 1000))
+        queueReconcile(after: .milliseconds(delayMs), fallback: false)
+    }
 
+    private func queueReconcile(after delay: Duration, fallback: Bool) {
         // Only a waiting pass is replaced; a pass already scanning finishes, so churn cannot throw every scan away.
         reconcileTask?.cancel()
         reconcileTask = Task { [weak self] in
-            if delayMs > 0 {
-                try? await Task.sleep(for: .milliseconds(delayMs))
-            }
+            if delay > .zero { try? await Task.sleep(for: delay) }
+            guard !Task.isCancelled else { return }
             await self?.runningReconcileTask?.value
             guard let self, !Task.isCancelled else { return }
             self.reconcilePendingSince = nil
             self.runningReconcileTask = self.reconcileTask
             self.reconcileTask = nil
-            await self.reconcileNow()
+            await self.reconcileNow(fallback: fallback)
+            guard !Task.isCancelled, self.isRunning, !self.isPaused, self.hasAnyEnabledDisplay,
+                  self.reconcileTask == nil else { return }
+            let next = StageManagerRules.rescanDelay(sinceActivity: self.lastActivity.duration(to: .now))
+            self.queueReconcile(after: next, fallback: true)
         }
     }
 
@@ -774,8 +770,12 @@ final class StageManagerService {
         min(requested, max(0, reconcileMaxWaitMilliseconds - pendingMilliseconds))
     }
 
-    private func reconcileNow() async {
-        guard isRunning, !isPaused, !isTransitioning, !isDraggingWindow else { return }
+    private func reconcileNow(fallback: Bool) async {
+        guard isRunning, !isPaused, !isTransitioning, hasAnyEnabledDisplay else { return }
+        if isDraggingWindow {
+            if NSEvent.pressedMouseButtons & 1 == 0 { endMouseDrag(at: NSEvent.mouseLocation) }
+            return
+        }
         // A window that moves while the button is down is mid-drag, even when no drag event reached the monitor.
         // Reconciled there, a window dragged in from another display parked the stage under the pointer and jumped.
         if NSEvent.pressedMouseButtons & 1 != 0 {
@@ -784,28 +784,22 @@ final class StageManagerService {
         }
         guard StageAXBridge.isAccessibilityGranted else {
             tearDownAllStrips()
+            latestWindows = []
             return
         }
-        // Started before Accessibility was granted: the apps already running were never attached.
-        if !axBridge.isObservingApps {
-            axBridge.startObserving { [weak self] event in
-                self?.handleAXEvent(event)
-            }
-        }
 
-        let runningRegular = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
+        let running = NSWorkspace.shared.runningApplications
+        let runningRegular = running.filter { $0.activationPolicy == .regular }
         let appSpecs: [(pid: pid_t, bundleID: String, appName: String)] = runningRegular.compactMap { app in
             guard let bundleID = app.bundleIdentifier else { return nil }
+            axBridge.attachObserver(for: app)
             return (app.processIdentifier, bundleID, app.localizedName ?? bundleID)
         }
-        let processNames = Set(NSWorkspace.shared.runningApplications.compactMap { $0.executableURL?.lastPathComponent })
+        let processNames = Set(running.compactMap { $0.executableURL?.lastPathComponent })
 
-        let ownPID = ProcessInfo.processInfo.processIdentifier
-        let ownOffStageIDs = Set(NSApp.windows.filter {
-            StageManagerRules.keepsOwnWindowOffStage(isPanel: $0 is NSPanel, level: $0.level.rawValue)
-        }.compactMap { StageManagerRules.windowServerID(windowNumber: $0.windowNumber) })
-
-        let (snapshots, focusedWindowID) = await StageAXBridge.snapshotWindows(apps: appSpecs)
+        let (snapshots, focusedWindowID, owners) = await StageAXBridge.snapshotWindows(
+            apps: appSpecs, frontmostPID: NSWorkspace.shared.frontmostApplication?.processIdentifier
+        )
         guard !Task.isCancelled, isRunning, !isPaused, !isTransitioning, !isDraggingWindow else { return }
         if NSEvent.pressedMouseButtons & 1 != 0 {
             waitForDrop()
@@ -814,7 +808,7 @@ final class StageManagerService {
 
         // Map snapshots onto connected displays (preserving parked records' original displayID).
         var mapped: [StageWindowInfo] = []
-        for snap in snapshots where !(snap.pid == ownPID && ownOffStageIDs.contains(snap.windowID)) {
+        for snap in snapshots {
             let displayID: StageDisplayID
             if let parkedRecord = parkingEngine.parkedRecord(for: snap.windowID) {
                 displayID = parkedRecord.displayID
@@ -837,10 +831,17 @@ final class StageManagerService {
             ))
         }
 
-        latestWindows = mapped
+        let parkedIDs = parkingEngine.parkedWindowIDs
+        StageManagerRules.keepParkedWindows(in: &mapped, previous: latestWindows, parked: parkedIDs, owners: owners)
+        let windowsChanged = focusedWindowID != lastFocusedWindowID || Set(mapped) != Set(latestWindows)
+        if fallback && !windowsChanged && processNames == lastProcessNames { return }
+        if windowsChanged { lastActivity = .now }
+        lastFocusedWindowID = focusedWindowID
+        lastProcessNames = processNames
         let livingIDs = Set(mapped.map(\.windowID))
-        let newWindowIDs = livingIDs.subtracting(knownWindowIDs)
-        knownWindowIDs = livingIDs
+        // A new window can get its real size and subrole a scan after it gets its ID.
+        let newWindowIDs = livingIDs.subtracting(latestWindows.lazy.filter(\.hasManagedShape).map(\.windowID))
+        latestWindows = mapped
         StageWindowServerEvents.shared.watch(livingIDs)
         if groupRecords == nil { groupRecords = await StageGroupStore.load() }
         let runningPIDs = Set(runningRegular.map(\.processIdentifier))
@@ -877,8 +878,7 @@ final class StageManagerService {
             var state = previousState ?? StageDisplayState(displayID: display.id)
             StageManagerRules.reconcile(
                 windows: mapped,
-                // A window we parked cannot hold focus the user gave it; following it would leave an empty stage.
-                focusedWindowID: focusedWindowID.flatMap { parkingEngine.isParked($0) ? nil : $0 },
+                focusedWindowID: focusedWindowID,
                 displayID: display.id,
                 config: config,
                 ourParkedWindowIDs: parkingEngine.parkedWindowIDs,
@@ -964,6 +964,7 @@ final class StageManagerService {
             isTransitioning = false
             rememberGroups()
             updateAllStripPanels()
+            scheduleReconcile(debounceMilliseconds: 150)
         }
         guard let display = displayTracker.display(for: plan.displayID) else {
             displayStates[plan.displayID] = state
