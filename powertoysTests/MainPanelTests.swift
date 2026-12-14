@@ -5,6 +5,28 @@ import XCTest
 @testable import powertoys
 
 final class MainPanelTests: XCTestCase {
+    @MainActor
+    func testRegisteredAppletPanelWidth() {
+        let applet = AppletHooks(id: "test-applet", panelWidth: SamLinearMetrics.widePanelWidth)
+        let defaultApplet = AppletHooks(id: "default-applet")
+        for (registration, expected) in [(applet, CGFloat(440)), (defaultApplet, CGFloat(356))] {
+            let width = TrayPopoverLayout.width(for: registration)
+            let combined = NSHostingView(rootView: MainPanelFrame(
+                maximumHeight: 200, width: width, tabs: [.home], selection: .constant(.home),
+                onMove: { _, _ in }, openSettings: {}, openApp: {}
+            ) { Color.clear.frame(height: 60) })
+            let separate = NSHostingView(rootView: SamLinearMenuPanel(width: width) {
+                EmptyView()
+            } trailing: {
+                EmptyView()
+            } content: {
+                Color.clear.frame(height: 60)
+            })
+            XCTAssertEqual(combined.fittingSize.width, expected)
+            XCTAssertEqual(separate.fittingSize.width, expected)
+        }
+    }
+
     /// Signal 0 checks delivery only, so no process is stopped.
     func testQuitProcessMapsPermissionExitAndReusedPIDs() {
         XCTAssertNil(MainPanelProcessQuit.signal(0, pid: getpid()))

@@ -67,11 +67,10 @@ final class MainMenuBarController: NSObject {
         MainPanelReadingsModel.shared.prepareForOpening()
         let ceiling = (button.window?.screen?.visibleFrame.height ?? 800) * SamMenuMetrics.heightFraction
         if hosting == nil || maximumHeight != ceiling {
-            // The panel root has a fixed natural height, so its geometry is the panel's content height.
+            // Use the current tab's measured width and natural height together.
             let root = AnyView(content().environment(\.samMenuMaximumHeight, ceiling)
-                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { [weak panel] height in
-                    guard height > 0 else { return }
-                    panel?.contentSize = NSSize(width: SamMenuMetrics.width, height: height)
+                .onGeometryChange(for: CGSize.self, of: { $0.size }) { [weak panel] size in
+                    panel?.contentSize = size
                 })
             if let hosting { hosting.rootView = root }
             else { hosting = NSHostingController(rootView: root) }
