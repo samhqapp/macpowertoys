@@ -60,7 +60,8 @@ final class StageStripController {
     private var hostView: NSHostingView<AnyView>?
     private(set) var isHiddenOffEdge = false
     private(set) var isPointerHovering = false
-    private var restingFrame: CGRect = .zero
+    private(set) var restingFrame: CGRect = .zero
+    private var cardFrames: [UUID: CGRect] = [:]
     private var isFadingOut = false
 
     var onHoverChanged: ((Bool) -> Void)?
@@ -87,6 +88,7 @@ final class StageStripController {
                 StageStripView(
                     displayID: displayID,
                     service: service,
+                    onCardFrame: { [weak self] id, frame in self?.cardFrames[id] = frame },
                     onHoverChanged: { [weak self] hovering in
                         self?.isPointerHovering = hovering
                         self?.onHoverChanged?(hovering)
@@ -143,6 +145,12 @@ final class StageStripController {
         let rowHeight = StageStripLook.cardSize(width: cardWidth).height + spacing
         let height = min(strip.height, CGFloat(visibleCount) * rowHeight + spacing)
         return CGRect(x: strip.minX, y: strip.midY - height / 2, width: strip.width, height: height)
+    }
+
+    /// SwiftUI reports the actual hit areas in strip coordinates, including the scroll offset.
+    func card(at point: CGPoint) -> UUID? {
+        let local = CGPoint(x: point.x - restingFrame.minX, y: restingFrame.maxY - point.y)
+        return cardFrames.first { $0.value.contains(local) }?.key
     }
 
     /// The global AppKit rect of the Nth strip card, where a window flies to or from.
@@ -215,6 +223,7 @@ final class StageStripController {
 private struct StageStripView: View {
     let displayID: StageDisplayID
     @Bindable var service: StageManagerService
+    let onCardFrame: (UUID, CGRect?) -> Void
     let onHoverChanged: (Bool) -> Void
 
     @State private var hoveredSetID: UUID?
@@ -266,6 +275,9 @@ private struct StageStripView: View {
             if !hovering { hoveredSetID = nil }
             onHoverChanged(hovering)
         }
+        .onChange(of: isDropTarget) { _, dragging in
+            if dragging { hoveredSetID = nil }
+        }
         // A clicked card leaves the strip without a hover exit; left set, it came back later still grown and in
         // full color, and its landing copy (flown to the plain pose) swapped for a bigger card.
         .onChange(of: recentSets.map(\.id)) { _, ids in
@@ -286,7 +298,8 @@ private struct StageStripView: View {
                     edge: edge,
                     thumbnails: service.thumbnails,
                     // The copy lands in the plain pose; a card grown under a resting pointer would pop.
-                    isHovered: hoveredSetID == set.id && service.landingSetID != set.id,
+                    isHovered: (isDropTarget ? service.dropHighlightedSetID : hoveredSetID) == set.id
+                        && service.landingSetID != set.id,
                     isLanding: service.landingSetID == set.id,
                     style: service.config.stripStyle,
                     onActivate: {
@@ -300,7 +313,17 @@ private struct StageStripView: View {
                     onPinApp: { service.pinBundleID(set.primaryBundleID) },
                     onExcludeApp: { service.excludeBundleID(set.primaryBundleID) }
                 )
+                .onGeometryChange(for: CGRect.self) { proxy in
+                    let frame = proxy.frame(in: .named(StageStripLook.cameraSpace))
+                    guard let clip = proxy.bounds(of: .scrollView) else { return frame }
+                    return frame.intersection(clip.offsetBy(dx: frame.minX, dy: frame.minY))
+                } action: { onCardFrame(set.id, $0) }
+                .onDisappear { onCardFrame(set.id, nil) }
+                .simultaneousGesture(DragGesture(coordinateSpace: .named(StageStripLook.cameraSpace)).onEnded { drag in
+                    service.dropCard(set.id, on: displayID, at: drag.location)
+                })
                 .onHover { isOver in
+                    guard !isDropTarget else { return }
                     hoveredSetID = isOver ? set.id : (hoveredSetID == set.id ? nil : hoveredSetID)
                     if isOver { service.refreshThumbnailsOnHover(for: set) }
                 }

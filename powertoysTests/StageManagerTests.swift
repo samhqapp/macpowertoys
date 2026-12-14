@@ -140,6 +140,40 @@ final class StageManagerTests: XCTestCase {
         XCTAssertEqual(state.recentSets.first?.windowIDs, [20])
     }
 
+    func testDragGroupingMovesOnlyTheDroppedWindowAndRemovesEmptyStages() {
+        let windows = (1...4).map { id in
+            makeWindow(id: CGWindowID(id), pid: pid_t(id), bundleID: "app\(id)", appName: "App \(id)", displayID: display1)
+        }
+        let center = makeSet([windows[0], windows[1]])
+        let other = makeSet([windows[2]])
+        let target = makeSet([windows[3]])
+        var state = StageDisplayState(displayID: display1, activeSetID: center.id, sets: [other, center, target])
+        let first = StageManagerRules.moveWindowToCard(windowID: 1, targetSetID: target.id, windows: windows, state: &state)
+        XCTAssertEqual(first?.parkWindowIDs, [1])
+        XCTAssertEqual(first?.showWindowIDs, [])
+        XCTAssertEqual(state.activeSet?.windowIDs, [2])
+        XCTAssertEqual(state.activeSet?.primaryAppName, "App 2")
+        XCTAssertEqual(state.activeSet?.bundleIDs, ["app2"])
+        XCTAssertEqual(state.recentSets.map(\.id), [other.id, target.id])
+        XCTAssertEqual(state.recentSets.last?.windowIDs, [4, 1])
+        XCTAssertEqual(state.recentSets.last?.bundleIDs, ["app4", "app1"])
+        XCTAssertNil(StageManagerRules.moveWindowToCard(windowID: 1, targetSetID: other.id, windows: windows, state: &state))
+
+        var droppedOnCenter = state
+        let merge = StageManagerRules.mergeIntoActiveStage(sourceSetID: target.id, state: &droppedOnCenter)
+        XCTAssertEqual(merge?.showWindowIDs, [4, 1])
+        XCTAssertEqual(merge?.incomingSet?.id, target.id)
+        XCTAssertEqual(droppedOnCenter.activeSet?.windowIDs, [2, 4, 1])
+        XCTAssertEqual(droppedOnCenter.recentSets, [other])
+
+        let last = StageManagerRules.moveWindowToCard(windowID: 2, targetSetID: target.id, windows: windows, state: &state)
+        XCTAssertEqual(last?.parkWindowIDs, [2])
+        XCTAssertEqual(last?.showWindowIDs, [])
+        XCTAssertTrue(state.isDesktopRevealed)
+        XCTAssertEqual(state.sets.map(\.id), [other.id, target.id])
+        XCTAssertEqual(state.recentSets.map(\.windowIDs), [[3], [4, 1, 2]])
+    }
+
     func testRespectsPinnedExcludedBuiltInAndUserMinimizedWindows() {
         var config = StageManagerConfig()
         config.pinnedBundleIDs = ["com.spotify.client"]
