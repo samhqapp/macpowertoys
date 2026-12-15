@@ -364,7 +364,7 @@ extension AppDelegate {
             return
         }
 
-        if let migratedState = migratedLegacyRulerState() {
+        if prefs.loadLastClosedRuler() == nil, let migratedState = migratedLegacyRulerState() {
             rulerManager.restore([migratedState], activeRulerID: migratedState.id)
         }
     }
