@@ -15,6 +15,11 @@ nonisolated enum RcloneBandwidthInput {
 }
 
 struct RcloneSettingsView: View {
+    static func openBinarySettings() {
+        ToolPages.select(ToolPages.page("binary", for: "rclone"), for: "rclone")
+        ToolActionRouter.shared.openMainPage(toolID: "rclone")
+    }
+
     @Environment(\.toolSettingsPage) private var page
     @AppStorage("tool.rclone.startAtLaunch") private var startAtLaunch = false
     @AppStorage("tool.rclone.animatedMenuBarIcon") private var animatedIcon = true

@@ -22,6 +22,8 @@ struct RcloneWindowView: View {
     @AppStorage("rclone.lastContent") private var lastContent = "transfers"
     @AppStorage("rclone.lastFilter") private var lastFilter = JobFilter.all.rawValue
     @State private var windowOwner = UUID()
+    @State private var pendingNewTransfer = false
+    @Environment(\.appearsActive) private var appearsActive
 
     var body: some View {
         @Bindable var manager = manager
@@ -39,7 +41,7 @@ struct RcloneWindowView: View {
         .environment(manager)
         .buttonStyle(SamLinearButtonStyle(.soft))
         .background(WindowAccessor(identifier: "rclone"))
-        .focusedSceneValue(\.appNewTransfer, manager.isPresentingNewTransfer || showAddRemote || manager.isShuttingDown || manager.rcloneIsMissing ? nil : { manager.isPresentingNewTransfer = true })
+        .focusedSceneValue(\.appNewTransfer, manager.isPresentingNewTransfer || showAddRemote || manager.isShuttingDown || !manager.daemonIsHealthy ? nil : { manager.isPresentingNewTransfer = true })
         .focusedSceneValue(\.appOpenSettings, manager.isPresentingNewTransfer || showAddRemote || manager.isShuttingDown ? nil : { ToolActionRouter.shared.openMainPage(toolID: "rclone") })
         .sheet(isPresented: $manager.isPresentingNewTransfer) {
             NewTransferSheet()
@@ -57,8 +59,11 @@ struct RcloneWindowView: View {
             }
         }
         .onDisappear {
+            pendingNewTransfer = false
             manager.windowDidClose(owner: windowOwner)
         }
+        .onChange(of: manager.daemon.state) { presentPendingTransfer() }
+        .onChange(of: appearsActive) { presentPendingTransfer() }
         .onChange(of: content) {
             switch content {
             case .transfers: lastContent = "transfers"
@@ -85,6 +90,7 @@ struct RcloneWindowView: View {
     }
 
     private func open(page: String) {
+        pendingNewTransfer = page == "new-transfer"
         if let filter = JobFilter.allCases.first(where: { $0.rawValue == page }) {
             manager.filter = filter
             content = .transfers
@@ -93,7 +99,7 @@ struct RcloneWindowView: View {
         switch page {
         case "activity": content = .activity
         case "dev-sync": content = .devSync
-        case "new-transfer": manager.isPresentingNewTransfer = !manager.rcloneIsMissing
+        case "new-transfer": presentPendingTransfer()
         default:
             guard page.hasPrefix("remote/") else { return }
             let name = String(page.dropFirst("remote/".count))
@@ -101,6 +107,19 @@ struct RcloneWindowView: View {
                 content = .browse(remote)
             }
         }
+    }
+
+    private func presentPendingTransfer() {
+        guard pendingNewTransfer, appearsActive, NSApp.isActive else { return }
+        if manager.daemonIsHealthy {
+            manager.isPresentingNewTransfer = true
+        } else if case .failed(let message) = manager.daemon.state {
+            content = .transfers
+            manager.errorBanner = message
+        } else {
+            return
+        }
+        pendingNewTransfer = false
     }
 
     private var paneTitle: String {
@@ -132,7 +151,7 @@ struct RcloneWindowView: View {
         }
         .buttonStyle(SamLinearButtonStyle(.soft))
         .keyboardShortcut("n")
-        .disabled(manager.rcloneIsMissing)
+        .disabled(!manager.daemonIsHealthy)
         .accessibilityIdentifier("rclone.new-transfer")
     }
 

@@ -63,6 +63,16 @@ final class RcloneJobManagerLogicTests: XCTestCase {
         XCTAssertEqual(remote.transferDestination(for: folder), "archive:photos")
     }
 
+    func testSyncRequiresANamedRemoteFolderWithoutParentTraversal() {
+        for path in ["", "/", " // ", ".", "/./", "folder/..", "../other", "folder/../../"] {
+            XCTAssertFalse(EndpointConfig(kind: .remote, remotePath: path).allowsSyncDestination, path)
+        }
+        for path in ["photos", "/photos/2026", ".config", "./my folder/"] {
+            XCTAssertTrue(EndpointConfig(kind: .remote, remotePath: path).allowsSyncDestination, path)
+        }
+        XCTAssertTrue(EndpointConfig(localPath: "/fixture").allowsSyncDestination)
+    }
+
     func testAverageSpeedIncludesProgressBeforeResume() {
         let job = makeJob()
         job.startedAt = Date(timeIntervalSince1970: 100)
@@ -126,6 +136,22 @@ final class RcloneJobManagerLogicTests: XCTestCase {
         XCTAssertEqual(manager.filteredJobs.map(\.id), [running.id, second.id])
     }
 
+    func testRetryAfterPauseAllLeavesOtherRowsPaused() {
+        let manager = RcloneJobManager()
+        let failed = makeJob(source: "remote:source")
+        failed.state = .failed
+        let paused = makeJob()
+        paused.state = .paused
+        manager.jobs = [failed, paused]
+        manager.pauseAll()
+        manager.retry(paused)
+        XCTAssertTrue(manager.isGloballyPaused)
+        manager.retry(failed)
+        XCTAssertFalse(manager.isGloballyPaused)
+        XCTAssertEqual(failed.state, .queued)
+        XCTAssertEqual(paused.state, .paused)
+    }
+
     func testClearFinishedKeepsContinuousSyncJobs() {
         let manager = RcloneJobManager()
         let completed = makeJob()
@@ -140,6 +166,17 @@ final class RcloneJobManagerLogicTests: XCTestCase {
         manager.clearFinished()
 
         XCTAssertEqual(manager.jobs.map(\.id), [watching.id, running.id])
+    }
+
+    func testRcloneStderrPreservesSplitLevelsAndUTF8() {
+        var stderr = RcloneStderr()
+        XCTAssertEqual(stderr.lines(read: Data("ERR".utf8)), [])
+        XCTAssertEqual(stderr.lines(read: Data("OR : café".utf8.dropLast())), [])
+        let lines = stderr.lines(read: Data([0xA9]) + Data("\r\n\nNOTICE: ready\nlast".utf8))
+        XCTAssertEqual(lines, ["ERROR : café", "NOTICE: ready"])
+        XCTAssertEqual(lines.map { RcloneDaemon.logLevel(forStderrLine: $0) }, [.error, .info])
+        XCTAssertEqual(stderr.lines(read: Data()), ["last"])
+        XCTAssertEqual(stderr.lines(read: Data()), [])
     }
 
     func testRcloneStderrLevelFollowsRcloneLogPrefix() {

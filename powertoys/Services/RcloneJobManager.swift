@@ -99,7 +99,8 @@ final class RcloneJobManager {
     let daemon = RcloneDaemon()
     private(set) var client: RcloneRCClient?
     private var pollTask: Task<Void, Never>?
-    private var started = false
+    private var startupID: UUID?
+    private var started: Bool { startupID != nil }
     private(set) var isShuttingDown = false
     private var engineRetryTask: Task<Void, Never>?
     private var engineRetryAttempt = 0
@@ -265,13 +266,14 @@ final class RcloneJobManager {
     func start() async {
         if DemoMode.blocks("rclone.start") { return }
         guard !started, !isShuttingDown, !Task.isCancelled else { return }
-        started = true
+        let id = UUID()
+        startupID = id
         var startupFinished = false
-        defer { if !startupFinished { started = false } }
+        defer { if !startupFinished, startupID == id { startupID = nil } }
         await DevSyncService.shared.start()
-        guard started, !isShuttingDown, !Task.isCancelled else { return }
+        guard startupID == id, !isShuttingDown, !Task.isCancelled else { return }
         await loadPersistedJobs()
-        guard started, !isShuttingDown, !Task.isCancelled else { return }
+        guard startupID == id, !isShuttingDown, !Task.isCancelled else { return }
         restoreSourceWatchers()
         startVolumeWatch()
         resumeJobsForMountedVolumes()
@@ -279,7 +281,7 @@ final class RcloneJobManager {
 
         do {
             let client = try await daemon.ensureRunning(binaryPath: settings.binaryPath)
-            guard started, !isShuttingDown, !Task.isCancelled else { return }
+            guard startupID == id, !isShuttingDown, !Task.isCancelled else { return }
             self.client = client
             engineRetryAttempt = 0
             clearEngineFailureBanner()
@@ -287,12 +289,12 @@ final class RcloneJobManager {
             pruneRecords()
             Task.detached(priority: .background) { Self.sweepTemporaryCaches() }
             await refreshRemotes()
-            guard started, !isShuttingDown, !Task.isCancelled else { return }
+            guard startupID == id, !isShuttingDown, !Task.isCancelled else { return }
             startPolling()
             startupFinished = true
         } catch {
-            started = false
-            guard !isShuttingDown, !Task.isCancelled else { return }
+            guard startupID == id, !isShuttingDown, !Task.isCancelled else { return }
+            startupID = nil
             let message = (error as? LocalizedError)?.errorDescription ?? "Could not start rclone."
             engineFailureBanner = message
             errorBanner = message
@@ -329,20 +331,25 @@ final class RcloneJobManager {
         pollTask = nil
         daemon.stop()
         client = nil
-        started = false
+        startupID = nil
         guard runtimeIsNeeded else { return }
         await start()
     }
 
     func shutdown() async {
         do {
-            try await shutdownForTermination()
+            try await saveAndStop()
         } catch {
             LogManager.shared.error("RSync UI shutdown failed: \(error.localizedDescription)", source: "RcloneJobManager")
         }
     }
 
     func shutdownForTermination() async throws {
+        idleShutdownTask?.cancel()
+        try await saveAndStop()
+    }
+
+    private func saveAndStop() async throws {
         try Task.checkCancellation()
         // An idle or tool-off shutdown can still be running or stuck; quit must still save and stop the engine.
         let ownsShutdownFlag = !isShuttingDown
@@ -413,17 +420,24 @@ final class RcloneJobManager {
         }
         daemon.stop()
         client = nil
-        started = false
+        startupID = nil
     }
 
     private func stopIfUnneededSoon() {
         guard idleShutdownTask == nil else { return }
         idleShutdownTask = Task { [weak self] in
             guard let self else { return }
-            if !self.runtimeIsNeeded {
-                await self.shutdown()
+            guard !self.runtimeIsNeeded else {
+                self.idleShutdownTask = nil
+                return
             }
+            await self.shutdown()
             self.idleShutdownTask = nil
+            // A window or background owner may have arrived while the idle shutdown was saving.
+            if !Task.isCancelled, self.runtimeIsNeeded, SettingsManager.shared.isToolEnabled("rclone"),
+               ProPackage.allows("rclone") {
+                await self.start()
+            }
         }
     }
 
@@ -1249,6 +1263,7 @@ final class RcloneJobManager {
 
     func retry(_ job: TransferJob) {
         guard job.canRetry else { return }
+        isGloballyPaused = false
         if job.kind == .directory && !job.bypassGlobalIgnores {
             var excludes = settings.ignorePatterns
             for pattern in job.extraExcludes where !excludes.contains(pattern) {

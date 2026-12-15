@@ -263,6 +263,15 @@ final class DevSyncPairEngineTests: XCTestCase {
         XCTAssertEqual(dropped, 1)
     }
 
+    func testSkipPreviewUsesSavedMirrorWhenDriveIsUnavailableAtStartup() async throws {
+        let fixture = try await makeFixture(externalVolumeIdentifier: "uuid:wrong-drive")
+        await fixture.engine.start()
+        var policy = fixture.pair.configuration.policy
+        policy.explicitExcludes = ["*"]
+        let dropped = await fixture.engine.mirrorDropCount(policy: policy)
+        XCTAssertEqual(dropped, 2)
+    }
+
     func testScenario24GitManifestFiltersPairEnginePlan() async throws {
         let fixture = try await makeFixture(
             gitRepository: true,

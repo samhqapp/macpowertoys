@@ -39,7 +39,9 @@ final class DevSyncInterfaceTests: XCTestCase {
     }
 
     func testLoadIfNeededDoesNotReloadAnInitializedManager() async {
+        XCTAssertFalse(manager.hasLoaded)
         await manager.loadIfNeeded()
+        XCTAssertTrue(manager.hasLoaded)
 
         var offline = seed.status
         offline.volumeOnline = false
