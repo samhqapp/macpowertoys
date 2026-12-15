@@ -1,15 +1,6 @@
 {
-  "originHash" : "c37ddbcb3ca346a1c0f750379ba661f3e0c10d560e55f682e78601ad5c1aa3dd",
+  "originHash" : "16b62fcd8c055d399b8fbf1daf06c717955f15e97eb55d7342f05b940b25895b",
   "pins" : [
-    {
-      "identity" : "indiecrumb-swift",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/samhqapp/indiecrumb-swift",
-      "state" : {
-        "revision" : "be8c2e8415306113de37abb183f1a554f5fdec68",
-        "version" : "0.3.8"
-      }
-    },
     {
       "identity" : "permissionflow",
       "kind" : "remoteSourceControl",
@@ -35,6 +26,15 @@
       "state" : {
         "revision" : "26c0adac283334c3650b6b1fa266bef34b3681fe",
         "version" : "2.4.42"
+      }
+    },
+    {
+      "identity" : "samhq-telemetry-swift",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/samhqapp/samhq-telemetry-swift",
+      "state" : {
+        "revision" : "be8c2e8415306113de37abb183f1a554f5fdec68",
+        "version" : "0.3.8"
       }
     }
   ],
