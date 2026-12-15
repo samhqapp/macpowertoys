@@ -5,6 +5,16 @@ import SamPermissions
 
 @MainActor
 final class CoreModelTests: XCTestCase {
+    func testHTMLFallbackAfterDowngrade() {
+        func candidates(_ current: String?, ruled: Bool = false) -> [String] {
+            OpenWithBrowsers.htmlCandidates(ruled: ruled, current: current, previous: "editor", fallback: "browser")
+                .compactMap { $0 }
+        }
+        XCTAssertEqual(candidates(nil), ["editor", "browser"])
+        XCTAssertEqual(candidates("new").first, "new")
+        XCTAssertEqual(candidates("new", ruled: true), ["browser", "new"])
+    }
+
     func testScreenCaptureDeniedMessageFollowsReason() {
         XCTAssertEqual(TextExtractorService.deniedMessage(.staleGrant), "macOS kept an old approval.")
         XCTAssertEqual(TextExtractorService.deniedMessage(.notAllowed), "MacPowerToys isn't allowed to record the screen yet.")
