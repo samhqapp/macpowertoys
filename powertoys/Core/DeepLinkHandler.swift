@@ -206,10 +206,10 @@ final class DeepLinkHandler {
 
     /// Checks every value before changing anything, so bad input leaves the session and display setting as they are.
     private func applyAwakeArguments(_ args: [String]) {
-        let timeLimit = value(after: "--time-limit", in: args)
-        let expireAt = value(after: "--expire-at", in: args)
-        let displayOn = value(after: "--display-on", in: args)
-        var processID = value(after: "--pid", in: args).map { Int32($0) ?? 0 }
+        let timeLimit = Self.awakeValue(after: "--time-limit", in: args)
+        let expireAt = Self.awakeValue(after: "--expire-at", in: args)
+        let displayOn = Self.awakeValue(after: "--display-on", in: args)
+        var processID = Self.awakeValue(after: "--pid", in: args).map { Int32($0) ?? 0 }
         if processID == nil, args.contains("--use-parent-pid") { processID = getppid() }
         guard Self.awakeArgumentsAreValid(timeLimit: timeLimit, expireAt: expireAt, displayOn: displayOn) else {
             LogManager.shared.warning("Ignored Awake arguments with an invalid time, date, or display value.",
@@ -242,11 +242,13 @@ final class DeepLinkHandler {
             && (displayOn == nil || displayOn.flatMap(Bool.init) != nil)
     }
 
-    private func value(after flag: String, in arguments: [String]) -> String? {
-        if let exact = arguments.firstIndex(of: flag), arguments.indices.contains(exact + 1) {
-            return arguments[exact + 1]
-        }
-        return arguments.first { $0.hasPrefix("\(flag)=") }.map { String($0.dropFirst(flag.count + 1)) }
+    // Only an omitted option gets a default. Empty and ambiguous values must fail validation.
+    static func awakeValue(after flag: String, in arguments: [String]) -> String? {
+        let matches = arguments.indices.filter { arguments[$0] == flag || arguments[$0].hasPrefix("\(flag)=") }
+        guard let index = matches.first else { return nil }
+        guard matches.count == 1 else { return "" }
+        if arguments[index] == flag { return arguments.dropFirst(index + 1).first ?? "" }
+        return String(arguments[index].dropFirst(flag.count + 1))
     }
 
     static func parseDate(_ value: String) -> Date? {

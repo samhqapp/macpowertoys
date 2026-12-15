@@ -56,6 +56,17 @@ final class AwakeProcessTests: XCTestCase {
         XCTAssertEqual(AwakeService.pickerSeconds(5_400), 5_400)
     }
 
+    func testAwakeDefaultsApplyOnlyToOmittedOptions() {
+        for flag in ["--pid", "--time-limit", "--expire-at", "--display-on"] {
+            XCTAssertNil(DeepLinkHandler.awakeValue(after: flag, in: ["--awake"]))
+            XCTAssertEqual(DeepLinkHandler.awakeValue(after: flag, in: ["--awake", flag]), "")
+            XCTAssertEqual(DeepLinkHandler.awakeValue(after: flag, in: [flag + "="]), "")
+            XCTAssertEqual(DeepLinkHandler.awakeValue(after: flag, in: [flag + "=42", flag]), "")
+        }
+        XCTAssertEqual(DeepLinkHandler.awakeValue(after: "--pid", in: ["--pid", "42"]), "42")
+        XCTAssertEqual(DeepLinkHandler.awakeValue(after: "--display-on", in: ["--display-on=false"]), "false")
+    }
+
     func testCLIArgumentsAreCheckedBeforeAnythingChanges() {
         let now = Date()
         XCTAssertTrue(DeepLinkHandler.awakeArgumentsAreValid(timeLimit: nil, expireAt: nil, displayOn: nil, now: now))
