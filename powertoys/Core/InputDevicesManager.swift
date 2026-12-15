@@ -527,7 +527,10 @@ final class InputDevicesManager {
         tapRetries = 0
 
         let source: CFRunLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        scrollTap.snapshot.withLockUnchecked { $0.tap = tap }
+        scrollTap.snapshot.withLockUnchecked {
+            $0.poster = ScrollPoster()
+            $0.tap = tap
+        }
         EventTapThread.shared.add(source)
         CGEvent.tapEnable(tap: tap, enable: true)
         eventTap = tap
@@ -564,16 +567,18 @@ final class InputDevicesManager {
 
     private func installDisplayLinks() {
         guard eventTap != nil else { return }
-        var links: [CGDirectDisplayID: CADisplayLink] = [:]
+        var links: [(CGRect, CADisplayLink)] = []
         for screen in NSScreen.screens {
             guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { continue }
-            links[number.uint32Value] = screen.displayLink(target: scrollTap, selector: #selector(ScrollEventTap.displayFrame(_:)))
+            let link = screen.displayLink(target: scrollTap, selector: #selector(ScrollEventTap.displayFrame(_:)))
+            links.append((CGDisplayBounds(number.uint32Value), link))
         }
         scrollTap.useDisplayLinks(links)
     }
 
     private func stopInterception() {
         scrollTap.snapshot.withLockUnchecked {
+            $0.poster.cancel()
             $0.tap = nil
             $0.generation &+= 1
         }
@@ -582,7 +587,7 @@ final class InputDevicesManager {
             CGEvent.tapEnable(tap: eventTap, enable: false)
             CFMachPortInvalidate(eventTap)
         }
-        if eventTap != nil { scrollTap.useDisplayLinks([:]) }
+        if eventTap != nil { scrollTap.useDisplayLinks([]) }
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
         screenObserver = nil
         eventTap = nil
@@ -682,11 +687,11 @@ nonisolated final class ScrollEventTap: NSObject, @unchecked Sendable {
     nonisolated struct Snapshot {
         var settings = InputDevicesSettings()
         var tap: CFMachPort?
+        var poster = ScrollPoster()
         var generation = 0
     }
 
     static let syntheticEventTag: Int64 = 0x4D_50_54_49_4E_50_55_54
-    private static let ownPID = Int64(getpid())
 
     let snapshot = OSAllocatedUnfairLock(uncheckedState: Snapshot())
 
@@ -694,7 +699,7 @@ nonisolated final class ScrollEventTap: NSObject, @unchecked Sendable {
     private var horizontalLines = InputScrollLineCarry()
     private var animator = InputScrollAnimator()
     private var animatorGeneration = 0
-    private var displayLinks: [CGDirectDisplayID: CADisplayLink] = [:]
+    private var displayLinks: [(CGRect, CADisplayLink)] = []
     private weak var activeLink: CADisplayLink?
     private var syntheticFlags: CGEventFlags = []
 
@@ -704,37 +709,40 @@ nonisolated final class ScrollEventTap: NSObject, @unchecked Sendable {
     }
 
     func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        let state = snapshot.withLockUnchecked { $0 }
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            let trusted = AXIsProcessTrusted()
-            if trusted, let tap = state.tap { CGEvent.tapEnable(tap: tap, enable: true) }
             let timeout = type == .tapDisabledByTimeout
-            Task { @MainActor in
-                InputDevicesManager.current?.scrollTapWasDisabled(timeout: timeout, trusted: trusted)
+            DispatchQueue.global(qos: .userInteractive).async { [self] in
+                let trusted = AXIsProcessTrusted()
+                let current = snapshot.withLockUnchecked { $0 }
+                guard let tap = current.tap else { return }
+                if trusted { CGEvent.tapEnable(tap: tap, enable: true) }
+                Task { @MainActor in
+                    InputDevicesManager.current?.scrollTapWasDisabled(timeout: timeout, trusted: trusted)
+                }
             }
             return Unmanaged.passUnretained(event)
         }
-        guard type == .scrollWheel,
-              event.getIntegerValueField(.eventSourceUserData) != Self.syntheticEventTag else {
-            return Unmanaged.passUnretained(event)
-        }
-        // An event another process posted was already shaped by that tool; transforming it again would stack.
-        let sourcePID = event.getIntegerValueField(.eventSourceUnixProcessID)
-        if sourcePID == 0 || sourcePID == Self.ownPID {
-            processScroll(event, settings: state.settings, generation: state.generation)
-        }
+        guard type == .scrollWheel, let state = snapshot.withLockIfAvailableUnchecked({ $0 })
+        else { return Unmanaged.passUnretained(event) }
+        let tag = event.getIntegerValueField(.eventSourceUserData)
+        state.poster.received(tag)
+        guard !ScrollPoster.isSynthetic(tag), event.getIntegerValueField(.eventSourceUnixProcessID) == 0
+        else { return Unmanaged.passUnretained(event) }
+        processScroll(event, state: state)
         return Unmanaged.passUnretained(event)
     }
 
     /// Stops interception at once from any thread, for example at the start of app termination.
     func disable() {
-        snapshot.withLockUnchecked { state in
+        let tap = snapshot.withLockUnchecked { state in
             state.generation &+= 1
-            if let tap = state.tap { CGEvent.tapEnable(tap: tap, enable: false) }
+            state.poster.cancel()
+            return state.tap
         }
+        if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
     }
 
-    private func processScroll(_ event: CGEvent, settings: InputDevicesSettings, generation: Int) {
+    private func processScroll(_ event: CGEvent, state: Snapshot) {
         let continuous = event.getIntegerValueField(.scrollWheelEventIsContinuous) != 0
         let phased = event.getIntegerValueField(.scrollWheelEventScrollPhase) != 0
             || event.getIntegerValueField(.scrollWheelEventMomentumPhase) != 0
@@ -750,7 +758,7 @@ nonisolated final class ScrollEventTap: NSObject, @unchecked Sendable {
             isContinuous: continuous,
             isPhased: phased,
             shiftHeld: event.flags.contains(.maskShift),
-            settings: settings
+            settings: state.settings
         ) else { return }
 
         if result.shiftConverted { event.flags.remove(.maskShift) }
@@ -758,7 +766,7 @@ nonisolated final class ScrollEventTap: NSObject, @unchecked Sendable {
         let horizontalLineSource = result.shiftConverted ? lineVertical : lineHorizontal
         let verticalScale = vertical == 0 ? 0 : result.vertical / vertical
         let horizontalScale = horizontalSource == 0 ? 0 : result.horizontal / horizontalSource
-        if result.shouldSmooth {
+        if result.shouldSmooth, !displayLinks.isEmpty, state.poster.state() != .refused {
             let fixedVertical = event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)
             let fixedHorizontal = result.shiftConverted
                 ? fixedVertical : event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2)
@@ -768,7 +776,7 @@ nonisolated final class ScrollEventTap: NSObject, @unchecked Sendable {
                 lineVertical: (fixedVertical == 0 ? lineVertical : fixedVertical) * verticalScale,
                 lineHorizontal: (fixedHorizontal == 0 ? horizontalLineSource : fixedHorizontal) * horizontalScale
             )
-            Self.write(smooth(notch, from: event, generation: generation), to: event)
+            Self.write(smooth(notch, from: event, generation: state.generation), to: event)
             return
         }
         let full = InputScrollStep(
@@ -829,48 +837,62 @@ nonisolated final class ScrollEventTap: NSObject, @unchecked Sendable {
 
     /// Frames follow the refresh of the screen under the pointer, so ProMotion displays get 120 Hz.
     private func runDisplayLink(under point: CGPoint) {
-        var display = CGMainDisplayID()
-        var count: UInt32 = 0
-        CGGetDisplaysWithPoint(point, 1, &display, &count)
-        guard let link = displayLinks[display] ?? displayLinks[CGMainDisplayID()] ?? displayLinks.values.first else { return }
-        if activeLink !== link { pauseDisplayLink() }
+        guard let link = (displayLinks.first { $0.0.contains(point) } ?? displayLinks.first)?.1 else { return }
+        guard activeLink !== link else { return }
+        pauseDisplayLink()
         activeLink = link
-        link.isPaused = false
+        nonisolated(unsafe) let target = link
+        Self.frames.perform { target.isPaused = false }
     }
 
     private func pauseDisplayLink() {
-        activeLink?.isPaused = true
+        guard let link = activeLink else { return }
         activeLink = nil
+        nonisolated(unsafe) let target = link
+        Self.frames.perform { target.isPaused = true }
     }
 
     @objc func displayFrame(_ link: CADisplayLink) {
-        let state = snapshot.withLockUnchecked { $0 }
+        let timestamp = link.timestamp
+        let id = ObjectIdentifier(link)
+        EventTapThread.shared.perform { [self] in advance(id, at: timestamp) }
+    }
+
+    private func advance(_ id: ObjectIdentifier, at timestamp: CFTimeInterval) {
+        guard let activeLink, ObjectIdentifier(activeLink) == id,
+              let state = snapshot.withLockIfAvailableUnchecked({ $0 }) else { return }
         guard state.tap != nil, state.generation == animatorGeneration, state.settings.scrollControlEnabled else {
             animator.reset()
             return pauseDisplayLink()
         }
-        let frame = animator.step(at: link.timestamp)
+        switch state.poster.state() {
+        case .waiting: return
+        case .refused:
+            animator.reset()
+            return pauseDisplayLink()
+        case .ready: break
+        }
+        let frame = animator.step(at: timestamp)
         if !animator.isActive { pauseDisplayLink() }
-        guard let frame, !frame.isZero,
-              let synthetic = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2,
-                                      wheel1: 0, wheel2: 0, wheel3: 0) else { return }
-        synthetic.flags = syntheticFlags
-        // The live pointer position: a stored one makes macOS warp the pointer back on every frame.
-        if let pointer = CGEvent(source: nil)?.location { synthetic.location = pointer }
-        synthetic.setIntegerValueField(.eventSourceUserData, value: Self.syntheticEventTag)
-        Self.write(frame, to: synthetic)
-        synthetic.post(tap: .cgSessionEventTap)
+        guard let frame, !frame.isZero else { return }
+        state.poster.post(frame, flags: syntheticFlags)
     }
 
-    /// Replaces the per-screen display links on the tap thread; an empty set releases them.
-    func useDisplayLinks(_ links: [CGDirectDisplayID: CADisplayLink]) {
+    // Display link registration and changes can call WindowServer. Keep them off the input loop.
+    private static let frames = EventTapThread()
+
+    func useDisplayLinks(_ links: [(CGRect, CADisplayLink)]) {
         nonisolated(unsafe) let links = links
+        let frames = Self.frames
         EventTapThread.shared.perform { [self] in
             pauseDisplayLink()
-            displayLinks.values.forEach { $0.invalidate() }
-            links.values.forEach {
-                $0.isPaused = true
-                $0.add(to: .current, forMode: .common)
+            nonisolated(unsafe) let old = displayLinks
+            frames.perform {
+                old.forEach { $0.1.invalidate() }
+                links.forEach { _, link in
+                    link.isPaused = true
+                    link.add(to: .current, forMode: .common)
+                }
             }
             displayLinks = links
         }

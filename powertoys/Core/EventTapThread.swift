@@ -8,7 +8,7 @@ nonisolated final class EventTapThread: @unchecked Sendable {
 
     private let loop: CFRunLoop
 
-    private init() {
+    init() {
         let ready = DispatchSemaphore(value: 0)
         let box = OSAllocatedUnfairLock<CFRunLoop?>(uncheckedState: nil)
         let thread = Thread {
