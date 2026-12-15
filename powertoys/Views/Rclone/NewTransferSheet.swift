@@ -26,17 +26,16 @@ struct NewTransferSheet: View {
 
     private var canStart: Bool {
         source.isValid && destination.isValid && source.fs != destination.transferDestination(for: source)
-            && !(source.isFile && operation == .sync) && !syncsToRemoteRoot
+            && !(source.isFile && operation == .sync) && !invalidSyncDestination
     }
 
-    private var syncsToRemoteRoot: Bool {
-        operation == .sync && destination.kind == .remote
-            && destination.remotePath.trimmingCharacters(in: CharacterSet(charactersIn: "/").union(.whitespaces)).isEmpty
+    private var invalidSyncDestination: Bool {
+        operation == .sync && !destination.allowsSyncDestination
     }
 
     private var operationDetail: String {
         if source.isFile && operation == .sync { return "Sync needs a source folder. Choose Copy or Move for a file." }
-        if syncsToRemoteRoot { return "Sync needs a destination folder. Choose a folder on \(destination.remoteName), not its root." }
+        if invalidSyncDestination { return "Choose a folder below the root of \(destination.remoteName). Enter its path without “..”." }
         return "The exact size is calculated by comparing both sides before files move."
     }
 
@@ -159,6 +158,12 @@ struct EndpointConfig {
     var remotePath: String = ""
 
     var isFile: Bool { kind == .local && localIsFile }
+
+    var allowsSyncDestination: Bool {
+        guard kind == .remote else { return true }
+        let components = remotePath.split(separator: "/").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        return !components.contains("..") && components.contains { !$0.isEmpty && $0 != "." }
+    }
 
     func transferDestination(for source: EndpointConfig) -> String {
         guard source.isFile else { return fs }
