@@ -127,12 +127,22 @@ final class StageParkingEngine {
         persistJournal()
     }
 
+    /// Back windows restore first. Unhiding a sibling also reveals the lead in the same operation.
+    nonisolated static func leadRevealID(in windowIDs: [CGWindowID],
+                                         parked: [CGWindowID: ParkedWindowRecord]) -> CGWindowID? {
+        guard let first = windowIDs.first, let lead = parked[first], lead.kind == .hiddenApp else {
+            return windowIDs.first
+        }
+        return windowIDs.last { parked[$0]?.kind == .hiddenApp && parked[$0]?.pid == lead.pid }
+    }
+
     /// Restores specific windows back onto stage and brings the lead window to front.
     func unpark(windowIDs: [CGWindowID], focusLeadWindow: Bool = true,
-                whileFocusing: (@MainActor () async -> Void)? = nil) async {
+                onLeadReveal: (@MainActor () -> Void)? = nil) async {
         guard !DemoMode.blocks("stage-manager.unpark") else { return }
         var unhiddenPIDs = Set<pid_t>()
-        var lead: ParkedWindowRecord?
+        let revealID = Self.leadRevealID(in: windowIDs, parked: parked)
+        if let revealID, parked[revealID] == nil { onLeadReveal?() }
 
         // Back windows first, so each raise lands below the next and the lead ends up in front.
         for (index, windowID) in windowIDs.enumerated().reversed() {
@@ -154,19 +164,12 @@ final class StageParkingEngine {
             case .minimized:
                 _ = await StageAXBridge.setWindowMinimized(pid: record.pid, windowID: windowID, minimized: false)
             }
+            if windowID == revealID { onLeadReveal?() }
             if focusLeadWindow && index == 0 {
-                lead = record
+                await focus(record)
             } else {
                 await StageAXBridge.raiseWindow(pid: record.pid, windowID: windowID)
             }
-        }
-        // The active shadow can appear before AXRaise returns. Watch after restoring the lead's position.
-        if let lead {
-            async let focusing: Void = focus(lead)
-            await whileFocusing?()
-            await focusing
-        } else {
-            await whileFocusing?()
         }
         persistJournal()
     }

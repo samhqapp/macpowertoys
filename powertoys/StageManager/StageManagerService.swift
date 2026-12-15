@@ -2,6 +2,7 @@ import AppKit
 import CoreGraphics
 import Foundation
 import Observation
+import QuartzCore
 import SamUI
 
 /// Master per-monitor Stage Manager coordinator.
@@ -1003,9 +1004,11 @@ final class StageManagerService {
         }
         let cfg = config.displayConfig(for: display.id, name: display.name)
         let byID = Dictionary(uniqueKeysWithValues: latestWindows.map { ($0.windowID, $0) })
+        // Re-parking a tucked sibling can replace its saved restore method with an app-wide hide.
+        let parkIDs = plan.windowsToPark(excluding: parkingEngine.parkedWindowIDs)
         // A window dropped onto an existing card joins its stack without switching either stage.
         if plan.outgoingSet == nil, plan.incomingSet == nil {
-            await parkNow(plan.parkWindowIDs, windows: latestWindows, on: display, cfg: cfg)
+            await parkNow(parkIDs, windows: latestWindows, on: display, cfg: cfg)
             displayStates[plan.displayID] = state
             return
         }
@@ -1026,19 +1029,17 @@ final class StageManagerService {
         var flightImages: [CGWindowID: CGImage] = [:]
         let cached = incomingFlies ? incomingLeadID.flatMap { thumbnails.cgImage(for: $0) } : nil
         if let id = incomingLeadID, incomingFlies {
-            if cached != nil, let record = parkingEngine.parkedRecord(for: id) {
+            if let record = parkingEngine.parkedRecord(for: id) {
                 let frame = CGRect(origin: record.originalFrame.origin, size: byID[id]?.frame.size ?? record.originalFrame.size)
                 landingFrame = reservesSpace ? reservedFrame(for: frame, on: display, cfg: cfg) : frame
-            } else if cached != nil {
-                landingFrame = byID[id]?.frame
             } else {
-                landingFrame = await prepareLanding(id, current: byID[id], on: display, cfg: cfg, reservesSpace: reservesSpace)
-                meter.mark("cold AX ready")
+                landingFrame = byID[id]?.frame
             }
         }
         if cached == nil {
-            flightImages = await thumbnails.flightImages(
-                windowIDs: [landingFrame == nil ? nil : incomingLeadID, outgoingLeadID].compactMap { $0 })
+            let missing = [landingFrame == nil ? nil : incomingLeadID, outgoingLeadID]
+                .compactMap { $0 }.filter { thumbnails.image(for: $0) == nil }
+            flightImages = await thumbnails.flightImages(windowIDs: missing)
             meter.mark("cold capture ready")
         }
         // An incoming window already shown (Cmd-Tab) stays in front; the outgoing copy passes behind it.
@@ -1104,22 +1105,38 @@ final class StageManagerService {
             landingSetID = nil
         }
         stripCtrl.drawNow()
+        CATransaction.flush()
 
         // Only the parked window's live geometry is required before reveal. A slow screenshot must never hold it up.
-        var preparation: Task<Void, Never>?
         var refresh: Task<Void, Never>?
-        if cached != nil, let id = incomingLeadID, let landingFrame, let landingCopy {
-            preparation = Task.immediate {
+        let preparation = Task.immediate {
+            if let id = incomingLeadID, let landingFrame {
                 if let actual = await prepareLanding(id, current: byID[id], on: display, cfg: cfg, reservesSpace: reservesSpace),
-                   actual != landingFrame {
+                   actual != landingFrame, let landingCopy {
                     flyAnimator.retarget(landingCopy, from: StageDisplayTracker.axToAppKit(landingFrame, primaryMaxY: primaryMaxY),
                                          to: StageDisplayTracker.axToAppKit(actual, primaryMaxY: primaryMaxY),
                                          on: display, until: flightEnd)
                 }
                 meter.mark("AX ready")
             }
-            refresh = Task { [preparation] in
-                await preparation?.value
+            if reservesSpace {
+                for id in plan.showWindowIDs where landingFrame == nil || id != incomingLeadID {
+                    guard let window = byID[id] else { continue }
+                    let record = parkingEngine.parkedRecord(for: id)
+                    let frame = record?.originalFrame ?? window.frame
+                    let adjusted = reservedFrame(for: frame, on: display, cfg: cfg)
+                    guard adjusted != frame else { continue }
+                    if record != nil {
+                        _ = await prepareLanding(id, current: window, on: display, cfg: cfg, reservesSpace: true)
+                    } else {
+                        _ = await StageAXBridge.setWindowFrame(pid: window.pid, windowID: id, frame: adjusted)
+                    }
+                }
+            }
+        }
+        if cached != nil, let id = incomingLeadID, let landingCopy {
+            refresh = Task {
+                await preparation.value
                 let reveal = flightEnd - StageStripLook.unparkLead
                 guard !Task.isCancelled, ContinuousClock.now < reveal else { return }
                 let images = await thumbnails.flightImages(windowIDs: [id])
@@ -1129,7 +1146,7 @@ final class StageManagerService {
             }
         }
 
-        let windowsToPark = plan.parkWindowIDs.compactMap { byID[$0] }
+        let windowsToPark = parkIDs.compactMap { byID[$0] }
         if !windowsToPark.isEmpty {
             let methods = StageManagerRules.parkingMethods(
                 for: windowsToPark,
@@ -1142,32 +1159,35 @@ final class StageManagerService {
             await parkingEngine.park(windows: windowsToPark, methods: methods, displayID: display.id)
         }
 
-        await preparation?.value
-        var releaseAt = flightEnd
+        await preparation.value
         if landingCopy != nil {
             try? await Task.sleep(until: flightEnd - StageStripLook.unparkLead, clock: .continuous)
         }
         refresh?.cancel()
+        var release: Task<Void, Never>?
         if let leadID = incomingLeadID {
             let leadPID = parkingEngine.parkedRecord(for: leadID)?.pid ?? byID[leadID]?.pid
             await parkingEngine.unpark(windowIDs: plan.showWindowIDs) {
-                Self.logSwitch("window unparked at \(elapsed()) ms")
                 guard let landingCopy else { return }
-                let drawn = await Self.waitUntilDrawn(leadID, activeApp: leadPID)
-                releaseAt = StageLanding.handoff(flightEnd: flightEnd) { self.flyAnimator.dropShadow(landingCopy) }
-                meter.mark(drawn ? "shadow handed off" : "shadow timeout")
-                Self.logSwitch("window drawn \(drawn ? "and app frontmost" : "NOT frontmost (gave up)"), copy shadow dropped at \(elapsed()) ms")
-            }
-            if reservesSpace {
-                let remaining = plan.showWindowIDs.filter { landingFrame == nil || $0 != leadID }
-                await reserveStripSpaceIfNeeded(windowIDs: remaining, on: display, cfg: cfg)
+                // AXRaise can still be waiting after the real window appears.
+                release = Task.immediate {
+                    let drawn = await Self.waitUntilDrawn(leadID, activeApp: leadPID)
+                    let releaseAt = StageLanding.handoff(flightEnd: flightEnd) {
+                        self.flyAnimator.dropShadow(landingCopy)
+                        CATransaction.flush()
+                    }
+                    meter.mark(drawn ? "shadow handed off" : "shadow timeout")
+                    try? await Task.sleep(until: releaseAt, clock: .continuous)
+                    self.flyAnimator.release(landingCopy, on: display.id)
+                    Self.logSwitch("incoming copy released at \(elapsed()) ms")
+                }
             }
         }
-        if landingCopy != nil {
-            try? await Task.sleep(until: releaseAt, clock: .continuous)
-            Self.logSwitch("incoming copy released at \(elapsed()) ms")
+        if let release {
+            await release.value
+        } else {
+            flyAnimator.release(landingCopy, on: display.id)
         }
-        flyAnimator.release(landingCopy, on: display.id)
         // A Cmd-Tab switch returns before the outgoing copy lands; the meter still covers the whole flight.
         Task {
             try? await Task.sleep(until: flightEnd, clock: .continuous)
@@ -1231,7 +1251,7 @@ final class StageManagerService {
                 let remaining = ContinuousClock.now.duration(to: deadline)
                 viaEvent = await events.waitForOrderIn(windowID, timeout: min(remaining, eventWaitTick))
             } else {
-                try? await Task.sleep(for: .milliseconds(16))
+                try? await Task.sleep(for: eventWaitTick)
             }
         }
         if drawn && events.isOn {
@@ -1242,7 +1262,7 @@ final class StageManagerService {
         return drawn
     }
 
-    private static let eventWaitTick = Duration.milliseconds(16)
+    private static let eventWaitTick = Duration.milliseconds(8)
 
     /// Off the main thread: this check runs while both copies fly. The window server's own answer when it has
     /// one, else the public window list.
@@ -1349,16 +1369,6 @@ final class StageManagerService {
                                                      edge: edge) else { return }
             let fitted = StageWindowLayout.clearOfStrip(window.frame, visible: display.axVisibleFrame, area: area, edge: edge)
             _ = await StageAXBridge.setWindowFrame(pid: pid, windowID: window.windowID, frame: fitted)
-        }
-    }
-
-    private func reserveStripSpaceIfNeeded(windowIDs: [CGWindowID], on display: StageConnectedDisplay, cfg: StageDisplayConfig) async {
-        let byID = Dictionary(uniqueKeysWithValues: latestWindows.map { ($0.windowID, $0) })
-        for winID in windowIDs {
-            guard let win = byID[winID] else { continue }
-            let adjusted = reservedFrame(for: win.frame, on: display, cfg: cfg)
-            guard adjusted != win.frame else { continue }
-            _ = await StageAXBridge.setWindowFrame(pid: win.pid, windowID: winID, frame: adjusted)
         }
     }
 
