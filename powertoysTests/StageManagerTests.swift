@@ -174,6 +174,45 @@ final class StageManagerTests: XCTestCase {
         XCTAssertEqual(state.recentSets.map(\.windowIDs), [[3], [4, 1, 2]])
     }
 
+    func testWindowOnWindowDropJoinsBeforeFocusCanParkTheTarget() {
+        let source = makeWindow(id: 1, pid: 101, bundleID: "a", appName: "A", displayID: display1)
+        let target = makeWindow(id: 2, pid: 102, bundleID: "b", appName: "B", displayID: display1)
+        let sibling = makeWindow(id: 3, pid: 101, bundleID: "a", appName: "A", displayID: display1)
+        let center = makeSet([target])
+        let other = makeSet([sibling])
+        let drop = StageWindowDrop(windowID: 1, originalFrame: source.frame.offsetBy(dx: -60, dy: 0), targetID: 2)
+        for prior in [[other, center], [makeSet([source, sibling]), center], [other, center, makeSet([source])]] {
+            var state = StageDisplayState(displayID: display1, activeSetID: center.id, sets: prior)
+            let windows = [source, target, sibling]
+            StageManagerRules.reconcile(windows: windows, focusedWindowID: 1, displayID: display1,
+                                        config: StageManagerConfig(), ourParkedWindowIDs: [3], state: &state, drop: drop)
+            XCTAssertEqual(state.activeSetID, center.id)
+            XCTAssertEqual(state.activeSet?.windowIDs, [2, 1])
+            XCTAssertEqual(state.activeSet?.bundleIDs, ["b", "a"])
+            XCTAssertEqual(state.recentSets.map(\.windowIDs), [[3]])
+            XCTAssertEqual(StageManagerRules.windowsToAutoPark(state: state, previousActiveWindowIDs: [2],
+                newWindowIDs: [1], parkedWindowIDs: [3], frontmostPID: 101, windows: windows), [])
+        }
+    }
+
+    func testWindowDropRejectsStationaryResizeParkedAndForeignTargets() {
+        let source = makeWindow(id: 1, pid: 101, bundleID: "a", appName: "A", displayID: display1)
+        let target = makeWindow(id: 2, pid: 102, bundleID: "b", appName: "B", displayID: display1)
+        let center = makeSet([target])
+        let moved = source.frame.offsetBy(dx: 30, dy: 0)
+        let cases: [(CGRect, Set<CGWindowID>, CGWindowID)] = [
+            (source.frame, [], 2), (moved.insetBy(dx: 10, dy: 0), [], 2), (moved, [2], 2), (moved, [], 99)
+        ]
+        for (frame, parked, targetID) in cases {
+            var state = StageDisplayState(displayID: display1, activeSetID: center.id, sets: [center])
+            let drop = StageWindowDrop(windowID: 1, originalFrame: frame, targetID: targetID)
+            StageManagerRules.reconcile(windows: [source, target], focusedWindowID: 1, displayID: display1,
+                                        config: StageManagerConfig(), ourParkedWindowIDs: parked, state: &state, drop: drop)
+            XCTAssertEqual(state.activeSet?.windowIDs, [1])
+            XCTAssertEqual(state.recentSets.map(\.windowIDs), [[2]])
+        }
+    }
+
     func testRespectsPinnedExcludedBuiltInAndUserMinimizedWindows() {
         var config = StageManagerConfig()
         config.pinnedBundleIDs = ["com.spotify.client"]
