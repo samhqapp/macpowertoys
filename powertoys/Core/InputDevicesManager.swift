@@ -11,6 +11,9 @@ nonisolated enum InputEventOverride: String, Codable, CaseIterable, Identifiable
     case mouse
     case trackpad
 
+    static let magicMouseNote = "Automatic may use the Trackpad profile for Magic Mouse gestures."
+    static let automaticHelp = magicMouseNote + " A manual choice applies to all devices."
+
     var id: String { rawValue }
 
     var title: String {
@@ -265,6 +268,13 @@ nonisolated struct InputDeviceDescriptor: Identifiable, Equatable, Sendable {
     var vendorName: String? {
         if let manufacturer, !manufacturer.isEmpty { return manufacturer }
         return Self.knownVendors[vendorID]
+    }
+
+    func scrollProfileNote(for override: InputEventOverride) -> String? {
+        guard override == .automatic, kind == .mouse,
+              name.localizedCaseInsensitiveContains("Magic Mouse") || Self.knownVendors[vendorID] == "Apple"
+                || manufacturer?.localizedCaseInsensitiveContains("Apple") == true else { return nil }
+        return InputEventOverride.magicMouseNote
     }
 
     var firmwareVersion: String? {
