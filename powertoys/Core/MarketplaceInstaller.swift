@@ -17,6 +17,7 @@ nonisolated enum MarketplaceInstallError: Error, Equatable {
     case bundleIDMismatch(String)
     case architectureUnsupported
     case appMissing
+    case toolStillRunning
     case commandFailed(String)
 }
 
@@ -123,7 +124,7 @@ actor MarketplaceInstaller {
         _ manifest: MarketplaceToolManifest,
         sourceID: String,
         sourceURL: URL,
-        beforeActivation: @MainActor @Sendable () -> Void = {}
+        beforeActivation: @MainActor @Sendable () async throws -> Void = {}
     ) async throws -> MarketplaceReceipt {
         guard Self.architectureSupported(declared: manifest.artifact.architectures) else {
             throw MarketplaceInstallError.architectureUnsupported
@@ -159,7 +160,8 @@ actor MarketplaceInstaller {
         }
 
         try Task.checkCancellation()
-        await beforeActivation()
+        try await beforeActivation()
+        try Task.checkCancellation()
         try await activate(appURL: appURL, toolID: manifest.id)
         return MarketplaceReceipt(
             manifest: manifest,
