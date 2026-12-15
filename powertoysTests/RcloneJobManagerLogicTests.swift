@@ -136,6 +136,22 @@ final class RcloneJobManagerLogicTests: XCTestCase {
         XCTAssertEqual(manager.filteredJobs.map(\.id), [running.id, second.id])
     }
 
+    func testRetryAfterPauseAllLeavesOtherRowsPaused() {
+        let manager = RcloneJobManager()
+        let failed = makeJob(source: "remote:source")
+        failed.state = .failed
+        let paused = makeJob()
+        paused.state = .paused
+        manager.jobs = [failed, paused]
+        manager.pauseAll()
+        manager.retry(paused)
+        XCTAssertTrue(manager.isGloballyPaused)
+        manager.retry(failed)
+        XCTAssertFalse(manager.isGloballyPaused)
+        XCTAssertEqual(failed.state, .queued)
+        XCTAssertEqual(paused.state, .paused)
+    }
+
     func testClearFinishedKeepsContinuousSyncJobs() {
         let manager = RcloneJobManager()
         let completed = makeJob()

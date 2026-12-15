@@ -1263,6 +1263,7 @@ final class RcloneJobManager {
 
     func retry(_ job: TransferJob) {
         guard job.canRetry else { return }
+        isGloballyPaused = false
         if job.kind == .directory && !job.bypassGlobalIgnores {
             var excludes = settings.ignorePatterns
             for pattern in job.extraExcludes where !excludes.contains(pattern) {
