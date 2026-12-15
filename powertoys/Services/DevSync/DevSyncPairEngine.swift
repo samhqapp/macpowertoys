@@ -475,8 +475,9 @@ actor DevSyncPairEngine {
     }
 
     /// Mirrored files that `policy` would exclude, which the next sync moves from the external drive to the Safety Store.
-    func mirrorDropCount(policy: DevSyncConfiguration.Policy) async -> Int {
-        guard let internalRoot else { return 0 }
+    func mirrorDropCount(policy: DevSyncConfiguration.Policy) async -> Int? {
+        // At offline startup the paired roots are unset, but the Mac and saved baseline can still provide a preview.
+        guard case .available(let internalRoot) = DevSyncRoots.resolve(pair.internalRoot) else { return nil }
         var count = 0
         for project in projectValues {
             guard let baseline = await stateStore.loadBaseline(projectID: project.id, pairID: pair.id) else { continue }
