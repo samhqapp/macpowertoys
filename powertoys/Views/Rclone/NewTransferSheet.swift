@@ -25,7 +25,7 @@ struct NewTransferSheet: View {
     }
 
     private var canStart: Bool {
-        source.isValid && destination.isValid && source.fs != destination.transferDestination(for: source)
+        manager.daemonIsHealthy && source.isValid && destination.isValid && source.fs != destination.transferDestination(for: source)
             && !(source.isFile && operation == .sync) && !invalidSyncDestination
     }
 

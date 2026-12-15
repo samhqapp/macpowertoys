@@ -19,7 +19,7 @@ struct RcloneTransferListView: View {
             if let message = manager.errorBanner {
                 SamLinearBanner(.error, title: message) {
                     if manager.rcloneIsMissing {
-                        Button("Open Settings") { ToolPageRouter.shared.post(tool: "rclone", page: "settings") }
+                        Button("Open Settings") { RcloneSettingsView.openBinarySettings() }
                     }
                     Button("Dismiss") { manager.errorBanner = nil }
                 }
@@ -33,7 +33,7 @@ struct RcloneTransferListView: View {
                     SamLinearEmptyState(emptyTitle, systemImage: "tray", message: emptyCaption) {
                         Button("New Transfer") { manager.isPresentingNewTransfer = true }
                             .buttonStyle(SamLinearButtonStyle(.soft))
-                            .disabled(manager.rcloneIsMissing)
+                            .disabled(!manager.daemonIsHealthy)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {

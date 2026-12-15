@@ -3,6 +3,14 @@ import XCTest
 
 @MainActor
 final class CloudSyncViewTests: XCTestCase {
+    func testColdTransferWaitsForTheEngineAndHasBinarySettings() {
+        let manager = RcloneJobManager()
+        XCTAssertFalse(manager.daemonIsHealthy)
+        XCTAssertFalse(manager.isPresentingNewTransfer)
+        XCTAssertEqual(ToolPages.page("binary", for: "rclone").id, "binary")
+        XCTAssertTrue(RcloneRCError.binaryNotFound.localizedDescription.contains("brew install rclone"))
+    }
+
     func testBandwidthInputAcceptsRcloneRatesAndRejectsFreeText() {
         XCTAssertNil(RcloneBandwidthInput.error(for: ""))
         XCTAssertNil(RcloneBandwidthInput.error(for: "off"))

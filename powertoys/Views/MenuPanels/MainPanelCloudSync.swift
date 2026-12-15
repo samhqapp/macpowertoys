@@ -53,9 +53,17 @@ struct CloudSyncTrayView: View {
     }
 
     private var actions: [SamLinearAction] {
-        var actions = [SamLinearAction("New Transfer", systemImage: "plus", id: "tray.action.new-transfer") {
-            ToolActionRouter.shared.openFromPanel(toolID: "rclone", page: "new-transfer")
-        }]
+        var actions: [SamLinearAction] = []
+        if manager.rcloneIsMissing {
+            actions.append(SamLinearAction("Open Settings", systemImage: "gearshape", id: "tray.action.rclone-settings") {
+                DiagnosticsMenuPanels.shared.closeMenuPanels()
+                RcloneSettingsView.openBinarySettings()
+            })
+        } else {
+            actions.append(SamLinearAction("New Transfer", systemImage: "plus", id: "tray.action.new-transfer") {
+                ToolActionRouter.shared.openFromPanel(toolID: "rclone", page: "new-transfer")
+            })
+        }
         if showsOpenKey {
             actions.append(SamLinearAction("Open RSync UI", systemImage: TrayTab.cloudSync.symbol, id: "tray.action.rclone") {
                 ToolActionRouter.shared.openFromPanel(toolID: "rclone")
