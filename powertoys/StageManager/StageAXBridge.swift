@@ -435,16 +435,17 @@ final class StageAXBridge {
         )
     }
 
-    private nonisolated static func findAXWindow(pid: pid_t, windowID: CGWindowID) -> AXUIElement? {
+    nonisolated static func findAXWindow(pid: pid_t, windowID: CGWindowID,
+                                         timeout: Float = axMessagingTimeoutSeconds) -> AXUIElement? {
         guard canAccess(pid: pid), AXIsProcessTrusted() else { return nil }
         if let cached = StageAXWindowCache.shared.element(windowID: windowID, pid: pid) { return cached }
         let appElement = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(appElement, axMessagingTimeoutSeconds)
+        AXUIElementSetMessagingTimeout(appElement, timeout)
         guard let windows: [AXUIElement] = axValue(appElement, attribute: kAXWindowsAttribute) else {
             return nil
         }
         for win in windows {
-            AXUIElementSetMessagingTimeout(win, axMessagingTimeoutSeconds)
+            AXUIElementSetMessagingTimeout(win, timeout)
             if PrivateAXBridge.windowID(for: win) == windowID {
                 StageAXWindowCache.shared.store(win, windowID: windowID, pid: pid)
                 return win

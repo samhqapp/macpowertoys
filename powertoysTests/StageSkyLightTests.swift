@@ -52,6 +52,17 @@ final class StageSkyLightTests: XCTestCase {
         XCTAssertFalse(ordered)
     }
 
+    func testRestoreLookupNeverSubstitutesASiblingWindow() {
+        let cache = StageAXWindowCache()
+        let first = AXUIElementCreateApplication(999_001)
+        let sibling = AXUIElementCreateApplication(999_002)
+        cache.store(first, windowID: 10, pid: 999_001)
+        cache.store(sibling, windowID: 11, pid: 999_001)
+        XCTAssertEqual(cache.element(windowID: 10, pid: 999_001), first)
+        XCTAssertEqual(cache.element(windowID: 11, pid: 999_001), sibling)
+        XCTAssertNil(cache.element(windowID: 12, pid: 999_001))
+    }
+
     func testWindowCacheDropsDestroyedAndQuitEntries() {
         let cache = StageAXWindowCache()
         let first = AXUIElementCreateApplication(999_001)

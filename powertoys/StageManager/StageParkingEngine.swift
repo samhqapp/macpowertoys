@@ -207,30 +207,18 @@ final class StageParkingEngine {
                 if unhidden.insert(record.pid).inserted {
                     NSRunningApplication(processIdentifier: record.pid)?.unhide()
                 }
-            case .tuckedCorner:
-                let appElement = AXUIElementCreateApplication(record.pid)
-                AXUIElementSetMessagingTimeout(appElement, 0.15)
-                var raw: CFTypeRef?
-                if AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &raw) == .success,
-                   let windows = raw as? [AXUIElement] {
+            case .tuckedCorner, .minimized:
+                let timeout: Float = 0.15
+                guard let win = StageAXBridge.findAXWindow(pid: record.pid, windowID: record.windowID,
+                                                           timeout: timeout) else { continue }
+                AXUIElementSetMessagingTimeout(win, timeout)
+                if record.kind == .tuckedCorner {
                     var origin = Self.restoreOrigin(of: record)
                     if let posVal = AXValueCreate(.cgPoint, &origin) {
-                        for win in windows {
-                            AXUIElementSetMessagingTimeout(win, 0.15)
-                            AXUIElementSetAttributeValue(win, kAXPositionAttribute as CFString, posVal)
-                        }
+                        AXUIElementSetAttributeValue(win, kAXPositionAttribute as CFString, posVal)
                     }
-                }
-            case .minimized:
-                let appElement = AXUIElementCreateApplication(record.pid)
-                AXUIElementSetMessagingTimeout(appElement, 0.15)
-                var raw: CFTypeRef?
-                if AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &raw) == .success,
-                   let windows = raw as? [AXUIElement] {
-                    for win in windows {
-                        AXUIElementSetMessagingTimeout(win, 0.15)
-                        AXUIElementSetAttributeValue(win, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
-                    }
+                } else {
+                    AXUIElementSetAttributeValue(win, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
                 }
             }
         }
