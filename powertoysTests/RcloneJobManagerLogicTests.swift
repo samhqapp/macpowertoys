@@ -142,6 +142,17 @@ final class RcloneJobManagerLogicTests: XCTestCase {
         XCTAssertEqual(manager.jobs.map(\.id), [watching.id, running.id])
     }
 
+    func testRcloneStderrPreservesSplitLevelsAndUTF8() {
+        var stderr = RcloneStderr()
+        XCTAssertEqual(stderr.lines(read: Data("ERR".utf8)), [])
+        XCTAssertEqual(stderr.lines(read: Data("OR : café".utf8.dropLast())), [])
+        let lines = stderr.lines(read: Data([0xA9]) + Data("\r\n\nNOTICE: ready\nlast".utf8))
+        XCTAssertEqual(lines, ["ERROR : café", "NOTICE: ready"])
+        XCTAssertEqual(lines.map { RcloneDaemon.logLevel(forStderrLine: $0) }, [.error, .info])
+        XCTAssertEqual(stderr.lines(read: Data()), ["last"])
+        XCTAssertEqual(stderr.lines(read: Data()), [])
+    }
+
     func testRcloneStderrLevelFollowsRcloneLogPrefix() {
         XCTAssertEqual(RcloneDaemon.logLevel(forStderrLine: "2026/12/13 10:00:00 ERROR : file.txt: Failed to copy"), .error)
         XCTAssertEqual(RcloneDaemon.logLevel(forStderrLine: "2026/12/13 10:00:00 NOTICE: Serving remote control on http://127.0.0.1:5572/"), .info)
