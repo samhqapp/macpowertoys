@@ -607,16 +607,39 @@ final class FreeRulerCoreTests: XCTestCase {
     func testClosingTheLastRulerKeepsItForTheNextOpen() {
         let previous = persistentPreferenceValue(forKey: Prefs.lastClosedRulerKey)
         defer { restorePersistentPreferenceValue(previous, forKey: Prefs.lastClosedRulerKey) }
+        let priorID = prefs.loadLastClosedRuler()?.id
         let manager = makeRulerManager()
         let first = manager.createRuler()
         let second = manager.createRuler()
 
         manager.close(first)
-        XCTAssertEqual(prefs.loadLastClosedRuler()?.id, nil, "Another ruler is still open.")
+        XCTAssertEqual(prefs.loadLastClosedRuler()?.id, priorID, "Another ruler is still open.")
 
         manager.close(second)
         XCTAssertEqual(prefs.loadLastClosedRuler()?.id, second.state.id)
         XCTAssertEqual(prefs.loadLastClosedRuler()?.layout, second.state.layout)
+    }
+
+    func testReopeningLastClosedRulerTakesPriorityOverLegacyFrame() {
+        withRestoredRulerSetState {
+            let frameKey = "NSWindow Frame horizontal-ruler"
+            let oldFrame = persistentPreferenceValue(forKey: frameKey)
+            let previous = persistentPreferenceValue(forKey: Prefs.lastClosedRulerKey)
+            defer {
+                restorePersistentPreferenceValue(oldFrame, forKey: frameKey)
+                restorePersistentPreferenceValue(previous, forKey: Prefs.lastClosedRulerKey)
+            }
+            let last = RulerInstanceState.createFromDefaults()
+            prefs.clearRulerSetState()
+            prefs.saveLastClosedRuler(last)
+            Prefs.userDefaults.set("30 50 400 40 0 0 1200 800", forKey: frameKey)
+
+            let delegate = makeRulerAppDelegate()
+            delegate.restoreSavedRulers()
+            delegate.createRulersIfNeeded()
+            XCTAssertEqual(delegate.rulerManager.controllers.map(\.state.id), [last.id])
+            XCTAssertEqual(delegate.rulerManager.activeController?.state.layout, last.layout)
+        }
     }
 
     func testRulerManagerCopiesUpdatedDefaultsOnlyForNewRulers() {
