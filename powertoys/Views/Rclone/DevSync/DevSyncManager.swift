@@ -30,7 +30,8 @@ final class DevSyncManager {
     var errorBanner: String?
 
     private var updatesTask: Task<Void, Never>?
-    private var hasLoaded = false
+    private(set) var hasLoaded = false
+    private var isLoading = false
 
     init(engine: DevSyncEngine) {
         self.engine = engine
@@ -73,7 +74,9 @@ final class DevSyncManager {
     // MARK: Loading
 
     func loadIfNeeded() async {
-        guard !hasLoaded else { return }
+        guard !hasLoaded, !isLoading else { return }
+        isLoading = true
+        defer { isLoading = false }
         await load()
     }
 

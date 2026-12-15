@@ -6,6 +6,22 @@ nonisolated final class DevSyncService: DevSyncEngine, @unchecked Sendable {
 
     private actor Engines {
         var values: [UUID: DevSyncPairEngine] = [:]
+        private var starting: [UUID: Task<Void, Never>] = [:]
+
+        // The window and Dev Sync page can request the same pair during a cold open.
+        func startIfNeeded(_ id: UUID, make: @Sendable () -> DevSyncPairEngine) async {
+            if let task = starting[id] { return await task.value }
+            guard values[id] == nil else { return }
+            let engine = make()
+            values[id] = engine
+            let task = Task {
+                guard !Task.isCancelled else { return }
+                await engine.start()
+            }
+            starting[id] = task
+            await task.value
+            if values[id] === engine { starting[id] = nil }
+        }
 
         func engine(_ id: UUID) -> DevSyncPairEngine? { values[id] }
         func require(_ id: UUID) throws -> DevSyncPairEngine {
@@ -14,8 +30,15 @@ nonisolated final class DevSyncService: DevSyncEngine, @unchecked Sendable {
         }
         func all() -> [DevSyncPairEngine] { Array(values.values) }
         func set(_ engine: DevSyncPairEngine, id: UUID) { values[id] = engine }
-        func remove(_ id: UUID) -> DevSyncPairEngine? { values.removeValue(forKey: id) }
-        func removeAll() { values.removeAll() }
+        func remove(_ id: UUID) -> DevSyncPairEngine? {
+            starting.removeValue(forKey: id)?.cancel()
+            return values.removeValue(forKey: id)
+        }
+        func removeAll() {
+            for task in starting.values { task.cancel() }
+            starting.removeAll()
+            values.removeAll()
+        }
     }
 
     private let stateStore: DevSyncStateStore
@@ -50,10 +73,8 @@ nonisolated final class DevSyncService: DevSyncEngine, @unchecked Sendable {
         let pairs = await stateStore.loadPairs()
         lock.withLock { activePairCount = pairs.filter { $0.state != .disabled }.count }
         for pair in pairs where pair.state != .disabled {
-            if await engines.engine(pair.id) == nil {
-                let engine = makeEngine(pair: pair, executable: executable)
-                await engines.set(engine, id: pair.id)
-                await engine.start()
+            await engines.startIfNeeded(pair.id) {
+                self.makeEngine(pair: pair, executable: executable)
             }
         }
         await MainActor.run {
