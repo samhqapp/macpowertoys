@@ -163,6 +163,11 @@ struct DevSyncPairSettingsPage: View {
                             if policyChanged {
                                 let count = await manager.engine.mirrorDropCount(pairID: pair.id, policy: newValue.policy)
                                 guard self.configuration == newValue else { return }
+                                guard let count else {
+                                    self.configuration = savedConfiguration
+                                    manager.errorBanner = "Could not preview the new rules. Check the Mac folder and try again. The rules were not saved."
+                                    return
+                                }
                                 if count > 0 {
                                     pendingDropCount = count
                                     pendingConfiguration = newValue
