@@ -4,6 +4,7 @@
 //
 
 import XCTest
+import Observation
 @testable import powertoys
 
 @MainActor
@@ -66,6 +67,30 @@ final class RcloneEngineTests: XCTestCase {
         }
         XCTAssertTrue(stopped, "Closing the only idle window should release the daemon and poll loop.")
         XCTAssertEqual(manager.visibleWindowOwnerCount, 0)
+    }
+
+    func testWindowReopenedDuringIdleShutdownRestartsRuntime() async {
+        UserDefaults.standard.set(false, forKey: "tool.rclone.startAtLaunch")
+        let manager = RcloneJobManager()
+        let owner = UUID()
+        await manager.windowDidOpen(owner: owner)
+        addTeardownBlock { await manager.shutdown() }
+        XCTAssertTrue(manager.daemonIsHealthy)
+
+        withObservationTracking {
+            _ = manager.isShuttingDown
+        } onChange: {
+            Task { @MainActor in
+                XCTAssertTrue(manager.isShuttingDown, "Reopen must exercise the shutdown window.")
+                await manager.windowDidOpen(owner: owner)
+            }
+        }
+        manager.windowDidClose(owner: owner)
+        let restarted = await waitFor(15) {
+            !manager.isShuttingDown && manager.visibleWindowOwnerCount == 1
+                && manager.daemonIsHealthy && manager.pollingOwnerCount == 1
+        }
+        XCTAssertTrue(restarted)
     }
 
     func testDisablingBackgroundStartStopsUnownedRuntime() async {

@@ -115,7 +115,10 @@ struct DevSyncPage: View {
         @Bindable var manager = manager
 
         return Group {
-            if let pair = manager.selectedPair {
+            if !manager.hasLoaded {
+                ProgressView("Loading Dev Sync…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let pair = manager.selectedPair {
                 if manager.isShowingPairSettings {
                     DevSyncPairSettingsPage(pair: pair, manager: manager)
                 } else {

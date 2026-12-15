@@ -6,6 +6,25 @@
 import Foundation
 import Darwin
 import Security
+import os
+
+nonisolated struct RcloneStderr {
+    private var pending: [UInt8] = []
+
+    mutating func lines(read data: Data) -> [String] {
+        let limit = 64 * 1024
+        var lines: [String] = []
+        // Treat EOF as a final newline for unterminated diagnostics.
+        for byte in data.isEmpty ? Data([10]) : data {
+            if byte != 10 { pending.append(byte) }
+            guard byte == 10 || pending.count == limit else { continue }
+            let line = String(decoding: pending, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !line.isEmpty { lines.append(line) }
+            pending.removeAll(keepingCapacity: true)
+        }
+        return lines
+    }
+}
 
 @Observable
 final class RcloneDaemon {
@@ -181,16 +200,11 @@ final class RcloneDaemon {
             let errPipe = Pipe()
             proc.standardError = errPipe
             proc.standardOutput = FileHandle.nullDevice
+            let stderr = OSAllocatedUnfairLock(initialState: RcloneStderr())
             errPipe.fileHandleForReading.readabilityHandler = { handle in
                 let data = handle.availableData
-                guard !data.isEmpty else {
-                    handle.readabilityHandler = nil
-                    return
-                }
-                guard let text = String(data: data, encoding: .utf8) else { return }
-                let lines = text.split(whereSeparator: \.isNewline)
-                    .map { $0.trimmingCharacters(in: .whitespaces) }
-                    .filter { !$0.isEmpty }
+                if data.isEmpty { handle.readabilityHandler = nil }
+                let lines = stderr.withLock { $0.lines(read: data) }
                 guard !lines.isEmpty else { return }
                 Task { @MainActor in
                     for line in lines {
@@ -239,8 +253,8 @@ final class RcloneDaemon {
     }
 
     static func logLevel(forStderrLine line: String) -> LogLevel {
-        if line.contains(" ERROR : ") { return .error }
-        if line.contains(" NOTICE: ") { return .info }
+        if line.hasPrefix("ERROR : ") || line.contains(" ERROR : ") { return .error }
+        if line.hasPrefix("NOTICE: ") || line.contains(" NOTICE: ") { return .info }
         return .debug
     }
 
