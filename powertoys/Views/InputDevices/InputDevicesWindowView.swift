@@ -112,7 +112,7 @@ struct InputDevicesWindowView: View {
     private var aboutPage: some View {
         SamLinearPaneBody {
             SamLinearAppletSection("Input Control") {
-                SamLinearAppletRow("Profiles", detail: "Mouse and trackpad settings stay independent.") {
+                SamLinearAppletRow("Profiles", detail: InputEventOverride.automaticHelp) {
                     SamStatus("Saved locally")
                 }
                 SamLinearAppletRow(
@@ -143,7 +143,8 @@ struct InputDevicesWindowView: View {
                 permissionGranted: manager.permissionGranted,
                 interceptionActive: manager.interceptionActive,
                 kind: device.kind
-            )
+            ),
+            eventOverride: manager.settings.eventOverride
         )
     }
 
