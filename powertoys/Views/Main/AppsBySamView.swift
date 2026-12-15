@@ -29,8 +29,6 @@ nonisolated struct SamApp: Identifiable, Sendable {
              summary: "A small task manager in the Windows 7 layout", icon: "AppBySamTaskManagerClassic"),
         Self(name: "Sam's Partition Manager", bundleID: "com.surajmandal.samspartitionmanager",
              summary: "Format and check external drives and SD cards", icon: "AppBySamPartitionManager"),
-        Self(name: "ThrottleControl", bundleID: "io.github.surajmandalcell.ThrottleControl",
-             summary: "Share a background traffic budget and keep games unthrottled", icon: "AppBySamThrottleControl"),
     ]
     static let all: [Self] = [pro] + covered.map(\.app) + listed
 
