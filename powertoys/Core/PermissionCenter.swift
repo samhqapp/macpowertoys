@@ -63,6 +63,7 @@ final class PermissionCenter {
 
     /// A fresh read with no prompt, for warm-up work.
     nonisolated static var canCaptureScreen: Bool { CGPreflightScreenCaptureAccess() }
+    nonisolated static var canPostEvents: Bool { CGPreflightPostEventAccess() }
 
     func isMissing(_ kind: PermissionKind) -> Bool { !granted.contains(kind) }
 
