@@ -63,6 +63,16 @@ final class RcloneJobManagerLogicTests: XCTestCase {
         XCTAssertEqual(remote.transferDestination(for: folder), "archive:photos")
     }
 
+    func testSyncRequiresANamedRemoteFolderWithoutParentTraversal() {
+        for path in ["", "/", " // ", ".", "/./", "folder/..", "../other", "folder/../../"] {
+            XCTAssertFalse(EndpointConfig(kind: .remote, remotePath: path).allowsSyncDestination, path)
+        }
+        for path in ["photos", "/photos/2026", ".config", "./my folder/"] {
+            XCTAssertTrue(EndpointConfig(kind: .remote, remotePath: path).allowsSyncDestination, path)
+        }
+        XCTAssertTrue(EndpointConfig(localPath: "/fixture").allowsSyncDestination)
+    }
+
     func testAverageSpeedIncludesProgressBeforeResume() {
         let job = makeJob()
         job.startedAt = Date(timeIntervalSince1970: 100)
