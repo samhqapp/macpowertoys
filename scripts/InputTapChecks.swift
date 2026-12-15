@@ -15,7 +15,11 @@ struct LogManager {
         let done = DispatchSemaphore(value: 0)
         let chord = GlobalShortcut(keyCode: UInt32(kVK_ANSI_3), carbonModifiers: UInt32(shiftKey | cmdKey), keyLabel: "3")
         keys.reservedSnapshot.withLockUnchecked { $0.shortcuts = [(chord, 3)] }
+        let releaseWheel = DispatchSemaphore(value: 0)
         EventTapThread.shared.perform {
+            precondition(releaseWheel.wait(timeout: .now() + 2) == .success, "The keyboard shared the stalled wheel loop")
+        }
+        GlobalShortcutManager.keyLoop.perform {
             func keyEvent() -> CGEvent {
                 let key = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_ANSI_3), keyDown: true)!
                 key.flags = [.maskCommand, .maskShift]
@@ -39,6 +43,11 @@ struct LogManager {
             key.flags = []
             let original = key.copy()!
             precondition(pass(key) && key.flags == original.flags && key.type == original.type)
+            releaseWheel.signal()
+        }
+        EventTapThread.shared.perform {
+            let key = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true)!
+            key.setIntegerValueField(.eventSourceUnixProcessID, value: 0)
             checkOtherTaps(key)
             func wheelEvent() -> CGEvent {
                 CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: 2, wheel2: 0, wheel3: 0)!
