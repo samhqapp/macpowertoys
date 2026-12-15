@@ -252,6 +252,8 @@ final class GlobalShortcutManager {
     private var eventHandler: EventHandlerRef?
     private var eventHandlerStatus: OSStatus = noErr
     private var hotKeys: [UInt32: EventHotKeyRef] = [:]
+    // A delayed wheel or media callback must never hold up system-wide key delivery.
+    nonisolated static let keyLoop = EventTapThread()
     private var reservedShortcutTap: CFMachPort?
     private var reservedShortcutTapSource: CFRunLoopSource?
     private var registeredReservedActions: Set<GlobalShortcutAction> = []
@@ -541,13 +543,13 @@ final class GlobalShortcutManager {
         reservedShortcutTap = tap
         reservedShortcutTapSource = source
         reservedSnapshot.withLockUnchecked { $0.tap = tap }
-        EventTapThread.shared.add(source)
+        Self.keyLoop.add(source)
         CGEvent.tapEnable(tap: tap, enable: true)
         return true
     }
 
     private func stopReservedShortcutTap() {
-        if let source = reservedShortcutTapSource { EventTapThread.shared.remove(source) }
+        if let source = reservedShortcutTapSource { Self.keyLoop.remove(source) }
         if let tap = reservedShortcutTap { CFMachPortInvalidate(tap) }
         reservedShortcutTapSource = nil
         reservedShortcutTap = nil
