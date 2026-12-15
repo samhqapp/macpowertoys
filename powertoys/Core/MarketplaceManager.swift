@@ -177,7 +177,7 @@ final class MarketplaceManager {
     private let hostEnvironment: HostEnvironment
     private let fetch: CatalogFetcher
     private let installerAdapters: InstallerAdapters
-    private let terminateRunningApplications: @MainActor @Sendable (String) -> Void
+    private let terminateRunningApplications: (@MainActor @Sendable (String) async throws -> Void)?
     private let uninstallHandler: (@MainActor (MarketplaceReceipt) async throws -> Void)?
     private var installerInstance: MarketplaceInstaller?
 
@@ -187,11 +187,7 @@ final class MarketplaceManager {
         hostEnvironment: HostEnvironment = .current,
         fetch: CatalogFetcher? = nil,
         installerAdapters: InstallerAdapters = .live,
-        terminateRunningApplications: @escaping @MainActor @Sendable (String) -> Void = { bundleID in
-            for app in NSRunningApplication.runningApplications(withBundleIdentifier: bundleID) {
-                app.terminate()
-            }
-        },
+        terminateRunningApplications: (@MainActor @Sendable (String) async throws -> Void)? = nil,
         uninstall: (@MainActor (MarketplaceReceipt) async throws -> Void)? = nil
     ) {
         store = MarketplaceStore(
@@ -378,8 +374,8 @@ final class MarketplaceManager {
             manifest,
             sourceID: source.sourceID ?? source.id,
             sourceURL: source.url,
-            beforeActivation: { [terminateRunningApplications] in
-                terminateRunningApplications(manifest.artifact.bundleID)
+            beforeActivation: {
+                try await self.quitInstalledTool(manifest.id, bundleID: manifest.artifact.bundleID)
             }
         )
         try await recordInstall(receipt)
@@ -413,15 +409,37 @@ final class MarketplaceManager {
         NotificationCenter.default.post(name: .marketplaceReceiptsChanged, object: nil)
     }
 
+    private func quitInstalledTool(_ toolID: String, bundleID: String) async throws {
+        if let terminateRunningApplications {
+            try await terminateRunningApplications(bundleID)
+            return
+        }
+        guard let url = await installedAppURL(for: toolID) else { return }
+        let path = url.resolvingSymlinksInPath().path
+        // Another copy with the same bundle ID may be running outside the Marketplace.
+        func runningCopies() -> [NSRunningApplication] {
+            NSWorkspace.shared.runningApplications.filter {
+                !$0.isTerminated && $0.bundleURL?.resolvingSymlinksInPath().path == path
+            }
+        }
+        let apps = runningCopies()
+        for app in apps { app.terminate() }
+        let deadline = ContinuousClock.now + .seconds(3)
+        while apps.contains(where: { !$0.isTerminated }) {
+            guard ContinuousClock.now < deadline else { throw MarketplaceInstallError.toolStillRunning }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        guard runningCopies().isEmpty else { throw MarketplaceInstallError.toolStillRunning }
+    }
+
     func uninstall(_ receipt: MarketplaceReceipt) async throws {
         if DemoMode.blocks("marketplace.uninstall") { throw CocoaError(.featureUnsupported) }
         if let uninstallHandler {
             try await uninstallHandler(receipt)
         } else {
-            for app in NSRunningApplication.runningApplications(withBundleIdentifier: receipt.bundleID) {
-                app.terminate()
-            }
+            try await quitInstalledTool(receipt.toolID, bundleID: receipt.bundleID)
         }
+        try Task.checkCancellation()
         try await store.deleteInstalled(toolID: receipt.toolID)
         receipts.removeAll { $0.toolID == receipt.toolID }
         installedIconURLs[receipt.toolID] = nil

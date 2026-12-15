@@ -330,6 +330,32 @@ final class MarketplaceInstallerTests: XCTestCase {
         XCTAssertEqual(manager.receipts.map(\.toolID), ["window-snapper"])
     }
 
+    func testRefusedQuitKeepsInstalledBundleAndReceipt() async throws {
+        let original = MarketplaceInstaller(store: store, adapters: adapters())
+        let receipt = try await original.install(manifest(), sourceID: "acme-tools", sourceURL: Self.sourceURL)
+        let manager = MarketplaceManager(
+            rootDirectory: root, reservedToolIDs: ["logs"],
+            hostEnvironment: HostEnvironment(hostVersion: AppVersion("1.6.0")!, hostBuild: 10, macOSVersion: AppVersion("26.2")!),
+            installerAdapters: adapters(marker: "v2"),
+            terminateRunningApplications: { _ in throw MarketplaceInstallError.toolStillRunning }
+        )
+        try await manager.recordInstall(receipt)
+        let source = MarketplaceSource(url: Self.sourceURL, addedAt: Date(), sourceID: "acme-tools")
+        do {
+            try await manager.installTool(manifest(), from: source)
+            XCTFail("Do not replace a running tool")
+        } catch MarketplaceInstallError.toolStillRunning {}
+        do {
+            try await manager.uninstall(receipt)
+            XCTFail("Do not delete a running tool")
+        } catch MarketplaceInstallError.toolStillRunning {}
+        let marker = await installedFile("Tool.app/Contents/marker.txt")
+        XCTAssertEqual(try String(contentsOf: marker, encoding: .utf8), "v1")
+        XCTAssertEqual(manager.receipts.map(\.toolID), [receipt.toolID])
+        let saved = await installedFile("receipt.json")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: saved.path))
+    }
+
     func testManagerInstallToolRecordsReceipt() async throws {
         let manager = MarketplaceManager(
             rootDirectory: root,
