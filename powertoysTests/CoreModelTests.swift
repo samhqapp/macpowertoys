@@ -272,6 +272,25 @@ final class CoreModelTests: XCTestCase {
         XCTAssertNil(TextExtractorService.enhancedImageForRecognition(source, sourceScale: 2))
     }
 
+    func testSelectionRefreshesMissingDisplayOnlyOnce() async {
+        var refreshes = 0
+        func select(_ id: Int) async -> Int? {
+            await TextExtractorService.selectedDisplay(in: [1], matching: { $0 == id }) {
+                refreshes += 1
+                return [1, 2]
+            }
+        }
+        let present = await select(1)
+        XCTAssertEqual(present, 1)
+        XCTAssertEqual(refreshes, 0)
+        let attached = await select(2)
+        XCTAssertEqual(attached, 2)
+        XCTAssertEqual(refreshes, 1)
+        let detached = await select(3)
+        XCTAssertNil(detached)
+        XCTAssertEqual(refreshes, 2)
+    }
+
     func testTextExtractorCaptureRectIsIntegralAndClampedToItsDisplay() {
         let screen = CGRect(x: 100, y: 200, width: 800, height: 600)
         let selection = CGRect(x: 98.4, y: 788.2, width: 24.7, height: 18.1)
