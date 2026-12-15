@@ -252,6 +252,8 @@ final class GlobalShortcutManager {
     private var eventHandler: EventHandlerRef?
     private var eventHandlerStatus: OSStatus = noErr
     private var hotKeys: [UInt32: EventHotKeyRef] = [:]
+    // A delayed wheel or media callback must never hold up system-wide key delivery.
+    nonisolated static let keyLoop = EventTapThread()
     private var reservedShortcutTap: CFMachPort?
     private var reservedShortcutTapSource: CFRunLoopSource?
     private var registeredReservedActions: Set<GlobalShortcutAction> = []
@@ -541,13 +543,13 @@ final class GlobalShortcutManager {
         reservedShortcutTap = tap
         reservedShortcutTapSource = source
         reservedSnapshot.withLockUnchecked { $0.tap = tap }
-        EventTapThread.shared.add(source)
+        Self.keyLoop.add(source)
         CGEvent.tapEnable(tap: tap, enable: true)
         return true
     }
 
     private func stopReservedShortcutTap() {
-        if let source = reservedShortcutTapSource { EventTapThread.shared.remove(source) }
+        if let source = reservedShortcutTapSource { Self.keyLoop.remove(source) }
         if let tap = reservedShortcutTap { CFMachPortInvalidate(tap) }
         reservedShortcutTapSource = nil
         reservedShortcutTap = nil
@@ -637,35 +639,37 @@ final class GlobalShortcutManager {
         _, type, event, userData in
         guard let userData else { return Unmanaged.passUnretained(event) }
         let manager = Unmanaged<GlobalShortcutManager>.fromOpaque(userData).takeUnretainedValue()
-        return manager.processReservedShortcutEvent(
-            type: type,
-            event: event,
-            eventTap: manager.reservedSnapshot.withLockUnchecked { $0.tap }
-        )
+        return manager.processReservedShortcutEvent(type: type, event: event, recover: {
+            DispatchQueue.global(qos: .userInteractive).async(execute: $0)
+        })
     }
 
     /// Runs on the event tap thread; it reads only `reservedSnapshot` and hops to the main actor to act.
     nonisolated func processReservedShortcutEvent(
         type: CGEventType,
         event: CGEvent,
-        eventTap: CFMachPort?,
-        enableTap: (CFMachPort) -> Void = { CGEvent.tapEnable(tap: $0, enable: true) },
-        isTrusted: () -> Bool = { AXIsProcessTrusted() }
+        eventTap: CFMachPort? = nil,
+        enableTap: @escaping (CFMachPort) -> Void = { CGEvent.tapEnable(tap: $0, enable: true) },
+        isTrusted: @escaping () -> Bool = { AXIsProcessTrusted() },
+        recover: (@escaping @Sendable () -> Void) -> Void = { $0() }
     ) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            let trusted = isTrusted()
-            if trusted, let eventTap { enableTap(eventTap) }
             let timeout = type == .tapDisabledByTimeout
-            Task { @MainActor in reservedTapWasDisabled(timeout: timeout, trusted: trusted) }
+            recover { [self] in
+                let trusted = isTrusted()
+                guard let tap = eventTap ?? reservedSnapshot.withLockUnchecked({ $0.tap }) else { return }
+                if trusted { enableTap(tap) }
+                Task { @MainActor in reservedTapWasDisabled(timeout: timeout, trusted: trusted) }
+            }
             return Unmanaged.passUnretained(event)
         }
-        guard type == .keyDown else { return Unmanaged.passUnretained(event) }
-        let keyCode = UInt32(event.getIntegerValueField(.keyboardEventKeycode))
-        let flags = event.flags
-        let actionID = reservedSnapshot.withLockUnchecked { state in
-            state.shortcuts.first { $0.shortcut.matches(keyCode: keyCode, flags: flags) }?.actionID
-        }
-        guard let actionID else { return Unmanaged.passUnretained(event) }
+        guard type == .keyDown,
+              event.getIntegerValueField(.eventSourceUnixProcessID) != Int64(getpid()),
+              !ScrollPoster.isSynthetic(event.getIntegerValueField(.eventSourceUserData)),
+              let keyCode = UInt32(exactly: event.getIntegerValueField(.keyboardEventKeycode)),
+              let state = reservedSnapshot.withLockIfAvailableUnchecked({ $0 }),
+              let actionID = state.shortcuts.first(where: { $0.shortcut.matches(keyCode: keyCode, flags: event.flags) })?.actionID
+        else { return Unmanaged.passUnretained(event) }
         // A held chord still hides the system screenshot but runs the action once.
         guard event.getIntegerValueField(.keyboardEventAutorepeat) == 0 else { return nil }
         Task { @MainActor in run(id: actionID) }
