@@ -638,12 +638,8 @@ extension AppDelegate {
             toggleVerticalRuler(sender)
         case kVK_ANSI_U:
             cycleUnits(sender)
-        case kVK_ANSI_F:
-            toggleFloatRulers(sender)
         case kVK_ANSI_G:
             toggleGroupRulers(sender)
-        case kVK_ANSI_S:
-            toggleRulerShadow(sender)
         case kVK_ANSI_O:
             alignRulersAtMouseLocation(sender)
         default:

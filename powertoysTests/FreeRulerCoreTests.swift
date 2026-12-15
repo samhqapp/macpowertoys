@@ -2837,12 +2837,21 @@ final class FreeRulerCoreTests: XCTestCase {
         XCTAssertTrue(second.rulerWindow.isRuleVisible(.vertical))
     }
 
-    func testManagedCommandsApplySettingsToActiveRulerOnly() {
+    func testBareFloatAndShadowKeysPassThrough() {
+        let delegate = makeRulerAppDelegate()
+        for key in [kVK_ANSI_F, kVK_ANSI_S] {
+            XCTAssertFalse(delegate.performRulerHotkey(keyCode: key, modifierFlags: [], sender: self))
+        }
+    }
+
+    func testManagedCommandsApplySettingsToEveryOpenRuler() {
         withRestoredRulerPreferences {
             prefs.unit = .pixels
             prefs.floatRulers = true
             prefs.rulerShadow = false
             let appDelegate = makeRulerAppDelegate()
+            appDelegate.subscribeToPrefs()
+            defer { appDelegate.freeRulerObservers.removeAll() }
             let first = appDelegate.rulerManager.createRuler(
                 defaults: RulerSettings(unit: .pixels, floatRulers: true, rulerShadow: false)
             )
@@ -2859,18 +2868,15 @@ final class FreeRulerCoreTests: XCTestCase {
             appDelegate.toggleFloatRulers(self)
             appDelegate.toggleRulerShadow(self)
 
-            XCTAssertEqual(first.state.settings.unit, .inches)
-            XCTAssertFalse(first.state.settings.floatRulers)
-            XCTAssertTrue(first.state.settings.rulerShadow)
-            XCTAssertEqual(first.rulerWindow.horizontalRule.unit, .inches)
-            XCTAssertFalse(first.rulerWindow.isFloatingPanel)
-            XCTAssertTrue(first.rulerWindow.hasShadow)
-            XCTAssertEqual(second.state.settings.unit, .millimeters)
-            XCTAssertTrue(second.state.settings.floatRulers)
-            XCTAssertFalse(second.state.settings.rulerShadow)
-            XCTAssertEqual(prefs.unit, .pixels)
-            XCTAssertTrue(prefs.floatRulers)
-            XCTAssertFalse(prefs.rulerShadow)
+            for controller in [first, second] {
+                XCTAssertEqual(controller.state.settings.unit, .inches)
+                XCTAssertEqual(controller.rulerWindow.horizontalRule.unit, .inches)
+                XCTAssertFalse(controller.rulerWindow.isFloatingPanel)
+                XCTAssertTrue(controller.rulerWindow.hasShadow)
+            }
+            XCTAssertEqual(prefs.unit, .inches)
+            XCTAssertFalse(prefs.floatRulers)
+            XCTAssertTrue(prefs.rulerShadow)
         }
     }
 
