@@ -270,8 +270,8 @@ final class TextExtractorService {
                 // OCR reads noise inside a code's modules; only text outside every code counts.
                 let observations = (textRequest.results ?? [])
                     .filter { line in !codes.contains { $0.boundingBox.contains(CGPoint(x: line.boundingBox.midX, y: line.boundingBox.midY)) } }
-                    .sorted { Self.readsBefore($0.boundingBox, $1.boundingBox) }
-                let text = observations.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+                let text = Self.readingOrder(observations, bounds: \.boundingBox)
+                    .compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
                 return Self.extractedText(text, codePayload: codes.first?.payloadStringValue)
             }
 
@@ -287,10 +287,22 @@ final class TextExtractorService {
         }.value
     }
 
-    // Same row by line height: a fixed share of the image height merged neighbouring lines in tall selections.
-    nonisolated static func readsBefore(_ left: CGRect, _ right: CGRect) -> Bool {
-        if abs(left.midY - right.midY) >= min(left.height, right.height) / 2 { return left.midY > right.midY }
-        return left.minX < right.minX
+    // Anchor each row to its highest fragment. Pairwise vertical tolerance isn't transitive.
+    nonisolated static func readingOrder<Line>(_ lines: [Line], bounds: (Line) -> CGRect) -> [Line] {
+        var ordered = lines.sorted { bounds($0).midY > bounds($1).midY }
+        var start = 0
+        while start < ordered.count {
+            let anchor = bounds(ordered[start])
+            var end = start + 1
+            while end < ordered.count {
+                let next = bounds(ordered[end])
+                guard anchor.midY - next.midY < min(anchor.height, next.height) / 2 else { break }
+                end += 1
+            }
+            ordered[start..<end].sort { bounds($0).minX < bounds($1).minX }
+            start = end
+        }
+        return ordered
     }
 
     nonisolated static func extractedText(_ text: String, codePayload: String?) -> String {
