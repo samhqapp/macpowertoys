@@ -8,6 +8,7 @@ enum OpenWithBrowsers {
     private static let fallbackKey = "openWith.fallbackBrowser"
     private static let mailFallbackKey = "openWith.mailFallback"
     private static let htmlFallbackKey = "openWith.htmlFallback"
+    static let previousHTMLKey = "openWith.previousHTMLApp"
     private static let previousKey = "openWith.previousBrowsers"
     private static let safari = "com.apple.Safari"
     private static let mail = "com.apple.mail"
@@ -95,6 +96,10 @@ enum OpenWithBrowsers {
             .flatMap { applicationURL(for: $0) != nil ? $0 : nil }
     }
 
+    static func htmlCandidates(ruled: Bool, current: String?, previous: String?, fallback: String) -> [String?] {
+        ruled ? [fallback, current] : [current, previous, fallback]
+    }
+
     /// Opens a link no rule took and returns the app that got it. `ruled` is false when the rules did not run (Open
     /// With off, paused, or mail links or HTML files switched off): mail and HTML files then go back to the app that
     /// had them before. After the rules ran, they go to their own saved fallback.
@@ -113,7 +118,8 @@ enum OpenWithBrowsers {
             first = ruled ? [mailFallbackID, previousMailID, mail] : [previousMailID, mailFallbackID, mail]
             first += installedMailApps.map { Bundle(url: $0)?.bundleIdentifier }
         } else if isHTMLFile(url) {
-            first = ruled ? [htmlFallbackID, htmlHandlerID] : [htmlHandlerID, htmlFallbackID]
+            first = htmlCandidates(ruled: ruled, current: htmlHandlerID,
+                                   previous: UserDefaults.standard.string(forKey: previousHTMLKey), fallback: htmlFallbackID)
         } else {
             first = []
         }
