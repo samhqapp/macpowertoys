@@ -145,10 +145,8 @@ struct RulerTool: Tool {
         ], keys: [
             Key(["⌘", "N"], "New ruler"), Key(["⌘", "`"], "Next ruler"),
             Key(["H"], "Hide or show the top wing"), Key(["V"], "Hide or show the side wing"),
-            Key(["U"], "Change the unit"), Key(["F"], "Float above apps"),
-            Key(["S"], "Shadow on or off"), Key(["G"], "Move both wings together"),
-            Key(["O"], "Line up at the pointer"), Key(["⌘", ","], "Settings for this ruler"),
-            Key(["⌥", "⌘", ","], "Defaults for new rulers"),
+            Key(["U"], "Change the unit"), Key(["G"], "Drag touching rulers together"),
+            Key(["O"], "Line up at the pointer"), Key(["⌘", ","], "Ruler settings"),
         ])
     ]
 
