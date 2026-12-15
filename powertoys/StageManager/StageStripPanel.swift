@@ -76,7 +76,6 @@ final class StageStripController {
         service: StageManagerService,
         shouldHide: Bool,
         isRaised: Bool,
-        isDropHighlighted: Bool,
         takesClicks: Bool
     ) {
         let targetFrame = display.stripPanelFrame(edge: displayConfig.stripEdge)
@@ -127,7 +126,8 @@ final class StageStripController {
         } else if !panel.frame.equalTo(placed) {
             panel.setFrame(placed, display: true)
         }
-        panel.ignoresMouseEvents = !isDropHighlighted && (shouldHide || !takesClicks)
+        // Window drops are tracked by the monitors. Raising the panel needn't block the whole column.
+        panel.ignoresMouseEvents = shouldHide || !takesClicks
     }
 
     /// Runs the pending SwiftUI update now, so a card shown this turn is in the same commit as the copy leaving.
@@ -169,6 +169,7 @@ final class StageStripController {
     /// Fades the strip out, then takes it off screen; a show during the fade cancels it.
     func hideCompletely() {
         guard let panel, panel.isVisible, !isFadingOut else { return }
+        panel.ignoresMouseEvents = true
         isFadingOut = true
         fade(to: 0) { [weak self] in
             guard let self, self.isFadingOut else { return }
