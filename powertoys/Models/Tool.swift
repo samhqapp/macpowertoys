@@ -253,9 +253,10 @@ struct InputDevicesTool: Tool {
         ToolManualSection(title: "Scrolling", steps: [
             Step("switch.2", "Turn on Use custom scrolling."),
             Step("lock.shield", "Allow Accessibility when macOS asks."),
-            Step("computermouse", "Set the mouse and the trackpad on their own: direction, speed, and sideways scrolling."),
+            Step("computermouse", "Set direction, speed, and sideways scrolling for each profile."),
             Step("wand.and.stars", "Turn on Smoothing to make a mouse wheel scroll smoothly."),
         ], notes: [
+            InputEventOverride.automaticHelp,
             "Input Control changes only scrolling. It never records keys, clicks, or where the pointer goes.",
         ])
     ]

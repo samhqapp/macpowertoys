@@ -149,6 +149,18 @@ final class InputDevicesTests: XCTestCase {
         )
     }
 
+    func testMagicMouseNoteFollowsAutomaticRouting() {
+        let magic = descriptor(name: "Magic Mouse 2", kind: .mouse)
+        let renamed = descriptor(name: "Desk", kind: .mouse, manufacturer: "Apple Inc.")
+        for mouse in [magic, renamed] {
+            XCTAssertTrue(mouse.scrollProfileNote(for: .automatic)?.contains("Trackpad") == true)
+            XCTAssertNil(mouse.scrollProfileNote(for: .mouse))
+            XCTAssertNil(mouse.scrollProfileNote(for: .trackpad))
+        }
+        XCTAssertNil(descriptor(name: "Wheel", kind: .mouse).scrollProfileNote(for: .automatic))
+        XCTAssertNil(descriptor(name: "Trackpad", kind: .trackpad, manufacturer: "Apple").scrollProfileNote(for: .automatic))
+    }
+
     func testDeviceIdentityFormatsFirmwareVendorAndConnection() {
         XCTAssertEqual(InputDeviceDescriptor.firmwareVersion(0x5502), "55.02")
         XCTAssertEqual(InputDeviceDescriptor.firmwareVersion(0x0110), "1.10")

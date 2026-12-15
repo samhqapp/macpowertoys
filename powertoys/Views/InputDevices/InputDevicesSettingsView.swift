@@ -6,7 +6,7 @@ struct InputScrollDeviceBar: View {
     var body: some View {
         SamLinearAppletGroup {
             SamLinearAppletRow("Scroll device", systemImage: "computermouse") { scrollDeviceSelect }
-                .help("Automatic separates continuous trackpad events from mouse wheel steps.")
+                .help(InputEventOverride.automaticHelp)
         }
     }
 
