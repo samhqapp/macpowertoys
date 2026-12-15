@@ -800,6 +800,27 @@ final class StageSwitchOrderTests: XCTestCase {
                                 originalFrame: CGRect(x: 0, y: 0, width: 800, height: 600), kind: kind))
     }
 
+    func testSwitchLeavesPreviouslyParkedSiblingsAlone() {
+        var state = stripOfFour(activeAt: 0)
+        let target = state.sets[1].id
+        let plan = StageManagerRules.switchToSet(setID: target, state: &state)
+        XCTAssertEqual(plan?.windowsToPark(excluding: [2, 3, 4, 5]), [1])
+        XCTAssertEqual(plan?.windowsToPark(excluding: [2, 4, 5]), [1, 3])
+    }
+
+    func testLandingShadowFollowsTheFirstUnhideOfTheLeadApp() {
+        var records = Dictionary(uniqueKeysWithValues: [
+            parked(10, pid: 100, .hiddenApp), parked(11, pid: 100, .hiddenApp),
+            parked(12, pid: 200, .hiddenApp), parked(13, pid: 100, .minimized)
+        ])
+        let ids: [CGWindowID] = [10, 11, 12, 13]
+        XCTAssertEqual(StageParkingEngine.leadRevealID(in: ids, parked: records), 11)
+        records[10] = parked(10, pid: 100, .tuckedCorner).1
+        XCTAssertEqual(StageParkingEngine.leadRevealID(in: ids, parked: records), 10)
+        XCTAssertEqual(StageParkingEngine.leadRevealID(in: ids, parked: [:]), 10)
+        XCTAssertNil(StageParkingEngine.leadRevealID(in: [], parked: records))
+    }
+
     func testStripClickAlwaysFliesIn() {
         let records = Dictionary(uniqueKeysWithValues: [parked(10, pid: 100, .hiddenApp)])
         XCTAssertTrue(StageManagerRules.incomingFlies(showWindowIDs: [10], broughtForwardPID: nil, parked: records))

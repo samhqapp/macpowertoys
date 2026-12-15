@@ -84,6 +84,10 @@ nonisolated struct StageTransitionPlan: Equatable, Sendable {
     let parkWindowIDs: [CGWindowID]
     let outgoingSet: StageSet?
     let incomingSet: StageSet?
+
+    func windowsToPark(excluding parked: Set<CGWindowID>) -> [CGWindowID] {
+        parkWindowIDs.filter { !parked.contains($0) }
+    }
 }
 
 nonisolated struct StageWindowDrop: Equatable, Sendable {
