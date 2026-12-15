@@ -203,9 +203,17 @@ final class CoreModelTests: XCTestCase {
         let lower = CGRect(x: 0.05, y: 0.5 - 0.009, width: 0.5, height: lineHeight)
         let sameRowRight = CGRect(x: 0.6, y: 0.5 + 0.001, width: 0.2, height: lineHeight)
 
-        XCTAssertTrue(TextExtractorService.readsBefore(upperIndented, lower))
-        XCTAssertFalse(TextExtractorService.readsBefore(lower, upperIndented))
-        XCTAssertTrue(TextExtractorService.readsBefore(upperIndented, sameRowRight))
+        XCTAssertEqual(TextExtractorService.readingOrder([lower, sameRowRight, upperIndented], bounds: \.self),
+                       [upperIndented, sameRowRight, lower])
+    }
+
+    func testOverlappingRowTolerancesDoNotChainAcrossLines() {
+        let top = CGRect(x: 20, y: 8, width: 5, height: 10)
+        let middle = CGRect(x: 10, y: 4, width: 5, height: 10)
+        let bottom = CGRect(x: 0, y: 0, width: 5, height: 10)
+        for lines in [[top, bottom, middle], [middle, top, bottom], [bottom, middle, top]] {
+            XCTAssertEqual(TextExtractorService.readingOrder(lines, bounds: \.self), [middle, top, bottom])
+        }
     }
 
     func testTextRecognitionReadsSmallTextFromOneXDisplay() async throws {
@@ -270,6 +278,25 @@ final class CoreModelTests: XCTestCase {
         XCTAssertEqual(enhanced.width, source.width * 3)
         XCTAssertEqual(enhanced.height, source.height * 3)
         XCTAssertNil(TextExtractorService.enhancedImageForRecognition(source, sourceScale: 2))
+    }
+
+    func testSelectionRefreshesMissingDisplayOnlyOnce() async {
+        var refreshes = 0
+        func select(_ id: Int) async -> Int? {
+            await TextExtractorService.selectedDisplay(in: [1], matching: { $0 == id }) {
+                refreshes += 1
+                return [1, 2]
+            }
+        }
+        let present = await select(1)
+        XCTAssertEqual(present, 1)
+        XCTAssertEqual(refreshes, 0)
+        let attached = await select(2)
+        XCTAssertEqual(attached, 2)
+        XCTAssertEqual(refreshes, 1)
+        let detached = await select(3)
+        XCTAssertNil(detached)
+        XCTAssertEqual(refreshes, 2)
     }
 
     func testTextExtractorCaptureRectIsIntegralAndClampedToItsDisplay() {

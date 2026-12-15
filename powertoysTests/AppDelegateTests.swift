@@ -346,15 +346,15 @@ final class AppDelegateTests: XCTestCase {
             (.newRuler, "New Ruler", #selector(AppDelegate.newRuler(_:)), .init("n", modifiers: .command)),
             (.horizontalWing, "Hide Horizontal Ruler", #selector(AppDelegate.toggleHorizontalRuler(_:)), .init("h")),
             (.verticalWing, "Show Vertical Ruler", #selector(AppDelegate.toggleVerticalRuler(_:)), .init("v")),
-            (.rulerSettings, "Ruler Settings…", #selector(AppDelegate.openRulerSettings(_:)), .init(",", modifiers: .command)),
+            (.rulerSettings, "Ruler Settings…", #selector(AppDelegate.openRulerSettings(_:)), nil),
             (.pixels, "Pixels", #selector(AppDelegate.setUnitPixels(_:)), nil),
             (.millimeters, "Millimeters", #selector(AppDelegate.setUnitMillimetres(_:)), nil),
             (.inches, "Inches", #selector(AppDelegate.setUnitInches(_:)), nil),
             (.cycleUnits, "Cycle Units", #selector(AppDelegate.cycleUnits(_:)), .init("u")),
             (.flipHorizontal, "Flip Horizontal", #selector(AppDelegate.flipHorizontalRuler(_:)), .init("h", modifiers: .shift)),
             (.flipVertical, "Flip Vertical", #selector(AppDelegate.flipVerticalRuler(_:)), .init("v", modifiers: .shift)),
-            (.floatRuler, "Float Ruler", #selector(AppDelegate.toggleFloatRulers(_:)), .init("f")),
-            (.rulerShadow, "Show Ruler Shadow", #selector(AppDelegate.toggleRulerShadow(_:)), .init("s")),
+            (.floatRuler, "Float Ruler", #selector(AppDelegate.toggleFloatRulers(_:)), nil),
+            (.rulerShadow, "Show Ruler Shadow", #selector(AppDelegate.toggleRulerShadow(_:)), nil),
             (.groupRulers, "Group Rulers", #selector(AppDelegate.toggleGroupRulers(_:)), .init("g")),
             (.alignAtMouse, "Align Ruler at Mouse Location", #selector(AppDelegate.alignRulersAtMouseLocation(_:)), .init("o")),
             (.resetPosition, "Reset Ruler Position", #selector(AppDelegate.resetRulerPositions(_:)), .init("r", modifiers: .command)),
@@ -414,8 +414,8 @@ final class AppDelegateTests: XCTestCase {
         XCTAssertTrue(context.horizontalVisible)
         XCTAssertFalse(context.verticalVisible)
         XCTAssertEqual(context.unit, .inches)
-        XCTAssertFalse(context.floatRulers)
-        XCTAssertTrue(context.rulerShadow)
+        XCTAssertEqual(context.floatRulers, prefs.floatRulers)
+        XCTAssertEqual(context.rulerShadow, prefs.rulerShadow)
         XCTAssertTrue(context.groupRulers)
         XCTAssertFalse(context.showsHostCommands)
         XCTAssertTrue(NSApp.mainMenu === mainMenu)
@@ -441,8 +441,8 @@ final class AppDelegateTests: XCTestCase {
         let context = FreeRulerCommandContext.shared
 
         XCTAssertEqual(context.unit, .pixels)
-        XCTAssertTrue(context.floatRulers)
-        XCTAssertFalse(context.rulerShadow)
+        XCTAssertEqual(context.floatRulers, prefs.floatRulers)
+        XCTAssertEqual(context.rulerShadow, prefs.rulerShadow)
 
         controller.updateSettings { settings in
             settings.unit = .inches
@@ -451,8 +451,8 @@ final class AppDelegateTests: XCTestCase {
         }
 
         XCTAssertEqual(context.unit, .inches)
-        XCTAssertFalse(context.floatRulers)
-        XCTAssertTrue(context.rulerShadow)
+        XCTAssertEqual(context.floatRulers, prefs.floatRulers)
+        XCTAssertEqual(context.rulerShadow, prefs.rulerShadow)
     }
 
     @MainActor
