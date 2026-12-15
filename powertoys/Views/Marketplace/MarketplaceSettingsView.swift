@@ -278,6 +278,7 @@ struct MarketplaceSettingsView: View {
         case let MarketplaceInstallError.bundleIDMismatch(id): "The app has an unexpected bundle identifier (\(id))."
         case MarketplaceInstallError.architectureUnsupported: "This app does not support this Mac's architecture."
         case MarketplaceInstallError.appMissing: "The installed app is missing. Reinstall it from its source."
+        case MarketplaceInstallError.toolStillRunning: "Quit the tool and try again. Its files are unchanged."
         case let MarketplaceInstallError.commandFailed(detail): "Verification failed: \(detail)"
         default: (error as NSError).localizedDescription
         }
