@@ -29,7 +29,6 @@ final class TextExtractorService {
     private let openTextExtractor: () -> Void
     private let selectionScreens: () -> [NSScreen]
     private var selector: TextRegionSelector?
-    private var shareableContentTask: Task<SCShareableContent, Error>?
     private var fastWarmupTask: Task<Void, Never>?
     private var accurateWarmupTask: Task<Void, Never>?
     private var didPrewarm = false
@@ -99,17 +98,20 @@ final class TextExtractorService {
         }
         toast.hide()
         state = .selecting
-        if shareableContentTask == nil { prepareShareableContent() }
+        let displays = Task { try await Self.captureDisplays() }
         let selector = TextRegionSelector()
         self.selector = selector
         selector.begin(screens: selectionScreens()) { [weak self] selection, screen, previousApp in
             guard let self else { return }
             self.selector = nil
-            Task { await self.captureAndRecognize(selection: selection, screen: screen, previousApp: previousApp) }
+            self.state = .recognizing
+            Task {
+                await self.captureAndRecognize(selection: selection, screen: screen, previousApp: previousApp,
+                                               prepared: (try? await displays.value) ?? [])
+            }
         } cancellation: { [weak self] in
             self?.selector = nil
-            self?.shareableContentTask?.cancel()
-            self?.shareableContentTask = nil
+            displays.cancel()
             self?.state = .idle
         }
     }
@@ -128,7 +130,6 @@ final class TextExtractorService {
             await fast?.value
             Self.prewarmRecognition(level: .accurate, settings: settings)
         }
-        if PermissionCenter.canCaptureScreen { prepareShareableContent() }
     }
 
     func dismissFailure() {
@@ -200,20 +201,24 @@ final class TextExtractorService {
         return firstAsk && answer == .denied ? .cancelled : answer
     }
 
-    private func captureAndRecognize(selection: CGRect, screen: NSScreen, previousApp: NSRunningApplication?) async {
-        state = .recognizing
+    private static func captureDisplays() async throws -> [SCDisplay] {
+        try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true).displays
+    }
+
+    static func selectedDisplay<Display>(
+        in prepared: [Display], matching matches: (Display) -> Bool, refresh: () async throws -> [Display]
+    ) async rethrows -> Display? {
+        if let display = prepared.first(where: matches) { return display }
+        return try await refresh().first(where: matches)
+    }
+
+    private func captureAndRecognize(selection: CGRect, screen: NSScreen, previousApp: NSRunningApplication?,
+                                     prepared: [SCDisplay]) async {
         do {
-            var content: SCShareableContent?
-            if let task = shareableContentTask {
-                shareableContentTask = nil
-                content = try? await task.value
-            }
-            guard let displayID = screen.displayID else { throw ExtractorError.displayUnavailable }
-            // The prepared list predates a display attached since then; fetch once more before giving up.
-            if content?.displays.contains(where: { $0.displayID == displayID }) != true {
-                content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-            }
-            guard let display = content?.displays.first(where: { $0.displayID == displayID })
+            guard let displayID = screen.displayID,
+                  let display = try await Self.selectedDisplay(
+                    in: prepared, matching: { $0.displayID == displayID }, refresh: Self.captureDisplays
+                  )
             else { throw ExtractorError.displayUnavailable }
 
             let filter = SCContentFilter(display: display, excludingApplications: [], exceptingWindows: [])
@@ -397,13 +402,6 @@ final class TextExtractorService {
         toast.hide()
         state = .failed(message)
         openTextExtractor()
-    }
-
-    private func prepareShareableContent() {
-        shareableContentTask?.cancel()
-        shareableContentTask = Task {
-            try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        }
     }
 
     private func saveSettings() {
