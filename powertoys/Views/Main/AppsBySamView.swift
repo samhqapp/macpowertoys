@@ -23,17 +23,12 @@ nonisolated struct SamApp: Identifiable, Sendable {
               summary: "Coding accounts and usage in your menu bar", icon: "AppBySamSwitch",
               download: URL(string: "https://github.com/samhqapp/switch/releases/latest")), "AppBySamSwitchCover"),
     ]
-    // shortcut: only Hushpen, Switch, and NetToys have a public download page; add each app's link when it ships one.
+    // shortcut: only Hushpen and Switch have a public download page; add each app's link when it ships one.
     static let listed: [Self] = [
         Self(name: "Task Manager Classic", bundleID: MainPanelTaskManager.classic.rawValue,
              summary: "A small task manager in the Windows 7 layout", icon: "AppBySamTaskManagerClassic"),
-        Self(name: "Sam's System Cleaner", bundleID: "com.surajmandal.samscc",
-             summary: "Find caches and leftovers to move to Trash", icon: "AppBySamSystemCleaner"),
         Self(name: "Sam's Partition Manager", bundleID: "com.surajmandal.samspartitionmanager",
              summary: "Format and check external drives and SD cards", icon: "AppBySamPartitionManager"),
-        Self(name: "Sam's Network Utilities", bundleID: "com.surajmandal.nettoys",
-             summary: "Scan networks and keep SSH hosts reachable", icon: "AppBySamNetToys",
-             download: URL(string: "https://github.com/samhqapp/nettoys/releases/latest")),
         Self(name: "ThrottleControl", bundleID: "io.github.surajmandalcell.ThrottleControl",
              summary: "Share a background traffic budget and keep games unthrottled", icon: "AppBySamThrottleControl"),
     ]
