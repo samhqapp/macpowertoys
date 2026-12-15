@@ -84,6 +84,16 @@ nonisolated struct StageTransitionPlan: Equatable, Sendable {
     let parkWindowIDs: [CGWindowID]
     let outgoingSet: StageSet?
     let incomingSet: StageSet?
+
+    func windowsToPark(excluding parked: Set<CGWindowID>) -> [CGWindowID] {
+        parkWindowIDs.filter { !parked.contains($0) }
+    }
+}
+
+nonisolated struct StageWindowDrop: Equatable, Sendable {
+    let windowID: CGWindowID
+    let originalFrame: CGRect
+    let targetID: CGWindowID
 }
 
 nonisolated enum StageManagerRules {
@@ -207,6 +217,7 @@ nonisolated enum StageManagerRules {
         config: StageManagerConfig,
         ourParkedWindowIDs: Set<CGWindowID>,
         state: inout StageDisplayState,
+        drop: StageWindowDrop? = nil,
         now: Date = Date()
     ) {
         let eligible = windows.filter {
@@ -214,6 +225,22 @@ nonisolated enum StageManagerRules {
         }
         let byID = Dictionary(uniqueKeysWithValues: eligible.map { ($0.windowID, $0) })
         let validIDs = Set(byID.keys)
+
+        // Resolve a drop against the first scan after release, before focus can park the window underneath.
+        // A toolbar drag (e.g. a tab) may leave the actual window in place.
+        if let drop, drop.windowID != drop.targetID,
+           let source = byID[drop.windowID], source.frame.origin != drop.originalFrame.origin,
+           source.frame.size == drop.originalFrame.size, byID[drop.targetID] != nil,
+           !ourParkedWindowIDs.contains(drop.windowID), !ourParkedWindowIDs.contains(drop.targetID),
+           let target = state.sets.firstIndex(where: { $0.contains(windowID: drop.targetID) }),
+           !state.sets[target].contains(windowID: drop.windowID) {
+            for index in state.sets.indices {
+                state.sets[index].windowIDs.removeAll { $0 == drop.windowID }
+            }
+            state.sets[target].windowIDs.append(drop.windowID)
+            state.activeSetID = state.sets[target].id
+            state.isDesktopRevealed = false
+        }
 
         // 1. Prune closed or migrated windows from existing sets, updating titles/metadata.
         var assignedWindowIDs = Set<CGWindowID>()
