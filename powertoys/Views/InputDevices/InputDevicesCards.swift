@@ -53,21 +53,25 @@ struct InputDeviceCard: View {
     let kind: InputDeviceDescriptor.Kind
     let profile: InputScrollProfile
     let state: InputControlState
+    let eventOverride: InputEventOverride
 
     init(
         device: InputDeviceDescriptor?,
         kind: InputDeviceDescriptor.Kind,
         profile: InputScrollProfile,
-        state: InputControlState
+        state: InputControlState,
+        eventOverride: InputEventOverride = .automatic
     ) {
         self.device = device
         self.kind = kind
         self.profile = profile
         self.state = state
+        self.eventOverride = eventOverride
     }
 
-    init(device: InputDeviceDescriptor, profile: InputScrollProfile, state: InputControlState) {
-        self.init(device: device, kind: device.kind, profile: profile, state: state)
+    init(device: InputDeviceDescriptor, profile: InputScrollProfile, state: InputControlState,
+         eventOverride: InputEventOverride = .automatic) {
+        self.init(device: device, kind: device.kind, profile: profile, state: state, eventOverride: eventOverride)
     }
 
     @ViewBuilder
@@ -83,7 +87,10 @@ struct InputDeviceCard: View {
 
     private var deviceContent: some View {
         SamLinearAppletSection(device?.name ?? kind.rawValue) {
-            SamLinearAppletRow("Control") { InputStateLabel(state: state) }
+            let note = device?.scrollProfileNote(for: eventOverride)
+            SamLinearAppletRow(note == nil ? "Control" : "Mouse profile", detail: note) {
+                InputStateLabel(state: state)
+            }
             ForEach(rows, id: \.label) { row in
                 SamLinearAppletRow(row.label, value: row.value)
             }

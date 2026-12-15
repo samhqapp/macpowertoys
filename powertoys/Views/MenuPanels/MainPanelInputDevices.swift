@@ -77,7 +77,7 @@ struct InputDevicesTrayView: View {
                         accessibilityLabel: "Scroll device"
                     )
                 }
-                .help("Automatic separates continuous trackpad events from mouse wheel steps.")
+                .help(InputEventOverride.automaticHelp)
             }
         }
     }
