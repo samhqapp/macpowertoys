@@ -173,13 +173,10 @@ enum FreeRulerCommand: CaseIterable {
         case .newRuler: .init("n", modifiers: .command)
         case .horizontalWing: .init("h")
         case .verticalWing: .init("v")
-        case .rulerSettings: .init(",", modifiers: .command)
-        case .pixels, .millimeters, .inches: nil
+        case .rulerSettings, .pixels, .millimeters, .inches, .floatRuler, .rulerShadow: nil
         case .cycleUnits: .init("u")
         case .flipHorizontal: .init("h", modifiers: .shift)
         case .flipVertical: .init("v", modifiers: .shift)
-        case .floatRuler: .init("f")
-        case .rulerShadow: .init("s")
         case .groupRulers: .init("g")
         case .alignAtMouse: .init("o")
         case .resetPosition: .init("r", modifiers: .command)

@@ -29,7 +29,6 @@ final class TextExtractorService {
     private let openTextExtractor: () -> Void
     private let selectionScreens: () -> [NSScreen]
     private var selector: TextRegionSelector?
-    private var shareableContentTask: Task<SCShareableContent, Error>?
     private var fastWarmupTask: Task<Void, Never>?
     private var accurateWarmupTask: Task<Void, Never>?
     private var didPrewarm = false
@@ -99,17 +98,20 @@ final class TextExtractorService {
         }
         toast.hide()
         state = .selecting
-        if shareableContentTask == nil { prepareShareableContent() }
+        let displays = Task { try await Self.captureDisplays() }
         let selector = TextRegionSelector()
         self.selector = selector
         selector.begin(screens: selectionScreens()) { [weak self] selection, screen, previousApp in
             guard let self else { return }
             self.selector = nil
-            Task { await self.captureAndRecognize(selection: selection, screen: screen, previousApp: previousApp) }
+            self.state = .recognizing
+            Task {
+                await self.captureAndRecognize(selection: selection, screen: screen, previousApp: previousApp,
+                                               prepared: (try? await displays.value) ?? [])
+            }
         } cancellation: { [weak self] in
             self?.selector = nil
-            self?.shareableContentTask?.cancel()
-            self?.shareableContentTask = nil
+            displays.cancel()
             self?.state = .idle
         }
     }
@@ -128,7 +130,6 @@ final class TextExtractorService {
             await fast?.value
             Self.prewarmRecognition(level: .accurate, settings: settings)
         }
-        if PermissionCenter.canCaptureScreen { prepareShareableContent() }
     }
 
     func dismissFailure() {
@@ -200,20 +201,24 @@ final class TextExtractorService {
         return firstAsk && answer == .denied ? .cancelled : answer
     }
 
-    private func captureAndRecognize(selection: CGRect, screen: NSScreen, previousApp: NSRunningApplication?) async {
-        state = .recognizing
+    private static func captureDisplays() async throws -> [SCDisplay] {
+        try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true).displays
+    }
+
+    static func selectedDisplay<Display>(
+        in prepared: [Display], matching matches: (Display) -> Bool, refresh: () async throws -> [Display]
+    ) async rethrows -> Display? {
+        if let display = prepared.first(where: matches) { return display }
+        return try await refresh().first(where: matches)
+    }
+
+    private func captureAndRecognize(selection: CGRect, screen: NSScreen, previousApp: NSRunningApplication?,
+                                     prepared: [SCDisplay]) async {
         do {
-            var content: SCShareableContent?
-            if let task = shareableContentTask {
-                shareableContentTask = nil
-                content = try? await task.value
-            }
-            guard let displayID = screen.displayID else { throw ExtractorError.displayUnavailable }
-            // The prepared list predates a display attached since then; fetch once more before giving up.
-            if content?.displays.contains(where: { $0.displayID == displayID }) != true {
-                content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-            }
-            guard let display = content?.displays.first(where: { $0.displayID == displayID })
+            guard let displayID = screen.displayID,
+                  let display = try await Self.selectedDisplay(
+                    in: prepared, matching: { $0.displayID == displayID }, refresh: Self.captureDisplays
+                  )
             else { throw ExtractorError.displayUnavailable }
 
             let filter = SCContentFilter(display: display, excludingApplications: [], exceptingWindows: [])
@@ -265,8 +270,8 @@ final class TextExtractorService {
                 // OCR reads noise inside a code's modules; only text outside every code counts.
                 let observations = (textRequest.results ?? [])
                     .filter { line in !codes.contains { $0.boundingBox.contains(CGPoint(x: line.boundingBox.midX, y: line.boundingBox.midY)) } }
-                    .sorted { Self.readsBefore($0.boundingBox, $1.boundingBox) }
-                let text = observations.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+                let text = Self.readingOrder(observations, bounds: \.boundingBox)
+                    .compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
                 return Self.extractedText(text, codePayload: codes.first?.payloadStringValue)
             }
 
@@ -282,10 +287,22 @@ final class TextExtractorService {
         }.value
     }
 
-    // Same row by line height: a fixed share of the image height merged neighbouring lines in tall selections.
-    nonisolated static func readsBefore(_ left: CGRect, _ right: CGRect) -> Bool {
-        if abs(left.midY - right.midY) >= min(left.height, right.height) / 2 { return left.midY > right.midY }
-        return left.minX < right.minX
+    // Anchor each row to its highest fragment. Pairwise vertical tolerance isn't transitive.
+    nonisolated static func readingOrder<Line>(_ lines: [Line], bounds: (Line) -> CGRect) -> [Line] {
+        var ordered = lines.sorted { bounds($0).midY > bounds($1).midY }
+        var start = 0
+        while start < ordered.count {
+            let anchor = bounds(ordered[start])
+            var end = start + 1
+            while end < ordered.count {
+                let next = bounds(ordered[end])
+                guard anchor.midY - next.midY < min(anchor.height, next.height) / 2 else { break }
+                end += 1
+            }
+            ordered[start..<end].sort { bounds($0).minX < bounds($1).minX }
+            start = end
+        }
+        return ordered
     }
 
     nonisolated static func extractedText(_ text: String, codePayload: String?) -> String {
@@ -397,13 +414,6 @@ final class TextExtractorService {
         toast.hide()
         state = .failed(message)
         openTextExtractor()
-    }
-
-    private func prepareShareableContent() {
-        shareableContentTask?.cancel()
-        shareableContentTask = Task {
-            try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        }
     }
 
     private func saveSettings() {
