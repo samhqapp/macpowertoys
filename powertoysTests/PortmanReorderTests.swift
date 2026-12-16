@@ -169,6 +169,7 @@ final class PortmanReorderTests: XCTestCase {
     func testVoiceOverMoveActions() throws {
         let list = makeList()
         let host = show(list)
+        NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
         // The movable container and its nested forwards have independent VoiceOver actions.
         func value(_ node: NSObject, _ name: String) -> Any? { node.responds(to: NSSelectorFromString(name)) ? node.value(forKey: name) : nil }
         func element(_ node: NSObject, _ label: String) -> NSObject? {
