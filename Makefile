@@ -197,7 +197,7 @@ release: release-preflight build verify-app notarize-app
 	xcrun stapler staple "$$DMG"; \
 	xcrun stapler validate "$$DMG"; \
 	spctl -a -vv -t open --context context:primary-signature "$$DMG"; \
-	DSYM="$(INSTALL_APP).dSYM"; KEYS="$$HOME/Desktop/dev/cloud/keys/samhq/ic-import-keys.json"; \
+	DSYM="$(INSTALL_APP).dSYM"; KEYS="$$HOME/Desktop/dev/cloud/own/samhq/ic-import-keys.json"; \
 	if [ -d "$$DSYM" ] && { [ -n "$${IC_SECRET_KEY:-}" ] || [ -r "$$KEYS" ]; }; then \
 		KEY="$${IC_SECRET_KEY:-$$(jq -er '.macpowertoys // empty' "$$KEYS" 2>/dev/null)}" && \
 			[ -n "$$KEY" ] && \
