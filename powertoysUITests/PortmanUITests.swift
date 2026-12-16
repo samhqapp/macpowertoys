@@ -131,6 +131,9 @@ final class PortmanUITests: XCTestCase {
         XCTAssertEqual(stop.frame, stopFrame)
         attach(app.screenshot(), named: "Portman link hover")
 
+        bar.hover()
+        XCTAssertTrue(link.waitForNonExistence(timeout: 3))
+        XCTAssertFalse(stop.exists)
         chooseSort("Port", on: row, in: app)
     }
 
