@@ -4,16 +4,28 @@ on:
   # Manual only: the owner runs builds and tests locally (2026-10-01).
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   unit-tests:
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - &checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - &packages
+        name: Fetch pinned Swift packages
+        env:
+          SAM_UI_DEPLOY_KEY: ${{ secrets.SAM_UI_DEPLOY_KEY }}
+          TELEMETRY_DEPLOY_KEY: ${{ github.job != 'sam-ui' && secrets.TELEMETRY_DEPLOY_KEY || '' }}
+        run: bash .github/fetch-packages.sh
       - name: Install rclone for Cloud Sync integration tests
         run: brew install rclone
       - name: Run unit tests in the hosted Mac
-        run: TEST_SESSION=isolated ADHOC=1 make test DERIVED_DATA="$RUNNER_TEMP/macpowertoys-derived"
+        run: TEST_SESSION=isolated ADHOC=1 make test SCM_FLAGS="-scmProvider system" DERIVED_DATA="$RUNNER_TEMP/macpowertoys-derived"
       - name: Export test summary
         if: always()
         run: |
@@ -45,7 +57,7 @@ jobs:
           if-no-files-found: warn
       - name: Build installable app archive
         run: |
-          ADHOC=1 make build DERIVED_DATA="$RUNNER_TEMP/macpowertoys-derived"
+          ADHOC=1 make build SCM_FLAGS="-scmProvider system" DERIVED_DATA="$RUNNER_TEMP/macpowertoys-derived"
           app="$RUNNER_TEMP/macpowertoys-derived/Build/Products/Release/MacPowerToys.app"
           test "$(plutil -extract MPTSourceCommit raw "$app/Contents/Info.plist")" = "$GITHUB_SHA"
           ditto -c -k --keepParent "$app" "$RUNNER_TEMP/MacPowerToys.app.zip"
@@ -59,20 +71,28 @@ jobs:
 
   sam-ui:
     runs-on: xcode-27
-    timeout-minutes: 10
+    timeout-minutes: 20
+    env:
+      SAM_SHOWCASE_ICONS: ${{ github.workspace }}/powertoys/Assets.xcassets
     steps:
-      - uses: actions/checkout@v4
-        with:
-          repository: samhqapp/sam-ui
-          ref: 1.0.1
-          path: tmp/sam-ui
+      - *checkout
+      - *packages
       - name: Test the component package and build its showcase
+        env:
+          SAMUI_REVIEW_OUT: ${{ runner.temp }}/sam-ui-review
         run: |
-          swift test --package-path tmp/sam-ui --jobs 2
-          swift build --package-path tmp/sam-ui --product SamUIShowcase --jobs 2
+          # SwiftUI includes button proxies in the key loop only with keyboard navigation on.
+          if previous=$(defaults read -g AppleKeyboardUIMode 2>/dev/null); then
+            trap 'defaults write -g AppleKeyboardUIMode -int "$previous"' EXIT
+          else
+            trap 'defaults delete -g AppleKeyboardUIMode' EXIT
+          fi
+          defaults write -g AppleKeyboardUIMode -int 3
+          swift test --package-path "$RUNNER_TEMP/sam-ui" --jobs 2
+          swift build --package-path "$RUNNER_TEMP/sam-ui" --product SamUIShowcase --jobs 2
       - name: Capture the component showcase in the hosted Mac
         run: |
-          showcase="$(swift build --package-path tmp/sam-ui --show-bin-path)/SamUIShowcase"
+          showcase="$(swift build --package-path "$RUNNER_TEMP/sam-ui" --show-bin-path)/SamUIShowcase"
           "$showcase" &
           showcase_pid=$!
           trap 'kill "$showcase_pid" 2>/dev/null || true' EXIT
@@ -89,10 +109,11 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - *checkout
+      - *packages
       - name: Exercise Portman in a fresh hosted Mac session
         run: |
-          xcodebuild -project powertoys.xcodeproj -scheme powertoys-desktop-tests \
+          xcodebuild -scmProvider system -project powertoys.xcodeproj -scheme powertoys-desktop-tests \
             -derivedDataPath "$RUNNER_TEMP/macpowertoys-portman-ui" \
             -resultBundlePath "$RUNNER_TEMP/portman-ui.xcresult" \
             -destination 'platform=macOS' -parallel-testing-enabled NO \
@@ -118,10 +139,11 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - *checkout
+      - *packages
       - name: Exercise Mac Tweaks in a fresh hosted Mac session
         run: |
-          xcodebuild -project powertoys.xcodeproj -scheme powertoys-desktop-tests \
+          xcodebuild -scmProvider system -project powertoys.xcodeproj -scheme powertoys-desktop-tests \
             -derivedDataPath "$RUNNER_TEMP/macpowertoys-mac-tweaks-ui" \
             -resultBundlePath "$RUNNER_TEMP/mac-tweaks-ui.xcresult" \
             -destination 'platform=macOS' -parallel-testing-enabled NO \
@@ -147,10 +169,11 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - *checkout
+      - *packages
       - name: Exercise Fan setup in a fresh hosted Mac session
         run: |
-          xcodebuild -project powertoys.xcodeproj -scheme powertoys-desktop-tests \
+          xcodebuild -scmProvider system -project powertoys.xcodeproj -scheme powertoys-desktop-tests \
             -derivedDataPath "$RUNNER_TEMP/macpowertoys-tray-fan-ui" \
             -resultBundlePath "$RUNNER_TEMP/tray-fan-ui.xcresult" \
             -destination 'platform=macOS' -parallel-testing-enabled NO \

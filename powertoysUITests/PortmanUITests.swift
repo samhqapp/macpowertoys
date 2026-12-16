@@ -2,6 +2,42 @@ import XCTest
 
 final class PortmanUITests: XCTestCase {
     @MainActor
+    private func openServers(_ app: XCUIApplication) throws {
+        let servers = app.buttons["portman.page.Servers"]
+        if !servers.waitForExistence(timeout: 5) {
+            // A transient panel can close when the test runner hands focus to the app.
+            let icon = app.menuBars.statusItems["portman.statusItem"]
+            XCTAssertTrue(icon.waitForExistence(timeout: 10))
+            app.activate()
+            if !servers.waitForExistence(timeout: 2) {
+                icon.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+            }
+        }
+        let visible = servers.waitForExistence(timeout: 5)
+        if !visible { attach(app.screenshot(), named: "Portman missing panel") }
+        try XCTUnwrap(visible ? servers : nil, app.debugDescription).click()
+        XCTAssertFalse(app.windows["MacPowerToys"].exists)
+    }
+
+    @MainActor
+    private func chooseSort(_ name: String, on row: XCUIElement, in app: XCUIApplication) {
+        row.rightClick()
+        XCTAssertTrue(app.menuItems["Refresh Servers"].waitForExistence(timeout: 5))
+        let sort = app.menuItems["Sort by"]
+        if sort.exists { sort.hover() }
+        let item = app.menuItems[name]
+        XCTAssertTrue(item.waitForExistence(timeout: 5))
+        item.click()
+        // Native menu checkmarks are not exposed as selected rows by XCTest.
+        let saved = NSPredicate { _, _ in
+            UserDefaults(suiteName: "com.surajmandal.macpowertoys")?.string(forKey: "portman.serverSort") == name.lowercased()
+        }
+        let changed = XCTNSPredicateExpectation(predicate: saved, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed, "Expected sort by \(name)")
+        XCTAssertTrue(row.isHittable)
+    }
+
+    @MainActor
     func testFourServerRowsMatchMemoryBarAndShowFooter() throws {
         var listeners: [Process] = []
         defer {
@@ -22,27 +58,25 @@ final class PortmanUITests: XCTestCase {
         app.launch()
         defer { app.terminate() }
 
-        let servers = app.buttons["portman.page.Servers"]
-        guard servers.waitForExistence(timeout: 20) else {
-            XCTFail("Portman did not present after the cold launch")
-            return
-        }
-        servers.click()
-        XCTAssertFalse(app.windows["MacPowerToys"].exists, "The explicit Portman route must not open the launcher")
-        let row = app.buttons["portman.local.7414"]
+        try openServers(app)
+        let row = app.descendants(matching: .any)["portman.local.row.7414"]
         guard row.waitForExistence(timeout: 10) else {
             XCTFail("Portman opened but did not discover the test listener")
             return
         }
         let bar = app.descendants(matching: .any)["portman.memoryBreakdown"]
-        let fullRow = app.descendants(matching: .any)["portman.local.row.7414"]
         XCTAssertTrue(bar.exists)
-        XCTAssertTrue(fullRow.exists)
-        XCTAssertEqual(fullRow.frame.minX, bar.frame.minX, accuracy: 1)
-        XCTAssertEqual(fullRow.frame.width, bar.frame.width, accuracy: 1)
-        let sort = app.descendants(matching: .any)["portman.sort"]
-        XCTAssertTrue(sort.isHittable, "Sort by is clipped below the four-server panel")
-        attach(app.screenshot(), named: "Portman four servers and footer")
+        for port in 7411...7414 {
+            let server = app.descendants(matching: .any)["portman.local.row.\(port)"]
+            XCTAssertTrue(server.isHittable)
+            XCTAssertEqual(server.frame.minX, bar.frame.minX, accuracy: 1)
+            XCTAssertEqual(server.frame.width, bar.frame.width, accuracy: 1)
+        }
+        row.rightClick()
+        XCTAssertTrue(app.menuItems["Sort by"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.menuItems["Refresh Servers"].isHittable)
+        attach(app.screenshot(), named: "Portman four servers and actions")
+        app.typeKey(.escape, modifierFlags: [])
     }
 
     @MainActor
@@ -62,34 +96,28 @@ final class PortmanUITests: XCTestCase {
         app.launch()
         defer { app.terminate() }
 
-        let servers = app.buttons["portman.page.Servers"]
-        XCTAssertTrue(servers.waitForExistence(timeout: 20), app.debugDescription)
-        servers.click()
-        let row = app.buttons["portman.local.7265"]
+        try openServers(app)
+        let row = app.descendants(matching: .any)["portman.local.row.7265"]
         XCTAssertTrue(row.waitForExistence(timeout: 20), "Portman did not discover the test listener")
         attach(app.screenshot(), named: "Portman server at rest")
-        let sort = app.descendants(matching: .any)["portman.sort"]
-        XCTAssertTrue(sort.waitForExistence(timeout: 5), "Server sorting is missing from the footer")
-        sort.click()
-        let memory = app.menuItems["Memory"]
-        XCTAssertTrue(memory.waitForExistence(timeout: 5))
-        memory.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
-        XCTAssertEqual(sort.value as? String, "Memory")
+        chooseSort("Memory", on: row, in: app)
         attach(app.screenshot(), named: "Portman sorted by memory")
 
         let link = app.buttons["portman.link.7265"]
         let stop = app.buttons["portman.stop.7265"]
-        sort.hover()
+        let bar = app.descendants(matching: .any)["portman.memoryBreakdown"]
+        bar.hover()
+        XCTAssertTrue(link.waitForNonExistence(timeout: 3))
         XCTAssertFalse(link.exists, "An unfocused row exposed actions instead of metrics")
         XCTAssertFalse(stop.exists, "An unfocused row exposed actions instead of metrics")
         let restingValue = try XCTUnwrap(row.value as? String)
         XCTAssertTrue(restingValue.contains("Memory "))
         XCTAssertTrue(restingValue.contains(", running for "))
         let rowFrame = row.frame
-        let fullRow = app.descendants(matching: .any)["portman.local.row.7265"]
-        XCTAssertEqual(rowFrame.width, fullRow.frame.width, accuracy: 1,
+        XCTAssertEqual(rowFrame.width, bar.frame.width, accuracy: 1,
                        "Permanent actions stole width from the identity button")
         row.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).hover()
+        XCTAssertTrue(link.waitForExistence(timeout: 3))
         XCTAssertTrue(link.isHittable, "Hover did not expose the link action")
         XCTAssertTrue(stop.isHittable, "Hover did not expose the stop action")
         XCTAssertEqual(row.frame, rowFrame, "Hover changed the identity width")
@@ -108,38 +136,44 @@ final class PortmanUITests: XCTestCase {
         XCTAssertEqual(stop.frame, stopFrame)
         attach(app.screenshot(), named: "Portman link hover")
 
-        sort.click()
-        app.menuItems["Port"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
-        XCTAssertEqual(sort.value as? String, "Port")
+        bar.hover()
+        XCTAssertTrue(link.waitForNonExistence(timeout: 3))
+        XCTAssertFalse(stop.exists)
+        chooseSort("Port", on: row, in: app)
     }
 
     @MainActor
     func testNormalLaunchOpensMenuBarPanelAndNavigates() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "--open", "portman"]
+        // The forwarding form appears only for a saved host. The argument domain does not persist it.
+        let fixture = #"{"version":1,"hosts":[{"destination":"fixture.invalid","mode":"forward"}]}"#
+        let data = fixture.utf8.map { String(format: "%02x", $0) }.joined()
+        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-portman.hosts", "<\(data)>", "--open", "portman"]
         app.launch()
         defer { app.terminate() }
 
         let forward = app.buttons["portman.page.Forward"]
         XCTAssertTrue(forward.waitForExistence(timeout: 20), "Portman did not open from the CLI route.\n\(app.debugDescription)")
         let servers = app.buttons["portman.page.Servers"]
-        let settings = app.buttons["portman.page.Settings"]
+        let settings = app.buttons["portman.settings"]
         servers.click()
         XCTAssertEqual(servers.frame.width, forward.frame.width, accuracy: 1)
         XCTAssertEqual(settings.frame.width, forward.frame.width, accuracy: 1)
-        XCTAssertTrue(app.buttons["portman.refresh"].exists)
         let ready = app.descendants(matching: .any).matching(NSPredicate(
-            format: "identifier == %@ OR value == %@", "portman.sort", "No servers listening"
+            format: "identifier == %@ OR value == %@ OR label == %@", "portman.memoryBreakdown", "No servers listening", "No servers listening"
         )).firstMatch
         XCTAssertTrue(ready.waitForExistence(timeout: 10), app.debugDescription)
         if app.staticTexts["No servers listening"].exists {
-            XCTAssertTrue(app.staticTexts["0 KB"].isHittable)
+            XCTAssertFalse(app.descendants(matching: .any)["portman.memoryBreakdown"].exists)
             XCTAssertTrue(app.staticTexts["No servers listening"].isHittable)
             XCTAssertFalse(app.staticTexts["Local development ports 3000–9999 will appear here."].exists,
                            "The empty-state help must stay in its tooltip")
         } else {
-            XCTAssertTrue(app.descendants(matching: .any)["portman.sort"].isHittable)
+            XCTAssertTrue(app.descendants(matching: .any)["portman.memoryBreakdown"].isHittable)
         }
+        ready.rightClick()
+        XCTAssertTrue(app.menuItems["Refresh Servers"].waitForExistence(timeout: 5))
+        app.menuItems["Refresh Servers"].click()
         attach(app.screenshot(), named: "Portman Servers")
 
         forward.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).click()
@@ -163,14 +197,23 @@ final class PortmanUITests: XCTestCase {
                        "Forward offered a password before SSH requested one")
         XCTAssertFalse(app.secureTextFields["Password"].exists,
                        "Entering a host opened a premature password prompt")
-        let remotePort = app.textFields["Remote port to add"]
+        let remotePort = app.textFields["Remote port to forward"]
         remotePort.click()
-        remotePort.typeText("3000\n")
-        XCTAssertTrue(app.buttons["Forward 1 selected"].waitForExistence(timeout: 5),
-                      "Return did not add the manual remote port")
+        remotePort.typeText("3000")
+        XCTAssertTrue(app.buttons["Forward 3000"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Forward 3000"].isEnabled)
+        servers.click()
+        forward.click()
+        XCTAssertTrue(remotePort.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Forward 3000"].exists)
+        XCTAssertTrue(app.buttons["Find ports"].exists)
 
-        settings.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).click()
-        XCTAssertTrue(app.searchFields["portman.settings.search"].waitForExistence(timeout: 5))
+        settings.click()
+        let window = app.windows["MacPowerToys"]
+        XCTAssertTrue(window.waitForExistence(timeout: 10))
+        let general = window.buttons["main.sidebar.page.general"]
+        XCTAssertTrue(general.waitForExistence(timeout: 5))
+        general.click()
         attach(app.screenshot(), named: "Portman Settings")
         let editor = app.descendants(matching: .any)["portman.settings.editor"]
         XCTAssertTrue(editor.isHittable, "The editor selector is not clickable")
@@ -180,14 +223,13 @@ final class PortmanUITests: XCTestCase {
         editor.click()
         app.menuItems["Automatic"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
         XCTAssertEqual(editor.value as? String, "Automatic")
-        let search = app.searchFields["portman.settings.search"]
-        search.click()
-        search.typeText("scan")
-        XCTAssertGreaterThan(search.frame.width, 300, "Settings search did not fill the content width")
+        let ports = window.buttons["main.sidebar.page.ports"]
+        XCTAssertTrue(ports.isHittable)
+        ports.click()
         XCTAssertTrue(app.staticTexts["First port"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Last port"].exists)
         XCTAssertFalse(app.staticTexts["Shortcut"].exists)
-        attach(app.screenshot(), named: "Portman Settings search")
+        attach(window.screenshot(), named: "Portman Ports and processes")
         let interval = app.descendants(matching: .any)["portman.settings.interval"]
         guard interval.isHittable else {
             XCTFail("The scan interval selector is not clickable.\n\(app.debugDescription)")
@@ -199,9 +241,8 @@ final class PortmanUITests: XCTestCase {
                       "Choosing a scan interval did not update the setting")
         interval.click()
         app.menuItems["2 seconds"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
-        search.click()
-        search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
-        search.typeText("mode")
+        XCTAssertEqual(interval.value as? String, "2 seconds")
+        window.buttons["main.sidebar.page.cleanup"].click()
         let cleanup = app.descendants(matching: .any)["portman.settings.cleanupMode"]
         guard cleanup.isHittable else {
             XCTFail("The cleanup mode selector is not clickable.\n\(app.debugDescription)")
@@ -211,9 +252,7 @@ final class PortmanUITests: XCTestCase {
         off.click()
         XCTAssertTrue(off.isSelected, "Choosing a cleanup mode did not update the setting")
         cleanup.buttons["Ask"].click()
-        search.click()
-        search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
-        search.typeText("idle")
+        XCTAssertTrue(cleanup.buttons["Ask"].isSelected)
         let idle = app.textFields["Idle hours"]
         XCTAssertTrue(idle.isHittable, "The idle-hours field is not editable")
         idle.click()
@@ -223,48 +262,43 @@ final class PortmanUITests: XCTestCase {
         idle.click()
         app.typeKey("a", modifierFlags: .command)
         app.typeText("99\n")
-        XCTAssertTrue(app.staticTexts["Enter a whole number from 1 to 72."].exists)
-        servers.click()
-        settings.click()
-        XCTAssertEqual(search.value as? String, "idle", "Settings search did not survive the tab switch")
-        guard idle.waitForExistence(timeout: 5) else {
-            XCTFail("The saved idle-hours field is missing after returning to Settings")
-            return
-        }
         XCTAssertEqual(Double((idle.value as? String) ?? ""), 99,
                        "Invalid input must stay visible until the user corrects it")
-        XCTAssertTrue(app.staticTexts["Enter a whole number from 1 to 72."].exists)
+        ports.click()
+        window.buttons["main.sidebar.page.cleanup"].click()
+        XCTAssertTrue(idle.waitForExistence(timeout: 5))
+        XCTAssertEqual(Double((idle.value as? String) ?? ""), 6, "Invalid input must never replace the saved value")
         idle.click()
         app.typeKey("a", modifierFlags: .command)
         app.typeText("4\n")
 
-        forward.click()
-        XCTAssertTrue(app.textFields["Remote port to add"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Forward 1 selected"].exists,
-                      "Leaving Forward kept a pending port selection")
-
+        window.buttons[XCUIIdentifierCloseWindow].click()
+        app.menuBars.statusItems["portman.statusItem"].click()
+        XCTAssertTrue(servers.waitForExistence(timeout: 5))
         servers.click()
         XCTAssertTrue(forward.waitForExistence(timeout: 5))
     }
 
     @MainActor
-    func testSelectedPageSurvivesReopeningPortman() {
+    func testSelectedPageSurvivesReopeningPortman() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "--open", "portman"]
         app.launch()
         defer { app.terminate() }
 
+        try openServers(app)
         let forward = app.buttons["portman.page.Forward"]
         XCTAssertTrue(forward.waitForExistence(timeout: 20))
         forward.click()
-        XCTAssertTrue(app.textFields["SSH alias or username at IP address"].waitForExistence(timeout: 5))
+        let add = app.buttons["Add a server"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
 
         let statusItem = app.menuBars.statusItems["portman.statusItem"]
         XCTAssertTrue(statusItem.waitForExistence(timeout: 5))
         statusItem.click()
-        XCTAssertFalse(app.textFields["SSH alias or username at IP address"].exists)
+        XCTAssertTrue(add.waitForNonExistence(timeout: 5))
         statusItem.click()
-        XCTAssertTrue(app.textFields["SSH alias or username at IP address"].waitForExistence(timeout: 20),
+        XCTAssertTrue(add.waitForExistence(timeout: 20),
                       "Portman returned to Servers after reopening its panel")
         attach(app.screenshot(), named: "Portman Forward after reopening")
         app.buttons["portman.page.Servers"].click()

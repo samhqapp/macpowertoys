@@ -271,8 +271,7 @@ struct MacTweaksWindowView: View {
 
     private var sidebar: some View {
         SamLinearSidebar {
-            SamLinearSearchField("Search tweaks", text: $search)
-                .accessibilityIdentifier("mac-tweaks.search")
+            SamLinearSearchField("Search tweaks", text: $search, accessibilityIdentifier: "mac-tweaks.search")
         } navigation: {
             SamLinearNavCaption("Everyday")
             sidebarGroup("Everyday")

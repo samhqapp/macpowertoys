@@ -9,7 +9,8 @@ final class ToolGlyphTests: XCTestCase {
         let tools = ToolRegistry.builtInTools
         XCTAssertEqual(tools.count, 10)
         XCTAssertEqual(Set(tools.map(\.icon)).count, tools.count)
-        XCTAssertEqual(Set(tools.map(\.id)), Set(ToolGlyph.allCases.map(\.rawValue)))
+        // Open With is a tray tab only.
+        XCTAssertEqual(Set(tools.map(\.id)).union(["open-with"]), Set(ToolGlyph.allCases.map(\.rawValue)))
         for tool in tools {
             let glyph = try XCTUnwrap(ToolGlyph(rawValue: tool.id))
             XCTAssertEqual(tool.icon, glyph.symbol)

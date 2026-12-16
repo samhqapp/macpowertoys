@@ -47,9 +47,11 @@ final class MacTweaksUITests: XCTestCase {
         search.click()
         app.typeKey("a", modifierFlags: .command)
         search.typeText("repeat accents")
-        let defaultChoice = element(in: window, identifier: "mac-tweaks.choice.ApplePressAndHoldEnabled.-1")
-        let onChoice = element(in: window, identifier: "mac-tweaks.choice.ApplePressAndHoldEnabled.0")
+        let choices = element(in: window, identifier: "mac-tweaks.choice.ApplePressAndHoldEnabled")
+        let defaultChoice = choices.buttons["Default (Off)"]
+        let onChoice = choices.buttons["On"]
         XCTAssertTrue(defaultChoice.waitForExistence(timeout: 5))
+        XCTAssertTrue(onChoice.exists)
         XCTAssertGreaterThan(defaultChoice.frame.width, onChoice.frame.width * 2)
         attach(window.screenshot(), named: "Mac Tweaks Segmented Control")
 
