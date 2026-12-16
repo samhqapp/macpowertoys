@@ -333,7 +333,7 @@ struct StageManagerTool: Tool {
     let id = "stage-manager"
     let name = "Window Control"
     let summary = "Per-monitor window strips, sets, and shortcuts"
-    let description = "Run a Stage Manager-style window strip on selected monitors, with window sets and shortcuts."
+    let description = "Use window strips, sets, and shortcuts on selected monitors."
     let icon = ToolGlyph.stageManager.symbol
     let logoAsset = "StageManagerLogo"
     let category = ToolCategory.system
