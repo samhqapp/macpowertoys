@@ -59,6 +59,7 @@ final class LauncherGridTests: XCTestCase {
         }, size: CGSize(width: Self.paneWidth - 2 * SamLinearMetrics.gutter, height: SamLinearMetrics.toolRow))
         defer { host.window?.close() }
         host.window?.orderBack(nil)
+        NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
         RunLoop.current.run(until: Date().addingTimeInterval(0.1))
         XCTAssertEqual(try XCTUnwrap(Self.element(in: host, label: "Open Color Picker")).accessibilityPerformPress?(), true)
         XCTAssertEqual(opened, 1)
