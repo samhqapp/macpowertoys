@@ -5,12 +5,17 @@ final class PortmanUITests: XCTestCase {
     private func openServers(_ app: XCUIApplication) throws {
         let servers = app.buttons["portman.page.Servers"]
         if !servers.waitForExistence(timeout: 5) {
-            // Starting a listener can dismiss the transient panel during launch.
+            // A transient panel can close when the test runner hands focus to the app.
             let icon = app.menuBars.statusItems["portman.statusItem"]
             XCTAssertTrue(icon.waitForExistence(timeout: 10))
-            icon.click()
+            app.activate()
+            if !servers.waitForExistence(timeout: 2) {
+                icon.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+            }
         }
-        try XCTUnwrap(servers.waitForExistence(timeout: 10) ? servers : nil, app.debugDescription).click()
+        let visible = servers.waitForExistence(timeout: 5)
+        if !visible { attach(app.screenshot(), named: "Portman missing panel") }
+        try XCTUnwrap(visible ? servers : nil, app.debugDescription).click()
         XCTAssertFalse(app.windows["MacPowerToys"].exists)
     }
 
@@ -275,12 +280,13 @@ final class PortmanUITests: XCTestCase {
     }
 
     @MainActor
-    func testSelectedPageSurvivesReopeningPortman() {
+    func testSelectedPageSurvivesReopeningPortman() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "--open", "portman"]
         app.launch()
         defer { app.terminate() }
 
+        try openServers(app)
         let forward = app.buttons["portman.page.Forward"]
         XCTAssertTrue(forward.waitForExistence(timeout: 20))
         forward.click()
