@@ -81,6 +81,13 @@ jobs:
         env:
           SAMUI_REVIEW_OUT: ${{ runner.temp }}/sam-ui-review
         run: |
+          # SwiftUI includes button proxies in the key loop only with keyboard navigation on.
+          if previous=$(defaults read -g AppleKeyboardUIMode 2>/dev/null); then
+            trap 'defaults write -g AppleKeyboardUIMode -int "$previous"' EXIT
+          else
+            trap 'defaults delete -g AppleKeyboardUIMode' EXIT
+          fi
+          defaults write -g AppleKeyboardUIMode -int 3
           swift test --package-path "$RUNNER_TEMP/sam-ui" --jobs 2
           swift build --package-path "$RUNNER_TEMP/sam-ui" --product SamUIShowcase --jobs 2
       - name: Capture the component showcase in the hosted Mac
