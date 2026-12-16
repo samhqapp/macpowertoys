@@ -9,8 +9,7 @@ if [[ "$GITHUB_JOB" != sam-ui ]]; then
   : "${TELEMETRY_DEPLOY_KEY:?Set the read-only TELEMETRY_DEPLOY_KEY Actions secret}"
 fi
 
-curl -fsSL https://api.github.com/meta | jq -er '.ssh_keys[] | "github.com " + .' > "$RUNNER_TEMP/known_hosts"
-export GIT_SSH_COMMAND='ssh -F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts"'
+export GIT_SSH_COMMAND='ssh -F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$GITHUB_WORKSPACE/.github/known_hosts"'
 agent=$(ssh-agent -s)
 eval "$agent" >/dev/null
 trap 'ssh-agent -k >/dev/null' EXIT
