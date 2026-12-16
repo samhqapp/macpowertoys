@@ -1,5 +1,7 @@
 import AppKit
 import Darwin
+import IOKit
+import os
 import ObjectiveC
 import SamUI
 import Observation
@@ -12,7 +14,31 @@ import XCTest
 final class FanControlTests: XCTestCase {
     func testSMCKeepsKeyInfoSoEachReadIsOneCall() throws {
         // The fan tick reads about 140 keys every second; asking the SMC for each key's info every time doubled the calls.
-        let smc = try XCTUnwrap(SMCSession(), "no AppleSMC on this Mac")
+        let cache = SMCSession.KeyCache(initialState: [:])
+        var commands: [UInt8] = []
+        func respond(_ request: SMCSession.SMCRequest) -> SMCSession.SMCRequest? {
+            commands.append(request.command)
+            XCTAssertEqual(request.key, 0x234B4559) // #KEY
+            var response = SMCSession.SMCRequest()
+            if request.command == 9 {
+                response.keyInfo = .init(dataSize: 4, dataType: 0x75693332) // ui32
+            } else {
+                XCTAssertEqual(request.keyInfo.dataSize, 4)
+                XCTAssertEqual(request.keyInfo.dataType, 0x75693332)
+                response.bytes.3 = UInt8(commands.count)
+            }
+            return response
+        }
+        XCTAssertEqual(SMCSession.read("#KEY", cache: cache, call: respond)?.bytes, [0, 0, 0, 2])
+        XCTAssertEqual(SMCSession.read("#KEY", cache: cache, call: respond)?.bytes, [0, 0, 0, 3])
+        XCTAssertEqual(commands, [9, 5, 5], "Cache metadata only and fetch a fresh value on every read")
+        XCTAssertEqual(cache.withLock { $0.count }, 1)
+
+        // Hosted Macs may expose no AppleSMC. A present service must still open and answer both reads.
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSMC"))
+        guard service != 0 else { return }
+        IOObjectRelease(service)
+        let smc = try XCTUnwrap(SMCSession(), "AppleSMC failed to open")
         XCTAssertNotNil(smc.read("#KEY"))
         let cached = SMCSession.cachedKeyCount
         XCTAssertGreaterThan(cached, 0)
@@ -69,7 +95,7 @@ final class FanControlTests: XCTestCase {
         let service = FanControlService(readSnapshot: {
             FanSnapshot(fans: [FanReading(index: 0, actualRPM: 2400, maximumRPM: 5000, mode: "auto")],
                         profile: "auto", canControl: true)
-        }, applyPreset: { preset, completion in applied.withLock { $0.append(preset) }; completion(nil) })
+        }, applyPreset: { preset, completion in applied.withLock { $0.append(preset) }; completion(nil) }, helper: helper)
         service.start(owner: "fan-without-nettoys")
         defer { service.stop(owner: "fan-without-nettoys") }
         await service.refresh()
@@ -157,11 +183,13 @@ final class FanControlTests: XCTestCase {
 
     @MainActor
     func testPendingManualCommandIsQueuedBeforeExitAuto() async throws {
+        let helper = FanHelperService(refreshOnInit: false) { _ in .ready }
+        await helper.refresh()
         let requests = Mutex<[(FanPreset, @Sendable (String?) -> Void)]>([])
         let service = FanControlService(readSnapshot: {
             FanSnapshot(fans: [FanReading(index: 0, actualRPM: 3000, maximumRPM: 5000, mode: "auto")],
                         profile: "auto", canControl: true)
-        }, applyPreset: { preset, completion in requests.withLock { $0.append((preset, completion)) } })
+        }, applyPreset: { preset, completion in requests.withLock { $0.append((preset, completion)) } }, helper: helper)
         service.start(owner: "pending-exit-test")
         defer { service.stop(owner: "pending-exit-test") }
         await service.refresh()
@@ -174,6 +202,7 @@ final class FanControlTests: XCTestCase {
         }
         let queued = requests.withLock { $0 }
         XCTAssertEqual(queued.map { $0.0 }, [.max, .auto])
+        guard queued.count == 2 else { return }
         queued[0].1(nil)
         queued[1].1(nil)
         try await exit.value
@@ -182,6 +211,8 @@ final class FanControlTests: XCTestCase {
 
     @MainActor
     func testExitRestorationWaitsAndRetainsControlAfterFailure() async throws {
+        let helper = FanHelperService(refreshOnInit: false) { _ in .ready }
+        await helper.refresh()
         let writes = FanExitWrites()
         let service = FanControlService(readSnapshot: {
             FanSnapshot(fans: [FanReading(index: 0, actualRPM: 3000, maximumRPM: 5000, mode: "auto")],
@@ -191,7 +222,7 @@ final class FanControlTests: XCTestCase {
                 do { try await writes.apply(preset); completion(nil) }
                 catch { completion(error.localizedDescription) }
             }
-        })
+        }, helper: helper)
         service.start(owner: "exit-test")
         defer { service.stop(owner: "exit-test") }
         await service.refresh()
@@ -430,9 +461,10 @@ final class FanControlTests: XCTestCase {
         for _ in 0..<600 { _ = hold.next(celsius: 95) }
         XCTAssertEqual(hold.speed, 1, accuracy: 1e-9)
         XCTAssertLessThanOrEqual(hold.integral, 1, "Learning stops at full speed")
-        var falls = 0
-        while hold.next(celsius: 60) > 0.5 { falls += 1 }
-        XCTAssertLessThan(falls, 40, "No wound-up integral keeps the fans high after the heat drops")
+        for tick in 1...50 {
+            XCTAssertEqual(hold.next(celsius: 60), 1 - Double(tick) * 0.01, accuracy: 1e-9,
+                           "Cooling must start immediately and fall one percentage point per tick")
+        }
         var cool = FanHold(target: 70)
         for _ in 0..<600 { _ = cool.next(celsius: 50) }
         XCTAssertEqual(cool.speed, 0, accuracy: 1e-9)
@@ -565,7 +597,7 @@ final class FanControlTests: XCTestCase {
         var average = FanInput()
         average.update(FanTemperatures(cpu: 50, gpu: nil, hottest: 50))
         average.update(FanTemperatures(cpu: 70, gpu: nil, hottest: 70))
-        XCTAssertEqual(average.cpu ?? 0, 50 + 20 * (1 - exp(-1.0 / 20)), accuracy: 1e-9, "A 20 s average at the 1 s tick")
+        XCTAssertEqual(average.cpu ?? 0, 50 + 20 * (1 - exp(-1.0 / 30)), accuracy: 1e-9, "A 30 s average at the 1 s tick")
     }
 
     func testFullSpeedIsLoggedOnlyWhenItLasts() {

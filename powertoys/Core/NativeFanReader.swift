@@ -216,24 +216,24 @@ nonisolated final class FanManualLease: @unchecked Sendable {
 // Adapted from smctl's MIT-licensed SMCCore at ca68174f8cdafc53778908c67d77117cb754e9ef.
 /// One open AppleSMC connection. Reads work for any user; writes succeed only as root (the helper).
 nonisolated final class SMCSession: FanKeyStore {
-    private typealias Bytes20 = (
+    typealias Bytes20 = (
         UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8,
         UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8
     )
-    private typealias Bytes32 = (
+    typealias Bytes32 = (
         UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8,
         UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8,
         UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8,
         UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8
     )
 
-    private struct KeyInfo {
+    struct KeyInfo {
         var dataSize: UInt32 = 0
         var dataType: UInt32 = 0
         var dataAttributes: UInt8 = 0
     }
 
-    private struct SMCRequest {
+    struct SMCRequest {
         var key: UInt32 = 0
         var version: (UInt8, UInt8, UInt8, UInt8) = (0, 0, 0, 0)
         var powerLimits: Bytes20 = (
@@ -259,14 +259,15 @@ nonisolated final class SMCSession: FanKeyStore {
         let bytes: [UInt8]
     }
 
-    private struct ReadableKey {
+    struct ReadableKey {
         let info: KeyInfo
         let type: String
     }
 
     /// A key's size and type are fixed in firmware, so each key's info call runs once per process.
     /// The fan tick reads about 140 temperature keys every second; without this every read was two SMC calls.
-    private static let readableKeys = OSAllocatedUnfairLock(initialState: [UInt32: ReadableKey]())
+    typealias KeyCache = OSAllocatedUnfairLock<[UInt32: ReadableKey]>
+    private static let readableKeys = KeyCache(initialState: [:])
     static var cachedKeyCount: Int { readableKeys.withLock { $0.count } }
 
     static var hasExpectedLayout: Bool { MemoryLayout<SMCRequest>.stride == 80 }
@@ -309,24 +310,28 @@ nonisolated final class SMCSession: FanKeyStore {
     }
 
     func read(_ key: String) -> Value? {
-        guard let code = Self.code(key), let readable = readableKey(code) else { return nil }
+        Self.read(key, cache: Self.readableKeys) { call($0).1 }
+    }
+
+    static func read(_ key: String, cache: KeyCache, call: (SMCRequest) -> SMCRequest?) -> Value? {
+        guard let code = code(key), let readable = readableKey(code, cache: cache, call: call) else { return nil }
         var valueRequest = SMCRequest()
         valueRequest.key = code
         valueRequest.keyInfo = readable.info
         valueRequest.command = 5
-        guard let response = call(valueRequest).1 else { return nil }
+        guard let response = call(valueRequest) else { return nil }
         let bytes = withUnsafeBytes(of: response.bytes) { Array($0.prefix(Int(readable.info.dataSize))) }
         return Value(type: readable.type, bytes: bytes)
     }
 
-    private func readableKey(_ code: UInt32) -> ReadableKey? {
-        if let cached = Self.readableKeys.withLock({ $0[code] }) { return cached }
+    private static func readableKey(_ code: UInt32, cache: KeyCache, call: (SMCRequest) -> SMCRequest?) -> ReadableKey? {
+        if let cached = cache.withLock({ $0[code] }) { return cached }
         var infoRequest = SMCRequest()
         infoRequest.key = code
         infoRequest.command = 9
-        guard let info = call(infoRequest).1?.keyInfo, (1...32).contains(info.dataSize) else { return nil }
+        guard let info = call(infoRequest)?.keyInfo, (1...32).contains(info.dataSize) else { return nil }
         let readable = ReadableKey(info: info, type: Self.typeName(info.dataType))
-        Self.readableKeys.withLock { $0[code] = readable }
+        cache.withLock { $0[code] = readable }
         return readable
     }
 
