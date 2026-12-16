@@ -95,7 +95,7 @@ final class TrayPopoverLayoutTests: XCTestCase {
         let source = try sourceFile("Views/MenuPanels")
 
         XCTAssertEqual(TrayPopoverLayout.width, SamLinearMetrics.panelWidth)
-        XCTAssertTrue(source.contains("SamLinearPanel(style: TrayPopoverLayout.style) {"))
+        XCTAssertTrue(source.contains("SamLinearPanel(style: TrayPopoverLayout.style, width: width) {"))
         XCTAssertTrue(source.contains("SamLinearPanelFooter"))
         XCTAssertTrue(source.contains("SamLinearIconTabs(tabs: menuTabs"))
         XCTAssertTrue(source.contains("SamLinearIconButton(systemImage: \"gearshape\""))

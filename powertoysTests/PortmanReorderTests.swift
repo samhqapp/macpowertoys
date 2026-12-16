@@ -169,15 +169,12 @@ final class PortmanReorderTests: XCTestCase {
     func testVoiceOverMoveActions() throws {
         let list = makeList()
         let host = show(list)
-        let (top, row, child) = layout
-        // SwiftUI builds its tree on demand: hit-test a point, then walk up to the element with the label.
+        // The movable container and its nested forwards have independent VoiceOver actions.
         func value(_ node: NSObject, _ name: String) -> Any? { node.responds(to: NSSelectorFromString(name)) ? node.value(forKey: name) : nil }
-        func element(at point: CGPoint, _ label: String) -> NSObject? {
-            let height = window.contentView?.bounds.height ?? 0
-            var node = host.accessibilityHitTest(window.convertPoint(toScreen: CGPoint(x: point.x, y: height - point.y))) as? NSObject
-            while let current = node {
-                if value(current, "accessibilityLabel") as? String == label { return current }
-                node = value(current, "accessibilityParent") as? NSObject
+        func element(_ node: NSObject, _ label: String) -> NSObject? {
+            if value(node, "accessibilityLabel") as? String == label { return node }
+            for child in value(node, "accessibilityChildren") as? [NSObject] ?? [] {
+                if let match = element(child, label) { return match }
             }
             return nil
         }
@@ -189,13 +186,13 @@ final class PortmanReorderTests: XCTestCase {
             let action = try XCTUnwrap(customActions(element).first { $0.name == name })
             if let handler = action.handler { XCTAssertTrue(handler()) } else { _ = (action.target as? NSObject)?.perform(action.selector, with: action) }
         }
-        let card = try XCTUnwrap(element(at: CGPoint(x: 120, y: top[1] + 4 + row / 2), "staging-eu"))
+        let card = try XCTUnwrap(element(host, "staging-eu"))
         XCTAssertEqual(actions(card), ["Move down", "Move up"])
-        let first = try XCTUnwrap(element(at: CGPoint(x: 160, y: top[0] + 4 + row + child / 2), "build-box"))
+        let first = try XCTUnwrap(element(host, "build-box"))
         XCTAssertEqual(actions(first), ["Move down"])
-        let forward = try XCTUnwrap(element(at: CGPoint(x: 160, y: top[1] + 4 + row + child / 2), "localhost:8000"))
+        let forward = try XCTUnwrap(element(card, "localhost:8000"))
         XCTAssertEqual(actions(forward), ["Move down"])
-        let lone = try XCTUnwrap(element(at: CGPoint(x: 160, y: top[2] + 4 + row + child / 2), "localhost:8888"))
+        let lone = try XCTUnwrap(element(host, "localhost:8888"))
         XCTAssertEqual(actions(lone), [], "a lone forward has nothing to move past")
         try perform("Move down", on: forward)
         try perform("Move up", on: card)

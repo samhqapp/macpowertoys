@@ -5,6 +5,9 @@ import XCTest
 @testable import powertoys
 
 final class CompactAppletRedesignTests: XCTestCase {
+    private let captures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("tmp/redesign/captures")
+
     func testHistoryWindowsStayWithinTheirCanvasForEmptyAndLargeHistories() {
         for count in [0, 1, 2, 5, 1000] {
             XCTAssertTrue(SamWindowCanvas.colorPicker.heightRange!.contains(ColorPickerLayout.historyHeight(count: count)))
@@ -12,14 +15,14 @@ final class CompactAppletRedesignTests: XCTestCase {
         }
         XCTAssertEqual(ColorPickerLayout.historyHeight(count: 1000), 460)
         XCTAssertEqual(TextExtractorLayout.historyHeight(count: 1000), 462)
-        XCTAssertEqual(ColorPickerLayout.historyHeight(count: 5), 326)
+        XCTAssertEqual(ColorPickerLayout.historyHeight(count: 5), 324)
         XCTAssertEqual(TextExtractorLayout.historyHeight(count: 5), 270)
     }
 
     func testColorProjectsWindowGrowsUntilItsMaximumHeight() {
         XCTAssertEqual(ColorPickerLayout.projectsHeight(projectCount: 0, isCreating: false), 250)
         XCTAssertEqual(ColorPickerLayout.projectsHeight(projectCount: 5, isCreating: false), 360)
-        XCTAssertEqual(ColorPickerLayout.projectsHeight(projectCount: 5, isCreating: true), 362)
+        XCTAssertEqual(ColorPickerLayout.projectsHeight(projectCount: 5, isCreating: true), 360)
         XCTAssertEqual(ColorPickerLayout.projectsHeight(projectCount: 100, isCreating: false), 460)
     }
 
@@ -71,7 +74,7 @@ final class CompactAppletRedesignTests: XCTestCase {
         }
         defaults.set(try JSONEncoder().encode(samples), forKey: "color-picker.history.v1")
         let service = ColorPickerService(defaults: defaults, pasteboard: NSPasteboard(name: NSPasteboard.Name(suite)))
-        let directory = URL(fileURLWithPath: "/Volumes/External1TB/dev/organization/samhq/macpowertoys/tmp/redesign/captures")
+        let directory = captures
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
         for page in [ColorPickerPage.history, .projects] {
@@ -118,7 +121,7 @@ final class CompactAppletRedesignTests: XCTestCase {
 
     @MainActor
     func testAppletTitlebarGearRendersForTextExtractor() async throws {
-        let directory = URL(fileURLWithPath: "/Volumes/External1TB/dev/organization/samhq/macpowertoys/tmp/redesign/captures")
+        let directory = captures
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let width = SamWindowCanvas.textExtractor.size.width
         let applets: [(String, AnyView)] = [

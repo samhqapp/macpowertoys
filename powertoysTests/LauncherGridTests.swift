@@ -31,12 +31,12 @@ final class LauncherGridTests: XCTestCase {
         let disabled: Set<String> = ["awake", "logs", "mac-tweaks"]
         let all = MainCatalog.preparedRows(tools, query: "", filter: .all, favorites: favorites, disabled: disabled)
         let tabs = MainCatalog.tabs(total: all.total, enabled: all.enabled, favorites: all.favorites)
-        XCTAssertEqual(tools.count, 9)
+        XCTAssertEqual(tools.count, 10)
         XCTAssertEqual(tabs.map(\.id), [.all, .enabled, .favorites])
         XCTAssertEqual(tabs.map(\.title), ["All", "Enabled", "Favorites"])
-        XCTAssertEqual(tabs.map(\.count), [9, 6, 2])
+        XCTAssertEqual(tabs.map(\.count), [10, 7, 2])
         let enabled = MainCatalog.preparedRows(tools, query: "", filter: .enabled, favorites: favorites, disabled: disabled)
-        XCTAssertEqual(enabled.visible.count, 6)
+        XCTAssertEqual(enabled.visible.count, 7)
         XCTAssertTrue(enabled.visible.allSatisfy { !disabled.contains($0.id) })
         let starred = MainCatalog.preparedRows(tools, query: "", filter: .favorites, favorites: favorites, disabled: disabled)
         XCTAssertEqual(Set(starred.visible.map(\.id)), favorites)
@@ -57,13 +57,15 @@ final class LauncherGridTests: XCTestCase {
         let host = Self.host(MainToolRowSample(tool: tool, favorite: Binding(get: { favorite }, set: { favorite = $0 })) {
             opened += 1
         }, size: CGSize(width: Self.paneWidth - 2 * SamLinearMetrics.gutter, height: SamLinearMetrics.toolRow))
+        defer { host.window?.close() }
+        host.window?.orderBack(nil)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
         XCTAssertEqual(try XCTUnwrap(Self.element(in: host, label: "Open Color Picker")).accessibilityPerformPress?(), true)
         XCTAssertEqual(opened, 1)
         // The row reads name, state, summary, and shortcut; its star is a "Favorite" toggle inside it.
         let row = try XCTUnwrap(Self.element(in: host) { $0.hasPrefix("\(tool.name), ") && $0.contains(tool.summary) })
         XCTAssertEqual(try XCTUnwrap(Self.element(in: row, label: "Favorite")).accessibilityPerformPress?(), true)
         XCTAssertTrue(favorite)
-        host.window?.close()
     }
 
     func testCatalogTabsEndOnTheContentInsetAndNeverMove() throws {

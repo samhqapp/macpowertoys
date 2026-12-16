@@ -138,7 +138,8 @@ final class AppDelegateTests: XCTestCase {
         XCTAssertFalse(routing.contains(".onOpenURL"),
                        "Mounted window content must not register another activating URL receiver.")
         XCTAssertFalse(delegate.contains("requiresManualURLRouting"))
-        XCTAssertTrue(delegate.contains("for url in urls {\n            MacPowerToysApp.handleIncomingURL(url)\n        }"))
+        XCTAssertTrue(delegate.contains("for url in urls {"))
+        XCTAssertTrue(delegate.contains("guard scheme == \"http\" || scheme == \"https\" || scheme == \"mailto\" || localHTML else {\n                MacPowerToysApp.handleIncomingURL(url)\n                continue"))
     }
 
     func testStatusItemMenuOpenSymbol() {
