@@ -324,6 +324,8 @@ final class FanControlService {
     @ObservationIgnored private var lastDisplayPublication: ContinuousClock.Instant?
     @ObservationIgnored private var displayRevision = 0
     @ObservationIgnored private let readSnapshot: @Sendable () -> FanSnapshot?
+    private let injectedHelper: FanHelperService?
+    private var helper: FanHelperService { injectedHelper ?? .shared }
     @ObservationIgnored private let readTemperature: @Sendable () -> FanTemperatures?
     @ObservationIgnored private let applyPreset: @Sendable (FanPreset, @escaping @Sendable (String?) -> Void) -> Void
     private var owners = Set<String>()
@@ -394,7 +396,6 @@ final class FanControlService {
     func fixControl() async {
         controlLost = nil
         errorMessage = nil
-        let helper = FanHelperService.shared
         await helper.refresh(recheck: true)
         if helper.canInstall || helper.status == .notResponding, let message = await helper.install() {
             errorMessage = message
@@ -426,8 +427,8 @@ final class FanControlService {
             selectedPreset = saved
             hasPendingManualCommand = true
         }
-        await FanHelperService.shared.refresh()
-        guard FanHelperService.shared.isEnabled else {
+        await helper.refresh()
+        guard helper.isEnabled else {
             hasPendingManualCommand = false
             await refresh()
             LogManager.shared.warning("Fan: saved \(saved.rawValue) not applied; the fan helper is not ready.", source: "Fan")
@@ -465,7 +466,7 @@ final class FanControlService {
         start(owner: owner)
         defer { stop(owner: owner) }
         await refresh()
-        guard FanHelperService.shared.isEnabled else {
+        guard helper.isEnabled else {
             LogManager.shared.warning("Fan link \(preset.rawValue) skipped: the fan helper is not installed or is outdated.",
                                       source: "Fan")
             return
@@ -483,7 +484,8 @@ final class FanControlService {
     init(readSnapshot: @escaping @Sendable () -> FanSnapshot?,
          readTemperature: @escaping @Sendable () -> FanTemperatures? = { nil },
          applyPreset: @escaping @Sendable (FanPreset, @escaping @Sendable (String?) -> Void) -> Void = FanCommand.apply,
-         hasNoFans: Bool = false, fanRanges: [ClosedRange<Double>] = []) {
+         hasNoFans: Bool = false, fanRanges: [ClosedRange<Double>] = [], helper: FanHelperService? = nil) {
+        self.injectedHelper = helper
         self.readSnapshot = readSnapshot
         self.readTemperature = readTemperature
         self.applyPreset = applyPreset
@@ -500,10 +502,10 @@ final class FanControlService {
     var canControl: Bool { snapshot?.canControl == true }
     var canRestoreAutomatic: Bool {
         (ownsManualControl || hasPendingManualCommand || snapshot?.hasExternalManualControl == true)
-            && FanHelperService.shared.isEnabled
+            && helper.isEnabled
     }
-    var canInstallHelper: Bool { FanHelperService.shared.canInstall }
-    var isUnsupportedBuild: Bool { FanHelperService.shared.status == .unsupported }
+    var canInstallHelper: Bool { helper.canInstall }
+    var isUnsupportedBuild: Bool { helper.status == .unsupported }
 
     /// Tries the last chosen mode again. It asks for the password only when the helper is missing or older. While the
     /// fans are read only, it checks the helper and the fans again instead, since a selection would do nothing.
@@ -515,7 +517,7 @@ final class FanControlService {
             return select(preset)
         }
         Task {
-            await FanHelperService.shared.refresh()
+            await helper.refresh()
             await refresh()
         }
     }
@@ -582,7 +584,6 @@ final class FanControlService {
         guard readsFans else { return }
         if let result {
             // A helper that is missing or older still allows a choice: the first write installs it.
-            let helper = FanHelperService.shared
             let nativeControl = (helper.isEnabled || helper.canInstall || helper.status == .notResponding)
                 && !result.fans.isEmpty
                 && (!result.hasExternalManualControl || ownsManualControl)
@@ -598,7 +599,7 @@ final class FanControlService {
     /// The heat alert's "Switch fans to Max": Max without saving it, so `endBoost` and the next launch go back to the
     /// saved mode. Returns false when the fans cannot change now.
     func startBoost() -> Bool {
-        guard boostReturn == nil, !hasNoFans, !isRestoringOnExit, FanHelperService.shared.isEnabled,
+        guard boostReturn == nil, !hasNoFans, !isRestoringOnExit, helper.isEnabled,
               Self.savedPreset != .max else { return false }
         boostReturn = Self.savedPreset
         send(.max)
@@ -623,7 +624,6 @@ final class FanControlService {
                                               canRestoreAutomatic: canRestoreAutomatic, isChanging: isChanging) else { return }
         lastRequested = preset
         if !AppRuntime.isRunningTests { UserDefaults.standard.set(preset.rawValue, forKey: Self.savedPresetKey) }
-        let helper = FanHelperService.shared
         guard !helper.isEnabled else { send(preset); return }
         // Auto while macOS already runs the fans needs no helper, so it never asks for a password.
         guard preset != .auto || snapshot?.hasExternalManualControl == true else { return }
