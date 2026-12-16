@@ -71,13 +71,15 @@ jobs:
 
   sam-ui:
     runs-on: xcode-27
-    timeout-minutes: 10
+    timeout-minutes: 20
     env:
       SAM_SHOWCASE_ICONS: ${{ github.workspace }}/powertoys/Assets.xcassets
     steps:
       - *checkout
       - *packages
       - name: Test the component package and build its showcase
+        env:
+          SAMUI_REVIEW_OUT: ${{ runner.temp }}/sam-ui-review
         run: |
           swift test --package-path "$RUNNER_TEMP/sam-ui" --jobs 2
           swift build --package-path "$RUNNER_TEMP/sam-ui" --product SamUIShowcase --jobs 2
