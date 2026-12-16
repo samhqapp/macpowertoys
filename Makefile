@@ -45,7 +45,7 @@ PRO_SOURCES := $(abspath $(PRO_ROOT)/Sources/MacPowerToysPro)
 PRO_AGENT := $(abspath $(PRO_ROOT)/Agent)
 PRO ?= $(if $(wildcard $(PRO_SOURCES)),1,0)
 PRO_COMMIT := $(if $(filter 1,$(PRO)),$(shell git -C "$(PRO_ROOT)" rev-parse HEAD))
-XCODEBUILD += MPT_PRO_SOURCE_COMMIT=$(PRO_COMMIT)
+XCODEBUILD += MPT_PRO_SOURCE_COMMIT=$(PRO_COMMIT) $(SCM_FLAGS)
 
 # make install never drops Pro by accident: a checkout with no Pro beside it (an Orca worktree, a tmp clone) must say PRO=0.
 pro-guard:
