@@ -23,12 +23,13 @@ final class PortmanUITests: XCTestCase {
         let item = app.menuItems[name]
         XCTAssertTrue(item.waitForExistence(timeout: 5))
         item.click()
-        row.rightClick()
-        if sort.exists { sort.hover() }
-        XCTAssertTrue(item.waitForExistence(timeout: 5))
-        XCTAssertTrue(item.isSelected || (item.value as? Int) == 1, "Expected a checkmark beside \(name)")
-        app.typeKey(.escape, modifierFlags: [])
-        if sort.exists { app.typeKey(.escape, modifierFlags: []) }
+        // Native menu checkmarks are not exposed as selected rows by XCTest.
+        let saved = NSPredicate { _, _ in
+            UserDefaults(suiteName: "com.surajmandal.macpowertoys")?.string(forKey: "portman.serverSort") == name.lowercased()
+        }
+        let changed = XCTNSPredicateExpectation(predicate: saved, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed, "Expected sort by \(name)")
+        XCTAssertTrue(row.isHittable)
     }
 
     @MainActor
