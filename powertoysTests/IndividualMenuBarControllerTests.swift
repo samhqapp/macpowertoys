@@ -35,7 +35,8 @@ final class IndividualMenuBarControllerTests: XCTestCase {
             "awake",
             "color-picker",
             "text-extractor",
-            "input-devices"
+            "input-devices",
+            "stage-manager"
         ])
         XCTAssertEqual(Set(tools.map(\.preferenceKey)).count, tools.count)
         XCTAssertEqual(Set(tools.map(\.autosaveName)).count, tools.count)
@@ -44,13 +45,15 @@ final class IndividualMenuBarControllerTests: XCTestCase {
             "MacPowerToys.awake",
             "MacPowerToys.color-picker",
             "MacPowerToys.text-extractor",
-            "MacPowerToys.input-devices"
+            "MacPowerToys.input-devices",
+            "MacPowerToys.stage-manager"
         ])
         XCTAssertEqual(tools.map { IndividualMenuBarController.clickResult(for: $0, secondary: false) }, [
             .togglePanel,
             .execute(.awakeToggle),
             .execute(.colorPickerPick),
             .execute(.textExtractorCapture),
+            .togglePanel,
             .togglePanel
         ])
         XCTAssertEqual(tools.map { IndividualMenuBarController.clickResult(for: $0, secondary: true) }, [
@@ -58,6 +61,7 @@ final class IndividualMenuBarControllerTests: XCTestCase {
             .togglePanel,
             .togglePanel,
             .togglePanel,
+            .appMenu,
             .appMenu
         ])
     }

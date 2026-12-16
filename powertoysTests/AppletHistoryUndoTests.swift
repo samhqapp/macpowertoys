@@ -46,7 +46,9 @@ final class AppletHistoryUndoTests: XCTestCase {
         let suite = "audit-applets-r11.undo.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
-        let project = ColorProject(name: "Fixture")
+        let workspace = CPWorkspace(name: "Test")
+        defaults.set(try JSONEncoder().encode([workspace]), forKey: "color-picker.workspaces.v1")
+        let project = ColorProject(name: "Fixture", workspaceID: workspace.id)
         let samples = (0..<3).map { ColorSample(red: Double($0) / 2, green: 0.2, blue: 0.5, alpha: 1, projectID: project.id) }
         defaults.set(try JSONEncoder().encode(samples), forKey: "color-picker.history.v1")
         defaults.set(try JSONEncoder().encode([project]), forKey: "color-picker.projects.v1")

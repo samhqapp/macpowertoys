@@ -103,7 +103,10 @@ final class BackgroundToolWindowTests: XCTestCase {
         let window = try XCTUnwrap(MacPowerToysApp.makeBackgroundWindow(id: "main"))
         defer { window.close() }
 
-        XCTAssertEqual(window.frame.origin, WindowStateManager.clamped(saved, to: visible).origin)
+        let clamped = WindowStateManager.clamped(saved, to: visible)
+        XCTAssertEqual(window.frame.minX, clamped.minX)
+        XCTAssertEqual(window.frame.maxY, clamped.maxY)
+        XCTAssertEqual(window.frame.size, size)
         XCTAssertNotNil(window.contentViewController)
     }
 
