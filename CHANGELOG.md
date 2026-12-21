@@ -93,9 +93,9 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 ### Removed
 
-- Removed the Partition Manager, System Cleaner, and NetToys tools: their
+- Removed the Partition Manager, System Care, and NetToys tools: their
   windows, pages, menu bar content, routes, and Raycast commands. They continue
-  as Sam's Partition Manager, Sam's System Cleaner, and Sam's NetToys. An old
+  as Sam's Partition Manager, Sam's System Care, and Sam's NetToys. An old
   link to one of them ends as an unknown tool route. The NetToys package
   dependency is removed. The fan helper stays for Fan control.
 - Removed the Task Manager tool: its window, pages, menu bar panel and metric
@@ -162,7 +162,7 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 - Redesigned every window, page, and popup on the shared OnePlusUI package:
   fixed dark canvases, one accent color, and native controls.
-- Renamed System Monitor to Task Manager.
+- Renamed Live Graphs to Task Manager.
 - NetToys and OnePlusUI now live in their own repositories and are used by
   exact version.
 - Mac Tweaks uses one column of settings in a smaller window, like System
@@ -210,9 +210,9 @@ Notable changes are documented here. The project follows semantic versioning aft
   horizontal scrolling, speed, wheel smoothing, and available hardware details.
 - Added System Care with storage drill-down, reviewed cleanup to Trash, app
   removal, history, and guided Mole installation and maintenance.
-- Added System Monitor with CPU, memory, GPU, disk, network, battery, thermal,
+- Added Live Graphs with CPU, memory, GPU, disk, network, battery, thermal,
   and load data.
-- Added independent System Monitor menu items with saved order, icons, styles,
+- Added independent Live Graphs menu items with saved order, icons, styles,
   update intervals, and metric formats.
 - Added NetToys with IP Scanner, SSH Anchor, Network History, and Wi-Fi
   Priority.
@@ -224,7 +224,7 @@ Notable changes are documented here. The project follows semantic versioning aft
   saved-network failover without storing passwords.
 - Added None, Combined, and Separate menu-bar placement for Cloud Sync, Awake,
   Color Picker, Text Extractor, and Input Devices.
-- Added Raycast launchers for Input Devices, System Care, System Monitor, and
+- Added Raycast launchers for Input Devices, System Care, Live Graphs, and
   NetToys.
 
 ### Changed
@@ -253,7 +253,7 @@ Notable changes are documented here. The project follows semantic versioning aft
 ### Fixed
 
 - Made NetToys request Location access only from its explicit permission
-  action, and made switching between NetToys and System Monitor responsive.
+  action, and made switching between NetToys and Live Graphs responsive.
 - Fixed Text Extractor region capture on multiple displays, blank selections,
   cancellation, permission recovery, clipboard content, and completion cues.
 - Matched native titlebar chrome, traffic-light alignment, focus behavior, and
@@ -274,9 +274,9 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 - Prewarmed Text Extractor recognition, reduced selection-overlay latency, and
   avoided screenshot data on the clipboard.
-- Deferred and cancelled heavyweight NetToys and System Monitor content when
+- Deferred and cancelled heavyweight NetToys and Live Graphs content when
   their windows are not active.
-- Changed System Monitor to one scheduler with safe update intervals for each
+- Changed Live Graphs to one scheduler with safe update intervals for each
   metric. Detailed sampling runs only while its window is open.
 - Stopped unused Cloud Sync daemons, polls, tasks, and volume observers when no
   active transfer, continuous job, launch setting, or window needs them.
