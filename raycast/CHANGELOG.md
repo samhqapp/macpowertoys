@@ -7,7 +7,7 @@
 - Every command shows its tool's own logo; RSync UI has its dark theme logo.
 - Color Picker now starts picking and Text Extractor starts a region capture,
   with no window. Ruler opens only the ruler.
-- Removed the Partition Manager, System Cleaner, and NetToys launchers. These
+- Removed the Partition Manager, System Care, and NetToys launchers. These
   tools are separate apps now.
 - Reduced Root Search to MacPowerToys and built-in app launchers only.
 - Removed separate tool-action commands.
