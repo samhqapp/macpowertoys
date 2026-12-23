@@ -1,6 +1,7 @@
 import XCTest
 @testable import powertoys
 
+@MainActor
 final class CompanionTests: XCTestCase {
     func testMacPowerToysShowsEveryToolItHoldsAndASeparateAppShowsOnlyItsOwn() {
         for id in ["awake", "portman"] { XCTAssertTrue(Companion.shows(id, companion: nil)) }
@@ -9,21 +10,37 @@ final class CompanionTests: XCTestCase {
         XCTAssertFalse(Companion.isActive)
     }
 
-    func testFirstStartCopiesTheToolsSettingsOnceButNotTheAppsOwnKeys() throws {
+    func testFirstStartCopiesOnlyTheToolsOwnSettingsAndFilesOnce() throws {
         let host = "com.surajmandal.powertoysTests.companion-host", app = "com.surajmandal.powertoysTests.companion"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: app))
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("companion-\(UUID().uuidString)")
+        let hostFolder = root.appendingPathComponent("host"), folder = root.appendingPathComponent("app")
+        for url in [hostFolder, folder] { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
         defer {
             defaults.removePersistentDomain(forName: host)
             defaults.removePersistentDomain(forName: app)
+            try? FileManager.default.removeItem(at: root)
         }
-        defaults.setPersistentDomain(["portman.hosts": "saved", "main.page": "settings", "shortcut.main-panel": "x"], forName: host)
-        Companion.copyHostSettings(from: host, into: defaults)
-        XCTAssertEqual(defaults.string(forKey: "portman.hosts"), "saved")
-        XCTAssertNil(defaults.string(forKey: "main.page"))
-        XCTAssertNil(defaults.string(forKey: "shortcut.main-panel"))
+        defaults.setPersistentDomain(["cableTester.driveTestGB": 4, "app.appearance": "light", "portman.hosts": "private",
+                                      "camera-control.script": "private", "main.page": "settings"], forName: host)
+        for name in ["cable-history.json", "notes.json"] { try Data("old".utf8).write(to: hostFolder.appendingPathComponent(name)) }
+
+        func copy() { Companion.copyHostSettings(tool: "cable-tester", from: host, into: defaults, hostFolder: hostFolder, folder: folder) }
+        copy()
+        XCTAssertEqual(defaults.integer(forKey: "cableTester.driveTestGB"), 4)
+        XCTAssertEqual(defaults.string(forKey: "app.appearance"), "light")
+        for key in ["portman.hosts", "camera-control.script", "main.page"] { XCTAssertNil(defaults.object(forKey: key), key) }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["cable-history.json"])
+
         // A later start keeps what the user changed in the separate app.
-        defaults.set("changed", forKey: "portman.hosts")
-        Companion.copyHostSettings(from: host, into: defaults)
-        XCTAssertEqual(defaults.string(forKey: "portman.hosts"), "changed")
+        defaults.set(1, forKey: "cableTester.driveTestGB")
+        copy()
+        XCTAssertEqual(defaults.integer(forKey: "cableTester.driveTestGB"), 1)
+    }
+
+    func testASeparateAppsOwnLinksReachItsTool() throws {
+        XCTAssertFalse(DeepLinkHandler.isSupportedScheme("macpowertoys.agent-control"))
+        XCTAssertTrue(DeepLinkHandler.isSupportedScheme("macpowertoys.agent-control", companion: "macpowertoys.agent-control"))
+        XCTAssertFalse(DeepLinkHandler.isSupportedScheme("macpowertoys.portman", companion: "macpowertoys.agent-control"))
     }
 }

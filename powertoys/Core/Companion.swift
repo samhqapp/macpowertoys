@@ -15,15 +15,25 @@ nonisolated enum Companion {
     static func shows(_ id: String) -> Bool { shows(id, companion: toolID) }
     static func shows(_ id: String, companion: String?) -> Bool { companion == nil || companion == id }
 
-    /// The app's own shortcuts and windows; the companion must not take these over from MacPowerToys.
-    private static let hostKeys = ["shortcut.main-panel", "powertoys.disabledTools", "app.showTray", "main.page", "marketplace", "settingsSync"]
+    /// Where each tool saved its settings inside MacPowerToys.
+    private static let ownKeys = ["portman": ["portman.", "systemMonitor.remoteHost"], "fan": ["fan."], "logs": ["logs."],
+                                  "mac-tweaks": ["macTweaks."], "cable-tester": ["cableTester."], "agent-lock": ["agentLock.", "agents."]]
+    private static let ownFiles = ["cable-tester": ["cable-history.json", "cable-vendors.json"]]
     private static let migratedKey = "companion.copiedMacPowerToysSettings"
 
-    /// The first start takes over the settings the tool had inside MacPowerToys. MacPowerToys keeps its own copy.
-    static func copyHostSettings(from domain: String = "com.surajmandal.macpowertoys", into defaults: UserDefaults = .standard) {
-        guard !defaults.bool(forKey: migratedKey) else { return }
-        let saved = (defaults.persistentDomain(forName: domain) ?? [:]).filter { row in !hostKeys.contains { row.key.hasPrefix($0) } }
+    /// The first start takes over what this one tool saved inside MacPowerToys, plus the look. MacPowerToys keeps its copy.
+    static func copyHostSettings(tool: String? = toolID, from domain: String = "com.surajmandal.macpowertoys",
+                                 into defaults: UserDefaults = .standard, hostFolder: URL? = nil, folder: URL? = nil) {
+        guard let tool, !defaults.bool(forKey: migratedKey) else { return }
+        let prefixes = ["app.appearance", "app.shareDailyCounts", "tool.\(tool).", "main.tool.\(tool).", "shortcut.\(tool)."] + (ownKeys[tool] ?? [])
+        let saved = (defaults.persistentDomain(forName: domain) ?? [:]).filter { row in prefixes.contains { row.key.hasPrefix($0) } }
         AppIdentity.migrateLegacyDefaults(saved, into: defaults)
+        if let hostFolder, let folder {
+            // A file that is missing, or that the tool already has, stays as it is.
+            for name in ownFiles[tool] ?? [] {
+                try? FileManager.default.copyItem(at: hostFolder.appendingPathComponent(name), to: folder.appendingPathComponent(name))
+            }
+        }
         defaults.set(true, forKey: migratedKey)
     }
 }

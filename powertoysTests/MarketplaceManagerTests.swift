@@ -159,7 +159,7 @@ final class MarketplaceManagerTests: XCTestCase {
         XCTAssertTrue(offline.sources.isEmpty)
 
         let manager = makeManager(responses: [url: .success(CatalogFetchResult(data: betaData, etag: nil))])
-        await manager.addSeparateAppsForEarlierUsers(savedSettings: ["tool.awake.menuBarStyle": "eye"], defaults: defaults)
+        await manager.addSeparateAppsForEarlierUsers(savedSettings: ["tool.awake.menuBarStyle": "eye", "fan.inputScale": "average"], defaults: defaults)
         XCTAssertTrue(manager.sources.isEmpty)
         // The offline start above left no mark, so this one tries again.
         await manager.addSeparateAppsForEarlierUsers(savedSettings: used, defaults: defaults)

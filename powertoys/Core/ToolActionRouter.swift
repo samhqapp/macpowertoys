@@ -353,7 +353,7 @@ final class ToolActionRouter {
             open(toolID: route.tool, page: route.page, activateApp: activateApp)
             return true
         }
-        if url.scheme == "macpowertoys", let id = url.host,
+        if DeepLinkHandler.isSupportedScheme(url.scheme), let id = url.host,
            url.user == nil, url.password == nil, url.port == nil, url.fragment == nil,
            SettingsManager.shared.isToolEnabled(id),
            let handle = applets.first(where: { $0.id == id })?.handleURL {

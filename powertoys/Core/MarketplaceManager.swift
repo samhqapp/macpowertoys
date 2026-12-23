@@ -294,13 +294,18 @@ final class MarketplaceManager {
 
     /// Tools that left MacPowerToys for their own apps (`Companion`). Someone who used one inside MacPowerToys gets its
     /// catalog added once, so the tool stays one click away. A removed source stays removed; offline tries again next start.
-    static let separateAppsURL = URL(string: "https://raw.githubusercontent.com/samhqapp/macpowertoys-extras/main/catalog.json")!
+    static let separateAppsURL = URL(string: "https://raw.githubusercontent.com/samhqapp/releases/main/macpowertoys/catalog.json")!
     private static let separateAppsKey = "marketplace.addedSeparateApps"
-    private static let movedToolKeys = ["portman.", "fan.", "logs.", "macTweaks.", "cableTester.", "agentLock.", "agents."]
+    /// Saved only when someone set up a moved tool. The start itself writes others, such as `fan.inputScale`.
+    private static let movedToolKeys = [
+        "portman.hosts", "portman.selectedPage", "fan.coolCurve", "fan.curvePreset", "fan.fixedRPM", "fan.keepCelsius",
+        "fan.menuBarTemperature", "logs.page", "macTweaks.preferenceBackups.v1", "macTweaks.micLock.enabled",
+        "agentLock.preferences.v1", "agents.installed"
+    ]
 
     func addSeparateAppsForEarlierUsers(savedSettings: [String: Any], defaults: UserDefaults = .standard) async {
         guard !defaults.bool(forKey: Self.separateAppsKey),
-              savedSettings.keys.contains(where: { key in Self.movedToolKeys.contains { key.hasPrefix($0) } }) else { return }
+              savedSettings.keys.contains(where: { Self.movedToolKeys.contains($0) || $0.hasPrefix("cableTester.") }) else { return }
         do {
             try await addSource(Self.separateAppsURL)
         } catch MarketplaceSourceError.duplicateSource {

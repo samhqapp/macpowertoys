@@ -29,7 +29,10 @@ struct MacPowerToysApp: App {
         guard AppInstanceCoordinator.shared.ownsInstance else { return }
         if !AppRuntime.isRunningTests {
             let started = ContinuousClock.now
-            if Companion.isActive { Companion.copyHostSettings() } else { AppIdentity.migrateLegacyPreferences() }
+            if Companion.isActive {
+                let folder = AppDataLocation.directory
+                Companion.copyHostSettings(hostFolder: folder.deletingLastPathComponent().appendingPathComponent("MacPowerToys"), folder: folder)
+            } else { AppIdentity.migrateLegacyPreferences() }
             NSLog("Startup preferences migrated in %@", String(describing: started.duration(to: .now)))
         }
         #if MPT_EXTRAS

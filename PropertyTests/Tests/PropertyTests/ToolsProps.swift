@@ -61,11 +61,11 @@ final class AwakeProps: XCTestCase {
             let service = AwakeService.shared
             service.setMode(.passive)
             let seconds = anySeconds(&g)
-            let before = Date()
+            let before = Date(), interval = service.configuration.intervalSeconds
             service.setMode(.timed, duration: seconds)
             let c = service.configuration
             if !AwakeService.isValidDuration(seconds) {
-                return c.mode == .passive && service.assertionError != nil ? nil : "\(seconds) accepted: \(c)"
+                return c.mode == .passive && c.expiresAt == nil && c.intervalSeconds == interval ? nil : "\(seconds) accepted: \(c)"
             }
             guard c.mode == .timed, c.intervalSeconds >= 1, let expiry = c.expiresAt, expiry > before,
                   let remaining = service.remaining, remaining >= 0, remaining <= max(1, seconds) + 1 else {
