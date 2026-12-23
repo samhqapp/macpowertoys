@@ -148,34 +148,21 @@ final class MarketplaceManagerTests: XCTestCase {
         XCTAssertTrue(entries.allSatisfy(\.sourceAvailable))
     }
 
-    func testSeparateAppsSourceIsAddedOnceAndOnlyForSomeoneWhoUsedAMovedTool() async throws {
+    func testSeparateAppsSourceIsAddedOnceAndStaysRemoved() async throws {
         let suite = "com.surajmandal.powertoysTests.separate-apps", url = MarketplaceManager.separateAppsURL
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let used: [String: Any] = ["portman.selectedPage": "ports"]
 
         let offline = makeManager(responses: [:])
-        await offline.addSeparateAppsForEarlierUsers(savedSettings: used, defaults: defaults)
+        await offline.addSeparateApps(defaults: defaults)
         XCTAssertTrue(offline.sources.isEmpty)
 
-        let manager = makeManager(responses: [url: .success(CatalogFetchResult(data: betaData, etag: nil))])
-        await manager.addSeparateAppsForEarlierUsers(savedSettings: ["tool.awake.menuBarStyle": "eye", "fan.inputScale": "average",
-                                                                     "fan.savedPreset": "Auto"], defaults: defaults)
-        XCTAssertTrue(manager.sources.isEmpty)
-        for (settings, cables) in [(["fan.savedPreset": "Max"], false), (["logs.fontSize": 13], false),
-                                   (["shortcut.portman.keyCode": 35], false), ([:], true)] as [([String: Any], Bool)] {
-            let other = makeManager(responses: [url: .success(CatalogFetchResult(data: betaData, etag: nil))])
-            let own = try XCTUnwrap(UserDefaults(suiteName: suite + ".one"))
-            await other.addSeparateAppsForEarlierUsers(savedSettings: settings, testedCables: cables, defaults: own)
-            XCTAssertEqual(other.sources.map(\.url), [url])
-            own.removePersistentDomain(forName: suite + ".one")
-            try await other.removeSourceOnly(url)
-        }
         // The offline start above left no mark, so this one tries again.
-        await manager.addSeparateAppsForEarlierUsers(savedSettings: used, defaults: defaults)
+        let manager = makeManager(responses: [url: .success(CatalogFetchResult(data: betaData, etag: nil))])
+        await manager.addSeparateApps(defaults: defaults)
         XCTAssertEqual(manager.sources.map(\.url), [url])
         try await manager.removeSourceOnly(url)
-        await manager.addSeparateAppsForEarlierUsers(savedSettings: used, defaults: defaults)
+        await manager.addSeparateApps(defaults: defaults)
         XCTAssertTrue(manager.sources.isEmpty)
     }
 

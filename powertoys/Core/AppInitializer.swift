@@ -118,12 +118,7 @@ final class AppInitializer {
         await MarketplaceManager.shared.restore()
         guard !Task.isCancelled else { return }
         #if !MPT_EXTRAS
-        Task {
-            let saved = UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "") ?? [:]
-            let cables = AppDataLocation.directory.appendingPathComponent("cable-history.json").path
-            await MarketplaceManager.shared.addSeparateAppsForEarlierUsers(
-                savedSettings: saved, testedCables: FileManager.default.fileExists(atPath: cables))
-        }
+        Task { await MarketplaceManager.shared.addSeparateApps() }
         #endif
         SettingsSyncManager.shared.startIfEnabled()
         await LocalChangeHistory.shared.restore()

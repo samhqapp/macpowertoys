@@ -292,29 +292,13 @@ final class MarketplaceManager {
         LogManager.shared.info("Added marketplace source \(catalog.source.name) (\(url))", source: "MarketplaceManager")
     }
 
-    /// Tools that left MacPowerToys for their own apps (`Companion`). Someone who used one inside MacPowerToys gets its
-    /// catalog added once, so the tool stays one click away. A removed source stays removed; offline tries again next start.
+    /// Tools that left MacPowerToys for their own apps (`Companion`). Their catalog is added once, so each stays one click
+    /// away. A removed source stays removed; offline tries again next start.
     nonisolated static let separateAppsURL = URL(string: "https://raw.githubusercontent.com/samhqapp/releases/main/macpowertoys/catalog.json")!
     private static let separateAppsKey = "marketplace.addedSeparateApps"
-    /// Saved only when someone set up a moved tool. The start itself writes others, such as `fan.inputScale`.
-    private static let movedToolKeys = [
-        "portman.hosts", "portman.selectedPage", "portman.editor", "portman.scanInterval", "portman.scanLowerPort",
-        "portman.scanUpperPort", "portman.showAllListeners", "portman.protectedCommands", "portman.publicGitHubLinksEnabled",
-        "portman.sessionLinksEnabled", "portman.cleanupMode", "portman.idleHours", "portman.runningDays",
-        "portman.includeDeletedFolders", "portman.forceQuitSeconds", "fan.coolCurve", "fan.curvePreset", "fan.fixedRPM",
-        "fan.fixedSame", "fan.keepCelsius", "fan.menuBarTemperature", "fan.sensor", "fan.alert.enabled", "fan.alert.sensor", "fan.alert.celsius",
-        "fan.alert.boost", "logs.page", "logs.fontSize", "macTweaks.preferenceBackups.v1", "macTweaks.micLock.enabled",
-        "agentLock.preferences.v1", "agents.installed", "agents.sandboxRecovery", "agents.overseer", "agents.watchedVolume"
-    ]
-    private static let movedToolPrefixes = ["cableTester.", "shortcut.portman.", "shortcut.agent-lock."]
 
-    /// `testedCables`: Cable Tester left a history file.
-    func addSeparateAppsForEarlierUsers(savedSettings: [String: Any], testedCables: Bool = false, defaults: UserDefaults = .standard) async {
-        let setFans = savedSettings["fan.savedPreset"].map { $0 as? String != "Auto" } ?? false
-        guard !defaults.bool(forKey: Self.separateAppsKey), testedCables || setFans
-                || savedSettings.keys.contains(where: { key in
-                    Self.movedToolKeys.contains(key) || Self.movedToolPrefixes.contains { key.hasPrefix($0) }
-                }) else { return }
+    func addSeparateApps(defaults: UserDefaults = .standard) async {
+        guard !defaults.bool(forKey: Self.separateAppsKey) else { return }
         do {
             try await addSource(Self.separateAppsURL)
         } catch MarketplaceSourceError.duplicateSource {

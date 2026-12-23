@@ -17,25 +17,23 @@ Six tools are not part of MacPowerToys. Each one is its own signed app, built fr
 make companion TOOL=fan
 ```
 
-The app lands next to `MacPowerToys.app` in the Release products of `DERIVED_DATA`. `scripts/companion.zsh` writes its Info.plist, and `Companion` in `powertoys/Core/Companion.swift` limits it to its one tool.
+The app lands next to `MacPowerToys.app` in the Release products of `DERIVED_DATA`. `scripts/companion.zsh` writes its Info.plist, and `Companion` in `powertoys/Core/Companion.swift` limits it to its one tool. Its icon is `powertoys/CompanionIcons/AppIcon-<tool ID>.icon`.
 
 On its first start, a separate app copies the settings that its tool had inside MacPowerToys. MacPowerToys keeps its own copy.
 
 ## Install one from Marketplace
 
-MacPowerToys installs these apps through Marketplace, like any other tool (see [MARKETPLACE_TOOLS.md](MARKETPLACE_TOOLS.md)). Add this source in Settings, Marketplace:
+MacPowerToys installs these apps through Marketplace, like any other tool (see [MARKETPLACE_TOOLS.md](MARKETPLACE_TOOLS.md)). It adds their source once, and tries again at the next start when the Mac is offline. You can remove the source, and nothing installs until you click. To add it back, paste this in Settings, Marketplace:
 
 ```text
 https://raw.githubusercontent.com/samhqapp/releases/main/macpowertoys/catalog.json
 ```
 
-If you used one of these tools inside an earlier MacPowerToys, the update adds the source once, and tries again at the next start when the Mac is offline. You can remove it, and nothing installs until you click. The source always lists all six apps, also when you used only one of the tools.
-
 Before you uninstall Agent Control, remove its hooks and turn off "Restart a stuck sandbox service" in the app. Uninstalling deletes the app, not its settings or the helper that recovery uses.
 
 ## Publish them
 
-Build each app, notarize it with `make notarize-app INSTALL_APP=<app>`, then run `node scripts/separate_apps_catalog.mjs <apps folder> <output folder>`. It writes one zip for each app and `catalog.json`. Both go to [samhqapp/releases](https://github.com/samhqapp/releases), which holds the download files of every samhq app: each zip to its own release, tagged `macpowertoys-<tool ID>-v<version>`, and the catalog to the `macpowertoys` folder on `main`.
+Build each app, notarize it with `make notarize-app INSTALL_APP=<app>`, then run `node scripts/separate_apps_catalog.mjs <apps folder> <output folder>`. It writes one zip and one icon for each app, and `catalog.json`. All go to [samhqapp/releases](https://github.com/samhqapp/releases), which holds the download files of every samhq app: each zip to its own release, tagged `macpowertoys-<tool ID>-v<version>`, and the catalog and the `icons` folder to the `macpowertoys` folder on `main`.
 
 ## Credits
 
