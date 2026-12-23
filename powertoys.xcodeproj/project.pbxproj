@@ -841,7 +841,7 @@
 			repositoryURL = "https://github.com/samhqapp/sam-permissions";
 			requirement = {
 				kind = exactVersion;
-				version = 0.3.4;
+				version = 0.3.6;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
