@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/jaywcjlove/PermissionFlow.git",
       "state" : {
-        "revision" : "65434c9ae04dba97cf52c1dffbe3e4e62b547c82",
-        "version" : "2.11.4"
+        "revision" : "64ccfc2acb9585681cdb30281d9dd057f39e027f",
+        "version" : "3.1.0"
       }
     },
     {
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/samhqapp/sam-permissions",
       "state" : {
-        "revision" : "f3c0991617abd8fed129daede2f5e32ce1a2deb5",
-        "version" : "0.3.4"
+        "revision" : "915d493da94201ec4275ee05a551c3ded17fa200",
+        "version" : "0.3.6"
       }
     },
     {
