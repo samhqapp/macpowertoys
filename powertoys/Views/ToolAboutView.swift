@@ -58,13 +58,13 @@ struct ToolAboutView: View {
 
     private func overview(_ tool: any Tool) -> some View {
         SamLinearEditorialBody {
-            if !ToolPages.drillsIn(tool.id), ToolPages.hasSettings(tool.id) {
-                ToolSettingsContent(toolID: tool.id)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-            }
             header(tool)
             if let menuTool = IndividualMenuBarTool(rawValue: tool.id) {
                 SamLinearAppletGroup { MainMenuBarPlacement(tool: menuTool) }
+            }
+            if !ToolPages.drillsIn(tool.id), ToolPages.hasSettings(tool.id) {
+                ToolSettingsContent(toolID: tool.id)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
             }
         } footer: {
             if !tool.manual.isEmpty {

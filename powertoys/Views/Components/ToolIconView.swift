@@ -27,19 +27,30 @@ struct ToolIconView: View {
     }
 
     private var symbolIcon: some View {
-        (ToolGlyph(rawValue: tool.id)?.image ?? Image(systemName: tool.icon))
+        ToolIconTile.glyph(for: tool)
             .resizable()
             .rotationEffect(.degrees(tool.iconRotation))
             .scaledToFit()
-            .padding(size * 0.22)
-            .foregroundStyle(SamColor.ink)
-            .background(SamColor.raised)
+            .padding(size * ToolIconTile.inset)
+            .frame(width: size, height: size)
+            .foregroundStyle(ToolIconTile.ink)
+            .background(ToolIconTile.ground)
     }
+}
+
+/// The tile every tool icon shares. A tool with no artwork gets its glyph on the neutral tile: Midnight in Light and
+/// Porcelain in Dark.
+enum ToolIconTile {
+    static let inset: CGFloat = 0.22
+    static let ground = Color("ToolTileGround"), ink = Color("ToolTileInk")
+
+    static func radius(_ size: CGFloat) -> CGFloat { size * 112 / 512 }
+    static func glyph(for tool: any Tool) -> Image { ToolGlyph(rawValue: tool.id)?.image ?? Image(systemName: tool.icon) }
 }
 
 extension View {
     func toolIconTile(size: CGFloat) -> some View {
         frame(width: size, height: size)
-            .clipShape(RoundedRectangle(cornerRadius: size * 112 / 512))
+            .clipShape(RoundedRectangle(cornerRadius: ToolIconTile.radius(size)))
     }
 }

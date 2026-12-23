@@ -463,7 +463,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             let scheme = url.scheme?.lowercased()
             let localHTML = url.isFileURL && ["html", "htm"].contains(url.pathExtension.lowercased())
             guard scheme == "http" || scheme == "https" || scheme == "mailto" || localHTML else {
-                MacPowerToysApp.handleIncomingURL(url)
+                // Only a click makes one of our own helper apps (Agents, Notes) open a link, so its window may come forward.
+                MacPowerToysApp.handleIncomingURL(url, activateApp: source?.hasPrefix(AppIdentity.bundleIdentifier + ".") == true)
                 continue
             }
             guard !DemoMode.blocks("open-with") else { continue }

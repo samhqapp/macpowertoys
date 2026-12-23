@@ -55,6 +55,8 @@ enum ToolCategory: String, CaseIterable, Identifiable {
     case dev = "Developer"
     case text = "Text"
     case files = "Files"
+    /// Tools that only read and report. They stay last.
+    case troubleshooting = "Troubleshooting"
 
     var id: String { rawValue }
 
@@ -109,7 +111,7 @@ struct LogsTool: Tool {
     let description = "See MacPowerToys activity and recent macOS errors and faults."
     let icon = ToolGlyph.logs.symbol
     let logoAsset = "LogsLogo"
-    let category = ToolCategory.system
+    let category = ToolCategory.troubleshooting
 
     let manual: [ToolManualSection] = [
         ToolManualSection(title: "Read logs", steps: [

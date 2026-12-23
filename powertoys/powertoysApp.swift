@@ -391,9 +391,9 @@ private struct AppStorageContent<Content: View>: View {
 }
 
 extension MacPowerToysApp {
-    static func handleIncomingURL(_ url: URL) {
+    static func handleIncomingURL(_ url: URL, activateApp: Bool) {
         ActivationDiagnostics.noteURL(url)
-        DeepLinkHandler.shared.handle(url: url)
+        DeepLinkHandler.shared.handle(url: url, activateApp: activateApp)
     }
 }
 
