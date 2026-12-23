@@ -282,11 +282,15 @@ final class MarketplaceManager {
         source.lastRefreshed = Date()
 
         try await store.saveCatalogData(data, cacheKey: MarketplaceStore.cacheKey(for: url))
-        var updated = sources
-        updated.append(source)
-        try await store.saveSources(updated)
-
-        sources = updated
+        // Another add can finish during the awaits above, such as iCloud sync at launch.
+        guard !sources.contains(where: { $0.url == url }) else { throw MarketplaceSourceError.duplicateSource }
+        sources.append(source)
+        do {
+            try await store.saveSources(sources)
+        } catch {
+            sources.removeAll { $0.url == url }
+            throw error
+        }
         catalogs[source.id] = catalog
         NotificationCenter.default.post(name: .marketplaceSourcesChanged, object: nil)
         LogManager.shared.info("Added marketplace source \(catalog.source.name) (\(url))", source: "MarketplaceManager")
@@ -326,11 +330,10 @@ final class MarketplaceManager {
     }
 
     func refresh(_ url: URL) async {
-        guard let index = sources.firstIndex(where: { $0.url == url }) else { return }
-        var source = sources[index]
+        guard var source = sources.first(where: { $0.url == url }) else { return }
         do {
             let result = try await fetch(url, source.etag)
-            if let data = result.data {
+            if let data = result.data, sources.contains(where: { $0.url == url }) {
                 let catalog = try decodeCatalog(data)
                 try await store.saveCatalogData(data, cacheKey: MarketplaceStore.cacheKey(for: url))
                 catalogs[source.id] = catalog
@@ -347,6 +350,8 @@ final class MarketplaceManager {
                 source: "MarketplaceManager"
             )
         }
+        // Someone can remove the source while its catalog loads.
+        guard let index = sources.firstIndex(where: { $0.url == url }) else { return }
         sources[index] = source
         try? await store.saveSources(sources)
     }
