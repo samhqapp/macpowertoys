@@ -82,8 +82,7 @@ struct HomeView: View {
         }
         .onAppear {
             if selectedPage == nil { selectedPage = storedPage }
-            let enabledIDs = ToolRegistry.allTools.filter { SettingsManager.shared.isToolEnabled($0.id) }.map(\.id)
-            if MainPageRoute.resolve(selectedTool ?? "", toolIDs: enabledIDs) == nil { selectedTool = "all-tools" }
+            if !MainPageRoute.canOpen(selectedTool ?? "") { selectedTool = "all-tools" }
             refreshShortcutTools()
         }
     }
