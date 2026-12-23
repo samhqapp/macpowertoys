@@ -148,6 +148,27 @@ final class MarketplaceManagerTests: XCTestCase {
         XCTAssertTrue(entries.allSatisfy(\.sourceAvailable))
     }
 
+    func testSeparateAppsSourceIsAddedOnceAndOnlyForSomeoneWhoUsedAMovedTool() async throws {
+        let suite = "com.surajmandal.powertoysTests.separate-apps", url = MarketplaceManager.separateAppsURL
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let used: [String: Any] = ["portman.selectedPage": "ports"]
+
+        let offline = makeManager(responses: [:])
+        await offline.addSeparateAppsForEarlierUsers(savedSettings: used, defaults: defaults)
+        XCTAssertTrue(offline.sources.isEmpty)
+
+        let manager = makeManager(responses: [url: .success(CatalogFetchResult(data: betaData, etag: nil))])
+        await manager.addSeparateAppsForEarlierUsers(savedSettings: ["tool.awake.menuBarStyle": "eye"], defaults: defaults)
+        XCTAssertTrue(manager.sources.isEmpty)
+        // The offline start above left no mark, so this one tries again.
+        await manager.addSeparateAppsForEarlierUsers(savedSettings: used, defaults: defaults)
+        XCTAssertEqual(manager.sources.map(\.url), [url])
+        try await manager.removeSourceOnly(url)
+        await manager.addSeparateAppsForEarlierUsers(savedSettings: used, defaults: defaults)
+        XCTAssertTrue(manager.sources.isEmpty)
+    }
+
     func testAddSourceRejectsDuplicateAndNonHTTPS() async throws {
         let manager = try makeAcmeManager()
         try await manager.addSource(Self.acmeURL)

@@ -1,4 +1,3 @@
-#if MPT_EXTRAS
 import AppKit
 import Darwin
 
@@ -23,14 +22,15 @@ nonisolated enum MainPanelTaskManager: String, CaseIterable {
     }
 }
 
-/// Quit Process from the panel: an Activity Monitor style confirmation, then Quit or Force Quit.
+/// Quits one process: an app that holds the mic (Mic Control), and in the separate apps a top process or a dev server.
 @MainActor
 enum MainPanelProcessQuit {
     nonisolated enum Failure: Equatable, Sendable {
         case exited, notPermitted, other(Int32)
     }
 
-    /// Asks first; nothing is sent without Quit or Force Quit. The panel closes so it never covers the alert.
+    #if MPT_EXTRAS
+    /// Quit Process from the panel. Asks first; nothing is sent without Quit or Force Quit. The panel closes so it never covers the alert.
     /// The alert runs without activating the app; its buttons take clicks at once.
     static func confirm(name: String, pid: pid_t, started: UInt64) {
         MainMenuBarController.shared.closePanel()
@@ -60,6 +60,7 @@ enum MainPanelProcessQuit {
             error.runModal()
         }
     }
+    #endif
 
     /// Apps get the AppKit quit; other processes get SIGTERM, or SIGKILL when forced.
     static func send(force: Bool, pid: pid_t, started: UInt64) -> Failure? {
@@ -91,4 +92,3 @@ enum MainPanelProcessQuit {
         return info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec == started
     }
 }
-#endif
