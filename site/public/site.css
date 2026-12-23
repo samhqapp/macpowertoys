@@ -85,7 +85,9 @@ header.nav,.hero,.foot{zoom:var(--z,1)}
 .brew.done .ok{opacity:1}.brew.done .cp{opacity:0}
 .fine{margin-top:16px;font-size:14px;color:var(--muted)}
 .demo{position:relative;overflow:hidden;border-radius:18px;background:#141416;box-shadow:var(--shadow)}
-.hero-demo{height:clamp(520px,calc(100svh - 280px),600px)}
+/* One real window at 1:1 on a Retina screen, centered on the ring wallpaper. */
+.hero-demo{display:grid;place-items:center;height:clamp(520px,calc(100svh - 280px),600px);padding:0 20px;background:linear-gradient(rgba(0,0,0,.3),rgba(0,0,0,.3)),url(assets/wall/ring.webp) center/cover}
+.hero-demo img{display:block;max-width:100%;height:auto;filter:drop-shadow(0 0 .5px rgba(0,0,0,.85)) drop-shadow(0 10px 18px rgba(0,0,0,.32)) drop-shadow(0 24px 48px rgba(0,0,0,.42))}
 
 
 /* Tools */
@@ -135,7 +137,7 @@ header.nav,.hero,.foot{zoom:var(--z,1)}
   :root{--gap:72px}
   .nav nav a:not(.gh-cta){display:none}
   .hero{grid-template-columns:1fr;gap:48px;padding:40px var(--g) 88px}
-  .hero-demo{height:480px}
+  .hero-demo{height:500px}
   .brew{font-size:12px}
   .foot-top{grid-template-columns:minmax(0,1fr)}
   .foot-fine .soft{margin-left:0;width:100%}

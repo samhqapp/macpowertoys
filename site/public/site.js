@@ -92,25 +92,10 @@
     place();
   }
 
-
-
-  function clock() {
-    var d = new Date();
-    var time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-    var day = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '');
-    var roots = [document].concat([].map.call(document.querySelectorAll('[data-demo]'), function (h) { return h.shadowRoot; }).filter(Boolean));
-    roots.forEach(function (r) {
-      r.querySelectorAll('.clock .d').forEach(function (c) { c.textContent = day; });
-      r.querySelectorAll('.clock .t').forEach(function (c) { c.textContent = time; });
-    });
-  }
-
-
   document.addEventListener('DOMContentLoaded', function () {
     var zoom = function () { document.documentElement.style.setProperty('--z', Math.max(1, innerWidth / 1440)); };
     zoom(); addEventListener('resize', zoom);
     try { grain(); } catch (e) {}
     scrollbar();
-    clock(); setInterval(clock, 15000); setTimeout(clock, 600);
   });
 })();
