@@ -4,5 +4,5 @@
 set -euo pipefail
 cd "${0:A:h:h}"
 out=${1:?Pass an absolute path for the check binary}
-swiftc -parse-as-library NetToysHelper/SandboxdGuard.swift powertoys/Core/MacPowerToysHelperXPC.swift scripts/SandboxdGuardChecks.swift -o "$out"
+swiftc -D MPT_EXTRAS -parse-as-library NetToysHelper/SandboxdGuard.swift powertoys/Core/MacPowerToysHelperXPC.swift scripts/SandboxdGuardChecks.swift -o "$out"
 "$out"
