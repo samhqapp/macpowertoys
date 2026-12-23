@@ -79,10 +79,14 @@ nonisolated final class SandboxdGuard: @unchecked Sendable {
     func set(_ on: Bool) -> String {
         queue.sync {
             guard on else {
+                // The marker first: while it exists, recovery starts again with the helper, so the status file must stay too.
+                guard unlink(Self.marker) == 0 || errno == ENOENT else {
+                    return "Recovery stays on: \(String(cString: strerror(errno)))."
+                }
                 timer?.cancel()
                 timer = nil
                 unlink(MacPowerToysHelperContract.recoveryStatusPath)
-                return unlink(Self.marker) == 0 || errno == ENOENT ? "" : "Recovery stays on: \(String(cString: strerror(errno)))."
+                return ""
             }
             do {
                 try FileManager.default.createDirectory(atPath: Self.folder, withIntermediateDirectories: true,
