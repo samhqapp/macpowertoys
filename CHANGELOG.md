@@ -34,22 +34,6 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 ### Added
 
-- Portman shows the icon of the app that runs each server. It knows 466
-  dev tools and runtimes, such as Node, Python, Postgres, and ComfyUI, and
-  shows their icons.
-- Portman rows have a "Started by" line that says which app or terminal
-  started the server, and a "Tool" line that names the dev tool.
-- Portman has kill keys: Stop quits a server the normal way, Force Kill
-  ends it and its child processes at once, and Kill Parent quits the app
-  that started it.
-- The Portman Forward tab shows a placeholder while it loads, so it is
-  never blank.
-- New fan presets on the Fan page: Quiet, Balanced (holds the CPU near
-  58 °C), Cool (holds it near 48 °C), and Hold (pick a target from 40 to
-  70 °C by dragging on the chart or typing a value).
-- The menu panel fan modes are now Auto, Curve, and Max. Curve follows the
-  preset you picked on the Fan page, and the chart title names it, such as
-  "Hold 56 °C".
 - MacPowerToys checks for updates at launch and once a day.
 - After a crash, the next launch shows the report with a Send button.
   Nothing is sent unless you press Send.
@@ -59,16 +43,7 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 ### Changed
 
-- Portman rows use short app names instead of full file paths.
 - New look for menus, from OnePlusUI 1.5.0.
-- Silent and Steady fan presets are gone. A saved Silent moves to Quiet,
-  and a saved Steady moves to Cool.
-
-### Fixed
-
-- Five-digit port numbers now fit in the Portman port chip.
-- The Ports sheet is no longer empty after you close and reopen the menu
-  panel, and it now closes with the panel.
 
 ## [2.0.0] - 2026-11-23
 
@@ -77,12 +52,6 @@ Notable changes are documented here. The project follows semantic versioning aft
 - Install with Homebrew: `brew install --cask samhqapp/tap/macpowertoys`.
 - Releases are signed with Developer ID and notarized by Apple, so macOS
   opens them without a Gatekeeper warning.
-- Fan control in the menu bar panel, with presets, a ramp from the current
-  speed, and the chosen mode kept across relaunch and wake.
-- A Fan page with a heat chart, Silent, Quiet, Steady, Hold, and Custom modes,
-  and a curve editor.
-- Portman shows forwards as host cards, watches hosts over SSH, scans ports
-  from a host card, and reorders hosts and forwards by drag.
 - An attention bell in the panel bars and an Apps by Sam page.
 
 ### Changed
@@ -97,11 +66,10 @@ Notable changes are documented here. The project follows semantic versioning aft
   windows, pages, menu bar content, routes, and Raycast commands. They continue
   as Sam's Partition Manager, Sam's System Care, and Sam's NetToys. An old
   link to one of them ends as an unknown tool route. The NetToys package
-  dependency is removed. The fan helper stays for Fan control.
+  dependency is removed.
 - Removed the Task Manager tool: its window, pages, menu bar panel and metric
   items, Remote Stats, routes, and Raycast command. It continues as a separate
-  app. The main panel keeps Fan control, and the metric sampler stays for its
-  Home page.
+  app. The metric sampler stays for the main panel's Home page.
 
 ## [1.9.4] - 2026-10-02
 
@@ -145,17 +113,11 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 - Diskman: map disk usage as a treemap or rings, see the largest files, and
   manage removable drives and partitions with guarded operations.
-- Portman: find local development servers, see their memory use, and forward
-  ports from a private SSH server. It has its own menu bar item.
-- Mac Tweaks: change hidden Dock, Finder, window, screenshot, app, input, and
-  power settings. Every original value is kept and can be restored. Includes
-  Mic Lock for microphone priority.
 - Switch: switch Codex CLI, Grok Build, and Claude Code accounts and review
   usage, using the shared Switch Core.
 - A menu bar popup with tabs for Home, Cloud Sync, Input Devices, System Care,
   NetToys, and Switch, plus separate menu bar items for tools that support them.
-- Task Manager remote hosts over SSH, process details, System Report, and
-  optional fan control.
+- Task Manager remote hosts over SSH, process details, and System Report.
 - An Appearance setting: Dark, Light, or Automatic.
 
 ### Changed
@@ -165,8 +127,6 @@ Notable changes are documented here. The project follows semantic versioning aft
 - Renamed Live Graphs to Task Manager.
 - NetToys and OnePlusUI now live in their own repositories and are used by
   exact version.
-- Mac Tweaks uses one column of settings in a smaller window, like System
-  Settings.
 - New icons for several tools, and sidebar glyphs drawn from each tool's icon.
 - Accent buttons use white text. Text contrast is measured with APCA.
 
@@ -174,7 +134,6 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 - The main window's Modified page. Tools that change system settings keep
   their own reset controls.
-- Mac Tweaks preview artwork.
 
 ## [1.8.1] - 2026-09-21
 
