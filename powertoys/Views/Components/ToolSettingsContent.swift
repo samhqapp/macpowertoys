@@ -5,21 +5,21 @@ extension EnvironmentValues {
     @Entry var toolSettingsPage: String? = nil
 }
 
-/// The host owns the page, scrolling, and gutters. Each tool supplies only cards.
+/// The host owns the page, scrolling, and gutters. Each tool supplies only cards. A tool that is off shows them disabled,
+/// so its settings must never start the tool: see `AppletHooks.settings`.
 struct ToolSettingsContent: View {
     let toolID: String
     var pageID = ""
 
     var body: some View {
-        settingsContent.environment(\.toolSettingsPage, pageID.isEmpty ? nil : pageID)
+        settingsContent
+            .environment(\.toolSettingsPage, pageID.isEmpty ? nil : pageID)
+            .disabled(!SettingsManager.shared.isToolEnabled(toolID) || SettingsManager.shared.isToolTransitioning(toolID))
     }
 
     @ViewBuilder
     private var settingsContent: some View {
-        if !SettingsManager.shared.isToolEnabled(toolID),
-           toolID == "input-devices" || ProPackage.settingsIDs.contains(toolID) {
-            SamEmptyState("Enable this tool to change settings", systemImage: "slider.horizontal.3")
-        } else if let settings = AppletHooks.find(toolID)?.settings {
+        if let settings = AppletHooks.find(toolID)?.settings {
             settings()
         } else {
             builtInSettings
@@ -34,10 +34,12 @@ struct ToolSettingsContent: View {
         case "awake": AwakeSettingsView()
         case "color-picker": ColorPickerSettingsView()
         case "text-extractor": TextExtractorSettingsView()
+        #if MPT_EXTRAS
         case "mac-tweaks": MacTweaksSettingsContent()
-        case "input-devices": InputDevicesSettingsContent()
         case "portman": ProPackage.gate(toolID, AnyView(PortmanSettingsView()))
         case "logs": LogsSettingsView()
+        #endif
+        case "input-devices": InputDevicesSettingsContent()
         case "stage-manager": StageManagerSettingsView(page: WindowControlPage(rawValue: pageID) ?? .stageManager)
         default:
             if let settings = ProPackage.settingsView(for: toolID) { settings }

@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import AppKit
 import Darwin
 import SamUI
@@ -242,6 +243,8 @@ nonisolated private struct PreparedLogs: Sendable {
 
 nonisolated private struct LogsVersion: Equatable, Sendable {
     let count: Int
+    /// A full list drops its oldest row when an older one from another log joins it.
+    var firstID: UUID?
     let lastID: UUID?
 }
 
@@ -420,7 +423,7 @@ private struct LogsSidebar: View {
     @State private var countTask: Task<Void, Never>?
 
     private var version: LogsVersion {
-        LogsVersion(count: logManager.logs.count, lastID: logManager.logs.last?.id)
+        LogsVersion(count: logManager.logs.count, firstID: logManager.logs.first?.id, lastID: logManager.logs.last?.id)
     }
 
     var body: some View {
@@ -536,7 +539,7 @@ private struct LogsPageView: View {
 
     private var internalVersion: LogsVersion {
         page == .internalLogs
-            ? LogsVersion(count: logManager.logs.count, lastID: logManager.logs.last?.id)
+            ? LogsVersion(count: logManager.logs.count, firstID: logManager.logs.first?.id, lastID: logManager.logs.last?.id)
             : LogsVersion(count: 0, lastID: nil)
     }
 
@@ -577,7 +580,7 @@ private struct LogsPageView: View {
                 Button("Copy") { copyRows() }.buttonStyle(SamLinearButtonStyle(.soft)).disabled(visibleRows.isEmpty)
                 Button("Export") { exportRows() }.buttonStyle(SamLinearButtonStyle(.soft)).disabled(visibleRows.isEmpty || isExporting)
             }
-            if let error = logManager.persistenceError, page == .internalLogs {
+            if let error = logManager.persistenceError ?? logManager.hostError, page == .internalLogs {
                 SamLinearBanner(.error, title: "Internal log storage is unavailable: \(error)") { EmptyView() }
             }
             if let error = systemLogs.errorMessage, page == .systemIssues {
@@ -666,6 +669,13 @@ private struct LogsPageView: View {
             sortOrder = LogsPresentation.sortOrder(column: sortColumn, direction: sortDirection)
             rebuildRows()
         }
+        .task(id: page) {
+            // Event Viewer follows the log that MacPowerToys writes in its own process.
+            while Companion.isActive, page == .internalLogs, !Task.isCancelled {
+                await logManager.loadHostLogs()
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
         .onChange(of: page) {
             selection.removeAll()
             sourceFilter = nil
@@ -691,7 +701,8 @@ private struct LogsPageView: View {
             Button("Clear Logs", role: .destructive) { Task { await logManager.clearLogs() } }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This deletes every stored internal log entry.")
+            Text(Companion.isActive ? "This hides every entry up to now. MacPowerToys deletes its own copy after two days."
+                 : "This deletes every stored internal log entry.")
         }
         .alert("Could not export logs", isPresented: Binding(
             get: { exportError != nil }, set: { if !$0 { exportError = nil } }
@@ -921,3 +932,4 @@ struct LogsSettingsView: View {
         }
     }
 }
+#endif

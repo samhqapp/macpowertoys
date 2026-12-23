@@ -6,7 +6,7 @@
 //  preset change stays in memory.
 //
 
-#if MPT_DEMO
+#if MPT_DEMO && MPT_EXTRAS
 import Foundation
 
 nonisolated enum DemoFanState {

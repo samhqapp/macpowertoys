@@ -1,7 +1,9 @@
 import Foundation
 
 nonisolated enum AppShutdownStep: String, CaseIterable {
+    #if MPT_EXTRAS
     case fan = "Fan Auto restoration"
+    #endif
     case colorPicker = "Saving Color Picker history and projects"
     case rsync = "Saving RSync UI and stopping its engine"
     case logs = "Saving logs"

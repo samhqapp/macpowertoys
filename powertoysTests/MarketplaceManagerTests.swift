@@ -148,6 +148,45 @@ final class MarketplaceManagerTests: XCTestCase {
         XCTAssertTrue(entries.allSatisfy(\.sourceAvailable))
     }
 
+    func testSeparateAppsSourceIsAddedOnceAndStaysRemoved() async throws {
+        let suite = "com.surajmandal.powertoysTests.separate-apps", url = MarketplaceManager.separateAppsURL
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let offline = makeManager(responses: [:])
+        await offline.addSeparateApps(defaults: defaults)
+        XCTAssertTrue(offline.sources.isEmpty)
+
+        // The offline start above left no mark, so this one tries again.
+        let manager = makeManager(responses: [url: .success(CatalogFetchResult(data: betaData, etag: nil))])
+        await manager.addSeparateApps(defaults: defaults)
+        XCTAssertEqual(manager.sources.map(\.url), [url])
+        try await manager.removeSourceOnly(url)
+        await manager.addSeparateApps(defaults: defaults)
+        XCTAssertTrue(manager.sources.isEmpty)
+    }
+
+    func testSourceChangesThatOverlapLoseNothing() async throws {
+        let acme = try acmeData(), beta = betaData, betaURL = MarketplaceManager.separateAppsURL
+        let manager = MarketplaceManager(rootDirectory: root, reservedToolIDs: Self.builtInToolIDs, hostEnvironment: Self.host, fetch: { url, _ in
+            try await Task.sleep(for: .milliseconds(50))
+            return CatalogFetchResult(data: url == betaURL ? beta : acme, etag: nil)
+        })
+
+        let adds = [Self.acmeURL, betaURL, betaURL].map { url in Task { try await manager.addSource(url) } }
+        for add in adds { _ = await add.result }
+        XCTAssertEqual(Set(manager.sources.map(\.url)), [Self.acmeURL, betaURL])
+        XCTAssertEqual(manager.sources.count, 2)
+
+        let last = try XCTUnwrap(manager.sources.last?.url)
+        let refresh = Task { await manager.refresh(last) }
+        try await Task.sleep(for: .milliseconds(10))
+        try await manager.removeSourceOnly(last)
+        await refresh.value
+        XCTAssertEqual(manager.sources.count, 1)
+        XCTAssertNil(manager.catalogs[last.absoluteString])
+    }
+
     func testAddSourceRejectsDuplicateAndNonHTTPS() async throws {
         let manager = try makeAcmeManager()
         try await manager.addSource(Self.acmeURL)

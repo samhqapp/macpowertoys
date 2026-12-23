@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import Darwin
 import Foundation
 
@@ -81,3 +82,4 @@ actor PortmanSessionResolver {
         codexIndex = next
     }
 }
+#endif

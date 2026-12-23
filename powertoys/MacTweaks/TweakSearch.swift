@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import Foundation
 
 enum TweakSearch {
@@ -74,3 +75,4 @@ enum TweakSearch {
         return previous[b.count]
     }
 }
+#endif

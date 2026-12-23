@@ -123,9 +123,18 @@ final class MainCatalogTests: XCTestCase {
             XCTAssertEqual(MainPageRoute.resolve(id, toolIDs: ids), .tool(id))
             XCTAssertEqual(MainPageRoute.resolve("manual/" + id, toolIDs: ids), .manual(id))
         }
+        XCTAssertEqual(MainPageRoute.resolve(ProPackage.proPageID, toolIDs: ids), ProPackage.hasProPage ? .proTools : nil)
         XCTAssertNil(MainPageRoute.resolve("tool/removed", toolIDs: ids))
         XCTAssertNil(MainPageRoute.resolve("manual/removed", toolIDs: ids))
         XCTAssertNil(MainPageRoute.resolve("tool/logs/history", toolIDs: ids))
+    }
+
+    func testANewWindowOpensOnThePageOfAToolThatIsOff() {
+        let settings = SettingsManager.shared, wasEnabled = settings.isToolEnabled("ruler")
+        defer { settings.setToolEnabled(wasEnabled, for: "ruler") }
+        settings.setToolEnabled(false, for: "ruler")
+        XCTAssertTrue(MainPageRoute.canOpen("ruler"), "a link to a tool that is off must not end on All tools")
+        XCTAssertFalse(MainPageRoute.canOpen("removed-tool"))
     }
 
     func testSettingsRoutesRestoreValidTabsAndExplicitDestinationsWin() {

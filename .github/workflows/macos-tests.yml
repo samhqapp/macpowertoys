@@ -117,7 +117,7 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/macpowertoys-portman-ui" \
             -resultBundlePath "$RUNNER_TEMP/portman-ui.xcresult" \
             -destination 'platform=macOS' -parallel-testing-enabled NO \
-            -only-testing:powertoysUITests/PortmanUITests \
+            -only-testing:powertoysUITests/PortmanUITests MPT_EXTRAS_CONDITION=MPT_EXTRAS \
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- \
             CODE_SIGN_ENTITLEMENTS="$GITHUB_WORKSPACE/powertoys/Local.entitlements" \
             MPT_SOURCE_COMMIT="$GITHUB_SHA" test
@@ -147,7 +147,7 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/macpowertoys-mac-tweaks-ui" \
             -resultBundlePath "$RUNNER_TEMP/mac-tweaks-ui.xcresult" \
             -destination 'platform=macOS' -parallel-testing-enabled NO \
-            -only-testing:powertoysUITests/MacTweaksUITests \
+            -only-testing:powertoysUITests/MacTweaksUITests MPT_EXTRAS_CONDITION=MPT_EXTRAS \
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- \
             CODE_SIGN_ENTITLEMENTS="$GITHUB_WORKSPACE/powertoys/Local.entitlements" \
             MPT_SOURCE_COMMIT="$GITHUB_SHA" test
@@ -177,7 +177,7 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/macpowertoys-tray-fan-ui" \
             -resultBundlePath "$RUNNER_TEMP/tray-fan-ui.xcresult" \
             -destination 'platform=macOS' -parallel-testing-enabled NO \
-            -only-testing:powertoysUITests/TrayFanUITests \
+            -only-testing:powertoysUITests/TrayFanUITests MPT_EXTRAS_CONDITION=MPT_EXTRAS \
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- \
             CODE_SIGN_ENTITLEMENTS="$GITHUB_WORKSPACE/powertoys/Local.entitlements" \
             MPT_SOURCE_COMMIT="$GITHUB_SHA" test

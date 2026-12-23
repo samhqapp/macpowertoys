@@ -25,4 +25,14 @@ final class HostUpdateCheckerTests: XCTestCase {
         XCTAssertThrowsError(try HostUpdateChecker.result(for: release("2"), installedVersion: "Unavailable"))
         XCTAssertThrowsError(try HostUpdateChecker.result(for: Data("{}".utf8), installedVersion: "1.8.1"))
     }
+
+    func testASeparateAppChecksItsOwnVersionInTheCatalog() throws {
+        let catalog = Data(#"{"tools":[{"id":"portman","version":"9.0.0","minMacOSVersion":"26.2"},{"id":"fan","version":"3.0.1","minMacOSVersion":"26.2"}]}"#.utf8)
+        XCTAssertEqual(try HostUpdateChecker.result(for: catalog, installedVersion: "3.0.0", companion: "fan",
+                                                    macOS: XCTUnwrap(AppVersion("26.1"))), .current)
+        XCTAssertEqual(try HostUpdateChecker.result(for: catalog, installedVersion: "3.0.0", companion: "fan"),
+                       .available(version: "3.0.1", url: URL(string: "https://github.com/samhqapp/releases/releases/tag/macpowertoys-fan-v3.0.1")!))
+        XCTAssertEqual(try HostUpdateChecker.result(for: catalog, installedVersion: "3.0.1", companion: "fan"), .current)
+        XCTAssertThrowsError(try HostUpdateChecker.result(for: catalog, installedVersion: "3.0.0", companion: "logs"))
+    }
 }

@@ -31,11 +31,13 @@ struct MainSidebarBottomRows: View {
     @Binding var selectedTool: String?
 
     var body: some View {
-        SamLinearNavRow(AppsBySamView.title, glyph: Image(systemName: SidebarGlyph.appsBySam), symbol: true,
-                        selected: selectedTool == AppsBySamView.pageID) {
-            selectedTool = AppsBySamView.pageID
+        if !Companion.isActive {
+            SamLinearNavRow(AppsBySamView.title, glyph: Image(systemName: SidebarGlyph.appsBySam), symbol: true,
+                            selected: selectedTool == AppsBySamView.pageID) {
+                selectedTool = AppsBySamView.pageID
+            }
+            .accessibilityIdentifier("main.sidebar.apps-by-sam")
         }
-        .accessibilityIdentifier("main.sidebar.apps-by-sam")
         SamLinearNavRow("Settings", glyph: Image(systemName: "gearshape"), symbol: true, selected: selectedTool == "settings", shortcut: "⌘,") {
             selectedTool = "settings"
         }
@@ -61,16 +63,25 @@ struct ToolSidebarView: View {
                 selectedTool = "all-tools"
             }
             .accessibilityIdentifier("main.sidebar.all-tools")
+            if ProPackage.hasProPage {
+                SamLinearNavRow(ProPackage.proPageTitle, glyph: Image(systemName: SidebarGlyph.proTools), symbol: true,
+                                selected: selectedTool == ProPackage.proPageID) {
+                    selectedTool = ProPackage.proPageID
+                }
+                .accessibilityIdentifier("main.sidebar.pro-tools")
+            }
             ForEach(groups) { group in
                 SamLinearNavCaption(group.category.rawValue)
+                #if MPT_EXTRAS
                 // Fan is the first item in System.
-                if group.category == .system, searchText.isEmpty || FanPageView.title.localizedCaseInsensitiveContains(searchText) {
+                if FanPageView.isAvailable, group.category == .system, searchText.isEmpty || FanPageView.title.localizedCaseInsensitiveContains(searchText) {
                     SamLinearNavRow(FanPageView.title, glyph: Image(SidebarGlyph.fan),
                                         selected: selectedTool == FanPageView.pageID) {
                         selectedTool = FanPageView.pageID
                     }
                     .accessibilityIdentifier("main.sidebar.fan")
                 }
+                #endif
                 ForEach(group.tools, id: \.id) { toolRow($0) }
             }
         } bottom: {
@@ -82,12 +93,12 @@ struct ToolSidebarView: View {
 
     private func toolRow(_ tool: any Tool) -> some View {
         Group {
-            if tool.id == "open-with" {
-                SamLinearNavRow(tool.name, glyph: Image(systemName: tool.icon), symbol: true,
-                                    selected: selectedTool == tool.id, dimmed: !settings.isToolEnabled(tool.id)) { selectedTool = tool.id }
-            } else if let glyph = SidebarGlyph.glyph(for: tool.id) {
+            if let glyph = SidebarGlyph.glyph(for: tool.id) {
                 SamLinearNavRow(tool.name, glyph: glyph, selected: selectedTool == tool.id,
                                     dimmed: !settings.isToolEnabled(tool.id)) { selectedTool = tool.id }
+            } else if tool.iconFileURL == nil {
+                SamLinearNavRow(tool.name, glyph: Image(systemName: tool.icon), symbol: true,
+                                    selected: selectedTool == tool.id, dimmed: !settings.isToolEnabled(tool.id)) { selectedTool = tool.id }
             } else {
                 SamLinearNavRow(tool.name, image: MainToolIcon.image(for: tool), selected: selectedTool == tool.id,
                                     dimmed: !settings.isToolEnabled(tool.id)) { selectedTool = tool.id }
@@ -111,10 +122,13 @@ struct ToolSidebarView: View {
 
     private func refreshVisibleTools() {
         var visible = MainCatalog.groups(ToolRegistry.allTools.filter { MainCatalog.matches($0, query: searchText) })
+        #if MPT_EXTRAS
         // Fan is a page, not a tool, so a search that finds only Fan still needs its System caption.
-        if !visible.contains(where: { $0.category == .system }), FanPageView.title.localizedCaseInsensitiveContains(searchText) {
+        if FanPageView.isAvailable, !visible.contains(where: { $0.category == .system }),
+           searchText.isEmpty || FanPageView.title.localizedCaseInsensitiveContains(searchText) {
             visible.insert(MainToolGroup(category: .system, tools: []), at: 0)
         }
+        #endif
         groups = visible
     }
 }

@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import Darwin
 import Foundation
 import Observation
@@ -7,6 +8,7 @@ struct AudioReviveResult: Sendable {
     let message: String
 }
 
+/// Restarts macOS audio, for Mac Tweaks.
 @Observable
 @MainActor
 final class AudioReviveService {
@@ -192,3 +194,4 @@ nonisolated private extension Data {
         Data(prefix(Swift.max(0, count)))
     }
 }
+#endif

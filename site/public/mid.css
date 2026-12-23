@@ -1,8 +1,8 @@
 /* The middle section: a static bento of tool tiles, the samhq.app tile system with no tilt, press, click, or motion. */
 .mid{zoom:var(--z,1);padding-top:var(--gap)}
 .bento{--row:569px;--bgap:16px;--r:28px;--p:28px;--gapshot:24px;--sub:#8e8e93;
-  display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:repeat(4,var(--row)) auto var(--row);gap:var(--bgap);margin-top:48px;
-  grid-template-areas:"fan fan fan fan ru ru" "pm pm in in cp cp" "tw tw tw tw tx tx" "rs rs rs rs rs rs" "aw aw aw aw aw aw" "ev ev ev ev mo mo"}
+  display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:repeat(2,var(--row)) auto var(--row);gap:var(--bgap);margin-top:48px;
+  grid-template-areas:"rs rs rs rs rs rs" "in in cp cp tx tx" "aw aw aw aw aw aw" "ru ru ru ru mo mo"}
 /* A solid card: a lifted fill that darkens a little toward the bottom, its own fine grain, a light top edge, and a soft
    shadow that sets it off the page. The page shows only in the gaps, never through a card. */
 .t{position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:flex-start;min-width:0;padding:var(--p);border-radius:var(--r);overflow:hidden;color:var(--ink);
@@ -29,13 +29,11 @@
 
 @media (max-width:900px){
   .bento{--bgap:12px;--r:24px;--p:20px;--gapshot:20px;grid-template-columns:1fr 1fr;grid-template-rows:none;grid-auto-rows:auto;
-    grid-template-areas:"fan fan" "ru ru" "pm pm" "in in" "cp cp" "tw tw" "tx tx" "rs rs" "aw aw" "ev ev" "mo mo"}
+    grid-template-areas:"rs rs" "in in" "cp cp" "tx tx" "aw aw" "ru ru" "mo mo"}
   .t .ic{width:48px;height:48px}
   .t .txt{margin-top:12px;font-size:19px}
   .t-soon{min-height:340px}
   .t-s .shot{flex:none;height:280px}
-  .t[data-tool=portman] .shot{height:380px}
-  .t[data-tool=fan] .shot{height:330px}
   .t[data-tool=ruler] .shot{height:352px}
 }
 /* Awake: one short full-width row, icon and line side by side. */
@@ -53,4 +51,4 @@
 @keyframes slotfade{0%,62%,100%{opacity:0}18%,44%{opacity:.5}}
 @media (prefers-reduced-motion:reduce){.t::before,.t::after{transition:none}
   .art-slots i img{animation:none}
-  .art-slots i:nth-child(5n+2) img{opacity:.4}}
+  .art-slots i img{opacity:.4}}

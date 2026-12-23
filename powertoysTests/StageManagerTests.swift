@@ -338,6 +338,40 @@ final class StageManagerTests: XCTestCase {
         XCTAssertEqual(autoPark(previous: [2], parked: [3], frontmost: 100), [2], "focus moved to Safari's set")
     }
 
+    func testAppWithWindowsInTwoCardsIsNeverHidden() {
+        let screen = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        let safari = [CGWindowID(1), 2].map {
+            makeWindow(id: $0, pid: 100, bundleID: "com.apple.Safari", appName: "Safari", displayID: display1)
+        }
+        func methods(_ grouping: StageGroupingMode, parking: [StageWindowInfo]? = nil) -> [StageParkingMethod] {
+            var config = StageManagerConfig()
+            config.groupingMode = grouping
+            var state = StageDisplayState(displayID: display1)
+            StageManagerRules.reconcile(windows: safari, focusedWindowID: nil, displayID: display1, config: config,
+                                        ourParkedWindowIDs: [], state: &state)
+            let minimized = makeWindow(id: 2, pid: 100, bundleID: "com.apple.Safari", appName: "Safari", displayID: display1,
+                                       isMinimized: true)
+            return StageManagerRules.parkingMethods(for: parking ?? safari,
+                                                    allWindows: parking == nil ? safari : [safari[0], minimized], sets: state.sets,
+                                                    targetDisplayFrame: screen, allDisplayFrames: [screen],
+                                                    stripEdge: .left, fallback: .minimize)
+        }
+        XCTAssertEqual(methods(.oneAppAtATime), [.hideApp(100)])
+        XCTAssertEqual(methods(.oneWindowAtATime, parking: [safari[0]]), [.minimizeWindow(1)],
+                       "The other card's window is already minimized; the app still stays shown")
+        XCTAssertEqual(methods(.oneWindowAtATime), [.minimizeWindow(1), .minimizeWindow(2)],
+                       "Unhiding Safari for one card would show the other card's window too")
+    }
+
+    func testWindowBackFromAnotherSpaceDidNotJustOpen() {
+        let now = Date()
+        let unshaped = makeWindow(id: 3, pid: 100, bundleID: "com.apple.Safari", appName: "Safari", displayID: display1)
+        let opened = StageManagerRules.justOpened([1, 2, 3, 4], previous: [unshaped],
+                                                  firstSeen: [1: now.addingTimeInterval(-60), 2: now, 3: now.addingTimeInterval(-60)],
+                                                  now: now)
+        XCTAssertEqual(opened, [2, 3, 4], "1 was open on another Space; 3 only got its real size now")
+    }
+
     func testFinderIsParkedWindowByWindowNeverHidden() {
         let screen = CGRect(x: 0, y: 0, width: 1920, height: 1080)
         let finder = makeWindow(id: 1, pid: 300, bundleID: "com.apple.finder", appName: "Finder", displayID: display1)
@@ -791,6 +825,79 @@ final class StageManagerTests: XCTestCase {
         let display = CGRect(x: 0, y: 0, width: 1512, height: 982)
         XCTAssertNil(StageGroupMemory.usableFrame(CGRect(x: 3000, y: 0, width: 800, height: 600), displayFrames: [display]))
         XCTAssertNotNil(StageGroupMemory.usableFrame(CGRect(x: 1000, y: 0, width: 800, height: 600), displayFrames: [display]))
+    }
+}
+
+/// Stands in for one app: `answers` false is an app that does not reply to window calls.
+private final class StageWindowStub: @unchecked Sendable {
+    var answers = false
+    var exists = true
+    var origin: CGPoint?
+    var minimized = true
+
+    var moves: StageWindowMoves {
+        StageWindowMoves(
+            frame: { [self] _, _ in answers ? CGRect(origin: origin ?? CGPoint(x: 90_000, y: 90_000), size: CGSize(width: 800, height: 600)) : nil },
+            setOrigin: { [self] _, _, point in if answers { origin = point }; return answers },
+            setMinimized: { [self] _, _, value in if answers { minimized = value }; return answers },
+            raise: { _, _ in },
+            exists: { [self] _, _ in exists })
+    }
+}
+
+@MainActor
+final class StageParkingRecoveryTests: XCTestCase {
+    private func park(_ method: StageParkingMethod, stub: StageWindowStub) async -> StageParkingEngine {
+        let engine = StageParkingEngine(moves: stub.moves)
+        engine.acceptsParking = true
+        let window = StageWindowInfo(windowID: 7, pid: getpid(), bundleID: Bundle.main.bundleIdentifier ?? "", appName: "App", title: "W",
+                                     frame: CGRect(x: 40, y: 60, width: 800, height: 600), displayID: "D",
+                                     isMinimized: false, isStandard: true, isFullScreen: false)
+        await engine.park(windows: [window], methods: [method], displayID: "D")
+        return engine
+    }
+
+    func testAnAppThatDoesNotAnswerKeepsItsSavedPlaceUntilItDoes() async {
+        let stub = StageWindowStub()
+        let engine = await park(.tuckCorner(7, CGPoint(x: 90_000, y: 90_000)), stub: stub)
+        await engine.restoreAll()
+        XCTAssertFalse(engine.isParked(7), "The window must not count as parked, or the next pass hides it again.")
+        XCTAssertEqual(engine.missed[7]?.originalFrame.origin, CGPoint(x: 40, y: 60))
+        await engine.returnMissed()
+        XCTAssertNotNil(engine.missed[7])
+        stub.answers = true
+        await engine.returnMissed()
+        XCTAssertEqual(stub.origin, CGPoint(x: 40, y: 60))
+        XCTAssertTrue(engine.missed.isEmpty)
+    }
+
+    func testAWindowTheUserAlreadyMovedBackStaysThere() async {
+        let stub = StageWindowStub()
+        let engine = await park(.tuckCorner(7, CGPoint(x: 90_000, y: 90_000)), stub: stub)
+        await engine.restoreAll()
+        stub.answers = true
+        let main = StageDisplayTracker.enumerateDisplays().first?.axFrame ?? .zero
+        let placed = CGPoint(x: main.minX + 100, y: main.minY + 100)
+        stub.origin = placed
+        await engine.returnMissed()
+        XCTAssertEqual(stub.origin, placed)
+        XCTAssertTrue(engine.missed.isEmpty)
+    }
+
+    func testAMinimizedWindowComesBackAndAClosedOneIsForgotten() async {
+        let stub = StageWindowStub()
+        let engine = await park(.minimizeWindow(7), stub: stub)
+        await engine.restoreAll()
+        stub.answers = true
+        await engine.returnMissed()
+        XCTAssertFalse(stub.minimized)
+
+        let gone = StageWindowStub()
+        let other = await park(.minimizeWindow(7), stub: gone)
+        await other.restoreAll()
+        gone.exists = false
+        await other.returnMissed()
+        XCTAssertTrue(other.missed.isEmpty)
     }
 }
 

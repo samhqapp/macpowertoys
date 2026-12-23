@@ -13,7 +13,10 @@ struct MainToolGroup: Identifiable {
 }
 
 enum MainPageRoute: Equatable {
-    case catalog(MainCatalogFilter), settings(MainSettingsTab), tool(String), manual(String), appsBySam, fan
+    case catalog(MainCatalogFilter), settings(MainSettingsTab), tool(String), manual(String), appsBySam, proTools
+    #if MPT_EXTRAS
+    case fan
+    #endif
 
     static func resolve(_ page: String, toolIDs: [String], savedSettingsTab: String = MainSettingsTab.general.rawValue) -> Self? {
         switch page {
@@ -24,7 +27,10 @@ enum MainPageRoute: Equatable {
         case "settings-marketplace": return .settings(.marketplace)
         case "settings-about": return .settings(.about)
         case AppsBySamView.pageID: return .appsBySam
-        case FanPageView.pageID: return .fan
+        case ProPackage.proPageID: return ProPackage.hasProPage ? .proTools : nil
+        #if MPT_EXTRAS
+        case FanPageView.pageID where FanPageView.isAvailable: return .fan
+        #endif
         default:
             if page.hasPrefix("manual/") {
                 let id = String(page.dropFirst(7))
@@ -34,6 +40,9 @@ enum MainPageRoute: Equatable {
             return toolIDs.contains(id) ? .tool(id) : nil
         }
     }
+
+    /// Whether a new window can open on this page. A tool that is off still has its page, with grayed settings.
+    @MainActor static func canOpen(_ page: String) -> Bool { resolve(page, toolIDs: ToolRegistry.allTools.map(\.id)) != nil }
 }
 
 enum MainCatalog {

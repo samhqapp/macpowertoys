@@ -25,7 +25,8 @@ struct AttentionItem: Identifiable {
                 InputDevicesManager.current?.fixAccessibility()
             })
         }
-        let hasFans = !FanControlService.shared.hasNoFans
+        #if MPT_EXTRAS
+        let hasFans = FanPageView.isAvailable && !FanControlService.shared.hasNoFans
         let saved = FanControlService.savedPreset
         if hasFans, let lost = FanControlService.shared.controlLost {
             items.append(AttentionItem(id: "fan-lost", title: "\(saved.rawValue) stopped", line: lost,
@@ -44,9 +45,12 @@ struct AttentionItem: Identifiable {
         if hasFans, FanHelperService.shared.status == .notResponding {
             items.append(AttentionItem(id: "fan-helper", title: "Fan helper is not responding",
                                        line: "Fans stay read only. Click Fix to reinstall the helper; macOS asks for your password.") {
-                Task { _ = await FanHelperService.shared.install() }
+                Task {
+                    if await FanHelperService.shared.install() == nil { await FanControlService.shared.restoreSavedPreset() }
+                }
             })
         }
+        #endif
         return items
     }
 }
@@ -60,12 +64,12 @@ struct AttentionBell: View {
     private static let dotInset: CGFloat = 4
     static let listWidth: CGFloat = 312
     static let openNotification = Notification.Name("AttentionBell.open")
-    /// Set by the diagnostics link `popover/attention?sample`: adds a no-op copy of the Fan notice, so a focus or
-    /// look check has both keys.
+    /// Set by the diagnostics link `popover/attention?sample`: adds a no-op notice, so a focus or look check has
+    /// both keys.
     static var diagnosticSample = false
-    private static let sampleItem = AttentionItem(id: "sample", title: "Max stopped",
-                                                  line: "The built-in fan helper did not respond. The fans are on Auto.",
-                                                  other: ("Use Auto", {})) {}
+    private static let sampleItem = AttentionItem(id: "sample", title: "Sample notice",
+                                                  line: "This notice shows how a tool asks for attention.",
+                                                  other: ("Later", {})) {}
 
     var body: some View {
         let items = AttentionItem.current + (Self.diagnosticSample ? [Self.sampleItem] : [])

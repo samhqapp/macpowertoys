@@ -89,7 +89,10 @@ extension EnvironmentValues {
 }
 
 nonisolated enum DiagnosticsPanel: String, CaseIterable, Sendable {
-    case main, portman
+    case main
+    #if MPT_EXTRAS
+    case portman
+    #endif
 
     nonisolated static func parse(_ url: URL) -> Self? {
         guard case .openPanel(let panel, _) = DiagnosticsRoute.parse(url) else { return nil }
@@ -106,12 +109,14 @@ nonisolated enum DiagnosticsPanel: String, CaseIterable, Sendable {
             if defaults.string(forKey: "tray.selectedTab.v2") != tab.rawValue {
                 defaults.set(tab.rawValue, forKey: "tray.selectedTab.v2")
             }
+        #if MPT_EXTRAS
         case .portman:
             let pages: [String: PortmanPanelView.Page] = ["servers": .local, "forward": .forward]
             guard let page = pages[id] else { return }
             if defaults.string(forKey: "portman.selectedPage") != page.rawValue {
                 defaults.set(page.rawValue, forKey: "portman.selectedPage")
             }
+        #endif
         }
     }
 
@@ -129,7 +134,9 @@ nonisolated enum DiagnosticsPanel: String, CaseIterable, Sendable {
     func matchingButton(in candidates: [NSStatusBarButton]) -> NSStatusBarButton? {
         let button = candidates.first { button in
             switch self {
+            #if MPT_EXTRAS
             case .portman: button.accessibilityIdentifier() == "portman.statusItem"
+            #endif
             case .main:
                 // The main item is owned by SwiftUI, so its label is an accessibility child.
                 Self.isMainLabel(button) || (button.accessibilityChildren()?.contains(where: Self.isMainLabel) ?? false)
@@ -141,7 +148,7 @@ nonisolated enum DiagnosticsPanel: String, CaseIterable, Sendable {
         // All other status items have identifiers owned by the native controllers.
         let remaining = candidates.filter {
             $0.identifier?.rawValue.hasPrefix("individual-menu.") != true
-                && DiagnosticsPanel.portman.matchingButton(in: [$0]) == nil
+                && $0.accessibilityIdentifier() != "portman.statusItem"
         }
         return remaining.count == 1 ? remaining[0] : nil
     }

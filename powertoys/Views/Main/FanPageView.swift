@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import SamUI
 import SwiftUI
 
@@ -6,6 +7,7 @@ import SwiftUI
 struct FanPageView: View {
     static let pageID = "fan"
     static let title = "Fan"
+    nonisolated static var isAvailable: Bool { Companion.shows("fan") }
     private static let owner = "fan-page"
 
     @State private var service = FanControlService.shared
@@ -87,6 +89,15 @@ struct FanPageView: View {
             SamLinearToolHeader(Self.title, detail: "Set how fast the fans spin as the CPU heats up.") { size in
                 FanPageIcon(size: size)
             } actions: { EmptyView() }
+            // The chart shows the saved mode, so the page must say when the fans do not follow it.
+            ForEach(AttentionItem.current.filter { $0.id.hasPrefix("fan-") }) { item in
+                SamLinearBanner(.warning, title: item.title, message: item.line) {
+                    if let other = item.other {
+                        Button(other.title, action: other.run).buttonStyle(SamLinearButtonStyle())
+                    }
+                    Button("Fix", action: item.fix).buttonStyle(SamLinearButtonStyle(.push))
+                }
+            }
             SamLinearAppletGroup {
                 VStack(spacing: 0) {
                     if let fixed = FanFixed.parse(fixedText) {
@@ -1003,3 +1014,4 @@ private struct FanPointEditor: View {
         })
     }
 }
+#endif

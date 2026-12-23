@@ -112,10 +112,16 @@ nonisolated struct GlobalShortcutAction: RegisteredID, Identifiable, Sendable {
     static let windowCenterHalf = Self(24)
     static let windowNextDisplay = Self(25)
 
+    #if MPT_EXTRAS
+    private static let hasPortman = true
+    #else
+    private static let hasPortman = false
+    #endif
+
     // Carbon IDs are process-local. Preferences use the stable, fully qualified action name.
     private static let registered = AppletHooks.actions.filter { $0.action.shortcutTitle != nil }
     private static let firstRegistered: UInt32 = 1000
-    static let allCases: [Self] = (3...25).map { Self(UInt32($0)) }
+    static let allCases: [Self] = (3...25).map { Self(UInt32($0)) }.filter { hasPortman || $0 != .portman }
         + registered.indices.map { Self(firstRegistered + UInt32($0)) }
 
     private var appletAction: (id: String, action: AppletAction)? {

@@ -42,7 +42,7 @@
 <article class="doc">
   <h1>Privacy policy</h1>
   <p class="lead">MacPowerToys keeps your data on your Mac.</p>
-  <p class="fine">Last updated November 25, 2026</p>
+  <p class="fine">Last updated December 24, 2026</p>
 
   <h2>The short version</h2>
   <ul>
@@ -59,16 +59,22 @@
     <li>Settings, tool history, logs, and transfer state live in your Mac's Application Support and Preferences folders.</li>
     <li>Text Extractor reads text from the area you select with Apple's Vision framework, on your Mac. It needs Screen Recording only for that.</li>
     <li>Color Picker keeps the colors you pick on your Mac.</li>
+    <li>Camera Control and Mic Control use your camera and microphone for the preview, test, or call you start, and to show the input level while an app uses the microphone. Mic Control also shows which apps use it. All of this stays on your Mac, and we never receive the picture or sound.</li>
   </ul>
 
-  <h2>What leaves your Mac, and only when you use it</h2>
+  <h2>Two parts you can add for calls</h2>
+  <p>Neither is installed until you click, and the app works without them.</p>
+  <ul>
+    <li><b>MacPowerToys Camera</b> is a camera that you can pick in a call app. It is a macOS system extension, and macOS asks you to allow it in System Settings. The call app then gets the picture you set in Camera Control. Turn Off in Camera Control removes it.</li>
+    <li><b>MacPowerToys Mic</b> is a microphone that you can pick in a call app. It installs an audio driver and a small background service, and needs an administrator password and a restart. Remove in Mic Control takes both away, and also needs the password and a restart.</li>
+  </ul>
+
+  <h2>What leaves your Mac</h2>
   <p>Each of these goes straight from your Mac to the service named. That service's own privacy policy applies.</p>
   <ul>
     <li><b>Update check:</b> at launch, once a day while the app is open, and when you click Check for Updates, the app asks GitHub for the latest release. GitHub sees your IP address, like any web request.</li>
     <li><b>RSync UI:</b> rclone talks to the storage you add, such as Google Drive or an SSH server. Your logins stay in rclone's config file on your Mac.</li>
-    <li><b>Portman:</b> connects over SSH to the servers you add, with your own SSH setup.</li>
-    <li><b>Portman GitHub links:</b> off by default. When on, it sends a local project's repository name and branch to GitHub to find its pull request.</li>
-    <li><b>Marketplace:</b> downloads catalogs, icons, and apps only from the sources you add.</li>
+    <li><b>Marketplace:</b> downloads catalogs, icons, and apps from the sources in your list. The app adds our own source once, from GitHub. You can remove it, and nothing installs until you click.</li>
     <li><b>iCloud settings sync:</b> off by default. When on, it syncs a fixed list of preferences through your own iCloud account. It never syncs logins, file paths, history, or logs.</li>
   </ul>
 

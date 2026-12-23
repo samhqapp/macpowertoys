@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import Foundation
 
 /// Plain names for single SMC temperature keys, for the "Fans react to" menu. Our own map, written from public facts:
@@ -148,3 +149,4 @@ private nonisolated final class SeenTemperatureKeys: @unchecked Sendable {
         }
     }
 }
+#endif

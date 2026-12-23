@@ -9,7 +9,7 @@ enum MainPaneMetrics {
 
 extension SamWindowCanvas {
     // shortcut: `isApplet` is the only SamUI 2.4.7 way to center the traffic lights on C = 22 for the 44 pt v15 toolbar; use a v15 canvas flag when SamUI adds one.
-    static let mainWindow = Self(width: 902 + DemoMode.mainWindowExtraWidth, height: 792, sidebarWidth: SamLinearMetrics.sidebarWidth, isApplet: true)
+    static let mainWindow = Self(width: 902 + DemoMode.mainWindowExtraWidth, height: 871, sidebarWidth: SamLinearMetrics.sidebarWidth, isApplet: true)
 }
 
 struct MainPageHistory: Equatable {
@@ -67,12 +67,26 @@ struct MainSection<Content: View>: View {
     }
 }
 
-/// Row artwork for the package parts that take an `Image`: the tool's logo, its plugin icon file, or its glyph.
+/// `ToolIconView` for the package parts that take an `Image` and do not mask it: scaled-down logo files have no soft edge
+/// of their own, so an unmasked row icon looks cut out with stepped corners.
 enum MainToolIcon {
-    static func image(for tool: any Tool) -> Image {
-        if let url = tool.iconFileURL { return Image(nsImage: NSImage(byReferencing: url)) }
-        if !tool.logoAsset.isEmpty { return Image(tool.logoAsset) }
-        return ToolGlyph(rawValue: tool.id)?.image ?? Image(systemName: tool.icon)
+    static func image(for tool: any Tool, size: CGFloat = SamLinearEditorialMetrics.toolIcon) -> Image {
+        let art: Image? = if let url = tool.iconFileURL { Image(nsImage: NSImage(byReferencing: url)) }
+            else if !tool.logoAsset.isEmpty { Image(tool.logoAsset) } else { nil }
+        return Image(size: CGSize(width: size, height: size)) { context in
+            let tile = CGRect(x: 0, y: 0, width: size, height: size)
+            context.clip(to: Path(roundedRect: tile, cornerRadius: ToolIconTile.radius(size)))
+            if let art {
+                context.draw(art, in: tile)
+            } else {
+                context.fill(Path(tile), with: .color(ToolIconTile.ground))
+                var glyph = context.resolve(ToolIconTile.glyph(for: tool))
+                glyph.shading = .color(ToolIconTile.ink)
+                let room = size * (1 - 2 * ToolIconTile.inset), scale = room / max(glyph.size.width, glyph.size.height)
+                let fit = CGSize(width: glyph.size.width * scale, height: glyph.size.height * scale)
+                context.draw(glyph, in: CGRect(x: (size - fit.width) / 2, y: (size - fit.height) / 2, width: fit.width, height: fit.height))
+            }
+        }
     }
 
     static var app: Image { Image(nsImage: NSImage(named: "AppIcon") ?? NSApp.applicationIconImage) }

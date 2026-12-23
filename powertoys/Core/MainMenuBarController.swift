@@ -15,7 +15,9 @@ final class MainMenuBarController: NSObject {
 
     func configure(isInserted: Bool, content: @escaping () -> AnyView) {
         self.content = content
-        MenuPanelMetricSampling.setBackground(isInserted)
+        #if MPT_EXTRAS
+        if FanPageView.isAvailable { MenuPanelMetricSampling.setBackground(isInserted) }
+        #endif
         guard isInserted else {
             panel.close()
             panel.contentViewController = nil
@@ -30,8 +32,8 @@ final class MainMenuBarController: NSObject {
         item.button?.image = StatusItemIcon.main
         item.button?.identifier = .init("MenuBarIcon")
         item.button?.setAccessibilityIdentifier("MenuBarIcon")
-        item.button?.setAccessibilityLabel("MacPowerToys")
-        item.button?.toolTip = "MacPowerToys"
+        item.button?.setAccessibilityLabel(AppIdentity.displayName)
+        item.button?.toolTip = AppIdentity.displayName
         item.button?.target = self
         item.button?.action = #selector(toggle)
         item.button?.sendAction(on: StatusItemClick.actionMask)
@@ -64,7 +66,9 @@ final class MainMenuBarController: NSObject {
         }
         guard let button = item?.button, let content else { return }
         SamPanelTimings.shared.beginOpenIfNeeded(panel: "main")
-        MainPanelReadingsModel.shared.prepareForOpening()
+        #if MPT_EXTRAS
+        if FanPageView.isAvailable { MainPanelReadingsModel.shared.prepareForOpening() }
+        #endif
         let ceiling = (button.window?.screen?.visibleFrame.height ?? 800) * SamMenuMetrics.heightFraction
         if hosting == nil || maximumHeight != ceiling {
             // Use the current tab's measured width and natural height together.

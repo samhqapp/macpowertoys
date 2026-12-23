@@ -23,7 +23,7 @@ final class DeepLinkHandler {
         return formatter
     }()
 
-    private var pendingLinks: [URL] = []
+    private var pendingLinks: [(url: URL, activateApp: Bool)] = []
     private var openWindowAction: OpenWindowAction?
 
     private init() {}
@@ -35,7 +35,8 @@ final class DeepLinkHandler {
         processPendingLinks()
     }
 
-    func handle(url: URL) {
+    /// Links open behind the front app. `activateApp` is only for a click in one of our own helper apps.
+    func handle(url: URL, activateApp: Bool = false) {
         // Links can write diagnostics, change the fan, and open windows; the demo plays only its own scenes.
         if DemoMode.blocks("deep-link") { return }
         LogManager.shared.debug(
@@ -58,7 +59,8 @@ final class DeepLinkHandler {
             return
         }
 
-        if url.host == "fan" {
+        #if MPT_EXTRAS
+        if url.host == "fan", FanPageView.isAvailable {
             // Any web page can open a URL; only a local shell can set this default.
             guard UserDefaults.standard.bool(forKey: "MPTAllowFanLinks") else {
                 LogManager.shared.warning("Fan link ignored: MPTAllowFanLinks is off.", source: "DeepLinkHandler")
@@ -72,6 +74,7 @@ final class DeepLinkHandler {
             }
             return
         }
+        #endif
 
         switch DiagnosticsRoute.parse(url) {
         case .timings:
@@ -128,12 +131,12 @@ final class DeepLinkHandler {
 
         guard openWindowAction != nil else {
             if pendingLinks.count == Self.maximumPendingLinkCount { pendingLinks.removeFirst() }
-            pendingLinks.append(url)
+            pendingLinks.append((url, activateApp))
             LogManager.shared.debug("Queued pending deep link", source: "DeepLinkHandler")
             return
         }
 
-        processURL(url)
+        processURL(url, activateApp: activateApp)
     }
 
     /// Website shots on a 1x screen: draws a window's frame view (traffic lights included) at 2x into
@@ -258,14 +261,14 @@ final class DeepLinkHandler {
     func processPendingLinks() {
         guard openWindowAction != nil else { return }
 
-        for url in pendingLinks {
-            processURL(url)
+        for link in pendingLinks {
+            processURL(link.url, activateApp: link.activateApp)
         }
         pendingLinks.removeAll()
     }
 
-    private func processURL(_ url: URL) {
-        if ToolActionRouter.shared.execute(url: url) { return }
+    private func processURL(_ url: URL, activateApp: Bool) {
+        if ToolActionRouter.shared.execute(url: url, activateApp: activateApp) { return }
 
         switch url.host {
         case "open":
