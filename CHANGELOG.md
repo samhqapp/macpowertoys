@@ -2,6 +2,39 @@
 
 Notable changes are documented here. The project follows semantic versioning after its first stable release.
 
+## [3.0.0] - 2026-12-24
+
+### Added
+
+- Pro has new tools: Camera Control, Mic Control, Sound Control, Share
+  Control and Media Control.
+- Camera Control adds MacPowerToys Camera, which you can pick in a call app.
+  Zoom, framing, mirror, brightness, warmth and contrast then change what
+  other people see. macOS asks once to allow it.
+- Before a call, Camera Control says when your face is off center or the
+  light is too dark. Record a 10 second test of picture and microphone, or
+  read from a teleprompter next to the camera.
+- The Pro page lists every tool with its price.
+- Notes has find and replace.
+- Group windows in Window Control by dragging them to and from its cards.
+
+### Changed
+
+- MacPowerToys now holds only everyday tools. The others are separate apps.
+  Install them in Settings, Marketplace. Their settings move with them.
+- A tool that is off shows its settings in gray, in the same place as when
+  it is on.
+- The main window can no longer get too short to read a page.
+- Camera Control hides sliders that your camera does not support.
+
+### Fixed
+
+- Window Control brings its hidden windows back when you turn it off or quit
+  MacPowerToys, and tries again when a window did not move the first time.
+- RSync UI shows transfer errors and restarts a paused queue.
+- Awake turns off at the time you set, also after a link starts it.
+- The ruler lets clicks through again.
+
 ## [2.2.0] - 2026-11-27
 
 ### Added
