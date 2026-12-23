@@ -124,7 +124,7 @@ final class FanHelperService {
             return "macOS could not start the fan helper install."
         }
         defer { AuthorizationFree(authorization, []) }
-        let icon = Bundle.main.path(forResource: "AppIcon", ofType: "icns")
+        let icon = Bundle.main.path(forResource: Bundle.main.object(forInfoDictionaryKey: "CFBundleIconFile") as? String, ofType: "icns")
         // C copies that outlive every AuthorizationItem pointing at them.
         let strings = [kSMRightBlessPrivilegedHelper, kAuthorizationEnvironmentPrompt, installPrompt,
                        kAuthorizationEnvironmentIcon, icon ?? ""].map { strdup($0)! }

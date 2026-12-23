@@ -398,7 +398,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     static func dockIconAsset(for windowIdentifier: String?) -> String {
-        guard let windowIdentifier else { return "AppIcon" }
+        // A separate app keeps its own icon in the Dock.
+        guard let windowIdentifier, !Companion.isActive else { return "AppIcon" }
         return dockIconAssets.first { windowIdentifier.hasPrefix($0.key) }?.value ?? "AppIcon"
     }
 
