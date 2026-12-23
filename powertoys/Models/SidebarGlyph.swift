@@ -18,14 +18,16 @@ enum SidebarGlyph {
     static func assetName(for toolID: String) -> String? {
         switch toolID {
         case "rclone": "SidebarGlyphRSync"
+        #if MPT_EXTRAS
         case "logs": "SidebarGlyphEventViewer"
+        case "portman": "SidebarGlyphPortman"
+        case "mac-tweaks": "SidebarGlyphMacTweaks"
+        #endif
         case "ruler": "SidebarGlyphRuler"
         case "awake": "SidebarGlyphKwake"
         case "color-picker": "SidebarGlyphColorPicker"
         case "text-extractor": "SidebarGlyphTextExtractor"
         case "input-devices": "SidebarGlyphInputDevices"
-        case "portman": "SidebarGlyphPortman"
-        case "mac-tweaks": "SidebarGlyphMacTweaks"
         case "stage-manager": "SidebarGlyphStageManager"
         // The Pro checkout ships this asset in NotesArt.xcassets; a free build has no Notes tool.
         case "notes": "SidebarGlyphNotes"
