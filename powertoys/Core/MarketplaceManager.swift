@@ -292,6 +292,25 @@ final class MarketplaceManager {
         LogManager.shared.info("Added marketplace source \(catalog.source.name) (\(url))", source: "MarketplaceManager")
     }
 
+    /// Tools that left MacPowerToys for their own apps (`Companion`). Someone who used one inside MacPowerToys gets its
+    /// catalog added once, so the tool stays one click away. A removed source stays removed; offline tries again next start.
+    static let separateAppsURL = URL(string: "https://raw.githubusercontent.com/samhqapp/macpowertoys-extras/main/catalog.json")!
+    private static let separateAppsKey = "marketplace.addedSeparateApps"
+    private static let movedToolKeys = ["portman.", "fan.", "logs.", "macTweaks.", "cableTester.", "agentLock.", "agents."]
+
+    func addSeparateAppsForEarlierUsers(savedSettings: [String: Any], defaults: UserDefaults = .standard) async {
+        guard !defaults.bool(forKey: Self.separateAppsKey),
+              savedSettings.keys.contains(where: { key in Self.movedToolKeys.contains { key.hasPrefix($0) } }) else { return }
+        do {
+            try await addSource(Self.separateAppsURL)
+        } catch MarketplaceSourceError.duplicateSource {
+        } catch {
+            LogManager.shared.warning("Could not add the separate apps: \(describe(error))", source: "MarketplaceManager")
+            return
+        }
+        defaults.set(true, forKey: Self.separateAppsKey)
+    }
+
     func applySyncedSourceURLs(_ urlStrings: [String]) async {
         let desired = urlStrings.compactMap(URL.init(string:))
         for url in desired where !sources.contains(where: { $0.url == url }) {

@@ -117,6 +117,12 @@ final class AppInitializer {
         guard !Companion.isActive else { restorationFinished = true; return }
         await MarketplaceManager.shared.restore()
         guard !Task.isCancelled else { return }
+        #if !MPT_EXTRAS
+        Task {
+            let saved = UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "") ?? [:]
+            await MarketplaceManager.shared.addSeparateAppsForEarlierUsers(savedSettings: saved)
+        }
+        #endif
         SettingsSyncManager.shared.startIfEnabled()
         await LocalChangeHistory.shared.restore()
         guard !Task.isCancelled else { return }

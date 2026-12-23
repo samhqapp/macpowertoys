@@ -8,7 +8,7 @@ bad() { print -r -- "FAIL  $1"; fail=1 }
 [[ -x $app/Contents/MacOS/MacPowerToys ]] || { bad "no app at $app"; exit 1 }
 # Swift keeps each type's name in the program.
 names=$(strings -a "$app/Contents/MacOS/MacPowerToys")
-for type in FanControlService FanHelperService PortmanService AudioReviveService LogsWindowView CableTester AgentLockModel AgentsHost; do
+for type in FanControlService FanHelperService PortmanService MacTweaksWindowView LogsWindowView CableTester AgentLockModel AgentsHost; do
   [[ $names == *$type* ]] && bad "the app holds $type; wrap its file in #if MPT_EXTRAS"
 done
 for part in "Contents/Library/LaunchServices" "Contents/Library/LaunchDaemons" "Contents/Helpers/MacPowerToys Agents.app"; do
