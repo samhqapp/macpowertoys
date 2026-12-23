@@ -33,7 +33,7 @@ const tools = Object.entries(apps).map(([id, [name, category, summary]]) => {
   run('ditto', ['-c', '-k', '--keepParent', app, zip]);
   return {
     id, name, summary, category, manual: [], iconURL: `${raw}/icon.png`, version, build: Number(info.CFBundleVersion),
-    minHostVersion: '2.3.0', minHostBuild: 0, minMacOSVersion: info.LSMinimumSystemVersion,
+    minHostVersion: '3.0.0', minHostBuild: 0, minMacOSVersion: info.LSMinimumSystemVersion,
     artifact: {
       url: `${repo}/releases/download/macpowertoys-${id}-v${version}/${id}-${version}.zip`,
       sha256: createHash('sha256').update(fs.readFileSync(zip)).digest('hex'),

@@ -279,7 +279,7 @@ struct AppCommands: Commands {
         }
 
         CommandGroup(replacing: .appInfo) {
-            Button("About MacPowerToys") { MacPowerToysAbout.show() }
+            Button("About \(AppIdentity.displayName)") { MacPowerToysAbout.show() }
         }
 
         CommandGroup(after: .appInfo) {
@@ -335,7 +335,7 @@ struct AppCommands: Commands {
                 updateQuitTitle()
             }
 
-            Button("Quit MacPowerToys") { AppDelegate.current?.quitFromStatusItem() }
+            Button("Quit \(AppIdentity.displayName)") { AppDelegate.current?.quitFromStatusItem() }
                 .keyboardShortcut("q", modifiers: [.command, .option])
         }
 

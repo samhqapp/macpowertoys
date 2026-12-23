@@ -32,8 +32,8 @@ final class MainMenuBarController: NSObject {
         item.button?.image = StatusItemIcon.main
         item.button?.identifier = .init("MenuBarIcon")
         item.button?.setAccessibilityIdentifier("MenuBarIcon")
-        item.button?.setAccessibilityLabel("MacPowerToys")
-        item.button?.toolTip = "MacPowerToys"
+        item.button?.setAccessibilityLabel(AppIdentity.displayName)
+        item.button?.toolTip = AppIdentity.displayName
         item.button?.target = self
         item.button?.action = #selector(toggle)
         item.button?.sendAction(on: StatusItemClick.actionMask)

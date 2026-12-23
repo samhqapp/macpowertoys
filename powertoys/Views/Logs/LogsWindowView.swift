@@ -667,6 +667,13 @@ private struct LogsPageView: View {
             sortOrder = LogsPresentation.sortOrder(column: sortColumn, direction: sortDirection)
             rebuildRows()
         }
+        .task(id: page) {
+            // Event Viewer follows the log that MacPowerToys writes in its own process.
+            while Companion.isActive, page == .internalLogs, !Task.isCancelled {
+                await logManager.loadHostLogs()
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
         .onChange(of: page) {
             selection.removeAll()
             sourceFilter = nil
@@ -692,7 +699,8 @@ private struct LogsPageView: View {
             Button("Clear Logs", role: .destructive) { Task { await logManager.clearLogs() } }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This deletes every stored internal log entry.")
+            Text(Companion.isActive ? "This hides every entry up to now. MacPowerToys deletes its own copy after two days."
+                 : "This deletes every stored internal log entry.")
         }
         .alert("Could not export logs", isPresented: Binding(
             get: { exportError != nil }, set: { if !$0 { exportError = nil } }

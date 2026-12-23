@@ -163,6 +163,9 @@ final class LogManager {
         flushTask?.cancel()
         flushTask = nil
         logs.removeAll()
+        #if MPT_EXTRAS
+        if hostStore != nil { UserDefaults.standard.set(Date(), forKey: Self.hostClearedKey) }
+        #endif
         pendingPersist.removeAll()
         do {
             try await persistence?.prune(before: .distantFuture)
@@ -201,6 +204,32 @@ final class LogManager {
             persistenceError = error.localizedDescription
         }
     }
+
+    #if MPT_EXTRAS
+    /// Event Viewer shows what MacPowerToys logged, from its store, opened read-only. nil in every other app.
+    @ObservationIgnored var hostStore: URL?
+    @ObservationIgnored private var host: LogPersistence?
+    nonisolated private static let hostClearedKey = "logs.hostClearedAt"
+
+    func loadHostLogs(defaults: UserDefaults = .standard) async {
+        if host == nil, let hostStore, FileManager.default.fileExists(atPath: hostStore.path) {
+            let schema = Schema([LogEntry.self, TransferRecord.self])
+            do {
+                host = LogPersistence(modelContainer: try ModelContainer(for: schema, configurations:
+                    ModelConfiguration(schema: schema, url: hostStore, allowsSave: false, cloudKitDatabase: .none)))
+            } catch {
+                persistenceError = error.localizedDescription
+                self.hostStore = nil
+            }
+        }
+        guard let host else { return }
+        guard var rows = try? await host.load(since: Self.retentionCutoff(), limit: Self.maxMemoryEntries) else { return }
+        // Read after the load: Clear Logs may have run while it was waiting.
+        if let cleared = defaults.object(forKey: Self.hostClearedKey) as? Date { rows.removeAll { $0.timestamp <= cleared } }
+        let known = Set(logs.map(\.id))
+        if rows.contains(where: { !known.contains($0.id) }) { logs = Self.merging(rows, with: logs) }
+    }
+    #endif
 
     nonisolated static func retentionCutoff(now: Date = Date(), calendar: Calendar = .current) -> Date {
         calendar.date(byAdding: .day, value: -retentionDays, to: now) ?? now

@@ -166,14 +166,14 @@ private struct MainAboutSettings: View {
 
     var body: some View {
         SamAboutSettingsSection(info: MacPowerToysAbout.info, update: MacPowerToysAbout.update(updates)) {
-            MainSection(title: "Using MacPowerToys") {
+            MainSection(title: "Using \(AppIdentity.displayName)") {
                 SamSettingRow("Tool manuals", controlWidth: SamCatalogMetrics.placementWidth, separator: false) {
                     SamMenuButton("Open a manual", variant: .raised, items: ToolRegistry.allTools.map { tool in
                         .item(SamPopupMenuItem(tool.name) { showManual(tool.id) })
                     })
                 }
             }
-            Text("Closing a window leaves enabled background tools running. Choose Quit MacPowerToys to stop them. Each tool's How to use section explains its actions and background work.")
+            Text("Closing a window leaves enabled background tools running. Choose Quit \(AppIdentity.displayName) to stop them. Each tool's How to use section explains its actions and background work.")
                 .samText(.caption)
         }
     }

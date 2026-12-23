@@ -33,7 +33,7 @@ nonisolated enum AppDataLocation {
     }
 
     static func migrateLegacyStoreIfNeeded() {
-        guard !DemoMode.isActive else { return }
+        guard !DemoMode.isActive, !Companion.isActive else { return }
         let fm = FileManager.default
         guard !fm.fileExists(atPath: storeURL.path) else { return }
 
@@ -63,7 +63,8 @@ nonisolated enum AppDataLocation {
         let destination = root.appendingPathComponent(destinationName, isDirectory: true)
         let legacy = root.appendingPathComponent(legacyName, isDirectory: true)
 
-        if !fm.fileExists(atPath: destination.path), fm.fileExists(atPath: legacy.path) {
+        // A companion takes over only its own tool's files (`Companion.copyHostSettings`), never the whole old folder.
+        if !Companion.isActive, !fm.fileExists(atPath: destination.path), fm.fileExists(atPath: legacy.path) {
             try? fm.copyItem(at: legacy, to: destination)
         }
         try? fm.createDirectory(at: destination, withIntermediateDirectories: true)
