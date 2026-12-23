@@ -38,7 +38,13 @@ final class StageManagerService {
     @ObservationIgnored private var reconcileTask: Task<Void, Never>?
     @ObservationIgnored private var tileCheckTasks: [pid_t: Task<Void, Never>] = [:]
     @ObservationIgnored private var latestWindows: [StageWindowInfo] = []
+    /// When the window server first listed each window, on any Space.
+    @ObservationIgnored private var firstSeen: [CGWindowID: Date] = [:]
     @ObservationIgnored private var groupRecords: [StageGroupRecord]?
+    /// Once per launch: it ends by deleting the journal, which belongs to the running engine after that.
+    @ObservationIgnored private var recovery: Task<Void, Never>?
+    /// A scan during a restore read windows still in their corner and saved the corner as their place.
+    @ObservationIgnored private var restoring: Task<Void, Never>?
     @ObservationIgnored private var lastActivity = ContinuousClock.now
     @ObservationIgnored private var lastFocusedWindowID: CGWindowID?
     @ObservationIgnored private var lastProcessNames: Set<String> = []
@@ -93,12 +99,35 @@ final class StageManagerService {
         guard !AppRuntime.isRunningTests, !DemoMode.blocks("stage-manager.start") else { return }
         appleStageManagerActive = StageAXBridge.isAppleStageManagerEnabled
         displayTracker.refresh()
-        Task { await parkingEngine.recoverFromPreviousSessionIfNeeded() }
-        guard SettingsManager.shared.isToolEnabled("stage-manager"), hasAnyEnabledDisplay else {
-            stop()
-            return
+        let recovery = recovery ?? Task { await parkingEngine.recoverFromPreviousSessionIfNeeded() }
+        self.recovery = recovery
+        Task {
+            await recovery.value
+            await restoring?.value
+            guard SettingsManager.shared.isToolEnabled("stage-manager"), hasAnyEnabledDisplay else {
+                stop()
+                return
+            }
+            startEngine()
         }
-        startEngine()
+    }
+
+    /// Every window is back on the desktop, so the next pass is a first pass again. With the old state kept, it took
+    /// the restored windows for ones the user had brought up and left all of them on the stage.
+    private func forgetStages() {
+        parkingEngine.acceptsParking = false
+        displayStates.removeAll()
+        latestWindows = []
+        firstSeen = [:]
+        lastFocusedWindowID = nil
+        landingSetID = nil
+    }
+
+    private func restoreEveryWindow() {
+        restoring = Task { [restoring] in
+            await restoring?.value
+            await parkingEngine.restoreAll()
+        }
     }
 
     func stop() {
@@ -118,6 +147,8 @@ final class StageManagerService {
         flyAnimator.tearDownAll()
         thumbnails.clearAll()
         isRunning = false
+        isPaused = false
+        forgetStages()
         pausedByFullScreenDisplayIDs.removeAll()
         isDraggingWindow = false
         titleBarPress = nil
@@ -126,7 +157,7 @@ final class StageManagerService {
         dropHighlightedDisplayID = nil
         edgeRevealedDisplayIDs.removeAll()
         pointerOverCardsDisplayIDs.removeAll()
-        Task { await parkingEngine.restoreAll() }
+        restoreEveryWindow()
     }
 
     func shutdownForTermination() {
@@ -174,7 +205,7 @@ final class StageManagerService {
 
         if SettingsManager.shared.isToolEnabled("stage-manager") && hasAnyEnabledDisplay {
             if !isRunning {
-                startEngine()
+                startIfNeeded()
             } else {
                 updateLiveRefreshTimer()
                 updateAllStripPanels()
@@ -211,9 +242,15 @@ final class StageManagerService {
             reconcileTask = nil
             reconcilePendingSince = nil
             tearDownAllStrips()
-            Task { await parkingEngine.restoreAll() }
+            forgetStages()
+            restoreEveryWindow()
         } else if isRunning {
-            scheduleReconcile(debounceMilliseconds: 40)
+            Task { [restoring] in
+                await restoring?.value
+                guard isRunning, !isPaused, restoring == self.restoring else { return }
+                parkingEngine.acceptsParking = true
+                scheduleReconcile(debounceMilliseconds: 40)
+            }
         }
     }
 
@@ -346,6 +383,7 @@ final class StageManagerService {
     private func startEngine() {
         guard !isRunning else { return }
         isRunning = true
+        parkingEngine.acceptsParking = true
         displayTracker.startObserving()
         installWorkspaceObservers()
         installMouseMonitors()
@@ -799,7 +837,8 @@ final class StageManagerService {
     }
 
     private func reconcileNow(fallback: Bool) async {
-        guard isRunning, !isPaused, !isTransitioning, hasAnyEnabledDisplay else { return }
+        guard isRunning, !isPaused, parkingEngine.acceptsParking, !isTransitioning, hasAnyEnabledDisplay else { return }
+        defer { if !isRunning || isPaused { forgetStages() } }
         if isDraggingWindow {
             if NSEvent.pressedMouseButtons & 1 == 0 { endMouseDrag(at: NSEvent.mouseLocation) }
             return
@@ -862,6 +901,10 @@ final class StageManagerService {
             ))
         }
 
+        let now = Date()
+        // On the first pass every window was open already.
+        let unseen = firstSeen.isEmpty ? .distantPast : now
+        firstSeen = Dictionary(uniqueKeysWithValues: owners.keys.map { ($0, firstSeen[$0] ?? unseen) })
         let parkedIDs = parkingEngine.parkedWindowIDs
         StageManagerRules.keepParkedWindows(in: &mapped, previous: latestWindows, parked: parkedIDs, owners: owners)
         let windowsChanged = focusedWindowID != lastFocusedWindowID || Set(mapped) != Set(latestWindows)
@@ -872,6 +915,7 @@ final class StageManagerService {
         let livingIDs = Set(mapped.map(\.windowID))
         // A new window can get its real size and subrole a scan after it gets its ID.
         let newWindowIDs = livingIDs.subtracting(latestWindows.lazy.filter(\.hasManagedShape).map(\.windowID))
+        let openedWindowIDs = StageManagerRules.justOpened(newWindowIDs, previous: latestWindows, firstSeen: firstSeen, now: now)
         latestWindows = mapped
         StageWindowServerEvents.shared.watch(livingIDs)
         if groupRecords == nil { groupRecords = await StageGroupStore.load() }
@@ -921,7 +965,7 @@ final class StageManagerService {
             let shouldBeParked = StageManagerRules.windowsToAutoPark(
                 state: state,
                 previousActiveWindowIDs: previousActiveWindowIDs,
-                newWindowIDs: newWindowIDs,
+                newWindowIDs: openedWindowIDs,
                 parkedWindowIDs: parkingEngine.parkedWindowIDs,
                 frontmostPID: NSWorkspace.shared.frontmostApplication?.processIdentifier,
                 windows: mapped
@@ -982,6 +1026,7 @@ final class StageManagerService {
         let methods = StageManagerRules.parkingMethods(
             for: toParkInfos,
             allWindows: windows,
+            sets: displayStates[display.id]?.sets ?? [],
             targetDisplayFrame: display.axFrame,
             allDisplayFrames: displayTracker.displays.map(\.axFrame),
             stripEdge: cfg.stripEdge,
@@ -994,6 +1039,7 @@ final class StageManagerService {
                                    broughtForwardPID: pid_t?) async {
         defer {
             isTransitioning = false
+            if !isRunning || isPaused { forgetStages() }
             rememberGroups()
             updateAllStripPanels()
             scheduleReconcile(debounceMilliseconds: 150)
@@ -1151,6 +1197,7 @@ final class StageManagerService {
             let methods = StageManagerRules.parkingMethods(
                 for: windowsToPark,
                 allWindows: latestWindows,
+                sets: state.sets,
                 targetDisplayFrame: display.axFrame,
                 allDisplayFrames: displayTracker.displays.map(\.axFrame),
                 stripEdge: cfg.stripEdge,
@@ -1167,6 +1214,8 @@ final class StageManagerService {
         var release: Task<Void, Never>?
         if let leadID = incomingLeadID {
             let leadPID = parkingEngine.parkedRecord(for: leadID)?.pid ?? byID[leadID]?.pid
+            // A card's window that we did not park (the user hid its app, or left it open) has nothing to restore.
+            let unparkedLead = broughtForwardPID == nil && !parkingEngine.isParked(leadID) ? leadPID : nil
             await parkingEngine.unpark(windowIDs: plan.showWindowIDs) {
                 guard let landingCopy else { return }
                 // AXRaise can still be waiting after the real window appears.
@@ -1182,6 +1231,7 @@ final class StageManagerService {
                     Self.logSwitch("incoming copy released at \(elapsed()) ms")
                 }
             }
+            if let unparkedLead { await parkingEngine.bringForward(pid: unparkedLead, windowID: leadID) }
         }
         if let release {
             await release.value

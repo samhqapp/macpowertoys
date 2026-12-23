@@ -27,6 +27,10 @@ nonisolated struct ParkedWindowRecord: Codable, Equatable, Sendable {
 @MainActor
 final class StageParkingEngine {
     private(set) var parked: [CGWindowID: ParkedWindowRecord] = [:]
+    /// Off while paused or stopped: a switch or scan that was still waiting then hid windows after the restore.
+    var acceptsParking = false
+    /// Moves still on their way to apps. A restore waits for them, or a late one tucks a window with no record left.
+    private var movesInFlight: Task<Void, Never>?
 
     var parkedWindowIDs: Set<CGWindowID> { Set(parked.keys) }
 
@@ -48,7 +52,7 @@ final class StageParkingEngine {
         methods: [StageParkingMethod],
         displayID: StageDisplayID
     ) async {
-        guard !DemoMode.blocks("stage-manager.park") else { return }
+        guard acceptsParking, !DemoMode.blocks("stage-manager.park") else { return }
         let byID = Dictionary(uniqueKeysWithValues: windows.map { ($0.windowID, $0) })
         var axJobs: [pid_t: [ParkAXJob]] = [:]
 
@@ -97,7 +101,12 @@ final class StageParkingEngine {
                 axJobs[win.pid, default: []].append(.minimize(windowID))
             }
         }
-        await Self.runPerApp(axJobs)
+        let moves = Task { [axJobs] in await Self.runPerApp(axJobs) }
+        movesInFlight = Task { [movesInFlight] in
+            await movesInFlight?.value
+            await moves.value
+        }
+        await moves.value
         persistJournal()
     }
 
@@ -166,7 +175,7 @@ final class StageParkingEngine {
             }
             if windowID == revealID { onLeadReveal?() }
             if focusLeadWindow && index == 0 {
-                await focus(record)
+                await focus(pid: record.pid, windowID: windowID)
             } else {
                 await StageAXBridge.raiseWindow(pid: record.pid, windowID: windowID)
             }
@@ -174,18 +183,26 @@ final class StageParkingEngine {
         persistJournal()
     }
 
+    /// Shows and focuses a window that has no parked record.
+    func bringForward(pid: pid_t, windowID: CGWindowID) async {
+        guard !DemoMode.blocks("stage-manager.unpark") else { return }
+        if let app = NSRunningApplication(processIdentifier: pid), app.isHidden { app.unhide() }
+        await focus(pid: pid, windowID: windowID)
+    }
+
     /// Only the lead window comes forward and takes focus; the app's other windows stay where they are.
-    private func focus(_ lead: ParkedWindowRecord) async {
-        if await StageAXBridge.focusWindow(pid: lead.pid, windowID: lead.windowID) {
-            LogManager.shared.debug("SkyLight focus window \(lead.windowID) ok", source: "Window Control")
+    private func focus(pid: pid_t, windowID: CGWindowID) async {
+        if await StageAXBridge.focusWindow(pid: pid, windowID: windowID) {
+            LogManager.shared.debug("SkyLight focus window \(windowID) ok", source: "Window Control")
         } else {
-            NSRunningApplication(processIdentifier: lead.pid)?.activate(options: [])
-            LogManager.shared.debug("SkyLight focus window \(lead.windowID) fallback", source: "Window Control")
+            NSRunningApplication(processIdentifier: pid)?.activate(options: [])
+            LogManager.shared.debug("SkyLight focus window \(windowID) fallback", source: "Window Control")
         }
     }
 
     /// Immediately restores every parked window on one display (used on monitor disable or unplug).
     func restoreAll(on displayID: StageDisplayID) async {
+        await movesInFlight?.value
         let ids = parkedWindowIDs(on: displayID)
         guard !ids.isEmpty else { return }
         await unpark(windowIDs: ids, focusLeadWindow: false)
@@ -193,6 +210,7 @@ final class StageParkingEngine {
 
     /// Immediately restores every parked window across all displays (used on tool disable or app quit).
     func restoreAll() async {
+        await movesInFlight?.value
         let ids = Array(parked.keys)
         guard !ids.isEmpty else { return }
         await unpark(windowIDs: ids, focusLeadWindow: false)
