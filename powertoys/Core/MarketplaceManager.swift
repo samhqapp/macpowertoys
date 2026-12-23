@@ -302,16 +302,19 @@ final class MarketplaceManager {
         "portman.scanUpperPort", "portman.showAllListeners", "portman.protectedCommands", "portman.publicGitHubLinksEnabled",
         "portman.sessionLinksEnabled", "portman.cleanupMode", "portman.idleHours", "portman.runningDays",
         "portman.includeDeletedFolders", "portman.forceQuitSeconds", "fan.coolCurve", "fan.curvePreset", "fan.fixedRPM",
-        "fan.keepCelsius", "fan.menuBarTemperature", "fan.sensor", "fan.alert.enabled", "fan.alert.sensor", "fan.alert.celsius",
+        "fan.fixedSame", "fan.keepCelsius", "fan.menuBarTemperature", "fan.sensor", "fan.alert.enabled", "fan.alert.sensor", "fan.alert.celsius",
         "fan.alert.boost", "logs.page", "logs.fontSize", "macTweaks.preferenceBackups.v1", "macTweaks.micLock.enabled",
-        "agentLock.preferences.v1", "agents.installed", "agents.sandboxRecovery"
+        "agentLock.preferences.v1", "agents.installed", "agents.sandboxRecovery", "agents.overseer", "agents.watchedVolume"
     ]
+    private static let movedToolPrefixes = ["cableTester.", "shortcut.portman.", "shortcut.agent-lock."]
 
     /// `testedCables`: Cable Tester left a history file.
     func addSeparateAppsForEarlierUsers(savedSettings: [String: Any], testedCables: Bool = false, defaults: UserDefaults = .standard) async {
         let setFans = savedSettings["fan.savedPreset"].map { $0 as? String != "Auto" } ?? false
         guard !defaults.bool(forKey: Self.separateAppsKey), testedCables || setFans
-                || savedSettings.keys.contains(where: { Self.movedToolKeys.contains($0) || $0.hasPrefix("cableTester.") }) else { return }
+                || savedSettings.keys.contains(where: { key in
+                    Self.movedToolKeys.contains(key) || Self.movedToolPrefixes.contains { key.hasPrefix($0) }
+                }) else { return }
         do {
             try await addSource(Self.separateAppsURL)
         } catch MarketplaceSourceError.duplicateSource {
