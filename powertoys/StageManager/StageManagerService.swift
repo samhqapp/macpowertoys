@@ -45,6 +45,8 @@ final class StageManagerService {
     @ObservationIgnored private var recovery: Task<Void, Never>?
     /// A scan during a restore read windows still in their corner and saved the corner as their place.
     @ObservationIgnored private var restoring: Task<Void, Never>?
+    /// Runs while Accessibility is off: nothing can be arranged then, so the engine stops and waits.
+    @ObservationIgnored private var accessWait: Task<Void, Never>?
     @ObservationIgnored private var lastActivity = ContinuousClock.now
     @ObservationIgnored private var lastFocusedWindowID: CGWindowID?
     @ObservationIgnored private var lastProcessNames: Set<String> = []
@@ -130,7 +132,22 @@ final class StageManagerService {
         }
     }
 
+    /// Accessibility was turned off. Hidden apps come back now; tucked and minimized windows come back as soon as it is
+    /// on again, because macOS lets no app move them without it.
+    private func stopUntilAccessible() {
+        stop()
+        accessWait = Task { [weak self] in
+            while !StageAXBridge.isAccessibilityGranted {
+                try? await Task.sleep(for: .seconds(3))
+                if Task.isCancelled { return }
+            }
+            self?.startIfNeeded()
+        }
+    }
+
     func stop() {
+        accessWait?.cancel()
+        accessWait = nil
         reconcileTask?.cancel()
         reconcileTask = nil
         runningReconcileTask?.cancel()
@@ -850,8 +867,7 @@ final class StageManagerService {
             return
         }
         guard StageAXBridge.isAccessibilityGranted else {
-            tearDownAllStrips()
-            latestWindows = []
+            stopUntilAccessible()
             return
         }
 

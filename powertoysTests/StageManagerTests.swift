@@ -828,6 +828,79 @@ final class StageManagerTests: XCTestCase {
     }
 }
 
+/// Stands in for one app: `answers` false is an app that does not reply to window calls.
+private final class StageWindowStub: @unchecked Sendable {
+    var answers = false
+    var exists = true
+    var origin: CGPoint?
+    var minimized = true
+
+    var moves: StageWindowMoves {
+        StageWindowMoves(
+            frame: { [self] _, _ in answers ? CGRect(origin: origin ?? CGPoint(x: 90_000, y: 90_000), size: CGSize(width: 800, height: 600)) : nil },
+            setOrigin: { [self] _, _, point in if answers { origin = point }; return answers },
+            setMinimized: { [self] _, _, value in if answers { minimized = value }; return answers },
+            raise: { _, _ in },
+            exists: { [self] _, _ in exists })
+    }
+}
+
+@MainActor
+final class StageParkingRecoveryTests: XCTestCase {
+    private func park(_ method: StageParkingMethod, stub: StageWindowStub) async -> StageParkingEngine {
+        let engine = StageParkingEngine(moves: stub.moves)
+        engine.acceptsParking = true
+        let window = StageWindowInfo(windowID: 7, pid: getpid(), bundleID: Bundle.main.bundleIdentifier ?? "", appName: "App", title: "W",
+                                     frame: CGRect(x: 40, y: 60, width: 800, height: 600), displayID: "D",
+                                     isMinimized: false, isStandard: true, isFullScreen: false)
+        await engine.park(windows: [window], methods: [method], displayID: "D")
+        return engine
+    }
+
+    func testAnAppThatDoesNotAnswerKeepsItsSavedPlaceUntilItDoes() async {
+        let stub = StageWindowStub()
+        let engine = await park(.tuckCorner(7, CGPoint(x: 90_000, y: 90_000)), stub: stub)
+        await engine.restoreAll()
+        XCTAssertFalse(engine.isParked(7), "The window must not count as parked, or the next pass hides it again.")
+        XCTAssertEqual(engine.missed[7]?.originalFrame.origin, CGPoint(x: 40, y: 60))
+        await engine.returnMissed()
+        XCTAssertNotNil(engine.missed[7])
+        stub.answers = true
+        await engine.returnMissed()
+        XCTAssertEqual(stub.origin, CGPoint(x: 40, y: 60))
+        XCTAssertTrue(engine.missed.isEmpty)
+    }
+
+    func testAWindowTheUserAlreadyMovedBackStaysThere() async {
+        let stub = StageWindowStub()
+        let engine = await park(.tuckCorner(7, CGPoint(x: 90_000, y: 90_000)), stub: stub)
+        await engine.restoreAll()
+        stub.answers = true
+        let main = StageDisplayTracker.enumerateDisplays().first?.axFrame ?? .zero
+        let placed = CGPoint(x: main.minX + 100, y: main.minY + 100)
+        stub.origin = placed
+        await engine.returnMissed()
+        XCTAssertEqual(stub.origin, placed)
+        XCTAssertTrue(engine.missed.isEmpty)
+    }
+
+    func testAMinimizedWindowComesBackAndAClosedOneIsForgotten() async {
+        let stub = StageWindowStub()
+        let engine = await park(.minimizeWindow(7), stub: stub)
+        await engine.restoreAll()
+        stub.answers = true
+        await engine.returnMissed()
+        XCTAssertFalse(stub.minimized)
+
+        let gone = StageWindowStub()
+        let other = await park(.minimizeWindow(7), stub: gone)
+        await other.restoreAll()
+        gone.exists = false
+        await other.returnMissed()
+        XCTAssertTrue(other.missed.isEmpty)
+    }
+}
+
 final class StageSwitchOrderTests: XCTestCase {
     private func parked(_ id: CGWindowID, pid: pid_t, _ kind: ParkedWindowKind) -> (CGWindowID, ParkedWindowRecord) {
         (id, ParkedWindowRecord(windowID: id, pid: pid, bundleID: "com.example.\(pid)", displayID: "D",
