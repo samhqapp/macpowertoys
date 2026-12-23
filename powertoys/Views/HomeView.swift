@@ -181,14 +181,19 @@ struct HomeView: View {
 
     private func goBack() {
         guard let page = history.goBack(from: selectedTool ?? "all-tools") else { return }
-        traversingHistory = true
+        openFromHistory(page)
+    }
+
+    /// The page of a tool that was uninstalled since then opens All tools.
+    private func openFromHistory(_ saved: String) {
+        let page = MainPageRoute.canOpen(saved) ? saved : "all-tools"
+        traversingHistory = page != selectedTool
         selectedTool = page
     }
 
     private func goForward() {
         guard let page = history.goForward(from: selectedTool ?? "all-tools") else { return }
-        traversingHistory = true
-        selectedTool = page
+        openFromHistory(page)
     }
 
     private func focusSearch() {
