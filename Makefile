@@ -96,7 +96,8 @@ companion: pro-sources
 	@rm -rf "$(COMPANION_APP)"
 	$(XCODEBUILD) -scheme $(SCHEME) -configuration Release $(SIGNING) MPT_EXTRAS_CONDITION=MPT_EXTRAS MPT_HOST_INFO_PLIST="$(COMPANION_INFO)" \
 		MPT_APP_NAME="$(COMPANION_NAME)" MPT_DEMO_BUNDLE_SUFFIX=.$(COMPANION_ID) $(if $(filter 1,$(PRO)),MPT_PRO_CONDITION=MPT_PRO) \
-		$(if $(filter fan mac-tweaks agent-lock,$(TOOL)),,$(NO_ROOT_HELPER)) build
+		ASSETCATALOG_COMPILER_APPICON_NAME="AppIcon-$(TOOL)" $(if $(filter fan mac-tweaks agent-lock,$(TOOL)),,$(NO_ROOT_HELPER)) build
+	@test -f "$(COMPANION_APP)/Contents/Resources/AppIcon-$(TOOL).icns" || (echo "$(COMPANION_NAME) has no icon of its own: add powertoys/CompanionIcons/AppIcon-$(TOOL).icon." && exit 1)
 	@if [ "$(TOOL)" = agent-lock ]; then zsh "$(PRO_AGENT)/embed.zsh" "$(COMPANION_APP)" \
 		"$(CURDIR)/$(PROJECT)/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" "$(DERIVED_DATA)/ProAgent"; fi
 	@codesign --verify --deep --strict -R='identifier "com.surajmandal.macpowertoys.$(COMPANION_ID)" and anchor apple generic and certificate leaf[subject.OU] = "GF57JXJF5A"' "$(COMPANION_APP)"
