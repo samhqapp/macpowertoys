@@ -43,6 +43,8 @@ PRO_ROOT ?= ../macpowertoys-pro
 PRO_SOURCES := $(abspath $(PRO_ROOT)/Sources/MacPowerToysPro)
 # The Notes strips run in the Pro helper app, which the private checkout builds and embeds in Contents/Helpers.
 PRO_AGENT := $(abspath $(PRO_ROOT)/Agent)
+# Each is its own app in Contents/Helpers: "MacPowerToys Pro" (Notes) and "MacPowerToys Agents".
+PRO_HELPERS := Pro Agents
 PRO ?= $(if $(wildcard $(PRO_SOURCES)),1,0)
 PRO_COMMIT := $(if $(filter 1,$(PRO)),$(shell git -C "$(PRO_ROOT)" rev-parse HEAD))
 XCODEBUILD += MPT_PRO_SOURCE_COMMIT=$(PRO_COMMIT) $(SCM_FLAGS)
@@ -132,13 +134,14 @@ verify-app:
 	@test -z "$$(git status --porcelain)" || (echo "Refusing to install because the worktree changed during the build." && exit 1)
 	@CURRENT_COMMIT="$$(git rev-parse HEAD)"; BUILT_COMMIT="$$(plutil -extract MPTSourceCommit raw "$(INSTALL_APP)/Contents/Info.plist" 2>/dev/null)"; test "$(SOURCE_COMMIT)" = "$$CURRENT_COMMIT" && test "$$BUILT_COMMIT" = "$$CURRENT_COMMIT" || (echo "Refusing to install a stale build. Re-run make install from the current HEAD." && exit 1)
 	@codesign --verify --deep --strict "$(INSTALL_APP)"
-	@test "$(PRO)" != 1 || test -d "$(INSTALL_APP)/Contents/Helpers/MacPowerToys Pro.app" || (echo "Refusing to install a Pro build without Contents/Helpers/MacPowerToys Pro.app." && exit 1)
 	@test "$$(plutil -extract MPTProSourceCommit raw "$(INSTALL_APP)/Contents/Info.plist")" = "$(PRO_COMMIT)" || (echo "Wrong Pro revision in app. Rebuild with the intended PRO_ROOT." && exit 1)
-	@if [ "$(PRO)" = 1 ]; then \
-		info="$(INSTALL_APP)/Contents/Helpers/MacPowerToys Pro.app/Contents/Info.plist"; \
+	@if [ "$(PRO)" = 1 ]; then for helper in $(PRO_HELPERS); do \
+		bundle="$(INSTALL_APP)/Contents/Helpers/MacPowerToys $$helper.app"; info="$$bundle/Contents/Info.plist"; \
+		test -d "$$bundle" || { echo "Refusing to install a Pro build without Contents/Helpers/MacPowerToys $$helper.app."; exit 1; }; \
 		test "$$(plutil -extract MPTSourceCommit raw "$$info")" = "$(SOURCE_COMMIT)" && \
 		test "$$(plutil -extract MPTProSourceCommit raw "$$info")" = "$(PRO_COMMIT)" || \
-		{ echo "Stale Pro helper. Rebuild with the intended PRO_ROOT."; exit 1; }; fi
+		{ echo "Stale $$helper helper. Rebuild with the intended PRO_ROOT."; exit 1; }; \
+		codesign --verify --strict -R='anchor apple generic and certificate leaf[subject.OU] = "GF57JXJF5A"' "$$bundle" || exit 1; done; fi
 	@! strings "$(INSTALL_APP)/Contents/MacOS/MacPowerToys" | grep -q 'macpowertoys\.demo' || (echo "Refusing to install a build that contains demo code." && exit 1)
 	@test "$$(codesign -dv --verbose=4 "$(INSTALL_APP)" 2>&1 | sed -n 's/^TeamIdentifier=//p')" = "GF57JXJF5A" || (echo "Refusing to install an app without the configured signing team." && exit 1)
 	@HELPER="$(INSTALL_APP)/Contents/Library/LaunchServices/com.surajmandal.macpowertoys.helper"; launchctl plist __TEXT,__info_plist "$$HELPER" 2>/dev/null | grep -q "\"MPTSourceCommit\" = \"$(SOURCE_COMMIT)\"" && codesign --verify --strict -R='identifier "com.surajmandal.macpowertoys.helper" and anchor apple generic and certificate leaf[subject.OU] = "GF57JXJF5A"' "$$HELPER" && codesign --verify --strict -R='identifier "com.surajmandal.macpowertoys" and anchor apple generic and certificate leaf[subject.OU] = "GF57JXJF5A"' "$(INSTALL_APP)" || (echo "Refusing to install a stale helper or one whose signature does not match SMPrivilegedExecutables and SMAuthorizedClients." && exit 1)

@@ -5,7 +5,7 @@ nonisolated final class FanHelperDaemon: NSObject, NSXPCListenerDelegate, @unche
     private let idleExit: FanHelperIdleExit
 
     override init() {
-        idleExit = FanHelperIdleExit { [service] in service.fanLease.hasOwner }
+        idleExit = FanHelperIdleExit { [service] in service.fanLease.hasOwner || service.sandboxd.isOn }
         super.init()
     }
 
@@ -34,6 +34,7 @@ nonisolated final class FanHelperDaemon: NSObject, NSXPCListenerDelegate, @unche
 
 nonisolated final class FanHelperXPCService: NSObject, MacPowerToysHelperXPCProtocol, @unchecked Sendable {
     let fanLease = FanManualLease()
+    let sandboxd = SandboxdGuard()
     private let watchdog = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
 
     override init() {
@@ -72,11 +73,13 @@ nonisolated final class FanHelperXPCService: NSObject, MacPowerToysHelperXPCProt
         process.waitUntilExit()
         reply(process.terminationStatus == 0 ? "" : "Core Audio did not restart (killall exit \(process.terminationStatus)).")
     }
+
+    func setSandboxRecovery(_ on: Bool, reply: @escaping (String) -> Void) { reply(sandboxd.set(on)) }
 }
 
 /// Ends the on-demand daemon after it served no connection for `delay` seconds. launchd starts it
 /// again from the installed binary on the next request, so an app update never leaves an old daemon.
-/// It stays while `keepAlive` is true, so a pending fan restore keeps its watchdog.
+/// It stays while `keepAlive` is true, so a pending fan restore keeps its watchdog and sandboxd recovery keeps checking.
 nonisolated final class FanHelperIdleExit: @unchecked Sendable {
     private let lock = NSLock()
     private let delay: TimeInterval

@@ -62,11 +62,15 @@ final class FanControlTests: XCTestCase {
         let helper = try plist("NetToysHelper/Info.plist")
         XCTAssertEqual(helper["CFBundleIdentifier"] as? String, contract.label)
         XCTAssertEqual(helper["SMAuthorizedClients"] as? [String], [contract.mainAppRequirement])
-        XCTAssertNotNil((helper["CFBundleVersion"] as? String).flatMap(Int.init))
+        // Fans keep their preset with the helper the user already approved; only recovery asks for the new one.
+        XCTAssertEqual((helper["CFBundleVersion"] as? String).flatMap(Int.init), FanHelperService.sandboxRecoveryVersion)
+        XCTAssertEqual(FanHelperService.status(running: 3), .ready)
+        XCTAssertEqual(FanHelperService.status(running: 2), .outdated)
         let launchd = try plist("NetToysHelper/launchd.plist")
         XCTAssertEqual(launchd["Label"] as? String, contract.label)
         XCTAssertEqual(launchd["MachServices"] as? [String: Bool], [contract.machServiceName: true])
-        for name in ["writeFanKey:value:reply:","neighborSnapshotWithReply:", "restartAudioWithReply:"] {
+        for name in ["writeFanKey:value:reply:","neighborSnapshotWithReply:", "restartAudioWithReply:",
+                     "setSandboxRecovery:reply:"] {
             XCTAssertNotNil(protocol_getMethodDescription(MacPowerToysHelperXPCProtocol.self,
                                                           NSSelectorFromString(name), true, true).name, name)
         }
