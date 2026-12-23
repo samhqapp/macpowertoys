@@ -1,6 +1,6 @@
 #!/bin/zsh
-# MacPowerToys itself must hold none of the tools that ship as their own apps (powertoys/Core/Companion.swift): the
-# payment partner does not take apps that watch or tune a Mac. `make verify-app` runs it on each build.
+# MacPowerToys itself must hold none of the tools that ship as their own apps (powertoys/Core/Companion.swift).
+# `make verify-app` runs it on each build.
 # Usage: check-sold-app.zsh <MacPowerToys.app>
 set -uo pipefail
 app=$1 fail=0
