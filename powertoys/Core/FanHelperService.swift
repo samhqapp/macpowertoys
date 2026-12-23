@@ -93,7 +93,7 @@ final class FanHelperService {
         return (info["CFBundleVersion"] as? String).flatMap(Int.init)
     }
 
-    nonisolated static let installPrompt = "MacPowerToys needs your approval once to control fan speed."
+    nonisolated static let installPrompt = "MacPowerToys needs your approval once to install its helper, which controls fan speed and restarts stuck system services."
 
     // SMJobBless is deprecated since macOS 13 but still installs helpers; SMAppService needs a Login Items trip.
     // Touch ID: SecurityAgent allows biometry only for a notarized requester (`make install NOTARIZE=1`).

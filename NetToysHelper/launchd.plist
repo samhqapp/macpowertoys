@@ -9,6 +9,15 @@
 		<key>com.surajmandal.macpowertoys.helper</key>
 		<true/>
 	</dict>
+	<!-- Exists only while sandboxd recovery is on (SandboxdGuard); otherwise the helper stays on demand. -->
+	<key>KeepAlive</key>
+	<dict>
+		<key>PathState</key>
+		<dict>
+			<key>/var/db/com.surajmandal.macpowertoys.helper/recovery-on</key>
+			<true/>
+		</dict>
+	</dict>
 	<key>AssociatedBundleIdentifiers</key>
 	<array>
 		<string>com.surajmandal.macpowertoys</string>
