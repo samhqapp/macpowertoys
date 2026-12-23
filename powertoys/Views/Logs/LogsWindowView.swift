@@ -580,7 +580,7 @@ private struct LogsPageView: View {
                 Button("Copy") { copyRows() }.buttonStyle(SamLinearButtonStyle(.soft)).disabled(visibleRows.isEmpty)
                 Button("Export") { exportRows() }.buttonStyle(SamLinearButtonStyle(.soft)).disabled(visibleRows.isEmpty || isExporting)
             }
-            if let error = logManager.persistenceError, page == .internalLogs {
+            if let error = logManager.persistenceError ?? logManager.hostError, page == .internalLogs {
                 SamLinearBanner(.error, title: "Internal log storage is unavailable: \(error)") { EmptyView() }
             }
             if let error = systemLogs.errorMessage, page == .systemIssues {

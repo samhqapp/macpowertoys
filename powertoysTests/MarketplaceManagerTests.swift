@@ -162,7 +162,7 @@ final class MarketplaceManagerTests: XCTestCase {
         await manager.addSeparateAppsForEarlierUsers(savedSettings: ["tool.awake.menuBarStyle": "eye", "fan.inputScale": "average",
                                                                      "fan.savedPreset": "Auto"], defaults: defaults)
         XCTAssertTrue(manager.sources.isEmpty)
-        for (settings, companionFiles) in [(["fan.savedPreset": "Max"], false), ([:], true)] {
+        for (settings, companionFiles) in [(["fan.savedPreset": "Max"], false), (["logs.fontSize": 13], false), ([:], true)] as [([String: Any], Bool)] {
             let other = makeManager(responses: [url: .success(CatalogFetchResult(data: betaData, etag: nil))])
             let own = try XCTUnwrap(UserDefaults(suiteName: suite + ".one"))
             await other.addSeparateAppsForEarlierUsers(savedSettings: settings, testedCompanion: companionFiles, defaults: own)
