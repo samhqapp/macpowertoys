@@ -25,7 +25,9 @@ final class ToolOpenRoutingTests: XCTestCase {
         XCTAssertNil(received)
         settings.setToolEnabled(true, for: id)
         XCTAssertTrue(router.execute(url: open))
-        XCTAssertEqual(opens, [false])
+        XCTAssertEqual(opens, [false], "A link opens behind the front app")
+        XCTAssertTrue(router.execute(url: open, activateApp: true))
+        XCTAssertEqual(opens, [false, true], "A click in a helper app brings the window forward")
         XCTAssertTrue(router.execute(url: raw))
         XCTAssertEqual(received, raw)
     }

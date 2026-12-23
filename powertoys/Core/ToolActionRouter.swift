@@ -330,9 +330,9 @@ final class ToolActionRouter {
         dismissMainWindow()
     }
 
-    func execute(url: URL) -> Bool {
+    func execute(url: URL, activateApp: Bool = false) -> Bool {
         if let route = OpenToolRoute.parse(url) {
-            open(toolID: route.tool, page: route.page, activateApp: false)
+            open(toolID: route.tool, page: route.page, activateApp: activateApp)
             return true
         }
         if url.scheme == "macpowertoys", let id = url.host,
