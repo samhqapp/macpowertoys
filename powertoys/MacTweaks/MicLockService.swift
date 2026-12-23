@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import AppKit
 import CoreAudio
 import Foundation
@@ -355,3 +356,4 @@ final class MicLockService {
         } == noErr
     }
 }
+#endif

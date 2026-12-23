@@ -9,6 +9,8 @@ enum SidebarGlyph {
     static let fan = "SidebarGlyphFan"
     /// The Apps by Sam row's SF Symbol.
     static let appsBySam = "heart"
+    /// The Pro tools row's SF Symbol.
+    static let proTools = "star"
 
     /// The template glyph for a built-in tool; marketplace tools have none and keep their artwork.
     static func glyph(for toolID: String) -> Image? { assetName(for: toolID).map { Image($0) } }
@@ -16,14 +18,16 @@ enum SidebarGlyph {
     static func assetName(for toolID: String) -> String? {
         switch toolID {
         case "rclone": "SidebarGlyphRSync"
+        #if MPT_EXTRAS
         case "logs": "SidebarGlyphEventViewer"
+        case "portman": "SidebarGlyphPortman"
+        case "mac-tweaks": "SidebarGlyphMacTweaks"
+        #endif
         case "ruler": "SidebarGlyphRuler"
         case "awake": "SidebarGlyphKwake"
         case "color-picker": "SidebarGlyphColorPicker"
         case "text-extractor": "SidebarGlyphTextExtractor"
         case "input-devices": "SidebarGlyphInputDevices"
-        case "portman": "SidebarGlyphPortman"
-        case "mac-tweaks": "SidebarGlyphMacTweaks"
         case "stage-manager": "SidebarGlyphStageManager"
         // The Pro checkout ships this asset in NotesArt.xcassets; a free build has no Notes tool.
         case "notes": "SidebarGlyphNotes"

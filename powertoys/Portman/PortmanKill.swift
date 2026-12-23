@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import AppKit
 import Darwin
 
@@ -97,3 +98,4 @@ extension PortmanKill {
         Task { await service.refreshLocal() }
     }
 }
+#endif

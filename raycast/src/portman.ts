@@ -1,2 +1,2 @@
-import { openTool } from "./run";
-export default openTool("portman");
+import { openSeparateApp } from "./run";
+export default openSeparateApp("portman", "Portman");

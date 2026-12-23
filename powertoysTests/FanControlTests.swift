@@ -57,13 +57,18 @@ final class FanControlTests: XCTestCase {
             let data = try Data(contentsOf: root.appendingPathComponent(path))
             return try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
         }
-        let app = try plist("powertoys/Info.plist")
-        XCTAssertEqual(app["SMPrivilegedExecutables"] as? [String: String], [contract.label: contract.helperRequirement])
+        // MacPowerToys has no helper. scripts/companion.zsh gives the separate apps this file's own requirement.
+        XCTAssertNil(try plist("powertoys/Info.plist")["SMPrivilegedExecutables"])
+        let companion = try String(contentsOf: root.appendingPathComponent("scripts/companion.zsh"), encoding: .utf8)
+        XCTAssertTrue(companion.contains(contract.helperRequirement))
         let helper = try plist("NetToysHelper/Info.plist")
         XCTAssertEqual(helper["CFBundleIdentifier"] as? String, contract.label)
-        XCTAssertEqual(helper["SMAuthorizedClients"] as? [String], [contract.mainAppRequirement])
-        // Fans keep their preset with the helper the user already approved; only recovery asks for the new one.
-        XCTAssertEqual((helper["CFBundleVersion"] as? String).flatMap(Int.init), FanHelperService.sandboxRecoveryVersion)
+        XCTAssertEqual(helper["SMAuthorizedClients"] as? [String], [contract.clientRequirement])
+        // The helper that MacPowerToys installed refuses the separate apps, so they must offer the update.
+        XCTAssertEqual((helper["CFBundleVersion"] as? String).flatMap(Int.init), FanHelperService.separateAppsVersion)
+        XCTAssertEqual(FanHelperService.status(silent: 4), .outdated)
+        XCTAssertEqual(FanHelperService.status(silent: 5), .notResponding)
+        XCTAssertEqual(FanHelperService.status(silent: nil), .notResponding)
         XCTAssertEqual(FanHelperService.status(running: 3), .ready)
         XCTAssertEqual(FanHelperService.status(running: 2), .outdated)
         let launchd = try plist("NetToysHelper/launchd.plist")

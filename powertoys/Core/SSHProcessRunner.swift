@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import Darwin
 import Foundation
 
@@ -370,3 +371,4 @@ nonisolated enum SSHConfigEditor {
         String(decoding: bytes, as: UTF8.self)
     }
 }
+#endif

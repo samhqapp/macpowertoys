@@ -4,6 +4,7 @@
 import PackageDescription
 
 let appSettings: [SwiftSetting] = [
+    .define("MPT_EXTRAS"),
     .defaultIsolation(MainActor.self),
     .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
     .enableUpcomingFeature("InferIsolatedConformances"),

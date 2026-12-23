@@ -3,9 +3,15 @@ import Foundation
 // The pure URL parsing for deep links, kept apart so `make props` checks it with no app host.
 
 extension DeepLinkHandler {
-    nonisolated static func isSupportedScheme(_ scheme: String?) -> Bool {
-        scheme == "macpowertoys" || scheme == "powertoys"
+    nonisolated static func isSupportedScheme(_ scheme: String?, companion: String? = companionScheme) -> Bool {
+        scheme == "macpowertoys" || scheme == "powertoys" || (scheme != nil && scheme == companion)
     }
+
+    /// A separate app (`Companion`) answers only its own links, such as `macpowertoys.portman://open/portman`.
+    nonisolated static let companionScheme: String? = {
+        let id = Bundle.main.bundleIdentifier ?? "", base = "com.surajmandal."
+        return Bundle.main.object(forInfoDictionaryKey: "MPTCompanionTool") != nil && id.hasPrefix(base) ? String(id.dropFirst(base.count)) : nil
+    }()
 
     nonisolated static func isResourceCountsDiagnosticsURL(_ url: URL) -> Bool {
         url.scheme == "macpowertoys"
@@ -95,12 +101,15 @@ nonisolated struct ToolActionID: RegisteredID, Codable, Sendable {
         var ids: [Self] = [
             .rulerOpen, .rulerSettings, .awakeOpen, .awakeToggle, .awakeIndefinite, .awakeTimed, .awakeUntil,
             .colorPickerPick, .colorPickerHistory, .colorPickerCopyLast, .colorPickerQuick,
-            .textExtractorCapture, .textExtractorOpen, .portmanOpen, .stageManagerToggle, .stageManagerNext,
+            .textExtractorCapture, .textExtractorOpen, .stageManagerToggle, .stageManagerNext,
             .stageManagerPrevious, .stageWindowLeftHalf, .stageWindowRightHalf, .stageWindowTopHalf,
             .stageWindowBottomHalf, .stageWindowTopLeft, .stageWindowTopRight, .stageWindowBottomLeft,
             .stageWindowBottomRight, .stageWindowMaximize, .stageWindowCenter, .stageWindowLeft80,
             .stageWindowRight80, .stageWindowCenterHalf, .stageWindowNextDisplay
         ]
+        #if MPT_EXTRAS
+        ids.append(.portmanOpen)
+        #endif
         #if MPT_PRO
         ids += AppletHooks.actions.map { Self($0.id) }
         #endif

@@ -19,7 +19,6 @@ struct MarketplaceSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: SamMetrics.cardGap) {
-            if let proCard = ProPackage.marketplaceCard() { proCard }
             sourceEntry
             sourcesCard
             toolCards
@@ -41,8 +40,8 @@ struct MarketplaceSettingsView: View {
             removalButtons
         } message: {
             Text(removalTarget == nil
-                 ? "This quits the tool and removes its installed app and local data."
-                 : "Remove the source only to keep its apps. Removing associated apps also quits them and deletes their local data.")
+                 ? "This quits the tool and deletes its app. Its settings stay on this Mac. If it changed other apps or macOS, turn that off in the tool first."
+                 : "Remove the source only to keep its apps. Removing associated apps also quits and deletes them. Their settings stay on this Mac.")
         }
     }
 

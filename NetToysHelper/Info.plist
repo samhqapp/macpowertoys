@@ -10,12 +10,12 @@
 	<string>MacPowerToys Helper</string>
 	<!-- Raise CFBundleVersion whenever the helper's code changes. FanHelperService says which versions the app accepts. -->
 	<key>CFBundleVersion</key>
-	<string>4</string>
+	<string>5</string>
 	<key>MPTSourceCommit</key>
 	<string>$(MPT_SOURCE_COMMIT)</string>
 	<key>SMAuthorizedClients</key>
 	<array>
-		<string>identifier "com.surajmandal.macpowertoys" and anchor apple generic and certificate leaf[subject.OU] = "GF57JXJF5A"</string>
+		<string>(identifier "com.surajmandal.macpowertoys" or identifier "com.surajmandal.macpowertoys.fan" or identifier "com.surajmandal.macpowertoys.mac-tweaks" or identifier "com.surajmandal.macpowertoys.agent-control") and anchor apple generic and certificate leaf[subject.OU] = "GF57JXJF5A"</string>
 	</array>
 </dict>
 </plist>

@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import Foundation
 
 /// The fan presets, built in the app on top of the helper's one-key writes, so a rule change never needs a new
@@ -288,3 +289,4 @@ nonisolated final class HelperFanKeys: FanKeyStore, @unchecked Sendable {
         return message.isEmpty ? nil : message
     }
 }
+#endif

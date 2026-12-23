@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import Foundation
 
 /// Why a forward is down, in plain words, read from what ssh printed when the tunnel ended.
@@ -213,3 +214,4 @@ nonisolated struct PortmanHostCardModel: Equatable, Sendable {
         ]
     }
 }
+#endif

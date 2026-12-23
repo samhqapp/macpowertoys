@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import AppKit
 import Observation
 import SwiftUI
@@ -321,7 +322,7 @@ struct PortmanPanelView: View {
                         ToolActionRouter.shared.openFromPanel(toolID: "main", page: "tool/portman")
                     }
                     .accessibilityIdentifier("portman.settings")
-                    SamLinearIconButton(systemImage: "arrow.up.right", help: "Open MacPowerToys", size: SamLinearMetrics.iconTab) {
+                    SamLinearIconButton(systemImage: "arrow.up.right", help: "Open \(AppIdentity.displayName)", size: SamLinearMetrics.iconTab) {
                         ToolActionRouter.shared.openFromPanel(toolID: "portman")
                     }
                     .accessibilityIdentifier("portman.open-app")
@@ -1955,3 +1956,4 @@ final class PortmanMenuController: NSObject {
         if popover.isShown { popover.close() } else { show() }
     }
 }
+#endif

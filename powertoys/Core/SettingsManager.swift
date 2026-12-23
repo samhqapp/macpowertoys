@@ -25,7 +25,8 @@ final class SettingsManager {
     }
 
     func isToolEnabled(_ toolID: String) -> Bool {
-        !disabledToolIDs.contains(toolID)
+        if let companion = Companion.toolID { return companion == toolID }
+        return !disabledToolIDs.contains(toolID)
     }
 
     func isToolTransitioning(_ toolID: String) -> Bool {
@@ -71,8 +72,10 @@ final class SettingsManager {
         case "input-devices":
             if enabled { InputDevicesManager.startTrackingIfNeeded() }
             else { InputDevicesManager.current?.stop() }
+        #if MPT_EXTRAS
         case "mac-tweaks":
             enabled ? MicLockService.shared.startIfNeeded() : MicLockService.shared.stop()
+        #endif
         case "stage-manager":
             enabled ? StageManagerService.shared.startIfNeeded() : StageManagerService.shared.stop()
         case "text-extractor":

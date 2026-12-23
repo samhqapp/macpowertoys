@@ -43,8 +43,8 @@ PRO_ROOT ?= ../macpowertoys-pro
 PRO_SOURCES := $(abspath $(PRO_ROOT)/Sources/MacPowerToysPro)
 # The Notes strips run in the Pro helper app, which the private checkout builds and embeds in Contents/Helpers.
 PRO_AGENT := $(abspath $(PRO_ROOT)/Agent)
-# Each is its own app in Contents/Helpers: "MacPowerToys Pro" (Notes) and "MacPowerToys Agents".
-PRO_HELPERS := Pro Agents
+# "MacPowerToys Pro" (Notes) is its own app in Contents/Helpers.
+PRO_HELPERS := Pro
 PRO ?= $(if $(wildcard $(PRO_SOURCES)),1,0)
 PRO_COMMIT := $(if $(filter 1,$(PRO)),$(shell git -C "$(PRO_ROOT)" rev-parse HEAD))
 XCODEBUILD += MPT_PRO_SOURCE_COMMIT=$(PRO_COMMIT) $(SCM_FLAGS)
@@ -66,14 +66,45 @@ pro-info:
 	@plutil -insert CFBundleURLTypes.2 -json '{"CFBundleURLName":"Mail links","CFBundleTypeRole":"Viewer","CFBundleURLSchemes":["mailto"]}' "$(PRO_INFO_PLIST)"
 	@plutil -insert CFBundleDocumentTypes -json '[{"CFBundleTypeName":"HTML document","CFBundleTypeRole":"Viewer","LSItemContentTypes":["public.html"],"LSHandlerRank":"Alternate"}]' "$(PRO_INFO_PLIST)"
 
+# The root helper and its launch daemon belong to Fans, Mac Tweaks and Agent Control only.
+NO_ROOT_HELPER := EXCLUDED_SOURCE_FILE_NAMES="com.surajmandal.macpowertoys.helper com.surajmandal.macpowertoys.nettoys-neighbor.plist"
+
 build: pro-sources
 	$(if $(filter 1,$(PRO)),$(MAKE) pro-info)
-	$(XCODEBUILD) -scheme $(SCHEME) -configuration Release $(SIGNING) $(if $(filter 1,$(PRO)),MPT_PRO_CONDITION=MPT_PRO MPT_HOST_INFO_PLIST="$(PRO_INFO_PLIST)") build
+	@rm -rf "$(DERIVED_DATA)/Build/Products/Release/MacPowerToys.app" # Xcode keeps files that embed.zsh added earlier
+	$(XCODEBUILD) -scheme $(SCHEME) -configuration Release $(SIGNING) $(NO_ROOT_HELPER) $(if $(filter 1,$(PRO)),MPT_PRO_CONDITION=MPT_PRO MPT_HOST_INFO_PLIST="$(PRO_INFO_PLIST)") build
 	@if [ "$(PRO)" = 1 ]; then zsh "$(PRO_AGENT)/embed.zsh" "$(DERIVED_DATA)/Build/Products/Release/MacPowerToys.app" \
 		"$(CURDIR)/$(PROJECT)/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" "$(DERIVED_DATA)/ProAgent"; fi
 
-# Test builds sync powertoys/Pro too: a copy left by an older build, compiled without MPT_PRO, broke them.
-TEST_PRO := $(if $(filter 1,$(PRO)),MPT_PRO_CONDITION=MPT_PRO)
+# make companion TOOL=portman: one tool as its own signed app next to MacPowerToys.app in the Release products
+# (powertoys/Core/Companion.swift). Portman, Cable Tester and Agent Control need the Pro checkout.
+COMPANION_portman := Portman
+COMPANION_fan := Fans
+COMPANION_logs := Event Viewer
+COMPANION_mac-tweaks := Mac Tweaks
+COMPANION_cable-tester := Cable Tester
+COMPANION_agent-lock := Agent Control
+COMPANION_NAME = $(COMPANION_$(TOOL))
+COMPANION_ID = $(if $(filter agent-lock,$(TOOL)),agent-control,$(TOOL))
+COMPANION_APP = $(DERIVED_DATA)/Build/Products/Release/$(COMPANION_NAME).app
+COMPANION_INFO = $(abspath $(DERIVED_DATA))/Companion-Info.plist
+
+companion: PRO = $(if $(filter fan logs mac-tweaks,$(TOOL)),0,1)
+companion: pro-sources
+	@test -n "$(COMPANION_NAME)" || (echo "TOOL must be portman, fan, logs, mac-tweaks, cable-tester or agent-lock." && exit 1)
+	@zsh scripts/companion.zsh "$(TOOL)" "$(COMPANION_NAME)" "$(COMPANION_INFO)"
+	@rm -rf "$(COMPANION_APP)"
+	$(XCODEBUILD) -scheme $(SCHEME) -configuration Release $(SIGNING) MPT_EXTRAS_CONDITION=MPT_EXTRAS MPT_HOST_INFO_PLIST="$(COMPANION_INFO)" \
+		MPT_APP_NAME="$(COMPANION_NAME)" MPT_DEMO_BUNDLE_SUFFIX=.$(COMPANION_ID) $(if $(filter 1,$(PRO)),MPT_PRO_CONDITION=MPT_PRO) \
+		ASSETCATALOG_COMPILER_APPICON_NAME="AppIcon-$(TOOL)" $(if $(filter fan mac-tweaks agent-lock,$(TOOL)),,$(NO_ROOT_HELPER)) build
+	@test -f "$(COMPANION_APP)/Contents/Resources/AppIcon-$(TOOL).icns" || (echo "$(COMPANION_NAME) has no icon of its own: add powertoys/CompanionIcons/AppIcon-$(TOOL).icon." && exit 1)
+	@if [ "$(TOOL)" = agent-lock ]; then zsh "$(PRO_AGENT)/embed.zsh" "$(COMPANION_APP)" \
+		"$(CURDIR)/$(PROJECT)/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" "$(DERIVED_DATA)/ProAgent"; fi
+	@codesign --verify --deep --strict -R='identifier "com.surajmandal.macpowertoys.$(COMPANION_ID)" and anchor apple generic and certificate leaf[subject.OU] = "GF57JXJF5A"' "$(COMPANION_APP)"
+
+# Test builds sync powertoys/Pro too: a copy left by an older build, compiled without MPT_PRO, broke them. They also hold
+# the tools that ship as their own apps (Core/Companion.swift).
+TEST_PRO := MPT_EXTRAS_CONDITION=MPT_EXTRAS $(if $(filter 1,$(PRO)),MPT_PRO_CONDITION=MPT_PRO)
 
 build-for-testing: pro-sources
 	$(XCODEBUILD) -scheme $(TEST_SCHEME) -configuration Debug CODE_SIGNING_ALLOWED=NO $(TEST_PRO) build-for-testing
@@ -95,7 +126,7 @@ DEMO_APP := $(DEMO_DERIVED_DATA)/Build/Products/Release/MacPowerToys Demo.app
 demo: PRO = 0
 demo: pro-sources
 	taskpolicy -c utility nice -n 10 xcodebuild -project $(PROJECT) -jobs 4 -derivedDataPath "$(DEMO_DERIVED_DATA)" MPT_SOURCE_COMMIT=$(SOURCE_COMMIT) \
-		-scheme $(SCHEME) -configuration Release $(SIGNING) MPT_DEMO_CONDITION=MPT_DEMO MPT_DEMO_BUNDLE_SUFFIX=.demo 'MPT_DEMO_NAME_SUFFIX= Demo' build
+		-scheme $(SCHEME) -configuration Release $(SIGNING) MPT_DEMO_CONDITION=MPT_DEMO MPT_EXTRAS_CONDITION=MPT_EXTRAS MPT_DEMO_BUNDLE_SUFFIX=.demo 'MPT_DEMO_NAME_SUFFIX= Demo' build
 	zsh scripts/demo-safety.sh "$(DEMO_APP)"
 
 raycast-assets:
@@ -144,7 +175,8 @@ verify-app:
 		codesign --verify --strict -R='anchor apple generic and certificate leaf[subject.OU] = "GF57JXJF5A"' "$$bundle" || exit 1; done; fi
 	@! strings "$(INSTALL_APP)/Contents/MacOS/MacPowerToys" | grep -q 'macpowertoys\.demo' || (echo "Refusing to install a build that contains demo code." && exit 1)
 	@test "$$(codesign -dv --verbose=4 "$(INSTALL_APP)" 2>&1 | sed -n 's/^TeamIdentifier=//p')" = "GF57JXJF5A" || (echo "Refusing to install an app without the configured signing team." && exit 1)
-	@HELPER="$(INSTALL_APP)/Contents/Library/LaunchServices/com.surajmandal.macpowertoys.helper"; launchctl plist __TEXT,__info_plist "$$HELPER" 2>/dev/null | grep -q "\"MPTSourceCommit\" = \"$(SOURCE_COMMIT)\"" && codesign --verify --strict -R='identifier "com.surajmandal.macpowertoys.helper" and anchor apple generic and certificate leaf[subject.OU] = "GF57JXJF5A"' "$$HELPER" && codesign --verify --strict -R='identifier "com.surajmandal.macpowertoys" and anchor apple generic and certificate leaf[subject.OU] = "GF57JXJF5A"' "$(INSTALL_APP)" || (echo "Refusing to install a stale helper or one whose signature does not match SMPrivilegedExecutables and SMAuthorizedClients." && exit 1)
+	@codesign --verify --strict -R='identifier "com.surajmandal.macpowertoys" and anchor apple generic and certificate leaf[subject.OU] = "GF57JXJF5A"' "$(INSTALL_APP)" || (echo "Refusing to install an app that is not signed as com.surajmandal.macpowertoys." && exit 1)
+	@zsh scripts/check-sold-app.zsh "$(INSTALL_APP)"
 ifneq ($(ADHOC),1)
 	@codesign -dv --verbose=4 "$(INSTALL_APP)" 2>&1 | grep -q '^Authority=Developer ID Application' || (echo "Refusing to install an app without a Developer ID signature; a new identity drops every privacy grant." && exit 1)
 endif
@@ -222,4 +254,4 @@ release: release-preflight build verify-app notarize-app
 		--url "https://github.com/samhqapp/macpowertoys/releases/download/v$$VERSION/MacPowerToys-$$VERSION.dmg" \
 		macpowertoys "$$VERSION" $(BUILD_NUMBER) macpowertoys
 
-.PHONY: pro-guard pro-sources pro-info build build-for-testing props test demo raycast-assets raycast raycast-install install install-preflight notes agents verify-app notarize-app release release-preflight
+.PHONY: pro-guard pro-sources pro-info build companion build-for-testing props test demo raycast-assets raycast raycast-install install install-preflight notes agents verify-app notarize-app release release-preflight

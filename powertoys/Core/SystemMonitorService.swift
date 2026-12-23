@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import AppKit
 import Darwin
 import Foundation
@@ -777,3 +778,4 @@ final class SystemMonitorService {
         timer = nil
     }
 }
+#endif

@@ -3,7 +3,7 @@
 //  powertoys
 //
 
-#if MPT_DEMO
+#if MPT_DEMO && MPT_EXTRAS
 import Foundation
 
 @MainActor

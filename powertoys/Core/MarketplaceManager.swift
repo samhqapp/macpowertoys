@@ -281,15 +281,38 @@ final class MarketplaceManager {
         source.etag = result.etag
         source.lastRefreshed = Date()
 
-        try await store.saveCatalogData(data, cacheKey: MarketplaceStore.cacheKey(for: url))
-        var updated = sources
-        updated.append(source)
-        try await store.saveSources(updated)
-
-        sources = updated
+        // Another add can finish while this one loads, such as iCloud sync at launch. The list changes before the first
+        // write, so a change that overlaps always saves the current list.
+        guard !sources.contains(where: { $0.url == url }) else { throw MarketplaceSourceError.duplicateSource }
+        sources.append(source)
         catalogs[source.id] = catalog
+        do {
+            try await store.saveCatalogData(data, cacheKey: MarketplaceStore.cacheKey(for: url))
+            try await store.saveSources(sources)
+        } catch {
+            sources.removeAll { $0.url == url }
+            catalogs[source.id] = nil
+            throw error
+        }
         NotificationCenter.default.post(name: .marketplaceSourcesChanged, object: nil)
         LogManager.shared.info("Added marketplace source \(catalog.source.name) (\(url))", source: "MarketplaceManager")
+    }
+
+    /// Tools that left MacPowerToys for their own apps (`Companion`). Their catalog is added once, so each stays one click
+    /// away. A removed source stays removed; offline tries again next start.
+    nonisolated static let separateAppsURL = URL(string: "https://raw.githubusercontent.com/samhqapp/releases/main/macpowertoys/catalog.json")!
+    private static let separateAppsKey = "marketplace.addedSeparateApps"
+
+    func addSeparateApps(defaults: UserDefaults = .standard) async {
+        guard !defaults.bool(forKey: Self.separateAppsKey) else { return }
+        do {
+            try await addSource(Self.separateAppsURL)
+        } catch MarketplaceSourceError.duplicateSource {
+        } catch {
+            LogManager.shared.warning("Could not add the separate apps: \(describe(error))", source: "MarketplaceManager")
+            return
+        }
+        defaults.set(true, forKey: Self.separateAppsKey)
     }
 
     func applySyncedSourceURLs(_ urlStrings: [String]) async {
@@ -309,10 +332,13 @@ final class MarketplaceManager {
     }
 
     func refresh(_ url: URL) async {
-        guard let index = sources.firstIndex(where: { $0.url == url }) else { return }
-        var source = sources[index]
+        guard var source = sources.first(where: { $0.url == url }) else { return }
+        // Someone can remove the source, or remove it and add it again, while its catalog loads.
+        let added = source.addedAt
+        func position() -> Int? { sources.firstIndex { $0.url == url && $0.addedAt == added } }
         do {
             let result = try await fetch(url, source.etag)
+            guard position() != nil else { return }
             if let data = result.data {
                 let catalog = try decodeCatalog(data)
                 try await store.saveCatalogData(data, cacheKey: MarketplaceStore.cacheKey(for: url))
@@ -330,17 +356,22 @@ final class MarketplaceManager {
                 source: "MarketplaceManager"
             )
         }
+        guard let index = position() else { return }
         sources[index] = source
         try? await store.saveSources(sources)
     }
 
     func removeSourceOnly(_ url: URL) async throws {
-        guard sources.contains(where: { $0.url == url }) else { throw MarketplaceSourceError.unknownSource }
-        let removed = sources.filter { $0.url != url }
-        try await store.saveSources(removed)
-        await store.deleteCatalogData(cacheKey: MarketplaceStore.cacheKey(for: url))
+        guard let index = sources.firstIndex(where: { $0.url == url }) else { throw MarketplaceSourceError.unknownSource }
+        let removed = sources.remove(at: index)
+        do {
+            try await store.saveSources(sources)
+        } catch {
+            sources.append(removed)
+            throw error
+        }
         catalogs[url.absoluteString] = nil
-        sources = removed
+        await store.deleteCatalogData(cacheKey: MarketplaceStore.cacheKey(for: url))
         NotificationCenter.default.post(name: .marketplaceSourcesChanged, object: nil)
         LogManager.shared.info("Removed marketplace source \(url) (apps kept)", source: "MarketplaceManager")
     }
@@ -416,10 +447,11 @@ final class MarketplaceManager {
         }
         guard let url = await installedAppURL(for: toolID) else { return }
         let path = url.resolvingSymlinksInPath().path
-        // Another copy with the same bundle ID may be running outside the Marketplace.
+        // Another copy with the same bundle ID may be running outside the Marketplace. A helper app inside the tool, such as
+        // Agents in Agent Control, can outlive it, so it quits too.
         func runningCopies() -> [NSRunningApplication] {
             NSWorkspace.shared.runningApplications.filter {
-                !$0.isTerminated && $0.bundleURL?.resolvingSymlinksInPath().path == path
+                !$0.isTerminated && (($0.bundleURL?.resolvingSymlinksInPath().path ?? "") + "/").hasPrefix(path + "/")
             }
         }
         let apps = runningCopies()

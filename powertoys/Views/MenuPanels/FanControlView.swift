@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import AppKit
 import SamUI
 import SwiftUI
@@ -209,3 +210,4 @@ struct CPUThermometer: View {
         }
     }
 }
+#endif

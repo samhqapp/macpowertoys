@@ -131,7 +131,7 @@ final class DiagnosticsMenuPanels: NSObject {
 
     func open(_ panel: DiagnosticsPanel, tab: String?) {
         let switching = (captureWindow?.identifier?.rawValue == "diagnostics-panel.\(panel.rawValue)"
-            && captureWindow?.isVisible == true) || (panel == .portman && PortmanMenuController.shared.isShown)
+            && captureWindow?.isVisible == true) || Self.isPortmanShown(panel)
         if !switching { close() }
         SamPanelTimings.shared.begin(panel: panel.rawValue, operation: switching ? .tabSwitch : .open,
                                          tab: tab ?? "", input: "diagnostics")
@@ -147,14 +147,24 @@ final class DiagnosticsMenuPanels: NSObject {
             }
             return
         }
+        #if MPT_EXTRAS
         if panel == .portman {
             PortmanMenuController.shared.show(initialPage: tab.flatMap(PortmanPanelView.Page.init(panelID:)),
                                               activateApp: false)
             return
         }
-        panel.selectTab(tab, defaults: defaults)
         if panel == .main { MainPanelReadingsModel.shared.prepareForOpening() }
+        #endif
+        panel.selectTab(tab, defaults: defaults)
         presentCapturePanel(panel, tab: tab)
+    }
+
+    private static func isPortmanShown(_ panel: DiagnosticsPanel) -> Bool {
+        #if MPT_EXTRAS
+        panel == .portman && PortmanMenuController.shared.isShown
+        #else
+        false
+        #endif
     }
 
     private func presentCapturePanel(_ panel: DiagnosticsPanel, tab: String?) {

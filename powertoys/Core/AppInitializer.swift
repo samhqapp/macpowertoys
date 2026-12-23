@@ -26,7 +26,9 @@ final class AppInitializer {
     private var didConfigureStorage = false
     private var restorationFinished = false
     @ObservationIgnored private var initializationWaiter: CheckedContinuation<Void, Never>?
+    #if MPT_EXTRAS
     private let fanShutdown = AppShutdownStage()
+    #endif
     private let colorShutdown = AppShutdownStage()
     private let logShutdown = AppShutdownStage()
     private let cloudShutdown = AppShutdownStage()
@@ -61,7 +63,9 @@ final class AppInitializer {
         // Fake data only: no service that reads or changes the Mac starts in the demo build.
         DemoDirector.prepare()
         IndividualMenuBarController.shared.start()
+        #if MPT_EXTRAS
         PortmanMenuController.shared.start()
+        #endif
         state = .ready
         routesReady()
         await openStorage()
@@ -75,11 +79,13 @@ final class AppInitializer {
         _ = PermissionCenter.shared
         _ = GlobalShortcutManager.shared
         IndividualMenuBarController.shared.start()
+        #if MPT_EXTRAS
         PortmanMenuController.shared.start()
-        InputDevicesManager.startTrackingIfNeeded()
         if SettingsManager.shared.isToolEnabled("mac-tweaks") {
             MicLockService.shared.startIfNeeded()
         }
+        #endif
+        InputDevicesManager.startTrackingIfNeeded()
         if SettingsManager.shared.isToolEnabled("stage-manager") {
             StageManagerService.shared.startIfNeeded()
         }
@@ -98,14 +104,23 @@ final class AppInitializer {
 
     private func restoreServices() async {
         guard !restorationFinished, !isShuttingDown, !Task.isCancelled else { return }
+        Task { await LoginItemStatus.shared.refresh() }
+        #if MPT_EXTRAS
+        if FanPageView.isAvailable {
+            await FanHelperService.retireLegacyRegistrations()
+            guard !Task.isCancelled else { return }
+            Task { await FanControlService.shared.restoreSavedPreset() }
+            FanMonitor.shared.start()
+        }
+        #endif
+        // Marketplace, settings sync and transfers belong to MacPowerToys.
+        guard !Companion.isActive else { restorationFinished = true; return }
         await MarketplaceManager.shared.restore()
         guard !Task.isCancelled else { return }
+        #if !MPT_EXTRAS
+        Task { await MarketplaceManager.shared.addSeparateApps() }
+        #endif
         SettingsSyncManager.shared.startIfEnabled()
-        Task { await LoginItemStatus.shared.refresh() }
-        await FanHelperService.retireLegacyRegistrations()
-        guard !Task.isCancelled else { return }
-        Task { await FanControlService.shared.restoreSavedPreset() }
-        FanMonitor.shared.start()
         await LocalChangeHistory.shared.restore()
         guard !Task.isCancelled else { return }
         let hasContinuousJobs = await RcloneJobManager.hasPersistedContinuousJobs()
@@ -126,6 +141,12 @@ final class AppInitializer {
         didConfigureStorage = true
         LogManager.shared.configurePersistence(container: container)
         RcloneJobManager.shared.modelContext = container.mainContext
+        #if MPT_EXTRAS
+        if Companion.toolID == "logs" {
+            LogManager.shared.hostStore = AppDataLocation.directory.deletingLastPathComponent()
+                .appendingPathComponent("MacPowerToys/MacPowerToys.store")
+        }
+        #endif
         await LogManager.shared.loadPersistedLogs()
         await LogManager.shared.pruneOldLogs()
     }
@@ -142,9 +163,11 @@ final class AppInitializer {
         #endif
         InputDevicesManager.disableScrollTap()
         do {
+            #if MPT_EXTRAS
             try await runShutdownStep(.fan, on: fanShutdown, timeout: .seconds(20), systemQuit: systemQuit) {
                 try await FanControlService.current?.restoreAutomaticOnExit()
             }
+            #endif
             try await runShutdownStep(.colorPicker, on: colorShutdown, timeout: .seconds(10), systemQuit: systemQuit) {
                 try await ColorPickerService.shared.flushPersistence()
             }
@@ -171,10 +194,12 @@ final class AppInitializer {
             throw error
         }
         IndividualMenuBarController.shared.stop()
+        StageManagerService.shared.shutdownForTermination()
+        #if MPT_EXTRAS
         PortmanMenuController.shared.stop()
         MicLockService.shared.stop()
-        StageManagerService.shared.shutdownForTermination()
         FanMonitor.shared.stop()
+        #endif
     }
 
     private func runShutdownStep(

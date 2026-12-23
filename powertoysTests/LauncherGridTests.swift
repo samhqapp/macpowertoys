@@ -9,7 +9,7 @@ final class LauncherGridTests: XCTestCase {
     private static let paneWidth = SamWindowCanvas.mainWindow.size.width - SamWindowCanvas.mainWindow.sidebarWidth
 
     func testMainWindowCentersItsTrafficLightsOnTheToolbar() {
-        XCTAssertEqual(SamWindowCanvas.mainWindow.size, CGSize(width: 902, height: 792))
+        XCTAssertEqual(SamWindowCanvas.mainWindow.size, CGSize(width: 902, height: 871))
         XCTAssertEqual(SamWindowCanvas.mainWindow.sidebarWidth, 215)
         XCTAssertEqual(SamWindowCanvas.mainWindow.centerline, SamLinearMetrics.toolbar / 2)
     }

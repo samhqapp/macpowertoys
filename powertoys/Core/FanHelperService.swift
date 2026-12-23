@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import Foundation
 import Observation
 import Security
@@ -73,8 +74,17 @@ final class FanHelperService {
         // A helper confirmed in this launch stays confirmed; only an install changes it.
         if previous == .ready { return .ready }
         guard bundledHelperVersion() != nil else { return .unsupported }
-        guard let running = FanCommand.helperVersion() else { return .notResponding }
+        guard let running = FanCommand.helperVersion() else {
+            return status(silent: helperVersion(at: URL(fileURLWithPath: MacPowerToysHelperContract.installedPath)))
+        }
         return status(running: running)
+    }
+
+    /// The first helper that answers the separate apps (Fans, Mac Tweaks, Agent Control). An older one refuses their
+    /// calls, so its silence means it needs the update.
+    nonisolated static let separateAppsVersion = 5
+    nonisolated static func status(silent installed: Int?) -> Status {
+        installed.map { $0 < separateAppsVersion } == true ? .outdated : .notResponding
     }
 
     /// Raise it when fans or Restart audio need a newer helper; until the user approves that one, fans stay on Auto.
@@ -88,14 +98,17 @@ final class FanHelperService {
         var code: SecCode?
         var requirement: SecRequirement?
         guard SecCodeCopySelf([], &code) == errSecSuccess, let code,
-              SecRequirementCreateWithString(MacPowerToysHelperContract.mainAppRequirement as CFString, [], &requirement)
+              SecRequirementCreateWithString(MacPowerToysHelperContract.clientRequirement as CFString, [], &requirement)
                 == errSecSuccess, let requirement else { return false }
         return SecCodeCheckValidity(code, [], requirement) == errSecSuccess
     }
 
     nonisolated static func bundledHelperVersion() -> Int? {
-        let url = Bundle.main.bundleURL
-            .appendingPathComponent("Contents/Library/LaunchServices/" + MacPowerToysHelperContract.label)
+        helperVersion(at: Bundle.main.bundleURL
+            .appendingPathComponent("Contents/Library/LaunchServices/" + MacPowerToysHelperContract.label))
+    }
+
+    nonisolated private static func helperVersion(at url: URL) -> Int? {
         guard let info = CFBundleCopyInfoDictionaryForURL(url as CFURL) as? [String: Any] else { return nil }
         return (info["CFBundleVersion"] as? String).flatMap(Int.init)
     }
@@ -111,7 +124,7 @@ final class FanHelperService {
             return "macOS could not start the fan helper install."
         }
         defer { AuthorizationFree(authorization, []) }
-        let icon = Bundle.main.path(forResource: "AppIcon", ofType: "icns")
+        let icon = Bundle.main.path(forResource: Bundle.main.object(forInfoDictionaryKey: "CFBundleIconFile") as? String, ofType: "icns")
         // C copies that outlive every AuthorizationItem pointing at them.
         let strings = [kSMRightBlessPrivilegedHelper, kAuthorizationEnvironmentPrompt, installPrompt,
                        kAuthorizationEnvironmentIcon, icon ?? ""].map { strdup($0)! }
@@ -156,3 +169,4 @@ final class FanHelperService {
         }
     }
 }
+#endif

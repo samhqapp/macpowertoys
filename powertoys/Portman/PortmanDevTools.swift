@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import Foundation
 
 /// Where a listener's row icon comes from, in the order Portman tries them.
@@ -271,3 +272,4 @@ nonisolated struct PortmanOrigin: Sendable, Equatable {
         return origin
     }
 }
+#endif

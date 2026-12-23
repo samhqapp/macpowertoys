@@ -1,2 +1,2 @@
-import { openTool } from "./run";
-export default openTool("logs");
+import { openSeparateApp } from "./run";
+export default openSeparateApp("logs", "Event Viewer");

@@ -454,6 +454,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.surajmandal.macpowertoys.helper;
 				PRODUCT_NAME = com.surajmandal.macpowertoys.helper;
 				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) MPT_EXTRAS";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
@@ -482,6 +483,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.surajmandal.macpowertoys.helper;
 				PRODUCT_NAME = com.surajmandal.macpowertoys.helper;
 				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) MPT_EXTRAS";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
@@ -625,7 +627,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				MPT_HOST_INFO_PLIST = powertoys/Info.plist;
 				INFOPLIST_FILE = "$(MPT_HOST_INFO_PLIST)";
-				INFOPLIST_KEY_CFBundleDisplayName = "MacPowerToys$(MPT_DEMO_NAME_SUFFIX)";
+				MPT_APP_NAME = "MacPowerToys$(MPT_DEMO_NAME_SUFFIX)";
+				INFOPLIST_KEY_CFBundleDisplayName = "$(MPT_APP_NAME)";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -635,8 +638,8 @@
 				MARKETING_VERSION = 2.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.surajmandal.macpowertoys$(MPT_DEMO_BUNDLE_SUFFIX)";
 				PRODUCT_MODULE_NAME = powertoys;
-				PRODUCT_NAME = "MacPowerToys$(MPT_DEMO_NAME_SUFFIX)";
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(MPT_DEMO_CONDITION) $(MPT_PRO_CONDITION)";
+				PRODUCT_NAME = "$(MPT_APP_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(MPT_DEMO_CONDITION) $(MPT_PRO_CONDITION) $(MPT_EXTRAS_CONDITION)";
 				REGISTER_APP_GROUPS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -663,7 +666,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				MPT_HOST_INFO_PLIST = powertoys/Info.plist;
 				INFOPLIST_FILE = "$(MPT_HOST_INFO_PLIST)";
-				INFOPLIST_KEY_CFBundleDisplayName = "MacPowerToys$(MPT_DEMO_NAME_SUFFIX)";
+				MPT_APP_NAME = "MacPowerToys$(MPT_DEMO_NAME_SUFFIX)";
+				INFOPLIST_KEY_CFBundleDisplayName = "$(MPT_APP_NAME)";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -673,8 +677,8 @@
 				MARKETING_VERSION = 2.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.surajmandal.macpowertoys$(MPT_DEMO_BUNDLE_SUFFIX)";
 				PRODUCT_MODULE_NAME = powertoys;
-				PRODUCT_NAME = "MacPowerToys$(MPT_DEMO_NAME_SUFFIX)";
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(MPT_DEMO_CONDITION) $(MPT_PRO_CONDITION)";
+				PRODUCT_NAME = "$(MPT_APP_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(MPT_DEMO_CONDITION) $(MPT_PRO_CONDITION) $(MPT_EXTRAS_CONDITION)";
 				REGISTER_APP_GROUPS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -837,7 +841,7 @@
 			repositoryURL = "https://github.com/samhqapp/sam-permissions";
 			requirement = {
 				kind = exactVersion;
-				version = 0.3.2;
+				version = 0.3.6;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

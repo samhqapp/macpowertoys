@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import Foundation
 import IOKit
 import Darwin
@@ -473,3 +474,4 @@ nonisolated enum NativeFanReader {
         return nil
     }
 }
+#endif

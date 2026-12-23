@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import AVFoundation
 import AppKit
 
@@ -76,3 +77,4 @@ final class MicInputLevelMonitor {
         level = 0
     }
 }
+#endif

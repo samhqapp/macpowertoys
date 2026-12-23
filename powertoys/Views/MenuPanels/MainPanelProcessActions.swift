@@ -22,14 +22,15 @@ nonisolated enum MainPanelTaskManager: String, CaseIterable {
     }
 }
 
-/// Quit Process from the panel: an Activity Monitor style confirmation, then Quit or Force Quit.
+#if MPT_EXTRAS
+/// Quits one process: a top process in Fans or a dev server in Portman.
 @MainActor
 enum MainPanelProcessQuit {
     nonisolated enum Failure: Equatable, Sendable {
         case exited, notPermitted, other(Int32)
     }
 
-    /// Asks first; nothing is sent without Quit or Force Quit. The panel closes so it never covers the alert.
+    /// Quit Process from the panel. Asks first; nothing is sent without Quit or Force Quit. The panel closes so it never covers the alert.
     /// The alert runs without activating the app; its buttons take clicks at once.
     static func confirm(name: String, pid: pid_t, started: UInt64) {
         MainMenuBarController.shared.closePanel()
@@ -90,3 +91,4 @@ enum MainPanelProcessQuit {
         return info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec == started
     }
 }
+#endif

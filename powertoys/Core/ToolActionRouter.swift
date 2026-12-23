@@ -61,9 +61,13 @@ final class ToolActionRouter {
     }
 
     /// These tools keep their settings on the main window tool page. Awake has no window at all.
-    static let mainPageSettingsToolIDs = ProPackage.settingsIDs.union([
-        "color-picker", "text-extractor", "portman", "rclone", "logs", "input-devices", "ruler"
-    ])
+    static let mainPageSettingsToolIDs: Set<String> = {
+        var ids = ProPackage.settingsIDs.union(["color-picker", "text-extractor", "rclone", "input-devices", "ruler"])
+        #if MPT_EXTRAS
+        ids.formUnion(["portman", "logs"])
+        #endif
+        return ids
+    }()
 
     func openMainPage(toolID: String, activateApp: Bool = true) {
         open(toolID: "main", page: "tool/\(toolID)", activateApp: activateApp)
@@ -77,13 +81,21 @@ final class ToolActionRouter {
     }
 
     /// The SwiftUI `Window` scene IDs. Keep in sync with `MacPowerToysApp.body`.
-    nonisolated static let windowIDs: Set<String> = ["main", "rclone", "logs", "color-picker", "text-extractor",
-                                                     "input-devices", "mac-tweaks"]
+    nonisolated static let windowIDs: Set<String> = {
+        var ids: Set = ["main", "rclone", "color-picker", "text-extractor", "input-devices"]
+        #if MPT_EXTRAS
+        ids.formUnion(["logs", "mac-tweaks"])
+        #endif
+        return ids
+    }()
 
     static func openTarget(for toolID: String,
                            applets: [AppletHooks] = AppletHooks.all,
                            isEnabled: (String) -> Bool) -> OpenTarget {
-        if [AppsBySamView.pageID, FanPageView.pageID].contains(toolID) { return .mainPage(toolID) }
+        if toolID == AppsBySamView.pageID || (toolID == ProPackage.proPageID && ProPackage.hasProPage) { return .mainPage(toolID) }
+        #if MPT_EXTRAS
+        if toolID == FanPageView.pageID, FanPageView.isAvailable { return .mainPage(toolID) }
+        #endif
         let resolved = resolvedWindowID(toolID)
         guard resolved == "main" || isEnabled(resolved) else { return .ignored }
         if let applet = applets.first(where: { $0.id == resolved }) {
@@ -94,7 +106,9 @@ final class ToolActionRouter {
         case "awake": return .mainPage("tool/awake")
         case "stage-manager": return .mainPage("tool/stage-manager")
         case _ where ProPackage.tools.contains { $0.id == resolved }: return .mainPage("tool/\(resolved)")
+        #if MPT_EXTRAS
         case "portman": return .portmanPanel
+        #endif
         case _ where windowIDs.contains(resolved): return .window(resolved)
         default: return .marketplace(resolved)
         }
@@ -137,8 +151,10 @@ final class ToolActionRouter {
                 open(toolID: "main", page: page, activateApp: activateApp)
             }
         case .portmanPanel:
+            #if MPT_EXTRAS
             PortmanMenuController.shared.show(activateApp: activateApp)
             dismissMainWindowAfterToolOpen()
+            #endif
         case .window(let id):
             if let open = applets.first(where: { $0.id == id })?.openWindow {
                 open(activateApp)
@@ -213,10 +229,12 @@ final class ToolActionRouter {
             registered.action.run(request)
             return
         }
+        #if MPT_EXTRAS
         if request.action == .portmanOpen {
             open(toolID: "portman", activateApp: request.activateApp)
             return
         }
+        #endif
 
         if let windowAction = request.action.windowAction {
             StageManagerService.shared.performWindowAction(windowAction)
@@ -330,12 +348,12 @@ final class ToolActionRouter {
         dismissMainWindow()
     }
 
-    func execute(url: URL) -> Bool {
+    func execute(url: URL, activateApp: Bool = false) -> Bool {
         if let route = OpenToolRoute.parse(url) {
-            open(toolID: route.tool, page: route.page, activateApp: false)
+            open(toolID: route.tool, page: route.page, activateApp: activateApp)
             return true
         }
-        if url.scheme == "macpowertoys", let id = url.host,
+        if DeepLinkHandler.isSupportedScheme(url.scheme), let id = url.host,
            url.user == nil, url.password == nil, url.port == nil, url.fragment == nil,
            SettingsManager.shared.isToolEnabled(id),
            let handle = applets.first(where: { $0.id == id })?.handleURL {

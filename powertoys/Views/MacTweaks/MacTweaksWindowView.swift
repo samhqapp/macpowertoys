@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import AppKit
 import AVFoundation
 import SamUI
@@ -1031,3 +1032,4 @@ private struct MacTweaksBorderedButton: View {
         .buttonStyle(SamLinearButtonStyle(.soft))
     }
 }
+#endif

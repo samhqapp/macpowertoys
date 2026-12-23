@@ -125,9 +125,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         installFreeRulerRouting()
         ActivationDiagnostics.install()
-        DailyCounts.start()
-        DailyCounts.askAboutCrashes()
-        HostUpdateChecker.shared.startAutomaticChecks()
+        if !Companion.isActive {
+            DailyCounts.start()
+            DailyCounts.askAboutCrashes()
+            HostUpdateChecker.shared.startAutomaticChecks()
+        }
         dockIconAppearanceObservation = NSApp.observe(
             \.effectiveAppearance,
             options: [.new]
@@ -240,8 +242,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if let statusItemTimingMonitor { NSEvent.removeMonitor(statusItemTimingMonitor) }
         statusItemTimingMonitor = nil
         SamFocusPolicy.shared.stop()
+        #if MPT_EXTRAS
         PortmanService.shared.stopAll()
         PortmanServerMonitor.shared.stop()
+        #endif
     }
 
     @MainActor
@@ -249,12 +253,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.addItem(statusItemMenuItem(
-            title: "Open MacPowerToys",
+            title: "Open \(AppIdentity.displayName)",
             symbol: Self.openMainWindowSymbol,
             action: #selector(openMainWindowFromStatusItem)
         ))
         menu.addItem(statusItemMenuItem(
-            title: "About MacPowerToys",
+            title: "About \(AppIdentity.displayName)",
             symbol: "info.circle",
             action: #selector(openAboutFromStatusItem)
         ))
@@ -394,7 +398,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     static func dockIconAsset(for windowIdentifier: String?) -> String {
-        guard let windowIdentifier else { return "AppIcon" }
+        // A separate app keeps its own icon in the Dock.
+        guard let windowIdentifier, !Companion.isActive else { return "AppIcon" }
         return dockIconAssets.first { windowIdentifier.hasPrefix($0.key) }?.value ?? "AppIcon"
     }
 
@@ -463,7 +468,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             let scheme = url.scheme?.lowercased()
             let localHTML = url.isFileURL && ["html", "htm"].contains(url.pathExtension.lowercased())
             guard scheme == "http" || scheme == "https" || scheme == "mailto" || localHTML else {
-                MacPowerToysApp.handleIncomingURL(url)
+                // Only a click makes one of our own helper apps (Agents, Notes) open a link, so its window may come forward.
+                // Their IDs are the same inside a separate app.
+                let helpers = ["com.surajmandal.macpowertoys.pro", "com.surajmandal.macpowertoys.agents"]
+                MacPowerToysApp.handleIncomingURL(url, activateApp: source.map(helpers.contains) == true)
                 continue
             }
             guard !DemoMode.blocks("open-with") else { continue }
