@@ -8,6 +8,8 @@ nonisolated enum MacPowerToysHelperContract {
     static let label = "com.surajmandal.macpowertoys.helper"
     static let machServiceName = label
     static let installedPath = "/Library/PrivilegedHelperTools/" + label
+    /// Written by the helper while sandboxd recovery is on; anyone may read it.
+    static let recoveryStatusPath = "/var/run/" + label + ".recovery.json"
     static let teamIdentifier = "GF57JXJF5A"
     static let teamRequirement = "anchor apple generic and certificate leaf[subject.OU] = \"\(teamIdentifier)\""
     static let mainAppRequirement = signedRequirement("com.surajmandal.macpowertoys")
@@ -30,4 +32,23 @@ nonisolated enum MacPowerToysHelperContract {
     func writeFanKey(_ key: String, value: Double, reply: @escaping (String) -> Void)
     /// Restarts coreaudiod. Takes no input, so no caller can choose a command or path. Replies "" on success.
     func restartAudio(reply: @escaping (String) -> Void)
+    /// Turns recovery of a stuck sandboxd on or off. The helper owns the check, the limits and the target, and keeps
+    /// the choice after a restart. Replies "" on success.
+    func setSandboxRecovery(_ on: Bool, reply: @escaping (String) -> Void)
+}
+
+/// What the helper last saw while sandboxd recovery is on.
+nonisolated struct SandboxRecoveryStatus: Codable, Equatable, Sendable {
+    let state: String
+    let threads: Int?
+    let checked: Double
+    let lastRestart: Double?
+
+    /// nil when recovery is off, or when the helper has not checked for two minutes.
+    static func read(now: Date = Date()) -> Self? {
+        guard let data = FileManager.default.contents(atPath: MacPowerToysHelperContract.recoveryStatusPath),
+              let status = try? JSONDecoder().decode(Self.self, from: data),
+              now.timeIntervalSince1970 - status.checked < 120 else { return nil }
+        return status
+    }
 }

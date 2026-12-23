@@ -102,6 +102,14 @@ nonisolated enum FanCommand {
         return request(on: connection, seconds: 10) { helper, reply in helper.restartAudio(reply: reply) }
     }
 
+    /// Turns the root helper's sandboxd recovery on or off. Returns an empty string on success. Blocks; call off main.
+    static func setSandboxRecovery(_ on: Bool) -> String {
+        if DemoMode.blocks("fan.helper.sandbox-recovery") { return "The demo build does not change recovery." }
+        let connection = helperConnection()
+        defer { connection.invalidate() }
+        return request(on: connection, seconds: 10) { helper, reply in helper.setSandboxRecovery(on, reply: reply) }
+    }
+
     static func helperConnection() -> NSXPCConnection {
         let connection = NSXPCConnection(
             machServiceName: MacPowerToysHelperContract.machServiceName,
