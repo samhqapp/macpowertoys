@@ -468,7 +468,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             let localHTML = url.isFileURL && ["html", "htm"].contains(url.pathExtension.lowercased())
             guard scheme == "http" || scheme == "https" || scheme == "mailto" || localHTML else {
                 // Only a click makes one of our own helper apps (Helper, Notes) open a link, so its window may come forward.
-                let helpers = ["pro", "companion-host"].map { "\(AppIdentity.bundleIdentifier).\($0)" }
+                // Their IDs are the same inside a separate app.
+                let helpers = ["com.surajmandal.macpowertoys.pro", "com.surajmandal.macpowertoys.companion-host"]
                 MacPowerToysApp.handleIncomingURL(url, activateApp: source.map(helpers.contains) == true)
                 continue
             }
