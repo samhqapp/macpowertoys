@@ -8,7 +8,7 @@
 	<string>6.0</string>
 	<key>CFBundleName</key>
 	<string>MacPowerToys Helper</string>
-	<!-- Raise CFBundleVersion whenever the helper's code changes; the app reinstalls an older helper. -->
+	<!-- Raise CFBundleVersion whenever the helper's code changes. FanHelperService says which versions the app accepts. -->
 	<key>CFBundleVersion</key>
 	<string>4</string>
 	<key>MPTSourceCommit</key>

@@ -5,7 +5,7 @@ import ServiceManagement
 
 /// Installs the privileged helper daemon (fan presets and Restart audio) with SMJobBless. macOS asks for an
 /// admin password once, copies the helper to /Library/PrivilegedHelperTools, and loads it as a launch daemon.
-/// An app update reinstalls it only when the bundled helper's CFBundleVersion is newer than the running one.
+/// An app update keeps a running helper from `oldestUsableVersion` on, so fans keep their preset with no new prompt.
 @Observable
 @MainActor
 final class FanHelperService {
@@ -72,10 +72,17 @@ final class FanHelperService {
         guard FileManager.default.fileExists(atPath: MacPowerToysHelperContract.installedPath) else { return .notInstalled }
         // A helper confirmed in this launch stays confirmed; only an install changes it.
         if previous == .ready { return .ready }
-        guard let bundled = bundledHelperVersion() else { return .unsupported }
+        guard bundledHelperVersion() != nil else { return .unsupported }
         guard let running = FanCommand.helperVersion() else { return .notResponding }
-        return running >= bundled ? .ready : .outdated
+        return status(running: running)
     }
+
+    /// Raise it when fans or Restart audio need a newer helper; until the user approves that one, fans stay on Auto.
+    nonisolated static let oldestUsableVersion = 3
+    /// The first helper with `setSandboxRecovery`. Only turning recovery on asks for it.
+    nonisolated static let sandboxRecoveryVersion = 4
+
+    nonisolated static func status(running: Int) -> Status { running >= oldestUsableVersion ? .ready : .outdated }
 
     nonisolated private static func isTeamSigned() -> Bool {
         var code: SecCode?
