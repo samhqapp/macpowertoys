@@ -118,12 +118,7 @@ final class AppInitializer {
         await MarketplaceManager.shared.restore()
         guard !Task.isCancelled else { return }
         #if !MPT_EXTRAS
-        Task {
-            let saved = UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "") ?? [:]
-            let companionFiles = AppDataLocation.directory.appendingPathComponent("companion-history.json").path
-            await MarketplaceManager.shared.addSeparateAppsForEarlierUsers(
-                savedSettings: saved, testedCompanion: FileManager.default.fileExists(atPath: companionFiles))
-        }
+        Task { await MarketplaceManager.shared.addSeparateApps() }
         #endif
         SettingsSyncManager.shared.startIfEnabled()
         await LocalChangeHistory.shared.restore()
