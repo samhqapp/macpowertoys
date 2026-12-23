@@ -166,6 +166,27 @@ final class MarketplaceManagerTests: XCTestCase {
         XCTAssertTrue(manager.sources.isEmpty)
     }
 
+    func testSourceChangesThatOverlapLoseNothing() async throws {
+        let acme = try acmeData(), beta = betaData, betaURL = MarketplaceManager.separateAppsURL
+        let manager = MarketplaceManager(rootDirectory: root, reservedToolIDs: Self.builtInToolIDs, hostEnvironment: Self.host, fetch: { url, _ in
+            try await Task.sleep(for: .milliseconds(50))
+            return CatalogFetchResult(data: url == betaURL ? beta : acme, etag: nil)
+        })
+
+        let adds = [Self.acmeURL, betaURL, betaURL].map { url in Task { try await manager.addSource(url) } }
+        for add in adds { _ = await add.result }
+        XCTAssertEqual(Set(manager.sources.map(\.url)), [Self.acmeURL, betaURL])
+        XCTAssertEqual(manager.sources.count, 2)
+
+        let last = try XCTUnwrap(manager.sources.last?.url)
+        let refresh = Task { await manager.refresh(last) }
+        try await Task.sleep(for: .milliseconds(10))
+        try await manager.removeSourceOnly(last)
+        await refresh.value
+        XCTAssertEqual(manager.sources.count, 1)
+        XCTAssertNil(manager.catalogs[last.absoluteString])
+    }
+
     func testAddSourceRejectsDuplicateAndNonHTTPS() async throws {
         let manager = try makeAcmeManager()
         try await manager.addSource(Self.acmeURL)
