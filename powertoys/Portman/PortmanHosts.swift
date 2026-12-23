@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import Foundation
 import Observation
 
@@ -285,4 +286,5 @@ extension PortmanHostList {
         self.hosts = hosts
     }
 }
+#endif
 #endif

@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import Darwin
 import Foundation
 
@@ -175,3 +176,4 @@ nonisolated enum PortmanRestart {
             .contains { $0.first == "n" && $0.hasSuffix(":\(port)") }
     }
 }
+#endif

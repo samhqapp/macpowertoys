@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import SamUI
 import SwiftUI
 
@@ -6,6 +7,7 @@ import SwiftUI
 struct FanPageView: View {
     static let pageID = "fan"
     static let title = "Fan"
+    nonisolated static var isAvailable: Bool { Companion.shows("fan") }
     private static let owner = "fan-page"
 
     @State private var service = FanControlService.shared
@@ -1003,3 +1005,4 @@ private struct FanPointEditor: View {
         })
     }
 }
+#endif

@@ -123,6 +123,7 @@ final class MainCatalogTests: XCTestCase {
             XCTAssertEqual(MainPageRoute.resolve(id, toolIDs: ids), .tool(id))
             XCTAssertEqual(MainPageRoute.resolve("manual/" + id, toolIDs: ids), .manual(id))
         }
+        XCTAssertEqual(MainPageRoute.resolve(ProPackage.proPageID, toolIDs: ids), ProPackage.hasProPage ? .proTools : nil)
         XCTAssertNil(MainPageRoute.resolve("tool/removed", toolIDs: ids))
         XCTAssertNil(MainPageRoute.resolve("manual/removed", toolIDs: ids))
         XCTAssertNil(MainPageRoute.resolve("tool/logs/history", toolIDs: ids))

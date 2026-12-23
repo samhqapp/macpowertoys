@@ -33,13 +33,9 @@ enum ResourceDiagnostics {
         let globalShortcuts = GlobalShortcutManager.current
         let menuBar = IndividualMenuBarController.current
         let settingsSync = SettingsSyncManager.current
-        let systemMonitor = SystemMonitorService.current
         let windowState = WindowStateManager.current
 
-        return ResourceCountSnapshot(
-            timestampMilliseconds: Int64((date.timeIntervalSince1970 * 1_000).rounded()),
-            sourceCommit: sourceCommit,
-            counts: [
+        var counts = [
                 "app.eventMonitors": appDelegate?.eventMonitorOwnerCount ?? 0,
                 "app.observers": appDelegate?.observerOwnerCount ?? 0,
                 "app.timers": appDelegate?.timerOwnerCount ?? 0,
@@ -58,10 +54,17 @@ enum ResourceDiagnostics {
                 "menuBar.observers": menuBar?.observerOwnerCount ?? 0,
                 "menuBar.statusItems": menuBar?.statusItemOwnerCount ?? 0,
                 "settingsSync.observers": settingsSync?.observerOwnerCount ?? 0,
-                "systemMonitor.observers": systemMonitor?.wakeObserverOwnerCount ?? 0,
-                "systemMonitor.timers": systemMonitor?.timerOwnerCount ?? 0,
                 "windowState.observers": windowState?.observerOwnerCount ?? 0,
-            ]
+        ]
+        #if MPT_EXTRAS
+        let systemMonitor = SystemMonitorService.current
+        counts["systemMonitor.observers"] = systemMonitor?.wakeObserverOwnerCount ?? 0
+        counts["systemMonitor.timers"] = systemMonitor?.timerOwnerCount ?? 0
+        #endif
+        return ResourceCountSnapshot(
+            timestampMilliseconds: Int64((date.timeIntervalSince1970 * 1_000).rounded()),
+            sourceCommit: sourceCommit,
+            counts: counts
         )
     }
 

@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import AppKit
 import SamUI
 import SwiftUI
@@ -335,3 +336,4 @@ struct PortmanProcessRow: View {
         .accessibilityLabel("\(command), process \(pid), \(memory)")
     }
 }
+#endif

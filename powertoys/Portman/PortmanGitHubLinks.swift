@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import Foundation
 
 nonisolated struct PortmanGitHubLinks: Sendable {
@@ -129,3 +130,4 @@ actor PortmanGitHubLookup {
         return try JSONSerialization.jsonObject(with: data)
     }
 }
+#endif

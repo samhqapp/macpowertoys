@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import Darwin
 import Foundation
 import Observation
@@ -192,3 +193,4 @@ nonisolated private extension Data {
         Data(prefix(Swift.max(0, count)))
     }
 }
+#endif

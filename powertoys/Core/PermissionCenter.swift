@@ -28,7 +28,7 @@ final class PermissionCenter {
     /// Kept as the full status so a view can tell "never asked" from "denied".
     private(set) var microphoneStatus = AVAuthorizationStatus.notDetermined
     @ObservationIgnored private let read: Reader
-    @ObservationIgnored private let readsFanHelper: Bool
+    @ObservationIgnored private let observesSystem: Bool
     @ObservationIgnored private let pollInterval: Duration
     @ObservationIgnored private var watchers: [UUID: PermissionKind] = [:]
     @ObservationIgnored private var pollTask: Task<Void, Never>?
@@ -38,7 +38,7 @@ final class PermissionCenter {
     init(read: Reader?, pollInterval: Duration = .seconds(2)) {
         let observesSystem = read == nil && !AppRuntime.isRunningTests
         self.read = read ?? { await PermissionCenter.readGranted() }
-        readsFanHelper = observesSystem
+        self.observesSystem = observesSystem
         self.pollInterval = pollInterval
         granted = observesSystem ? Self.readGrantedWithoutWaiting() : []
         guard observesSystem else { return }
@@ -69,10 +69,15 @@ final class PermissionCenter {
 
     func refresh() async {
         let next = await read()
-        if readsFanHelper { refreshMicrophone() }
-        let daemonBefore = readsFanHelper ? FanHelperService.shared.status : nil
-        if readsFanHelper { await FanHelperService.shared.refresh() }
-        let changed = next != granted || (readsFanHelper && daemonBefore != FanHelperService.shared.status)
+        if observesSystem { refreshMicrophone() }
+        var changed = next != granted
+        #if MPT_EXTRAS
+        if observesSystem {
+            let helperBefore = FanHelperService.shared.status
+            await FanHelperService.shared.refresh()
+            if helperBefore != FanHelperService.shared.status { changed = true }
+        }
+        #endif
         if next != granted { granted = next }
         updatePolling()
         if changed { NotificationCenter.default.post(name: .permissionsChanged, object: self) }

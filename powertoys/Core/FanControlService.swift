@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import AppKit
 import Darwin
 import Foundation
@@ -757,4 +758,5 @@ extension FanControlService {
         selectedPreset = preset
     }
 }
+#endif
 #endif

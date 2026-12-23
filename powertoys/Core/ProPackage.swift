@@ -17,7 +17,9 @@ enum ProPackage {
     static func settingsView(for toolID: String) -> AnyView? { nil }
     /// A Pro tool's menu panel tab body.
     static func trayView(for toolID: String) -> AnyView? { nil }
-    static func marketplaceCard() -> AnyView? { nil }
+    /// The Pro tools page of the main window (prices and Buy buttons) and its sidebar row.
+    static let hasProPage = false
+    static func proPage(open: @escaping (String) -> Void) -> AnyView? { nil }
     /// A Pro tool that lives in this repo (RSync UI, Portman): its view, or its locked page without a license or trial.
     @MainActor static func gate(_ toolID: String, canvas: SamWindowCanvas? = nil, panel: Bool = false, _ content: AnyView) -> AnyView { content }
     /// True when that tool may run its work in the background. The free build has no Pro tools.
@@ -57,7 +59,7 @@ nonisolated struct AppletHooks: Sendable {
     var startTracking: (@MainActor @Sendable () -> Void)?
     var stop: (@MainActor @Sendable () -> Void)?
 
-    static let all = ProPackage.applets
+    static let all = ProPackage.applets.filter { Companion.shows($0.id) }
     static func find(_ id: String) -> Self? { all.first { $0.id == id } }
     static let actions = all.flatMap { applet in
         applet.actions.map { (id: "\(applet.id).\($0.name)", action: $0) }
@@ -83,6 +85,8 @@ extension AppletProvider {
 }
 
 extension ProPackage: AppletProvider {
+    nonisolated static let proPageID = "pro-tools"
+    static let proPageTitle = "Pro tools"
     static let settingsIDs = Set(tools.map(\.id) + AppletHooks.all.filter { $0.settings != nil }.map(\.id))
 
     /// Every Pro tool, whether its code ships in Pro or is gated here (RSync UI, Portman).

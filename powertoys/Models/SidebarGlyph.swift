@@ -9,6 +9,8 @@ enum SidebarGlyph {
     static let fan = "SidebarGlyphFan"
     /// The Apps by Sam row's SF Symbol.
     static let appsBySam = "heart"
+    /// The Pro tools row's SF Symbol.
+    static let proTools = "star"
 
     /// The template glyph for a built-in tool; marketplace tools have none and keep their artwork.
     static func glyph(for toolID: String) -> Image? { assetName(for: toolID).map { Image($0) } }

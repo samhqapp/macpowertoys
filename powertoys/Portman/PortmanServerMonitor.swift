@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import CryptoKit
 import Foundation
 import Observation
@@ -419,3 +420,4 @@ nonisolated extension PortmanServerSample {
         }
     }
 }
+#endif

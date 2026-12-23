@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import SamUI
 import SwiftUI
 
@@ -513,3 +514,4 @@ private extension PortmanForwardHealth {
 private extension PortmanTunnel {
     var failureMessage: String? { if case .failed(let message) = state { message } else { nil } }
 }
+#endif

@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import Foundation
 
 nonisolated enum PortmanServerOS: String, Sendable { case linux = "Linux", macOS = "Darwin" }
@@ -348,3 +349,4 @@ nonisolated enum PortmanServerProtocol {
         return .failed(message.isEmpty ? "ssh exited with status \(status)." : String(message.prefix(200)))
     }
 }
+#endif

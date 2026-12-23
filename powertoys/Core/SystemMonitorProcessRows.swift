@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import AppKit
 import SamUI
 import Observation
@@ -193,3 +194,4 @@ final class MenuPanelTopProcesses {
         refreshTask = nil
     }
 }
+#endif

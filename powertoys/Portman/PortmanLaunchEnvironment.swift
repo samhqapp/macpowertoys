@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import Darwin
 import Foundation
 
@@ -84,3 +85,4 @@ nonisolated enum PortmanProcessArguments {
         }
     }
 }
+#endif

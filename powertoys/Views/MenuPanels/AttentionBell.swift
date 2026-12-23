@@ -25,7 +25,8 @@ struct AttentionItem: Identifiable {
                 InputDevicesManager.current?.fixAccessibility()
             })
         }
-        let hasFans = !FanControlService.shared.hasNoFans
+        #if MPT_EXTRAS
+        let hasFans = FanPageView.isAvailable && !FanControlService.shared.hasNoFans
         let saved = FanControlService.savedPreset
         if hasFans, let lost = FanControlService.shared.controlLost {
             items.append(AttentionItem(id: "fan-lost", title: "\(saved.rawValue) stopped", line: lost,
@@ -47,6 +48,7 @@ struct AttentionItem: Identifiable {
                 Task { _ = await FanHelperService.shared.install() }
             })
         }
+        #endif
         return items
     }
 }

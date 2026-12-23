@@ -3,7 +3,7 @@ import SamUI
 
 struct HomeView: View {
     @Environment(\.appearsActive) private var appearsActive
-    @AppStorage("main.page") private var storedPage = "all-tools"
+    @AppStorage("main.page") private var storedPage = Companion.toolID ?? "all-tools"
     @State private var selectedPage: String?
     private var selectedTool: String? {
         get { selectedPage ?? storedPage }
@@ -51,8 +51,6 @@ struct HomeView: View {
             set: { if !$0 && appearsActive && NSApp.isActive { toolRouter.launchFailure = nil } }
         ), presenting: toolRouter.launchFailure) { failure in
             Button("Retry") { toolRouter.open(toolID: failure.toolID) }
-            Button("Open Event Viewer") { toolRouter.open(toolID: "logs") }
-                .disabled(!SettingsManager.shared.isToolEnabled("logs"))
             Button("Cancel", role: .cancel) {}
         } message: { failure in
             Text("\(ToolRegistry.tool(for: failure.toolID)?.name ?? failure.toolID): \(failure.message)")
@@ -99,8 +97,12 @@ struct HomeView: View {
             MainSettingsView(tab: settingsTab, showManual: { openPage("manual/" + $0) })
         case AppsBySamView.pageID:
             AppsBySamView()
+        case ProPackage.proPageID:
+            ProPackage.proPage(open: openPage)
+        #if MPT_EXTRAS
         case FanPageView.pageID:
             FanPageView()
+        #endif
         case let toolID?:
             // One identity per tool: a reused pane keeps the last tool's scroll offset and tab key.
             ToolAboutView(toolId: toolID).id(toolID)
@@ -117,7 +119,7 @@ struct HomeView: View {
             SamLinearTextTabs(tabs: MainSettingsView.tabs, selection: settingsTab)
                 .accessibilityLabel("Settings page")
         case let id?:
-            if let tool = ToolRegistry.tool(for: id) { MainToolEnableSwitch(tool: tool) }
+            if !Companion.isActive, let tool = ToolRegistry.tool(for: id) { MainToolEnableSwitch(tool: tool) }
         default: EmptyView()
         }
     }
@@ -154,7 +156,10 @@ struct HomeView: View {
         case .tool(let id): selectedTool = id
         case .manual(let id): MainToolTab.select(.guide, for: id); selectedTool = id
         case .appsBySam: selectedTool = AppsBySamView.pageID
+        case .proTools: selectedTool = ProPackage.proPageID
+        #if MPT_EXTRAS
         case .fan: selectedTool = FanPageView.pageID
+        #endif
         }
     }
 
@@ -167,7 +172,10 @@ struct HomeView: View {
         switch selectedTool {
         case "settings": "Settings"
         case AppsBySamView.pageID: AppsBySamView.title
+        case ProPackage.proPageID: ProPackage.proPageTitle
+        #if MPT_EXTRAS
         case FanPageView.pageID: FanPageView.title
+        #endif
         default: ""
         }
     }

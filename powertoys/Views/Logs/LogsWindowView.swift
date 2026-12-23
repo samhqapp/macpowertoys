@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import AppKit
 import Darwin
 import SamUI
@@ -921,3 +922,4 @@ struct LogsSettingsView: View {
         }
     }
 }
+#endif

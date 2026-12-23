@@ -12,7 +12,7 @@ nonisolated final class FanHelperDaemon: NSObject, NSXPCListenerDelegate, @unche
     static func run() -> Never {
         let delegate = FanHelperDaemon()
         let listener = NSXPCListener(machServiceName: MacPowerToysHelperContract.machServiceName)
-        listener.setConnectionCodeSigningRequirement(MacPowerToysHelperContract.mainAppRequirement)
+        listener.setConnectionCodeSigningRequirement(MacPowerToysHelperContract.clientRequirement)
         listener.delegate = delegate
         listener.resume()
         RunLoop.current.run()

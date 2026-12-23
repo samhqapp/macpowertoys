@@ -34,10 +34,12 @@ struct ToolSettingsContent: View {
         case "awake": AwakeSettingsView()
         case "color-picker": ColorPickerSettingsView()
         case "text-extractor": TextExtractorSettingsView()
+        #if MPT_EXTRAS
         case "mac-tweaks": MacTweaksSettingsContent()
-        case "input-devices": InputDevicesSettingsContent()
         case "portman": ProPackage.gate(toolID, AnyView(PortmanSettingsView()))
         case "logs": LogsSettingsView()
+        #endif
+        case "input-devices": InputDevicesSettingsContent()
         case "stage-manager": StageManagerSettingsView(page: WindowControlPage(rawValue: pageID) ?? .stageManager)
         default:
             if let settings = ProPackage.settingsView(for: toolID) { settings }
