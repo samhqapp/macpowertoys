@@ -167,6 +167,12 @@ notes:
 	@test -f "$(PRO_AGENT)/update-installed.zsh" || (echo "No Pro helper at $(PRO_AGENT). Pass PRO_ROOT=<pro checkout>." && exit 1)
 	@zsh "$(PRO_AGENT)/update-installed.zsh" "$(CURDIR)"
 
+# make agents: puts a new MacPowerToys Agents in the installed app and restarts only Agents. MacPowerToys and Notes keep
+# running. It stops when an agent waits for an answer, because a restart ends that question.
+agents:
+	@test -f "$(PRO_AGENT)/update_agents.zsh" || (echo "No Pro helper at $(PRO_AGENT). Pass PRO_ROOT=<pro checkout>." && exit 1)
+	@zsh "$(PRO_AGENT)/update_agents.zsh" "$(CURDIR)"
+
 # make release: a notarized, stapled MacPowerToys-<version>.dmg and its .sha256 in RELEASE_DIR, built from a clean HEAD.
 # hdiutil create sometimes fails with "Resource busy" right after the copy, so it gets three tries.
 RELEASE_DIR ?= $(CURDIR)/release
@@ -216,4 +222,4 @@ release: release-preflight build verify-app notarize-app
 		--url "https://github.com/samhqapp/macpowertoys/releases/download/v$$VERSION/MacPowerToys-$$VERSION.dmg" \
 		macpowertoys "$$VERSION" $(BUILD_NUMBER) macpowertoys
 
-.PHONY: pro-guard pro-sources pro-info build build-for-testing props test demo raycast-assets raycast raycast-install install install-preflight notes verify-app notarize-app release release-preflight
+.PHONY: pro-guard pro-sources pro-info build build-for-testing props test demo raycast-assets raycast raycast-install install install-preflight notes agents verify-app notarize-app release release-preflight
