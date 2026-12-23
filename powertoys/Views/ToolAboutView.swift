@@ -33,6 +33,7 @@ struct ToolAboutView: View {
                         overview(tool)
                     } else {
                         SamLinearEditorialBody {
+                            ToolOffBanner(tool: tool)
                             ToolSettingsContent(toolID: tool.id, pageID: page.id)
                                 .frame(maxWidth: .infinity, alignment: .topLeading)
                         }
@@ -59,8 +60,10 @@ struct ToolAboutView: View {
     private func overview(_ tool: any Tool) -> some View {
         SamLinearEditorialBody {
             header(tool)
+            ToolOffBanner(tool: tool)
             if let menuTool = IndividualMenuBarTool(rawValue: tool.id) {
                 SamLinearAppletGroup { MainMenuBarPlacement(tool: menuTool) }
+                    .disabled(!SettingsManager.shared.isToolEnabled(tool.id))
             }
             if !ToolPages.drillsIn(tool.id), ToolPages.hasSettings(tool.id) {
                 ToolSettingsContent(toolID: tool.id)
@@ -77,10 +80,29 @@ struct ToolAboutView: View {
         SamLinearToolHeader(tool.name, detail: tool.description) { size in
             ToolIconView(tool: tool, size: size)
         } actions: {
-            MainLaunchTile(tool: tool)
+            if SettingsManager.shared.isToolEnabled(tool.id) { MainLaunchTile(tool: tool) }
         }
     }
 
+}
+
+/// The one state every page of a tool that is off shows (owner pick 2026-12-23, "Grayed settings"): this line over the
+/// tool's real settings, which `ToolSettingsContent` disables.
+struct ToolOffBanner: View {
+    let tool: any Tool
+    @State private var settings = SettingsManager.shared
+
+    var body: some View {
+        if !settings.isToolEnabled(tool.id) {
+            SamLinearBanner(.info, title: "\(tool.name) is off", message: "Turn it on to change these settings.") {
+                Button("Turn On") { settings.setToolEnabled(true, for: tool.id) }
+                    .buttonStyle(SamLinearButtonStyle(.push))
+                    .disabled(settings.isToolTransitioning(tool.id))
+                    .accessibilityLabel("Turn on \(tool.name)")
+            }
+            .accessibilityIdentifier("tool.\(tool.id).off")
+        }
+    }
 }
 
 /// The page footer on every tool page: the slim How to use link over the tool's checklists, closed by default.

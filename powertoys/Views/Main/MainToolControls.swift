@@ -19,7 +19,7 @@ struct MainToolEnableSwitch: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text("Enabled").linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
+            Text(settings.isToolEnabled(tool.id) ? "On" : "Off").linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
                 .accessibilityHidden(true)
             Toggle("Enable \(tool.name)", isOn: MainToolEnablement.binding(for: tool.id, settings: settings))
                 .toggleStyle(SamLinearSwitchStyle()).labelsHidden()

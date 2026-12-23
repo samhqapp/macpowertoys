@@ -9,7 +9,7 @@ enum MainPaneMetrics {
 
 extension SamWindowCanvas {
     // shortcut: `isApplet` is the only SamUI 2.4.7 way to center the traffic lights on C = 22 for the 44 pt v15 toolbar; use a v15 canvas flag when SamUI adds one.
-    static let mainWindow = Self(width: 902 + DemoMode.mainWindowExtraWidth, height: 792, sidebarWidth: SamLinearMetrics.sidebarWidth, isApplet: true)
+    static let mainWindow = Self(width: 902 + DemoMode.mainWindowExtraWidth, height: 871, sidebarWidth: SamLinearMetrics.sidebarWidth, isApplet: true)
 }
 
 struct MainPageHistory: Equatable {
