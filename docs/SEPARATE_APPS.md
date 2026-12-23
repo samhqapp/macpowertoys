@@ -29,7 +29,9 @@ MacPowerToys installs these apps through Marketplace, like any other tool (see [
 https://raw.githubusercontent.com/samhqapp/releases/main/macpowertoys/catalog.json
 ```
 
-If you used one of these tools inside an earlier MacPowerToys, the update adds the source once, and tries again at the next start when the Mac is offline. You can remove it, and nothing installs until you click.
+If you used one of these tools inside an earlier MacPowerToys, the update adds the source once, and tries again at the next start when the Mac is offline. You can remove it, and nothing installs until you click. The source always lists all six apps, also when you used only one of the tools.
+
+Before you uninstall Agent Control, remove its hooks and turn off "Restart a stuck sandbox service" in the app. Uninstalling deletes the app, not its settings or the helper that recovery uses.
 
 ## Publish them
 

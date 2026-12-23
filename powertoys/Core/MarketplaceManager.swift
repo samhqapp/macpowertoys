@@ -300,7 +300,7 @@ final class MarketplaceManager {
     private static let movedToolKeys = [
         "portman.hosts", "portman.selectedPage", "fan.coolCurve", "fan.curvePreset", "fan.fixedRPM", "fan.keepCelsius",
         "fan.menuBarTemperature", "logs.page", "macTweaks.preferenceBackups.v1", "macTweaks.micLock.enabled",
-        "agentLock.preferences.v1", "agents.installed"
+        "agentLock.preferences.v1", "agents.installed", "agents.sandboxRecovery"
     ]
 
     /// `testedCables`: Cable Tester left a history file.

@@ -219,7 +219,6 @@ final class LogManager {
                     ModelConfiguration(schema: schema, url: hostStore, allowsSave: false, cloudKitDatabase: .none)))
             } catch {
                 persistenceError = error.localizedDescription
-                self.hostStore = nil
             }
         }
         guard let host else { return }

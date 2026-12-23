@@ -243,6 +243,8 @@ nonisolated private struct PreparedLogs: Sendable {
 
 nonisolated private struct LogsVersion: Equatable, Sendable {
     let count: Int
+    /// A full list drops its oldest row when an older one from another log joins it.
+    var firstID: UUID?
     let lastID: UUID?
 }
 
@@ -421,7 +423,7 @@ private struct LogsSidebar: View {
     @State private var countTask: Task<Void, Never>?
 
     private var version: LogsVersion {
-        LogsVersion(count: logManager.logs.count, lastID: logManager.logs.last?.id)
+        LogsVersion(count: logManager.logs.count, firstID: logManager.logs.first?.id, lastID: logManager.logs.last?.id)
     }
 
     var body: some View {
@@ -537,7 +539,7 @@ private struct LogsPageView: View {
 
     private var internalVersion: LogsVersion {
         page == .internalLogs
-            ? LogsVersion(count: logManager.logs.count, lastID: logManager.logs.last?.id)
+            ? LogsVersion(count: logManager.logs.count, firstID: logManager.logs.first?.id, lastID: logManager.logs.last?.id)
             : LogsVersion(count: 0, lastID: nil)
     }
 
