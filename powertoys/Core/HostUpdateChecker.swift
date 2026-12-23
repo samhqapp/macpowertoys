@@ -84,14 +84,16 @@ final class HostUpdateChecker {
         return data
     }
 
-    nonisolated static func result(for data: Data, installedVersion: String, companion: String? = Companion.toolID) throws -> State {
+    nonisolated static func result(for data: Data, installedVersion: String, companion: String? = Companion.toolID,
+                                   macOS: AppVersion = HostEnvironment.current.macOSVersion) throws -> State {
         if let companion {
-            guard let version = try JSONDecoder().decode(Catalog.self, from: data).tools.first(where: { $0.id == companion })?.version,
+            guard let tool = try JSONDecoder().decode(Catalog.self, from: data).tools.first(where: { $0.id == companion }),
+                  case let version = tool.version, let minMac = AppVersion(tool.minMacOSVersion),
                   let latest = AppVersion(version), let installed = AppVersion(installedVersion),
                   let page = URL(string: "https://github.com/samhqapp/releases/releases/tag/macpowertoys-\(companion)-v\(version)") else {
                 throw URLError(.cannotParseResponse)
             }
-            return latest > installed ? .available(version: version, url: page) : .current
+            return latest > installed && macOS >= minMac ? .available(version: version, url: page) : .current
         }
         let release = try JSONDecoder().decode(Release.self, from: data)
         let version = release.tag_name.hasPrefix("v") ? String(release.tag_name.dropFirst()) : release.tag_name
@@ -106,7 +108,7 @@ final class HostUpdateChecker {
     }
 
     private nonisolated struct Catalog: Decodable {
-        struct Tool: Decodable { let id: String, version: String }
+        struct Tool: Decodable { let id: String, version: String, minMacOSVersion: String }
         let tools: [Tool]
     }
 

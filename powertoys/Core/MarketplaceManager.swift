@@ -298,8 +298,12 @@ final class MarketplaceManager {
     private static let separateAppsKey = "marketplace.addedSeparateApps"
     /// Saved only when someone set up a moved tool. The start itself writes others, such as `fan.inputScale`.
     private static let movedToolKeys = [
-        "portman.hosts", "portman.selectedPage", "fan.coolCurve", "fan.curvePreset", "fan.fixedRPM", "fan.keepCelsius",
-        "fan.menuBarTemperature", "logs.page", "macTweaks.preferenceBackups.v1", "macTweaks.micLock.enabled",
+        "portman.hosts", "portman.selectedPage", "portman.editor", "portman.scanInterval", "portman.scanLowerPort",
+        "portman.scanUpperPort", "portman.showAllListeners", "portman.protectedCommands", "portman.publicGitHubLinksEnabled",
+        "portman.sessionLinksEnabled", "portman.cleanupMode", "portman.idleHours", "portman.runningDays",
+        "portman.includeDeletedFolders", "portman.forceQuitSeconds", "fan.coolCurve", "fan.curvePreset", "fan.fixedRPM",
+        "fan.keepCelsius", "fan.menuBarTemperature", "fan.sensor", "fan.alert.enabled", "fan.alert.sensor", "fan.alert.celsius",
+        "fan.alert.boost", "logs.page", "logs.fontSize", "macTweaks.preferenceBackups.v1", "macTweaks.micLock.enabled",
         "agentLock.preferences.v1", "agents.installed", "agents.sandboxRecovery"
     ]
 

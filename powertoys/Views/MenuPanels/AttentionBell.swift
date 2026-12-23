@@ -45,7 +45,9 @@ struct AttentionItem: Identifiable {
         if hasFans, FanHelperService.shared.status == .notResponding {
             items.append(AttentionItem(id: "fan-helper", title: "Fan helper is not responding",
                                        line: "Fans stay read only. Click Fix to reinstall the helper; macOS asks for your password.") {
-                Task { _ = await FanHelperService.shared.install() }
+                Task {
+                    if await FanHelperService.shared.install() == nil { await FanControlService.shared.restoreSavedPreset() }
+                }
             })
         }
         #endif
