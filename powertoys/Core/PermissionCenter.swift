@@ -103,9 +103,9 @@ final class PermissionCenter {
     /// Login Items: the page plus the SamPermissions guide panel beside System Settings.
     func openLoginItems() { SamPermissions.shared.guide(.loginItems, from: Self.clickFrame) }
 
-    /// The same page holds Camera Extensions, where macOS asks to allow MacPowerToys Camera. `allowed` closes the panel.
+    /// Camera Extensions, where macOS asks to allow MacPowerToys Camera. `allowed` closes the panel.
     func openCameraExtensions(allowed: @escaping @MainActor () -> Bool) {
-        SamPermissions.shared.guide(.loginItems, from: Self.clickFrame, allowed: allowed)
+        SamPermissions.shared.guide(.cameraExtensions, from: Self.clickFrame, allowed: allowed)
     }
 
     /// Full Disk Access: lets Open With read browser profile names that macOS keeps behind app data protection.

@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/samhqapp/sam-permissions",
       "state" : {
-        "revision" : "6468d51fae728157b04bf0f20c0bdfea11151a78",
-        "version" : "0.3.2"
+        "revision" : "f3c0991617abd8fed129daede2f5e32ce1a2deb5",
+        "version" : "0.3.4"
       }
     },
     {
