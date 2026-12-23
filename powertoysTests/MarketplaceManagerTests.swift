@@ -159,8 +159,17 @@ final class MarketplaceManagerTests: XCTestCase {
         XCTAssertTrue(offline.sources.isEmpty)
 
         let manager = makeManager(responses: [url: .success(CatalogFetchResult(data: betaData, etag: nil))])
-        await manager.addSeparateAppsForEarlierUsers(savedSettings: ["tool.awake.menuBarStyle": "eye", "fan.inputScale": "average"], defaults: defaults)
+        await manager.addSeparateAppsForEarlierUsers(savedSettings: ["tool.awake.menuBarStyle": "eye", "fan.inputScale": "average",
+                                                                     "fan.savedPreset": "Auto"], defaults: defaults)
         XCTAssertTrue(manager.sources.isEmpty)
+        for (settings, cables) in [(["fan.savedPreset": "Max"], false), ([:], true)] {
+            let other = makeManager(responses: [url: .success(CatalogFetchResult(data: betaData, etag: nil))])
+            let own = try XCTUnwrap(UserDefaults(suiteName: suite + ".one"))
+            await other.addSeparateAppsForEarlierUsers(savedSettings: settings, testedCables: cables, defaults: own)
+            XCTAssertEqual(other.sources.map(\.url), [url])
+            own.removePersistentDomain(forName: suite + ".one")
+            try await other.removeSourceOnly(url)
+        }
         // The offline start above left no mark, so this one tries again.
         await manager.addSeparateAppsForEarlierUsers(savedSettings: used, defaults: defaults)
         XCTAssertEqual(manager.sources.map(\.url), [url])

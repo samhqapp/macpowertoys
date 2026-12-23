@@ -120,7 +120,9 @@ final class AppInitializer {
         #if !MPT_EXTRAS
         Task {
             let saved = UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "") ?? [:]
-            await MarketplaceManager.shared.addSeparateAppsForEarlierUsers(savedSettings: saved)
+            let cables = AppDataLocation.directory.appendingPathComponent("cable-history.json").path
+            await MarketplaceManager.shared.addSeparateAppsForEarlierUsers(
+                savedSettings: saved, testedCables: FileManager.default.fileExists(atPath: cables))
         }
         #endif
         SettingsSyncManager.shared.startIfEnabled()
@@ -144,6 +146,12 @@ final class AppInitializer {
         didConfigureStorage = true
         LogManager.shared.configurePersistence(container: container)
         RcloneJobManager.shared.modelContext = container.mainContext
+        #if MPT_EXTRAS
+        if Companion.toolID == "logs" {
+            LogManager.shared.hostStore = AppDataLocation.directory.deletingLastPathComponent()
+                .appendingPathComponent("MacPowerToys/MacPowerToys.store")
+        }
+        #endif
         await LogManager.shared.loadPersistedLogs()
         await LogManager.shared.pruneOldLogs()
     }

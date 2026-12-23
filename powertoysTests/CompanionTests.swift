@@ -26,6 +26,11 @@ final class CompanionTests: XCTestCase {
         for name in ["cable-history.json", "notes.json"] { try Data("old".utf8).write(to: hostFolder.appendingPathComponent(name)) }
 
         func copy() { Companion.copyHostSettings(tool: "cable-tester", from: host, into: defaults, hostFolder: hostFolder, folder: folder) }
+        // A copy that fails leaves the first start open, so the next one tries again.
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
+        copy()
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
         copy()
         XCTAssertEqual(defaults.integer(forKey: "cableTester.driveTestGB"), 4)
         XCTAssertEqual(defaults.string(forKey: "app.appearance"), "light")

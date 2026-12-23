@@ -253,12 +253,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.addItem(statusItemMenuItem(
-            title: "Open MacPowerToys",
+            title: "Open \(AppIdentity.displayName)",
             symbol: Self.openMainWindowSymbol,
             action: #selector(openMainWindowFromStatusItem)
         ))
         menu.addItem(statusItemMenuItem(
-            title: "About MacPowerToys",
+            title: "About \(AppIdentity.displayName)",
             symbol: "info.circle",
             action: #selector(openAboutFromStatusItem)
         ))

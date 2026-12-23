@@ -211,7 +211,7 @@ struct MainPanelFrame<Regions: View>: View {
                 SamLinearIconTrack {
                     SamLinearIconButton(systemImage: "gearshape", help: "Open Settings",
                                             size: SamLinearMetrics.iconTab, action: openSettings)
-                    SamLinearIconButton(systemImage: "arrow.up.right", help: "Open MacPowerToys",
+                    SamLinearIconButton(systemImage: "arrow.up.right", help: "Open \(AppIdentity.displayName)",
                                             size: SamLinearMetrics.iconTab, action: openApp)
                         .accessibilityIdentifier("tray.open-app")
                 }

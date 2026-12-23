@@ -76,6 +76,28 @@ final class SystemLogReaderTests: XCTestCase {
         XCTAssertTrue(cleared.isEmpty, "Clear Logs must leave nothing to load on the next launch")
     }
 
+    /// Event Viewer opens the store that MacPowerToys keeps writing to.
+    @MainActor func testAReadOnlyStoreFollowsWhatItsWriterAdds() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("host-logs-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("MacPowerToys.store")
+        let schema = Schema([LogEntry.self, TransferRecord.self])
+        func open(allowsSave: Bool) throws -> LogPersistence {
+            LogPersistence(modelContainer: try ModelContainer(for: schema, configurations:
+                ModelConfiguration(schema: schema, url: url, allowsSave: allowsSave, cloudKitDatabase: .none)))
+        }
+        func entry(_ message: String) -> LogEntryData { LogEntryData(level: .info, source: "Fixture", message: message) }
+        let writer = try open(allowsSave: true)
+        try await writer.persist([entry("first")])
+        let reader = try open(allowsSave: false)
+        let before = try await reader.load(since: .distantPast, limit: 10)
+        XCTAssertEqual(before.map(\.message), ["first"])
+        try await writer.persist([entry("second")])
+        let after = try await reader.load(since: .distantPast, limit: 10)
+        XCTAssertEqual(after.map(\.message), ["first", "second"])
+    }
+
     @MainActor func testCancelStopsDetachedSystemReadAndCloseDropsRows() async throws {
         let started = expectation(description: "Read started")
         let cancelled = expectation(description: "Detached read cancelled")

@@ -72,7 +72,9 @@ final class HostUpdateChecker {
     }
 
     nonisolated static func fetchRelease() async throws -> Data {
-        let url = URL(string: "https://api.github.com/repos/samhqapp/macpowertoys/releases/latest")!
+        // A separate app has its own versions, listed in the Marketplace catalog.
+        let url = Companion.isActive ? MarketplaceManager.separateAppsURL
+            : URL(string: "https://api.github.com/repos/samhqapp/macpowertoys/releases/latest")!
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         let (data, response) = try await URLSession.shared.data(for: request)
@@ -82,7 +84,15 @@ final class HostUpdateChecker {
         return data
     }
 
-    nonisolated static func result(for data: Data, installedVersion: String) throws -> State {
+    nonisolated static func result(for data: Data, installedVersion: String, companion: String? = Companion.toolID) throws -> State {
+        if let companion {
+            guard let version = try JSONDecoder().decode(Catalog.self, from: data).tools.first(where: { $0.id == companion })?.version,
+                  let latest = AppVersion(version), let installed = AppVersion(installedVersion),
+                  let page = URL(string: "https://github.com/samhqapp/releases/releases/tag/macpowertoys-\(companion)-v\(version)") else {
+                throw URLError(.cannotParseResponse)
+            }
+            return latest > installed ? .available(version: version, url: page) : .current
+        }
         let release = try JSONDecoder().decode(Release.self, from: data)
         let version = release.tag_name.hasPrefix("v") ? String(release.tag_name.dropFirst()) : release.tag_name
         guard !release.draft, !release.prerelease,
@@ -93,6 +103,11 @@ final class HostUpdateChecker {
             throw URLError(.cannotParseResponse)
         }
         return latest > installed ? .available(version: version, url: release.html_url) : .current
+    }
+
+    private nonisolated struct Catalog: Decodable {
+        struct Tool: Decodable { let id: String, version: String }
+        let tools: [Tool]
     }
 
     private nonisolated struct Release: Decodable {

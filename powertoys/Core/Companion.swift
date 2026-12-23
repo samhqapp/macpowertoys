@@ -29,9 +29,14 @@ nonisolated enum Companion {
         let saved = (defaults.persistentDomain(forName: domain) ?? [:]).filter { row in prefixes.contains { row.key.hasPrefix($0) } }
         AppIdentity.migrateLegacyDefaults(saved, into: defaults)
         if let hostFolder, let folder {
-            // A file that is missing, or that the tool already has, stays as it is.
             for name in ownFiles[tool] ?? [] {
-                try? FileManager.default.copyItem(at: hostFolder.appendingPathComponent(name), to: folder.appendingPathComponent(name))
+                let old = hostFolder.appendingPathComponent(name), new = folder.appendingPathComponent(name)
+                // A file that is missing, or that the tool already has, stays as it is.
+                guard FileManager.default.fileExists(atPath: old.path), !FileManager.default.fileExists(atPath: new.path) else { continue }
+                do { try FileManager.default.copyItem(at: old, to: new) } catch {
+                    NSLog("Could not copy %@ from MacPowerToys, trying again at the next start: %@", name, error.localizedDescription)
+                    return
+                }
             }
         }
         defaults.set(true, forKey: migratedKey)

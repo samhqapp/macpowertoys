@@ -294,7 +294,7 @@ final class MarketplaceManager {
 
     /// Tools that left MacPowerToys for their own apps (`Companion`). Someone who used one inside MacPowerToys gets its
     /// catalog added once, so the tool stays one click away. A removed source stays removed; offline tries again next start.
-    static let separateAppsURL = URL(string: "https://raw.githubusercontent.com/samhqapp/releases/main/macpowertoys/catalog.json")!
+    nonisolated static let separateAppsURL = URL(string: "https://raw.githubusercontent.com/samhqapp/releases/main/macpowertoys/catalog.json")!
     private static let separateAppsKey = "marketplace.addedSeparateApps"
     /// Saved only when someone set up a moved tool. The start itself writes others, such as `fan.inputScale`.
     private static let movedToolKeys = [
@@ -303,9 +303,11 @@ final class MarketplaceManager {
         "agentLock.preferences.v1", "agents.installed"
     ]
 
-    func addSeparateAppsForEarlierUsers(savedSettings: [String: Any], defaults: UserDefaults = .standard) async {
-        guard !defaults.bool(forKey: Self.separateAppsKey),
-              savedSettings.keys.contains(where: { Self.movedToolKeys.contains($0) || $0.hasPrefix("cableTester.") }) else { return }
+    /// `testedCables`: Cable Tester left a history file.
+    func addSeparateAppsForEarlierUsers(savedSettings: [String: Any], testedCables: Bool = false, defaults: UserDefaults = .standard) async {
+        let setFans = savedSettings["fan.savedPreset"].map { $0 as? String != "Auto" } ?? false
+        guard !defaults.bool(forKey: Self.separateAppsKey), testedCables || setFans
+                || savedSettings.keys.contains(where: { Self.movedToolKeys.contains($0) || $0.hasPrefix("cableTester.") }) else { return }
         do {
             try await addSource(Self.separateAppsURL)
         } catch MarketplaceSourceError.duplicateSource {
@@ -440,10 +442,11 @@ final class MarketplaceManager {
         }
         guard let url = await installedAppURL(for: toolID) else { return }
         let path = url.resolvingSymlinksInPath().path
-        // Another copy with the same bundle ID may be running outside the Marketplace.
+        // Another copy with the same bundle ID may be running outside the Marketplace. A helper app inside the tool, such as
+        // Agents in Agent Control, can outlive it, so it quits too.
         func runningCopies() -> [NSRunningApplication] {
             NSWorkspace.shared.runningApplications.filter {
-                !$0.isTerminated && $0.bundleURL?.resolvingSymlinksInPath().path == path
+                !$0.isTerminated && (($0.bundleURL?.resolvingSymlinksInPath().path ?? "") + "/").hasPrefix(path + "/")
             }
         }
         let apps = runningCopies()
