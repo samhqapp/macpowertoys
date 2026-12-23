@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import Foundation
 
 enum TweakKind: String {
@@ -180,3 +181,4 @@ X|Historical|avoid.split-dark|Split dark appearance|The separate menu and app da
         ("Explore", ["Launchpad", "Developer controls", "Enhancements", "Historical"])
     ]
 }
+#endif

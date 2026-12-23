@@ -60,7 +60,9 @@ struct MainLaunchTile: View {
         switch toolID {
         case "color-picker": .colorPicker
         case "text-extractor": .textExtractor
+        #if MPT_EXTRAS
         case "portman": .portman
+        #endif
         case "stage-manager": .stageManagerToggle
         default: GlobalShortcutAction.allCases.first { $0.toolID == toolID && $0 != .mainPanel }
         }

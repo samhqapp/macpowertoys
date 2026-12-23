@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import Foundation
 
 /// Keeps a manual fan mode on until the user changes it. Each 1 s tick reports whether every fan still reads manual
@@ -42,3 +43,4 @@ nonisolated struct FanHoldGuard: Equatable, Sendable {
         savedIsManual && (pausedForSleep || fansOnAuto)
     }
 }
+#endif

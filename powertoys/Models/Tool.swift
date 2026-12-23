@@ -104,6 +104,7 @@ struct RcloneTool: Tool {
 
 // MARK: - Logs Tool
 
+#if MPT_EXTRAS
 struct LogsTool: Tool {
     let id = "logs"
     let name = "Event Viewer"
@@ -127,6 +128,7 @@ struct LogsTool: Tool {
 
     static let shared = LogsTool()
 }
+#endif
 
 // MARK: - Ruler Tool
 
@@ -264,6 +266,7 @@ struct InputDevicesTool: Tool {
     static let shared = InputDevicesTool()
 }
 
+#if MPT_EXTRAS
 struct PortmanTool: Tool {
     let id = "portman"
     let name = "Portman"
@@ -328,6 +331,7 @@ struct MacTweaksTool: Tool {
 
     static let shared = MacTweaksTool()
 }
+#endif
 
 // MARK: - Stage Manager Tool
 
@@ -382,18 +386,21 @@ struct ToolRegistry {
     /// Fits 2 lines beside the Open tile at the minimum window width; marketplace.schema.json caps `summary` the same.
     static let maxDescriptionLength = 70
 
-    static let builtInTools: [any Tool] = [
-        RcloneTool.shared,
-        LogsTool.shared,
-        RulerTool.shared,
-        AwakeTool.shared,
-        ColorPickerTool.shared,
-        TextExtractorTool.shared,
-        InputDevicesTool.shared,
-        PortmanTool.shared,
-        MacTweaksTool.shared,
-        StageManagerTool.shared
-    ] + ProPackage.tools + AppletHooks.all.compactMap { $0.tool?() }
+    static let builtInTools: [any Tool] = {
+        var tools: [any Tool] = [
+            RcloneTool.shared,
+            RulerTool.shared,
+            AwakeTool.shared,
+            ColorPickerTool.shared,
+            TextExtractorTool.shared,
+            InputDevicesTool.shared,
+            StageManagerTool.shared
+        ]
+        #if MPT_EXTRAS
+        tools += [LogsTool.shared, PortmanTool.shared, MacTweaksTool.shared]
+        #endif
+        return (tools + ProPackage.tools).filter { Companion.shows($0.id) } + AppletHooks.all.compactMap { $0.tool?() }
+    }()
 
     static var allTools: [any Tool] {
         builtInTools + MarketplaceManager.shared.installedTools

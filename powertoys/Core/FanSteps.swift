@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import Foundation
 
 /// The pure part of `FanDriver`: how far one tick may move a fan, and the speed Curve holds. It lives apart from the
@@ -50,3 +51,4 @@ nonisolated struct FanLevel: Equatable, Sendable {
         return level
     }
 }
+#endif

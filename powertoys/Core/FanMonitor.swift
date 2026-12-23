@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import AppKit
 import UserNotifications
 
@@ -133,3 +134,4 @@ final class FanMonitor: NSObject {
         ToolActionRouter.shared.open(toolID: FanPageView.pageID)
     }
 }
+#endif

@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import SamUI
 import SwiftUI
 
@@ -132,3 +133,4 @@ extension PortmanReorderStack where Slot == EmptyView {
                   row: row, slot: { _ in EmptyView() }, drag: drag)
     }
 }
+#endif

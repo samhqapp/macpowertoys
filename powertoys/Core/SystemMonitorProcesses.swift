@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import Darwin
 import Foundation
 
@@ -178,3 +179,4 @@ actor SystemMonitorProcessSampler {
         return result
     }
 }
+#endif

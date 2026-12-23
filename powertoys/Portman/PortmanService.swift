@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import AppKit
 import Darwin
 import Foundation
@@ -1363,4 +1364,5 @@ extension PortmanService {
         NotificationCenter.default.post(name: .portmanSnapshotChanged, object: nil)
     }
 }
+#endif
 #endif

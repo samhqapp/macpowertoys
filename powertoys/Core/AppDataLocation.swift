@@ -56,7 +56,8 @@ nonisolated enum AppDataLocation {
         let destinationName = "MacPowerToys-Demo"
         let legacyName = "MacPowerToys-Demo-Legacy-None"
         #else
-        let destinationName = isTest ? "MacPowerToys-Tests" : "MacPowerToys"
+        // A companion has its own folder: two processes must never write one store.
+        let destinationName = (isTest ? "MacPowerToys-Tests" : "MacPowerToys") + (Companion.toolID.map { "-" + $0 } ?? "")
         let legacyName = isTest ? "PowerToys-Tests" : "PowerToys"
         #endif
         let destination = root.appendingPathComponent(destinationName, isDirectory: true)
@@ -79,11 +80,11 @@ nonisolated enum AppDataLocation {
 }
 
 enum AppIdentity {
-    static let displayName = "MacPowerToys"
+    static let displayName = Companion.isActive ? Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "MacPowerToys" : "MacPowerToys"
     #if MPT_DEMO
     nonisolated static let bundleIdentifier = "com.surajmandal.macpowertoys.demo"
     #else
-    nonisolated static let bundleIdentifier = "com.surajmandal.macpowertoys"
+    nonisolated static let bundleIdentifier = Companion.isActive ? Bundle.main.bundleIdentifier ?? "" : "com.surajmandal.macpowertoys"
     #endif
     nonisolated static let legacyBundleIdentifier = "com.surajmandal.powertoys"
     nonisolated private static let defaultsMigrationKey = "app.identityMigratedFromPowerToys"

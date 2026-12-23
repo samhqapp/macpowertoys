@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import Foundation
 
 /// The heat alert (owner, 2026-12-05, "Its own Alerts section"): one notification when the picked sensor reaches
@@ -47,3 +48,4 @@ nonisolated struct FanAlertGate: Equatable, Sendable {
         return true
     }
 }
+#endif

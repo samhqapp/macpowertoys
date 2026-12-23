@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import AppKit
 import Observation
 import SwiftUI
@@ -1955,3 +1956,4 @@ final class PortmanMenuController: NSObject {
         if popover.isShown { popover.close() } else { show() }
     }
 }
+#endif

@@ -59,7 +59,8 @@ final class DeepLinkHandler {
             return
         }
 
-        if url.host == "fan" {
+        #if MPT_EXTRAS
+        if url.host == "fan", FanPageView.isAvailable {
             // Any web page can open a URL; only a local shell can set this default.
             guard UserDefaults.standard.bool(forKey: "MPTAllowFanLinks") else {
                 LogManager.shared.warning("Fan link ignored: MPTAllowFanLinks is off.", source: "DeepLinkHandler")
@@ -73,6 +74,7 @@ final class DeepLinkHandler {
             }
             return
         }
+        #endif
 
         switch DiagnosticsRoute.parse(url) {
         case .timings:

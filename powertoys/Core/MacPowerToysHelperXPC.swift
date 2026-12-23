@@ -12,7 +12,10 @@ nonisolated enum MacPowerToysHelperContract {
     static let recoveryStatusPath = "/var/run/" + label + ".recovery.json"
     static let teamIdentifier = "GF57JXJF5A"
     static let teamRequirement = "anchor apple generic and certificate leaf[subject.OU] = \"\(teamIdentifier)\""
-    static let mainAppRequirement = signedRequirement("com.surajmandal.macpowertoys")
+    /// The apps that may install and call the helper: Fans, Mac Tweaks and Agent Control. MacPowerToys itself no longer
+    /// uses it, but its test builds hold those tools too.
+    static let clients = ["", ".fan", ".mac-tweaks", ".agent-control"].map { "com.surajmandal.macpowertoys" + $0 }
+    static let clientRequirement = "(" + clients.map { "identifier \"\($0)\"" }.joined(separator: " or ") + ") and " + teamRequirement
     static let helperRequirement = signedRequirement(label)
     /// The SMAppService daemon that older builds registered. Its plist stays in the bundle only so the
     /// launch migration can unregister it.

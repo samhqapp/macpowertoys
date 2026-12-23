@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import SamUI
 import SwiftUI
 
@@ -272,3 +273,4 @@ extension MacTweaksGlyphName {
         }
     }
 }
+#endif

@@ -6,11 +6,6 @@
 	<string>$(MPT_SOURCE_COMMIT)</string>
 	<key>MPTProSourceCommit</key>
 	<string>$(MPT_PRO_SOURCE_COMMIT)</string>
-	<key>SMPrivilegedExecutables</key>
-	<dict>
-		<key>com.surajmandal.macpowertoys.helper</key>
-		<string>identifier "com.surajmandal.macpowertoys.helper" and anchor apple generic and certificate leaf[subject.OU] = "GF57JXJF5A"</string>
-	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>MacPowerToys shows a live preview while you adjust your camera.</string>
 	<key>NSAudioCaptureUsageDescription</key>

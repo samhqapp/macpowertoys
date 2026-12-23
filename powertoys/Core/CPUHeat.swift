@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import Foundation
 
 /// One read of the chip's die sensors: the average of the live CPU dies (`Tp*` P-cores, `Te*` E-cores), the average
@@ -272,4 +273,4 @@ nonisolated enum CPUHeat: Equatable, Sendable {
         "\(name) \(celsius) °C · \(Self(celsius: Double(celsius)).word)"
     }
 }
-
+#endif

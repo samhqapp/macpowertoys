@@ -125,9 +125,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         installFreeRulerRouting()
         ActivationDiagnostics.install()
-        DailyCounts.start()
-        DailyCounts.askAboutCrashes()
-        HostUpdateChecker.shared.startAutomaticChecks()
+        if !Companion.isActive {
+            DailyCounts.start()
+            DailyCounts.askAboutCrashes()
+            HostUpdateChecker.shared.startAutomaticChecks()
+        }
         dockIconAppearanceObservation = NSApp.observe(
             \.effectiveAppearance,
             options: [.new]
@@ -240,8 +242,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if let statusItemTimingMonitor { NSEvent.removeMonitor(statusItemTimingMonitor) }
         statusItemTimingMonitor = nil
         SamFocusPolicy.shared.stop()
+        #if MPT_EXTRAS
         PortmanService.shared.stopAll()
         PortmanServerMonitor.shared.stop()
+        #endif
     }
 
     @MainActor

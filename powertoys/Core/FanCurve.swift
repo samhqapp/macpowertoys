@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import Foundation
 
 /// The one Cool curve: fan speed for a `FanInput` temperature, the 30 s CPU (or GPU) die average. `speed` is a
@@ -349,3 +350,4 @@ nonisolated struct FanInput: Equatable, Sendable {
         return max(cpu.map(speed) ?? 0, gpu.map(speed) ?? 0)
     }
 }
+#endif

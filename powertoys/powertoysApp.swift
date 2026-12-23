@@ -16,7 +16,9 @@ struct MacPowerToysApp: App {
     @AppStorage(AppAppearance.storageKey) private var appearance = AppAppearance.dark
 
     init() {
+        #if MPT_EXTRAS
         SystemLogReader.runChildReadIfRequested()
+        #endif
         #if MPT_DEMO
         DemoSafety.install()
         #endif
@@ -27,17 +29,20 @@ struct MacPowerToysApp: App {
         guard AppInstanceCoordinator.shared.ownsInstance else { return }
         if !AppRuntime.isRunningTests {
             let started = ContinuousClock.now
-            AppIdentity.migrateLegacyPreferences()
+            if Companion.isActive { Companion.copyHostSettings() } else { AppIdentity.migrateLegacyPreferences() }
             NSLog("Startup preferences migrated in %@", String(describing: started.duration(to: .now)))
         }
+        #if MPT_EXTRAS
         if !DemoMode.isActive { PortmanShortcuts.updateAppShortcutParameters() }
+        #endif
     }
 
     @MainActor
     private func configureApplication() {
         guard AppInstanceCoordinator.shared.ownsInstance else { return }
         if !AppRuntime.isRunningTests || AppRuntime.isUITesting {
-            MainMenuBarController.shared.configure(isInserted: showTray) {
+            // A companion has its tool's own icon; only Fans uses the panel.
+            MainMenuBarController.shared.configure(isInserted: showTray && Companion.shows("fan")) {
                 AnyView(TrayPopoverView().modifier(AppStorageRecovery()).utilityMotionPolicy())
             }
         }
@@ -46,7 +51,9 @@ struct MacPowerToysApp: App {
                 switch panel {
                 case .main:
                     AnyView(TrayPopoverView(diagnostic: true).utilityMotionPolicy())
+                #if MPT_EXTRAS
                 case .portman: nil
+                #endif
                 }
             }
         }
@@ -78,7 +85,7 @@ struct MacPowerToysApp: App {
                               styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
         window.identifier = .init(id)
-        window.title = id == "main" ? "MacPowerToys" : ToolRegistry.tool(for: id)?.name ?? id
+        window.title = id == "main" ? AppIdentity.displayName : ToolRegistry.tool(for: id)?.name ?? id
         window.isReleasedWhenClosed = false
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
@@ -112,6 +119,7 @@ struct MacPowerToysApp: App {
                 }
                 .onToolWindowURL("rclone")
             }
+        #if MPT_EXTRAS
         case "logs":
             SamWindowContent {
                 LogsWindowView()
@@ -119,6 +127,7 @@ struct MacPowerToysApp: App {
                     .samFixedCanvas(.logs.linear)
                     .onToolWindowURL("logs")
             }
+        #endif
         case "color-picker":
             if let pro = ProPackage.colorPickerWindow(), let canvas = ProPackage.colorPickerCanvas {
                 SamWindowContent {
@@ -153,6 +162,7 @@ struct MacPowerToysApp: App {
                         .onToolWindowURL("input-devices")
                 }
             }
+        #if MPT_EXTRAS
         case "mac-tweaks":
             SamWindowContent {
                 MacTweaksWindowView()
@@ -160,6 +170,7 @@ struct MacPowerToysApp: App {
                     .samFixedCanvas(.macTweaks.linear)
                     .onToolWindowURL("mac-tweaks")
             }
+        #endif
         default: EmptyView()
         }
     }
@@ -190,6 +201,7 @@ struct MacPowerToysApp: App {
         .handlesExternalEvents(matching: [])
         .restorationBehavior(.disabled)
 
+        #if MPT_EXTRAS
         Window("Event Viewer", id: "logs") {
             Self.windowContent(id: "logs")
         }
@@ -198,6 +210,7 @@ struct MacPowerToysApp: App {
         .windowStyle(.hiddenTitleBar)
         .handlesExternalEvents(matching: [])
         .restorationBehavior(.disabled)
+        #endif
 
         Window("Color Picker", id: "color-picker") {
             Self.windowContent(id: "color-picker")
@@ -233,6 +246,7 @@ struct MacPowerToysApp: App {
         .handlesExternalEvents(matching: [])
         .restorationBehavior(.disabled)
 
+        #if MPT_EXTRAS
         Window("Mac Tweaks", id: "mac-tweaks") {
             Self.windowContent(id: "mac-tweaks")
         }
@@ -241,7 +255,7 @@ struct MacPowerToysApp: App {
         .windowStyle(.hiddenTitleBar)
         .handlesExternalEvents(matching: [])
         .restorationBehavior(.disabled)
-
+        #endif
     }
 }
 
@@ -397,6 +411,7 @@ extension MacPowerToysApp {
     }
 }
 
+#if MPT_EXTRAS
 struct OpenPortmanIntent: AppIntent {
     static let title: LocalizedStringResource = "Open Portman"
     static let description = IntentDescription("Show Portman in the menu bar.")
@@ -418,6 +433,7 @@ struct PortmanShortcuts: AppShortcutsProvider {
         )
     }
 }
+#endif
 
 extension Notification.Name {
     static let navigateToCategory = Notification.Name("navigateToCategory")

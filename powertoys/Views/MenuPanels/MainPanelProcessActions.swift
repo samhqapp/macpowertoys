@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import AppKit
 import Darwin
 
@@ -90,3 +91,4 @@ enum MainPanelProcessQuit {
         return info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec == started
     }
 }
+#endif
