@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import Darwin
 import Foundation
 import Observation
@@ -7,7 +8,7 @@ struct AudioReviveResult: Sendable {
     let message: String
 }
 
-/// Restarts macOS audio: the Mac Tweaks action, and the last step after Mic Control adds or removes its virtual mic.
+/// Restarts macOS audio, for Mac Tweaks.
 @Observable
 @MainActor
 final class AudioReviveService {
@@ -22,11 +23,7 @@ final class AudioReviveService {
             return
         }
         cancel()
-        #if MPT_EXTRAS
         let process = AudioReviveProcess(usesHelper: FanHelperService.shared.isEnabled)
-        #else
-        let process = AudioReviveProcess()
-        #endif
         self.process = process
         isRunning = true
         task = Task { [weak self] in
@@ -90,14 +87,12 @@ nonisolated final class AudioReviveProcess: @unchecked Sendable {
     }
 
     private func execute() -> AudioReviveResult {
-        #if MPT_EXTRAS
         if usesHelper {
             let message = FanCommand.restartAudio()
             if message.isEmpty { return .init(succeeded: true, message: "Audio restarted. Devices refreshed.") }
             // An older or still-starting helper lacks the call; fall back to the password prompt.
             Task { @MainActor in LogManager.shared.warning("Helper audio restart failed: \(message)", source: "AudioRevive") }
         }
-        #endif
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
         process.arguments = [
@@ -199,3 +194,4 @@ nonisolated private extension Data {
         Data(prefix(Swift.max(0, count)))
     }
 }
+#endif

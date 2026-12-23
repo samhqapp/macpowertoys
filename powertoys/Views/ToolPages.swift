@@ -14,6 +14,17 @@ struct ToolPage: Hashable {
 enum ToolPages {
     static let overview = ToolPage(id: "overview", title: "Overview", symbol: "info.circle", caption: "About")
 
+    #if MPT_EXTRAS
+    private static let portman = [
+        ToolPage(id: "general", title: "General", symbol: "slider.horizontal.3", caption: "Monitoring"),
+        ToolPage(id: "ports", title: "Ports & processes", symbol: "network", caption: "Monitoring"),
+        ToolPage(id: "cleanup", title: "Clean up", symbol: "trash", caption: "Tools"),
+        ToolPage(id: "integrations", title: "Integrations", symbol: "link", caption: "Tools")
+    ]
+    #else
+    private static let portman: [ToolPage] = []
+    #endif
+
     private static let grouped: [String: [ToolPage]] = [
         "stage-manager": WindowControlPage.allCases.map(\.page),
         "input-devices": [
@@ -26,12 +37,7 @@ enum ToolPages {
             ToolPage(id: "equalizer", title: "Equalizer", symbol: "slider.vertical.3", caption: "Sound"),
             ToolPage(id: "hotkeys", title: "Hotkeys & Links", symbol: "command", caption: "Controls")
         ],
-        "portman": [
-            ToolPage(id: "general", title: "General", symbol: "slider.horizontal.3", caption: "Monitoring"),
-            ToolPage(id: "ports", title: "Ports & processes", symbol: "network", caption: "Monitoring"),
-            ToolPage(id: "cleanup", title: "Clean up", symbol: "trash", caption: "Tools"),
-            ToolPage(id: "integrations", title: "Integrations", symbol: "link", caption: "Tools")
-        ],
+        "portman": portman,
         "rclone": [
             ToolPage(id: "transfers", title: "Transfers", symbol: "arrow.left.arrow.right", caption: "Sync"),
             ToolPage(id: "retries", title: "Retries", symbol: "arrow.clockwise", caption: "Sync"),

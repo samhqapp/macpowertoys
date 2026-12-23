@@ -3,12 +3,12 @@ import Foundation
 // The pure URL parsing for deep links, kept apart so `make props` checks it with no app host.
 
 extension DeepLinkHandler {
-    nonisolated static func isSupportedScheme(_ scheme: String?) -> Bool {
-        scheme == "macpowertoys" || scheme == "powertoys" || (scheme != nil && scheme == companionScheme)
+    nonisolated static func isSupportedScheme(_ scheme: String?, companion: String? = companionScheme) -> Bool {
+        scheme == "macpowertoys" || scheme == "powertoys" || (scheme != nil && scheme == companion)
     }
 
     /// A separate app (`Companion`) answers only its own links, such as `macpowertoys.portman://open/portman`.
-    nonisolated private static let companionScheme: String? = {
+    nonisolated static let companionScheme: String? = {
         let id = Bundle.main.bundleIdentifier ?? "", base = "com.surajmandal."
         return Bundle.main.object(forInfoDictionaryKey: "MPTCompanionTool") != nil && id.hasPrefix(base) ? String(id.dropFirst(base.count)) : nil
     }()

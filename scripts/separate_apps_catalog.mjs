@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Zips the separate apps (`make companion`, then `make notarize-app INSTALL_APP=<app>`) and writes their Marketplace
-// catalog. Upload the zips to the release tag v<version> of samhqapp/macpowertoys-extras, then commit catalog.json there.
+// catalog. Upload each zip to its own release tag, macpowertoys-<tool>-v<version>, of samhqapp/releases, then commit
+// catalog.json to the macpowertoys folder there.
 // Usage: node scripts/separate_apps_catalog.mjs <folder with the .app bundles> <output folder>
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -9,8 +10,8 @@ import path from 'node:path';
 
 const [appsDir, out] = process.argv.slice(2).map((p) => path.resolve(p));
 if (!appsDir || !out) throw new Error('Usage: separate_apps_catalog.mjs <apps folder> <output folder>');
-const repo = 'https://github.com/samhqapp/macpowertoys-extras';
-const raw = 'https://raw.githubusercontent.com/samhqapp/macpowertoys-extras/main';
+const repo = 'https://github.com/samhqapp/releases';
+const raw = 'https://raw.githubusercontent.com/samhqapp/releases/main/macpowertoys';
 const apps = {
   portman: ['Portman', 'developer', 'See and stop processes that hold ports'],
   fan: ['Fans', 'system', 'Fan speed, temperature and presets'],
@@ -34,7 +35,7 @@ const tools = Object.entries(apps).map(([id, [name, category, summary]]) => {
     id, name, summary, category, manual: [], iconURL: `${raw}/icon.png`, version, build: Number(info.CFBundleVersion),
     minHostVersion: '2.3.0', minHostBuild: 0, minMacOSVersion: info.LSMinimumSystemVersion,
     artifact: {
-      url: `${repo}/releases/download/v${version}/${id}-${version}.zip`,
+      url: `${repo}/releases/download/macpowertoys-${id}-v${version}/${id}-${version}.zip`,
       sha256: createHash('sha256').update(fs.readFileSync(zip)).digest('hex'),
       bundleID: info.CFBundleIdentifier, teamID: 'GF57JXJF5A', architectures: ['arm64'],
     },
@@ -42,6 +43,6 @@ const tools = Object.entries(apps).map(([id, [name, category, summary]]) => {
 });
 const updated = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
 fs.writeFileSync(path.join(out, 'catalog.json'), `${JSON.stringify({
-  formatVersion: 1, source: { id: 'macpowertoys-extras', name: 'MacPowerToys separate apps', updated }, tools,
+  formatVersion: 1, source: { id: 'macpowertoys-separate-apps', name: 'MacPowerToys separate apps', updated }, tools,
 }, null, 2)}\n`);
 console.log(`${tools.length} apps in ${out}`);

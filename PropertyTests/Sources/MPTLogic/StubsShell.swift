@@ -1,7 +1,10 @@
 import Foundation
 
 // App types the shell files (deep links, Awake, Marketplace) only name. The props never reach real app state.
-final class DeepLinkHandler {}
+final class DeepLinkHandler {
+    static func awakeArgumentsAreValid(timeLimit: String?, expireAt: String?, displayOn: String?) -> Bool { false }
+    static func parseDate(_ value: String) -> Date? { nil }
+}
 final class ToolActionRouter {}
 enum ToolCategory { case dev, text, files, system }
 

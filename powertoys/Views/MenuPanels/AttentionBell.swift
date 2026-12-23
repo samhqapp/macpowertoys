@@ -62,12 +62,12 @@ struct AttentionBell: View {
     private static let dotInset: CGFloat = 4
     static let listWidth: CGFloat = 312
     static let openNotification = Notification.Name("AttentionBell.open")
-    /// Set by the diagnostics link `popover/attention?sample`: adds a no-op copy of the Fan notice, so a focus or
-    /// look check has both keys.
+    /// Set by the diagnostics link `popover/attention?sample`: adds a no-op notice, so a focus or look check has
+    /// both keys.
     static var diagnosticSample = false
-    private static let sampleItem = AttentionItem(id: "sample", title: "Max stopped",
-                                                  line: "The built-in fan helper did not respond. The fans are on Auto.",
-                                                  other: ("Use Auto", {})) {}
+    private static let sampleItem = AttentionItem(id: "sample", title: "Sample notice",
+                                                  line: "This notice shows how a tool asks for attention.",
+                                                  other: ("Later", {})) {}
 
     var body: some View {
         let items = AttentionItem.current + (Self.diagnosticSample ? [Self.sampleItem] : [])

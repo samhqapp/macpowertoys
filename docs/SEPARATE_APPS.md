@@ -1,6 +1,6 @@
 # Tools with their own app
 
-Six tools are not part of MacPowerToys. Each one is its own signed app, built from this source with one flag. MacPowerToys holds none of their code: `make verify-app` runs `scripts/check-sold-app.zsh`, which fails when it finds any of it.
+Six tools are not part of MacPowerToys. Each one is its own signed app, built from this source with one flag. MacPowerToys does not contain these tools: `make verify-app` runs `scripts/check-sold-app.zsh`, which fails when it finds their main types, their texts, or the root helper. A few shared names, such as a shortcut's saved key, stay in the code.
 
 | App | Tool ID | Bundle ID | Source |
 | --- | --- | --- | --- |
@@ -26,14 +26,14 @@ On its first start, a separate app copies the settings that its tool had inside 
 MacPowerToys installs these apps through Marketplace, like any other tool (see [MARKETPLACE_TOOLS.md](MARKETPLACE_TOOLS.md)). Add this source in Settings, Marketplace:
 
 ```text
-https://raw.githubusercontent.com/samhqapp/macpowertoys-extras/main/catalog.json
+https://raw.githubusercontent.com/samhqapp/releases/main/macpowertoys/catalog.json
 ```
 
-If you used one of these tools inside an earlier MacPowerToys, the update adds the source once. You can remove it.
+If you used one of these tools inside an earlier MacPowerToys, the update adds the source once, and tries again at the next start when the Mac is offline. You can remove it, and nothing installs until you click.
 
 ## Publish them
 
-Build each app, notarize it with `make notarize-app INSTALL_APP=<app>`, then run `node scripts/separate_apps_catalog.mjs <apps folder> <output folder>`. It writes one zip for each app and `catalog.json`. The zips go to a release of `samhqapp/macpowertoys-extras`, and the catalog goes to its `main` branch.
+Build each app, notarize it with `make notarize-app INSTALL_APP=<app>`, then run `node scripts/separate_apps_catalog.mjs <apps folder> <output folder>`. It writes one zip for each app and `catalog.json`. Both go to [samhqapp/releases](https://github.com/samhqapp/releases), which holds the download files of every samhq app: each zip to its own release, tagged `macpowertoys-<tool ID>-v<version>`, and the catalog to the `macpowertoys` folder on `main`.
 
 ## Credits
 
