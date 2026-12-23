@@ -338,6 +338,40 @@ final class StageManagerTests: XCTestCase {
         XCTAssertEqual(autoPark(previous: [2], parked: [3], frontmost: 100), [2], "focus moved to Safari's set")
     }
 
+    func testAppWithWindowsInTwoCardsIsNeverHidden() {
+        let screen = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        let safari = [CGWindowID(1), 2].map {
+            makeWindow(id: $0, pid: 100, bundleID: "com.apple.Safari", appName: "Safari", displayID: display1)
+        }
+        func methods(_ grouping: StageGroupingMode, parking: [StageWindowInfo]? = nil) -> [StageParkingMethod] {
+            var config = StageManagerConfig()
+            config.groupingMode = grouping
+            var state = StageDisplayState(displayID: display1)
+            StageManagerRules.reconcile(windows: safari, focusedWindowID: nil, displayID: display1, config: config,
+                                        ourParkedWindowIDs: [], state: &state)
+            let minimized = makeWindow(id: 2, pid: 100, bundleID: "com.apple.Safari", appName: "Safari", displayID: display1,
+                                       isMinimized: true)
+            return StageManagerRules.parkingMethods(for: parking ?? safari,
+                                                    allWindows: parking == nil ? safari : [safari[0], minimized], sets: state.sets,
+                                                    targetDisplayFrame: screen, allDisplayFrames: [screen],
+                                                    stripEdge: .left, fallback: .minimize)
+        }
+        XCTAssertEqual(methods(.oneAppAtATime), [.hideApp(100)])
+        XCTAssertEqual(methods(.oneWindowAtATime, parking: [safari[0]]), [.minimizeWindow(1)],
+                       "The other card's window is already minimized; the app still stays shown")
+        XCTAssertEqual(methods(.oneWindowAtATime), [.minimizeWindow(1), .minimizeWindow(2)],
+                       "Unhiding Safari for one card would show the other card's window too")
+    }
+
+    func testWindowBackFromAnotherSpaceDidNotJustOpen() {
+        let now = Date()
+        let unshaped = makeWindow(id: 3, pid: 100, bundleID: "com.apple.Safari", appName: "Safari", displayID: display1)
+        let opened = StageManagerRules.justOpened([1, 2, 3, 4], previous: [unshaped],
+                                                  firstSeen: [1: now.addingTimeInterval(-60), 2: now, 3: now.addingTimeInterval(-60)],
+                                                  now: now)
+        XCTAssertEqual(opened, [2, 3, 4], "1 was open on another Space; 3 only got its real size now")
+    }
+
     func testFinderIsParkedWindowByWindowNeverHidden() {
         let screen = CGRect(x: 0, y: 0, width: 1920, height: 1080)
         let finder = makeWindow(id: 1, pid: 300, bundleID: "com.apple.finder", appName: "Finder", displayID: display1)

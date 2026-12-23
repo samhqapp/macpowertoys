@@ -159,6 +159,19 @@ nonisolated enum StageManagerRules {
         windows += previous.filter { missing.contains($0.windowID) && owners[$0.windowID] == $0.pid }
     }
 
+    /// The windows that just opened. A window back from another Space is missing from the last scan too, but the window
+    /// server has listed it all along; parked as new, it vanished when the user came back to its Space.
+    static func justOpened(_ newWindowIDs: Set<CGWindowID>, previous: [StageWindowInfo],
+                           firstSeen: [CGWindowID: Date], now: Date) -> Set<CGWindowID> {
+        let listed = Set(previous.map(\.windowID))
+        return newWindowIDs.filter { id in
+            listed.contains(id) || firstSeen[id].map { now.timeIntervalSince($0) < openingGrace } ?? true
+        }
+    }
+
+    /// An app can take a moment to report a window that the window server already lists.
+    private static let openingGrace: TimeInterval = 2
+
     /// Windows a background pass may park. The first pass on a display sorts every window, the set that just
     /// lost focus leaves the stage, and a window that opened behind the user's back joins the strip. Any other
     /// window the user can see, such as one of the app they just activated or just opened, stays until the
@@ -494,12 +507,14 @@ nonisolated enum StageManagerRules {
 
     /// Smart Hybrid parking decision:
     /// - If ALL standard visible windows of `pid` belong to `windowsToPark` (none live on unmanaged displays
-    ///   or stay active on another display), hide the app cleanly with zero Dock icons and zero Dock animation.
+    ///   or stay active on another display) and share one set, hide the app cleanly with zero Dock icons and zero
+    ///   Dock animation. Showing an app shows all its windows, so an app spread over several cards is never hidden.
     /// - Otherwise park ONLY the specific windows on this display using the user's per-window fallback
     ///   (corner tuck or minimize) so windows on other monitors are never disturbed!
     static func parkingMethods(
         for windowsToPark: [StageWindowInfo],
         allWindows: [StageWindowInfo],
+        sets: [StageSet] = [],
         targetDisplayFrame: CGRect,
         allDisplayFrames: [CGRect],
         stripEdge: StageStripEdge,
@@ -514,8 +529,9 @@ nonisolated enum StageManagerRules {
             let otherVisibleWindowsOfApp = allWindows.filter { window in
                 window.pid == pid && window.isStandard && !window.isMinimized && !parkIDs.contains(window.windowID)
             }
+            let cards = sets.filter { set in allWindows.contains { $0.pid == pid && set.contains(windowID: $0.windowID) } }
             // A desktop click activates Finder and would unhide all its windows.
-            if otherVisibleWindowsOfApp.isEmpty && app.bundleID != finderBundleID {
+            if otherVisibleWindowsOfApp.isEmpty && cards.count < 2 && app.bundleID != finderBundleID {
                 methods.append(.hideApp(pid))
             } else {
                 for window in pidParkWindows {
