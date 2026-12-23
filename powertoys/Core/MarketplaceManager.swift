@@ -281,17 +281,19 @@ final class MarketplaceManager {
         source.etag = result.etag
         source.lastRefreshed = Date()
 
-        try await store.saveCatalogData(data, cacheKey: MarketplaceStore.cacheKey(for: url))
-        // Another add can finish during the awaits above, such as iCloud sync at launch.
+        // Another add can finish while this one loads, such as iCloud sync at launch. The list changes before the first
+        // write, so a change that overlaps always saves the current list.
         guard !sources.contains(where: { $0.url == url }) else { throw MarketplaceSourceError.duplicateSource }
         sources.append(source)
+        catalogs[source.id] = catalog
         do {
+            try await store.saveCatalogData(data, cacheKey: MarketplaceStore.cacheKey(for: url))
             try await store.saveSources(sources)
         } catch {
             sources.removeAll { $0.url == url }
+            catalogs[source.id] = nil
             throw error
         }
-        catalogs[source.id] = catalog
         NotificationCenter.default.post(name: .marketplaceSourcesChanged, object: nil)
         LogManager.shared.info("Added marketplace source \(catalog.source.name) (\(url))", source: "MarketplaceManager")
     }
@@ -331,9 +333,13 @@ final class MarketplaceManager {
 
     func refresh(_ url: URL) async {
         guard var source = sources.first(where: { $0.url == url }) else { return }
+        // Someone can remove the source, or remove it and add it again, while its catalog loads.
+        let added = source.addedAt
+        func position() -> Int? { sources.firstIndex { $0.url == url && $0.addedAt == added } }
         do {
             let result = try await fetch(url, source.etag)
-            if let data = result.data, sources.contains(where: { $0.url == url }) {
+            guard position() != nil else { return }
+            if let data = result.data {
                 let catalog = try decodeCatalog(data)
                 try await store.saveCatalogData(data, cacheKey: MarketplaceStore.cacheKey(for: url))
                 catalogs[source.id] = catalog
@@ -350,19 +356,22 @@ final class MarketplaceManager {
                 source: "MarketplaceManager"
             )
         }
-        // Someone can remove the source while its catalog loads.
-        guard let index = sources.firstIndex(where: { $0.url == url }) else { return }
+        guard let index = position() else { return }
         sources[index] = source
         try? await store.saveSources(sources)
     }
 
     func removeSourceOnly(_ url: URL) async throws {
-        guard sources.contains(where: { $0.url == url }) else { throw MarketplaceSourceError.unknownSource }
-        let removed = sources.filter { $0.url != url }
-        try await store.saveSources(removed)
-        await store.deleteCatalogData(cacheKey: MarketplaceStore.cacheKey(for: url))
+        guard let index = sources.firstIndex(where: { $0.url == url }) else { throw MarketplaceSourceError.unknownSource }
+        let removed = sources.remove(at: index)
+        do {
+            try await store.saveSources(sources)
+        } catch {
+            sources.append(removed)
+            throw error
+        }
         catalogs[url.absoluteString] = nil
-        sources = removed
+        await store.deleteCatalogData(cacheKey: MarketplaceStore.cacheKey(for: url))
         NotificationCenter.default.post(name: .marketplaceSourcesChanged, object: nil)
         LogManager.shared.info("Removed marketplace source \(url) (apps kept)", source: "MarketplaceManager")
     }
