@@ -153,8 +153,7 @@ cd macpowertoys
 make build          # or: make build ADHOC=1 without an Apple Development identity
 ```
 
-[Development guide](docs/DEVELOPMENT.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Build your own tool](docs/MARKETPLACE_TOOLS.md) · [Tools with their own app](docs/SEPARATE_APPS.md)
-
+[Development guide](docs/DEVELOPMENT.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Build your own tool](docs/MARKETPLACE_TOOLS.md)
 Every window uses [Sam UI](https://github.com/samhqapp/sam-ui), a SwiftUI component package.
 
 </details>
