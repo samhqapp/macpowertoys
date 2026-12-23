@@ -1,3 +1,4 @@
+#if MPT_EXTRAS
 import Foundation
 
 /// The privileged helper, installed once with SMJobBless. The label is also the Mach service, the
@@ -55,3 +56,4 @@ nonisolated struct SandboxRecoveryStatus: Codable, Equatable, Sendable {
         return status
     }
 }
+#endif
