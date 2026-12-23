@@ -12,13 +12,13 @@ service.
 
 ## Commands
 
-| Group         | Commands                            |
-| ------------- | ----------------------------------- |
-| App           | MacPowerToys                        |
-| Screen        | Ruler, Color Picker, Text Extractor |
-| Mac           | Awake, Input Control                |
-| Files         | RSync UI                            |
-| Pro           | Open With, Notes                    |
+| Group  | Commands                            |
+| ------ | ----------------------------------- |
+| App    | MacPowerToys                        |
+| Screen | Ruler, Color Picker, Text Extractor |
+| Mac    | Awake, Input Control                |
+| Files  | RSync UI                            |
+| Pro    | Open With, Notes                    |
 
 The Pro commands need a MacPowerToys build with Pro. Without it the command says so.
 
