@@ -4,19 +4,16 @@ document.addEventListener('DOMContentLoaded', function () {
   var IC = 'assets/tools/', CAP = 'assets/captures/';
   // The icon, name, and line of each tile are static HTML in index.html, so search engines read them. Here: name for alt, capture folder.
   var TOOLS = {
-    fan: ['Fan', 'fan'], portman: ['Portman', 'portman'], rsync: ['RSync UI', 'rsync'], tweaks: ['Mac Tweaks', 'mac-tweaks'],
-    input: ['Input Control', 'input-devices'], color: ['Color Picker', 'color-picker'], awake: ['Awake'], ruler: ['Ruler', 'ruler'],
-    text: ['Text Extractor', 'text-extractor'], events: ['Event Viewer', 'event-viewer'], more: ['More coming soon']
+    rsync: ['RSync UI', 'rsync'], input: ['Input Control', 'input-devices'], color: ['Color Picker', 'color-picker'],
+    awake: ['Awake'], ruler: ['Ruler', 'ruler'], text: ['Text Extractor', 'text-extractor'], more: ['More coming soon']
   };
   // How each window sits, tried in order until one works at this tile width:
   //   a number: bleed off the right and bottom at that cut line (source px), with at least 48 px of window past the edge;
   //   "in": inside the tile at the shared density, with even side margins; "fit": as wide as the tile minus even margins;
   //   {bot: y}: centered, bleeding off the bottom only at source line y, with at least 24 px of window below the edge.
-  // Cut lines go through empty space or icon buttons only. Fan: the whole width; on a phone the gap between the Balanced and Cool cards. Ruler: the copy icons
-  // of the window it measures. Input Control and Mac Tweaks: the empty space between row names and controls. RSync UI: past the
-  // names, before the sizes; on a phone just past the names. Event Viewer: the gap between Source and Message, before the
-  // "13 entries" line, past the Source names. Color Picker: between the pin and trash icons. Text Extractor: the copy icons.
-  var CUT = { fan: ["fit", 926], ruler: [905], input: ["fit"], rsync: ["fit", 940], tweaks: ["fit"], events: [1836, 830], portman: ["fit"], color: [744, 715], text: ["in", 830] };
+  // Cut lines go through empty space or icon buttons only. Ruler: a gap between two cards of the window it measures. RSync UI:
+  // the whole width; on a phone just past the names. Color Picker: between the pin and trash icons. Text Extractor: the copy icons.
+  var CUT = { ruler: [2182, 1495, 905], input: ["fit"], rsync: ["fit", 940], color: [744, 715], text: ["in", 830] };
   // Source px per CSS px: 2 is 1:1 on a Retina screen, up to 2.8 still looks sharp for cut lines ("fit" may go higher). SHARED is the one density the
   // windows use wherever their cut lines allow. MIND allows 1 % above 1:1 so Color Picker can cut between its pin and trash icons.
   var MIND = 1.98, MAXD = 2.8, MAXCUT = 3, SHARED = 2.1036;
@@ -37,12 +34,12 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   // "More coming soon": a grid of empty app slots where tool icons fade in and out, one at a time.
-  var ICONS = ['fan.webp', 'ruler.webp', 'portman.webp', 'color-picker.webp', 'input-devices.webp', 'mac-tweaks.webp', 'awake.webp', 'rsync.webp', 'text-extractor.webp', 'event-viewer.webp'];
-  // The 10 lit slots start with the 10 icons, one each. Each time a slot starts to fade in it takes the next icon from a
+  var ICONS = ['ruler.webp', 'color-picker.webp', 'input-devices.webp', 'awake.webp', 'rsync.webp', 'text-extractor.webp'];
+  // The 6 lit slots start with the 6 icons, one each. Each time a slot starts to fade in it takes the next icon from a
   // deck of all icons, skipping any icon another slot is showing (visible for the first 62 % of the 12 s cycle).
   function slots() {
     var h = '', i, n = 0;
-    for (i = 0; i < 30; i++) h += '<i>' + (i % 5 === 1 || i % 7 === 3 ? '<img class="ico" data-k="' + n + '" style="--dl:' + (i * 1.3 % 12).toFixed(1) + 's" src="' + IC + ICONS[n++] + '" alt="">' : '') + '</i>';
+    for (i = 0; i < 30; i++) h += '<i>' + ([3, 6, 11, 14, 22, 25].indexOf(i) >= 0 ?'<img class="ico" data-k="' + n + '" style="--dl:' + (i * 1.3 % 12).toFixed(1) + 's" src="' + IC + ICONS[n++] + '" alt="">' : '') + '</i>';
     return '<div class="art-slots">' + h + '</div>';
   }
   function cycleSlots(box) {

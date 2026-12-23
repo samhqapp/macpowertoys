@@ -20,11 +20,13 @@ service.
 | ----------------- | ----------------------------------- |
 | App               | MacPowerToys                        |
 | Screen            | Ruler, Color Picker, Text Extractor |
-| System            | Awake, Input Control, Event Viewer  |
-| Files and network | RSync UI, Portman                   |
+| Mac               | Awake, Input Control                |
+| Files             | RSync UI                            |
 | Pro               | Open With, Notes                    |
+| Separate apps     | Portman, Event Viewer               |
 
-The Pro commands need a MacPowerToys build with Pro; without it they say so.
+The Pro commands need a MacPowerToys build with Pro, and the separate apps are installed on their own. Without them the
+command says so.
 
 ## Local installation
 

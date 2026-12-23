@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <b>Ten handy Mac tools in one menu bar app.</b><br>
+  <b>Handy Mac tools in one menu bar app.</b><br>
   Free and open source.
 </p>
 
@@ -23,18 +23,15 @@
 </p>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/bento-dark.webp">
-    <img src="docs/readme/bento-light.webp" alt="Four tools: RSync UI copies files to Google Drive, S3 and other clouds. The menu panel shows CPU, memory, network and fan speed. Portman shows every open port and lets you stop it. Mac Tweaks changes hidden Mac settings without Terminal." width="880">
-  </picture>
+  <img src="docs/readme/shots/rsync.webp" alt="RSync UI copying files to Google Drive, Backblaze and Wasabi" width="880">
 </p>
 
 ## Why MacPowerToys
 
 MacPowerToys gives you small tools that macOS does not have, all in one menu bar app.
 
-- **One place.** See CPU, memory, network, battery and fan speed in one menu bar panel.
-- **Fast.** A tool uses no CPU or memory until you open it.
+- **One place.** Open every tool from one menu bar panel.
+- **Light.** A tool loads only when you use it.
 - **Your choice.** Turn each tool on or off. Show it in the main panel, as its own menu bar icon, or hide it.
 - **Private.** No ads and no tracking. Reading text from the screen happens on your Mac.
 - **Made for Mac.** A small native app, signed and checked by Apple.
@@ -43,17 +40,12 @@ MacPowerToys gives you small tools that macOS does not have, all in one menu bar
 
 | | Tool | What it does |
 |:--:|---|---|
-| <img src="site/public/assets/tools/fan.webp" width="28" alt=""> | **Fan** | Pick Quiet, Balanced, or Cool, draw your own curve, or run the fans at full speed. Needs a Mac with fans; a MacBook Air has none, so it shows temperatures only. |
 | <img src="site/public/assets/tools/ruler.webp" width="28" alt=""> | **Ruler** | Measure anything on screen in pixels, millimeters, or inches. |
 | <img src="site/public/assets/tools/awake.webp" width="28" alt=""> | **Awake** | Keep the Mac awake for a time, until a time, or while an app runs. |
 | <img src="site/public/assets/tools/color-picker.webp" width="28" alt=""> | **Color Picker** | Pick any pixel, copy it in nine formats, and keep colors in projects. |
 | <img src="site/public/assets/tools/text-extractor.webp" width="28" alt=""> | **Text Extractor** | Select part of the screen and copy its text. |
-| <img src="site/public/assets/tools/portman.webp" width="28" alt=""> | **Portman** | See every port open on your Mac, which app or project started it, and stop it. Also forwards ports from an SSH server. |
 | <img src="site/public/assets/tools/rsync.webp" width="28" alt=""> | **RSync UI** | Copy files to Google Drive, S3 and other clouds with rclone. Big copies can pause and continue later. |
 | <img src="site/public/assets/tools/input-devices.webp" width="28" alt=""> | **Input Control** | Set scroll direction, speed, and smoothing for mouse and trackpad. |
-| <img src="site/public/assets/tools/mac-tweaks.webp" width="28" alt=""> | **Mac Tweaks** | Change hidden Dock, Finder and window settings without Terminal. Undo any time. |
-| <img src="site/public/assets/tools/event-viewer.webp" width="28" alt=""> | **Event Viewer** | Read app activity and recent macOS errors. |
-
 ## Installation
 
 <details open>
@@ -86,27 +78,21 @@ Then:
 | --- | --- |
 | Text Extractor | Screen Recording |
 | Input Control, the Pick Color shortcut | Accessibility |
-| Fan control | A signed helper. macOS asks for your password once to install it. |
 | RSync UI | [rclone](https://rclone.org/install/): `brew install rclone` |
 
 </details>
 
 ## Screenshots
 
-The menu panel, Portman, Fan, RSync UI, Color Picker, Text Extractor, Mac Tweaks, Input Control, Event Viewer, and Ruler. Click one to see it full size.
+RSync UI, Color Picker, Text Extractor, Input Control, and Ruler. Click one to see it full size.
 
 <sub>Every shot uses made-up sample data.</sub>
 
 <p>
-<a href="docs/readme/shots/menu-panel.webp"><img src="docs/readme/shots/menu-panel.webp" alt="Menu panel" width="120"></a>
-<a href="docs/readme/shots/portman.webp"><img src="docs/readme/shots/portman.webp" alt="Portman server details" width="120"></a>
-<a href="docs/readme/shots/fan.webp"><img src="docs/readme/shots/fan.webp" alt="Fan" width="120"></a>
 <a href="docs/readme/shots/rsync.webp"><img src="docs/readme/shots/rsync.webp" alt="RSync UI" width="120"></a>
 <a href="docs/readme/shots/color-picker.webp"><img src="docs/readme/shots/color-picker.webp" alt="Color Picker" width="120"></a>
 <a href="docs/readme/shots/text-extractor.webp"><img src="docs/readme/shots/text-extractor.webp" alt="Text Extractor" width="120"></a>
-<a href="docs/readme/shots/mac-tweaks.webp"><img src="docs/readme/shots/mac-tweaks.webp" alt="Mac Tweaks" width="120"></a>
 <a href="docs/readme/shots/input-devices.webp"><img src="docs/readme/shots/input-devices.webp" alt="Input Control" width="120"></a>
-<a href="docs/readme/shots/event-viewer.webp"><img src="docs/readme/shots/event-viewer.webp" alt="Event Viewer" width="120"></a>
 <a href="docs/readme/shots/ruler.webp"><img src="docs/readme/shots/ruler.webp" alt="Ruler" width="120"></a>
 </p>
 
@@ -121,7 +107,6 @@ The menu panel, Portman, Fan, RSync UI, Color Picker, Text Extractor, Mac Tweaks
 | --- | --- |
 | Command-Shift-3 | Pick a color, in any app |
 | Command-Shift-2 | Copy text from part of the screen, in any app |
-| Option-Command-P | Open Portman, in any app |
 | Command-1 to Command-9 | Open launcher pages: All tools, then the first eight tools |
 | Command-O | Open the selected tool |
 | Command-F | Search in the current window |
@@ -168,9 +153,9 @@ cd macpowertoys
 make build          # or: make build ADHOC=1 without an Apple Development identity
 ```
 
-[Development guide](docs/DEVELOPMENT.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Build your own tool](docs/MARKETPLACE_TOOLS.md)
+[Development guide](docs/DEVELOPMENT.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Build your own tool](docs/MARKETPLACE_TOOLS.md) · [Tools with their own app](docs/SEPARATE_APPS.md)
 
-Partition Manager and Task Manager are separate apps now. Every window uses [Sam UI](https://github.com/samhqapp/sam-ui), a SwiftUI component package.
+Every window uses [Sam UI](https://github.com/samhqapp/sam-ui), a SwiftUI component package.
 
 </details>
 
@@ -179,7 +164,7 @@ Partition Manager and Task Manager are separate apps now. Every window uses [Sam
 
 <br>
 
-Ruler includes [Free Ruler](https://github.com/pascalpp/FreeRuler) by Pascal Balthrop (MIT, [license](powertoys/FreeRuler/FreeRuler-LICENSE.txt)). The fan reader adapts code from [smctl](https://github.com/leaperone/smctl) (MIT, [license](powertoys/Core/smctl-LICENSE.txt)). RSync UI is a native app for [rclone](https://rclone.org/). The menu bar glyph is adapted from [Lucide](https://lucide.dev) (ISC).
+Ruler includes [Free Ruler](https://github.com/pascalpp/FreeRuler) by Pascal Balthrop (MIT, [license](powertoys/FreeRuler/FreeRuler-LICENSE.txt)). RSync UI is a native app for [rclone](https://rclone.org/). The menu bar glyph is adapted from [Lucide](https://lucide.dev) (ISC).
 
 </details>
 
