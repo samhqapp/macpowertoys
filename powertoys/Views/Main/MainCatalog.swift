@@ -40,6 +40,9 @@ enum MainPageRoute: Equatable {
             return toolIDs.contains(id) ? .tool(id) : nil
         }
     }
+
+    /// Whether a new window can open on this page. A tool that is off still has its page, with grayed settings.
+    @MainActor static func canOpen(_ page: String) -> Bool { resolve(page, toolIDs: ToolRegistry.allTools.map(\.id)) != nil }
 }
 
 enum MainCatalog {
