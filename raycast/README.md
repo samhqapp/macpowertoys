@@ -10,10 +10,6 @@ Each command opens the matching utility or menu-bar panel through the local
 or capturing right away, with no window. The extension runs no background
 service.
 
-<p align="center">
-  <img src="../docs/screenshots/macpowertoys-launcher.png" width="900" alt="MacPowerToys launcher">
-</p>
-
 ## Commands
 
 | Group         | Commands                            |
@@ -23,10 +19,8 @@ service.
 | Mac           | Awake, Input Control                |
 | Files         | RSync UI                            |
 | Pro           | Open With, Notes                    |
-| Separate apps | Portman, Event Viewer               |
 
-The Pro commands need a MacPowerToys build with Pro, and the separate apps are installed on their own. Without them the
-command says so.
+The Pro commands need a MacPowerToys build with Pro. Without it the command says so.
 
 ## Local installation
 
