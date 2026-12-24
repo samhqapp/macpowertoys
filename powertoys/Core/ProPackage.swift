@@ -45,6 +45,8 @@ nonisolated struct AppletHooks: Sendable {
     let id: String
     var tool: (@MainActor @Sendable () -> any Tool)?
     var openWindow: (@MainActor @Sendable (_ activate: Bool) -> Void)?
+    /// What a double-click on the tool's row in the main window shows. Nil opens the tool as its Open tile does.
+    var openPopup: (@MainActor @Sendable () -> Void)?
     var closeWindows: (@MainActor @Sendable () -> Void)?
     /// Receives the original URL without activation. The applet validates its path, query and authorization.
     var handleURL: (@MainActor @Sendable (URL) -> Void)?

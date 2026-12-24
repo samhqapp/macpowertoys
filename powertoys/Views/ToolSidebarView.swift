@@ -128,10 +128,7 @@ struct ToolSidebarView: View {
         }
         .accessibilityIdentifier("main.sidebar.\(tool.id)")
         .accessibilityValue(settings.isToolEnabled(tool.id) ? "Enabled" : "Disabled")
-        .simultaneousGesture(TapGesture(count: 2).onEnded {
-            guard settings.isToolEnabled(tool.id), !settings.isToolTransitioning(tool.id) else { return }
-            ToolActionRouter.shared.open(toolID: tool.id)
-        })
+        .simultaneousGesture(TapGesture(count: 2).onEnded { ToolActionRouter.shared.openFromRow(toolID: tool.id) })
         .contextMenu { MainToolContextMenu(tool: tool) { selectedTool = tool.id } }
     }
 
