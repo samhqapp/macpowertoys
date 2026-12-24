@@ -52,6 +52,22 @@ final class CompanionTests: XCTestCase {
         XCTAssertEqual(defaults.integer(forKey: "cableTester.driveTestGB"), 1)
     }
 
+    /// Task Manager Pro reads this to show a separate app under MacPowerToys.
+    func testASeparateAppNamesMacPowerToysAsItsParent() throws {
+        let plist = FileManager.default.temporaryDirectory.appendingPathComponent("companion-\(UUID().uuidString).plist")
+        defer { try? FileManager.default.removeItem(at: plist) }
+        let repo = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let script = Process()
+        script.executableURL = URL(filePath: "/bin/zsh")
+        script.arguments = [repo.appending(path: "scripts/companion.zsh").path, "example", "Example", plist.path]
+        try script.run()
+        script.waitUntilExit()
+        XCTAssertEqual(script.terminationStatus, 0)
+        let info = try XCTUnwrap(NSDictionary(contentsOf: plist))
+        XCTAssertEqual(info["SamParentBundleIdentifier"] as? String, AppIdentity.bundleIdentifier)
+        XCTAssertEqual(info["MPTCompanionTool"] as? String, "example")
+    }
+
     func testASeparateAppsOwnLinksReachItsTool() throws {
         XCTAssertFalse(DeepLinkHandler.isSupportedScheme("macpowertoys.agent-control"))
         XCTAssertTrue(DeepLinkHandler.isSupportedScheme("macpowertoys.agent-control", companion: "macpowertoys.agent-control"))
