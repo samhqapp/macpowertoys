@@ -26,7 +26,7 @@ final class SeparateAppsTests: XCTestCase {
 
     /// Owner, 2026-12-24: the sidebar shows one-color glyphs, never an app icon.
     func testEverySeparateAppHasAOneColorSidebarGlyph() throws {
-        for (id, tool) in ["fan": FanTool.shared as any Tool, "portman": PortmanTool.shared, "logs": LogsTool.shared, "mac-tweaks": MacTweaksTool.shared] {
+        for id in ["fan", "portman", "logs", "mac-tweaks"] {
             let asset = try XCTUnwrap(id == "fan" ? SidebarGlyph.fan : SidebarGlyph.assetName(for: id))
             let image = try XCTUnwrap(SidebarGlyph.pixels(asset).flatMap(NSImage.init(data:)), id)
             XCTAssertEqual(image.size, NSSize(width: 16, height: 16), id)
@@ -34,8 +34,8 @@ final class SeparateAppsTests: XCTestCase {
             let large = try XCTUnwrap(image.representations.compactMap { $0 as? NSBitmapImageRep }.first { $0.pixelsWide == 32 })
             let alphas = (0..<32).flatMap { x in (0..<32).map { large.colorAt(x: x, y: $0)?.alphaComponent ?? 0 } }
             XCTAssertTrue(alphas.contains { $0 > 0.9 } && alphas.contains(0), "\(id) is a drawing on clear ground, not a tile")
-            XCTAssertNotNil(NSImage(systemSymbolName: tool.icon, accessibilityDescription: nil), id)
         }
+        // The others have no drawing of their own, so their SF Symbol must exist.
         for tool in AppletHooks.all.compactMap({ $0.tool?() }) {
             XCTAssertNotNil(NSImage(systemSymbolName: tool.icon, accessibilityDescription: nil), tool.id)
         }

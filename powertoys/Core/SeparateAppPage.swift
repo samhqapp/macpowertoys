@@ -64,6 +64,8 @@ nonisolated struct SeparateAppPage: Codable, Equatable, Sendable {
     /// The page that opens a tool's own working window, for the rows that name one. Every other way in ends at the
     /// tool's page in MacPowerToys.
     static let windowPage = "window"
+    /// The query on a link that a separate app passes on from the background: MacPowerToys opens it behind the front app.
+    static let quiet = "quiet"
 
     // No dots: macOS sends another program's change only for a key without one.
     static let key = "settingsPage", changesKey = "settingsChanges"
