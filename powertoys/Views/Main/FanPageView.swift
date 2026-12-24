@@ -2,6 +2,18 @@
 import SamUI
 import SwiftUI
 
+/// Fans as a Pro tool: the name, icon and price its license pages show. Its page is `FanPageView`.
+struct FanTool: Tool {
+    static let shared = FanTool()
+    let id = FanPageView.pageID
+    let name = "Fans"
+    let description = "Fan speed, temperature and presets."
+    let icon = "fan"
+    let logoAsset = "FanLogo"
+    let category = ToolCategory.system
+    let manual = FanPageView.manual
+}
+
 /// The Fan page: the picked fan curve as one large chart. Drag a point to move it,
 /// double-click a point to type exact values, double-click empty space to add a point.
 struct FanPageView: View {
