@@ -8,7 +8,7 @@ import AppKit
 import SamUI
 import SwiftUI
 
-/// The ruler measures a real demo window: Mac Tweaks opens, the ruler's zero corner snaps to its top left,
+/// The ruler measures a real demo window: Input Control opens, the ruler's zero corner snaps to its top left,
 /// and the ruler grows to the window's size while the mouse ticks follow the growing corner and read out width
 /// and height. The demo draws the ticks itself: the app never becomes active, and the owner's pointer is never read.
 @MainActor
@@ -33,7 +33,7 @@ enum DemoRuler {
         controller?.drawMouseTick(at: NSPoint(x: measured.minX + size.width + 1, y: measured.maxY - size.height - 1))
     }
 
-    /// Puts Mac Tweaks near the top right of the main screen and the ruler's zero corner on its top left.
+    /// Puts Input Control near the top right of the main screen and the ruler's zero corner on its top left.
     private static func arrange() {
         guard let target = NSApp.windows.filter({ $0.isVisible && !($0 is RulerWindow) })
             .max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }) else { return }
@@ -57,7 +57,7 @@ enum DemoRuler {
         }
         return DemoScene(
             open: {
-                ToolActionRouter.shared.open(toolID: "mac-tweaks", activateApp: false)
+                ToolActionRouter.shared.open(toolID: "input-devices", activateApp: false)
                 ToolActionRouter.shared.open(toolID: "ruler", activateApp: false)
                 Task { @MainActor in
                     try? await Task.sleep(for: .seconds(arrangeDelay))

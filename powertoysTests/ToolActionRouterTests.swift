@@ -18,7 +18,7 @@ final class ToolActionRouterTests: XCTestCase {
             override func deminiaturize(_ sender: Any?) { deminiaturizations += 1 }
         }
         let tools = ["main", "rclone", "logs", "awake", "color-picker", "text-extractor",
-                     "input-devices", "mac-tweaks"]
+                     "input-devices"]
         for tool in tools {
             for existing in [false, true] {
                 let window = WindowSpy(contentRect: .zero, styleMask: [], backing: .buffered, defer: true)

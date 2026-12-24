@@ -1,8 +1,8 @@
 import Observation
 import ServiceManagement
 
-/// "Open at login" state for Settings and Mac Tweaks. `SMAppService.status` is a blocking call to smd
-/// (65-250 ms measured on launch and when Mac Tweaks opened), so it never runs on the main actor.
+/// "Open at login" state for Settings. `SMAppService.status` is a blocking call to smd
+/// (65-250 ms measured on launch), so it never runs on the main actor.
 @MainActor @Observable
 final class LoginItemStatus {
     static let shared = LoginItemStatus()

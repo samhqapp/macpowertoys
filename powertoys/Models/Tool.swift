@@ -296,41 +296,6 @@ struct PortmanTool: Tool {
 
     static let shared = PortmanTool()
 }
-
-struct MacTweaksTool: Tool {
-    let id = "mac-tweaks"
-    let name = "Mac Tweaks"
-    let summary = "Hidden macOS settings with one switch each"
-    let description = "Small Mac settings in one place, like Mic Lock for Bluetooth sound."
-    let icon = ToolGlyph.macTweaks.symbol
-    let logoAsset = "MacTweaksLogo"
-    let category = ToolCategory.system
-    let searchKeywords = ["mic lock", "microphone", "bluetooth", "airpods", "audio input"]
-
-    let manual = [
-        ToolManualSection(title: "Change a setting", steps: [
-            Step("sidebar.left", "Click Open Mac Tweaks, then pick a page such as Dock, Finder, or Input."),
-            Step("slider.horizontal.3", "Change a control. It saves at once."),
-            Step("arrow.clockwise", "For Dock and Finder changes, click Restart Dock or Restart Finder, or Later."),
-            Step("arrow.uturn.backward", "Click the reset arrow next to a control to get the old value back."),
-        ], keys: [
-            Key(["⌘", "K"], "Search all settings"), Key(["esc"], "Clear the search"),
-        ], notes: [
-            "Mac Tweaks saves the old value before your first change, so every change can be undone.",
-            "Some settings work only on some macOS versions. Those controls are read-only on other versions.",
-        ]),
-        ToolManualSection(title: "Mic Lock", steps: [
-            Step("mic", "Open Input and turn on Mic Lock."),
-            Step("list.number", "Pick your main microphone and up to three backups."),
-            Step("headphones", "Now Bluetooth headphones no longer take over the microphone and lower the sound."),
-            Step("waveform", "Click Test to check the level. Allow the microphone when macOS asks."),
-        ], notes: [
-            "If the sound breaks, click Revive Audio. macOS asks for your password, and sound in other apps can stop for a moment.",
-        ])
-    ]
-
-    static let shared = MacTweaksTool()
-}
 #endif
 
 // MARK: - Stage Manager Tool
@@ -397,7 +362,7 @@ struct ToolRegistry {
             StageManagerTool.shared
         ]
         #if MPT_EXTRAS
-        tools += [LogsTool.shared, PortmanTool.shared, MacTweaksTool.shared]
+        tools += [LogsTool.shared, PortmanTool.shared]
         #endif
         return (tools + ProPackage.tools).filter { Companion.shows($0.id) } + AppletHooks.all.compactMap { $0.tool?() }
     }()

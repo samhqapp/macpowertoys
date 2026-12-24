@@ -19,7 +19,7 @@
 #    panel beside System Settings. Add a PermissionCenter method that calls SamPermissions request, resolve,
 #    or guide(_:from:).
 # 6. SMAppService.mainApp.status, register() or unregister() outside LoginItemStatus.swift. Each is a blocking
-#    call to smd (65-250 ms), so on the main actor it froze Mac Tweaks and Settings.
+#    call to smd (65-250 ms), so on the main actor it froze Settings.
 #    Read LoginItemStatus.shared.status and refresh(); change it with LoginItemStatus.set(_:).
 # Usage: zsh scripts/check-relaunch-pitfalls.sh [swift files or folders, default powertoys]
 (( $# )) || set -- "${0:A:h:h}/powertoys"

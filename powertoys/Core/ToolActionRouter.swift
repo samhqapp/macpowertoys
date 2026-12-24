@@ -133,7 +133,7 @@ final class ToolActionRouter {
     nonisolated static let windowIDs: Set<String> = {
         var ids: Set = ["main", "rclone", "color-picker", "text-extractor", "input-devices"]
         #if MPT_EXTRAS
-        ids.formUnion(["logs", "mac-tweaks"])
+        ids.insert("logs")
         #endif
         return ids
     }()

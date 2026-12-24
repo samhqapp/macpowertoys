@@ -100,7 +100,7 @@ enum ToolPages {
         return pages.first { $0.id == storedID } ?? pages[0]
     }
 
-    private static let settingsToolIDs: Set = ["rclone", "ruler", "awake", "color-picker", "text-extractor", "mac-tweaks",
+    private static let settingsToolIDs: Set = ["rclone", "ruler", "awake", "color-picker", "text-extractor",
                                                "input-devices", "portman", "logs", "stage-manager"]
 
     static func hasSettings(_ toolID: String) -> Bool {

@@ -15,7 +15,7 @@
 	<string>$(MPT_SOURCE_COMMIT)</string>
 	<key>SMAuthorizedClients</key>
 	<array>
-		<string>(identifier "com.surajmandal.macpowertoys" or identifier "com.surajmandal.macpowertoys.fan" or identifier "com.surajmandal.macpowertoys.mac-tweaks" or identifier "com.surajmandal.macpowertoys.agent-control") and anchor apple generic and certificate leaf[subject.OU] = "GF57JXJF5A"</string>
+		<string>(identifier "com.surajmandal.macpowertoys" or identifier "com.surajmandal.macpowertoys.fan" or identifier "com.surajmandal.macpowertoys.agent-control") and anchor apple generic and certificate leaf[subject.OU] = "GF57JXJF5A"</string>
 	</array>
 </dict>
 </plist>

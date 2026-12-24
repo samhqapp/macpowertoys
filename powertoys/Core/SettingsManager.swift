@@ -73,10 +73,6 @@ final class SettingsManager {
         case "input-devices":
             if enabled { InputDevicesManager.startTrackingIfNeeded() }
             else { InputDevicesManager.current?.stop() }
-        #if MPT_EXTRAS
-        case "mac-tweaks":
-            enabled ? MicLockService.shared.startIfNeeded() : MicLockService.shared.stop()
-        #endif
         case "stage-manager":
             enabled ? StageManagerService.shared.startIfNeeded() : StageManagerService.shared.stop()
         case "text-extractor":

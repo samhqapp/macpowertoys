@@ -66,7 +66,7 @@ pro-info:
 	@plutil -insert CFBundleURLTypes.2 -json '{"CFBundleURLName":"Mail links","CFBundleTypeRole":"Viewer","CFBundleURLSchemes":["mailto"]}' "$(PRO_INFO_PLIST)"
 	@plutil -insert CFBundleDocumentTypes -json '[{"CFBundleTypeName":"HTML document","CFBundleTypeRole":"Viewer","LSItemContentTypes":["public.html"],"LSHandlerRank":"Alternate"}]' "$(PRO_INFO_PLIST)"
 
-# The root helper and its launch daemon belong to Fans, Mac Tweaks and Agent Control only.
+# The root helper and its launch daemon belong to Fans and Agent Control only.
 NO_ROOT_HELPER := EXCLUDED_SOURCE_FILE_NAMES="com.surajmandal.macpowertoys.helper com.surajmandal.macpowertoys.nettoys-neighbor.plist"
 
 build: pro-sources
@@ -77,11 +77,10 @@ build: pro-sources
 		"$(CURDIR)/$(PROJECT)/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" "$(DERIVED_DATA)/ProAgent"; fi
 
 # make companion TOOL=portman: one tool as its own signed app next to MacPowerToys.app in the Release products
-# (powertoys/Core/Companion.swift). All but Event Viewer and Mac Tweaks need the Pro checkout.
+# (powertoys/Core/Companion.swift). All but Event Viewer need the Pro checkout.
 COMPANION_portman := Portman
 COMPANION_fan := Fans
 COMPANION_logs := Event Viewer
-COMPANION_mac-tweaks := Mac Tweaks
 COMPANION_cable-tester := Cable Tester
 COMPANION_agent-lock := Agent Control
 COMPANION_system-control := System Control
@@ -90,14 +89,14 @@ COMPANION_ID = $(if $(filter agent-lock,$(TOOL)),agent-control,$(TOOL))
 COMPANION_APP = $(DERIVED_DATA)/Build/Products/Release/$(COMPANION_NAME).app
 COMPANION_INFO = $(abspath $(DERIVED_DATA))/Companion-Info.plist
 
-companion: PRO = $(if $(filter logs mac-tweaks,$(TOOL)),0,1)
+companion: PRO = $(if $(filter logs,$(TOOL)),0,1)
 companion: pro-sources
-	@test -n "$(COMPANION_NAME)" || (echo "TOOL must be portman, fan, logs, mac-tweaks, cable-tester, agent-lock or system-control." && exit 1)
+	@test -n "$(COMPANION_NAME)" || (echo "TOOL must be portman, fan, logs, cable-tester, agent-lock or system-control." && exit 1)
 	@zsh scripts/companion.zsh "$(TOOL)" "$(COMPANION_NAME)" "$(COMPANION_INFO)"
 	@rm -rf "$(COMPANION_APP)"
 	$(XCODEBUILD) -scheme $(SCHEME) -configuration Release $(SIGNING) MPT_EXTRAS_CONDITION=MPT_EXTRAS MPT_HOST_INFO_PLIST="$(COMPANION_INFO)" \
 		MPT_APP_NAME="$(COMPANION_NAME)" MPT_DEMO_BUNDLE_SUFFIX=.$(COMPANION_ID) $(if $(filter 1,$(PRO)),MPT_PRO_CONDITION=MPT_PRO) \
-		ASSETCATALOG_COMPILER_APPICON_NAME="AppIcon-$(TOOL)" $(if $(filter fan mac-tweaks agent-lock,$(TOOL)),,$(NO_ROOT_HELPER)) build
+		ASSETCATALOG_COMPILER_APPICON_NAME="AppIcon-$(TOOL)" $(if $(filter fan agent-lock,$(TOOL)),,$(NO_ROOT_HELPER)) build
 	@test -f "$(COMPANION_APP)/Contents/Resources/AppIcon-$(TOOL).icns" || (echo "$(COMPANION_NAME) has no icon of its own: add powertoys/CompanionIcons/AppIcon-$(TOOL).icon." && exit 1)
 	@if [ "$(TOOL)" = agent-lock ]; then zsh "$(PRO_AGENT)/embed.zsh" "$(COMPANION_APP)" \
 		"$(CURDIR)/$(PROJECT)/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" "$(DERIVED_DATA)/ProAgent"; fi
