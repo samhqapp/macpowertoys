@@ -1,9 +1,9 @@
 import Foundation
 
-/// Closed menu panels keep their view tree for a short time so a warm reopen stays within 100 ms.
+/// Closed menu panels and tool windows keep their view tree for a while, so a reopen stays within 100 ms.
 @MainActor
 final class MenuPanelRelease {
-    static let standardDelay: Duration = .seconds(60)
+    static let standardDelay: Duration = .seconds(600)
     static let shared = MenuPanelRelease()
 
     private let delay: Duration

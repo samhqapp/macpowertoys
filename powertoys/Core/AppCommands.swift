@@ -290,6 +290,16 @@ struct AppCommands: Commands {
             .disabled(HostUpdateChecker.shared.isChecking)
         }
 
+        // SwiftUI's own list opens its scene, a second copy beside the window the router already shows.
+        CommandGroup(replacing: .singleWindowList) {
+            Button(AppIdentity.displayName) { ToolActionRouter.shared.open(toolID: "main") }
+                .keyboardShortcut("0", modifiers: .command)
+            ForEach(ToolActionRouter.windowIDs.subtracting(["main"]).filter { Companion.shows($0) }.sorted(), id: \.self) { id in
+                Button(ToolRegistry.tool(for: id)?.name ?? id) { ToolActionRouter.shared.open(toolID: id) }
+                    .disabled(!SettingsManager.shared.isToolEnabled(id))
+            }
+        }
+
         CommandGroup(after: .help) {
             Button("Ask on the forum") { NSWorkspace.shared.open(MacPowerToysAbout.forum.url) }
             Button("Email support") { NSWorkspace.shared.open(HostAppMetadata.supportEmailURL) }

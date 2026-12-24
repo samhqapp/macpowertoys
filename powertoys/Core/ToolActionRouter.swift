@@ -193,6 +193,17 @@ final class ToolActionRouter {
         if resolved != "main" { dismissMainWindowAfterToolOpen() }
     }
 
+    /// Builds the main window's content while nobody waits for it, so the first open is as fast as the next ones.
+    /// Not when it would open on a tool whose page starts work, such as Sound Control's mixer.
+    func prepareMainWindow() {
+        let page = UserDefaults.standard.string(forKey: "main.page") ?? ""
+        guard backgroundWindows["main"] == nil, !ProPackage.settingsIDs.contains(where: { page == "tool/" + $0 }),
+              !NSApp.windows.contains(where: { Self.windowIdentifier($0.identifier?.rawValue, matches: "main") && $0.isVisible }),
+              let window = MacPowerToysApp.makeBackgroundWindow(id: "main") as? BackgroundToolWindow else { return }
+        backgroundWindows["main"] = window
+        window.parkContent()
+    }
+
     private func openMarketplaceTool(id resolved: String, activateApp: Bool) {
         Task {
             await MarketplaceManager.shared.restore()
@@ -302,13 +313,12 @@ final class ToolActionRouter {
             Self.windowIdentifier($0.identifier?.rawValue, matches: id)
                 && !WindowStateManager.shared.isClosedSceneWindow($0)
         })
-        if existing == nil, activateApp {
-            windows.first { Self.windowIdentifier($0.identifier?.rawValue, matches: id) }?.samPrepareForOpening()
+        guard let window = existing ?? createWindow(id) else {
+            guard activateApp else { return }
             openWindow(id)
             activate()
             return
         }
-        guard let window = existing ?? createWindow(id) else { return }
         let topLeft = NSPoint(x: window.frame.minX, y: window.frame.maxY)
         if let background = window as? BackgroundToolWindow {
             background.prepareContent()
