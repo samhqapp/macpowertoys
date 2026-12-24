@@ -56,6 +56,11 @@ final class ToolActionRouter {
             openMainPage(toolID: resolved, activateApp: activateApp)
             return
         }
+        // The main window shows every sidebar page of an applet, also when the applet has a window for its work.
+        if applets.contains(where: { $0.id == resolved }), ToolPages.select(page, for: resolved) {
+            openMainPage(toolID: resolved, activateApp: activateApp)
+            return
+        }
         ToolPageRouter.shared.post(tool: resolved, page: page)
         open(toolID: resolved, activateApp: activateApp)
     }
