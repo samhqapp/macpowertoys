@@ -24,6 +24,11 @@ if pkill -TERM -f "$running"; then
   for _ in {1..50}; do pgrep -f "$running" >/dev/null || break; sleep 0.2; done
   ! pgrep -f "$running" >/dev/null || { echo "$name did not quit. Quit it, then run this again."; exit 1 }
 fi
+# A copy with the same identity can also run from a build folder.
+for asn in ${(f)"$(lsappinfo find bundleid="$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")")"}; do
+  stray=$(lsappinfo info -only pid "${asn%:}" | sed -n 's/.*pid = \([0-9]*\).*/\1/p')
+  [[ -n $stray ]] && kill "$stray" 2>/dev/null && ran=1
+done
 # Agents outlives Agent Control. A new Agent Control replaces an Agents app that still runs from the old copy.
 agents="^$dest/Contents/Helpers/MacPowerToys Agents.app/Contents/MacOS/MacPowerToysAgents( --sam-permission.*)?\$"
 old=$(pgrep -f "$agents" | head -1)
