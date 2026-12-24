@@ -3,6 +3,13 @@ import SwiftUI
 
 struct RcloneTransferListView: View {
     @Environment(RcloneJobManager.self) private var manager
+    @Environment(\.rsyncNewTransfer) private var newTransfer
+    /// The filter and the actions on the page, where no sidebar and pane toolbar hold them.
+    var showsToolbar = false
+
+    private func openNewTransfer() {
+        if let newTransfer { newTransfer.wrappedValue = true } else { manager.isPresentingNewTransfer = true }
+    }
 
     private var emptyTitle: String {
         switch manager.filter {
@@ -16,11 +23,10 @@ struct RcloneTransferListView: View {
     var body: some View {
         let jobs = manager.filteredJobs
         RSyncFixedPane {
-            if let message = manager.errorBanner {
+            if showsToolbar { toolbar }
+            RSyncEngineBanner()
+            if let message = manager.errorBanner, RSyncEngineProblem(manager.daemon.state) == nil {
                 SamLinearBanner(.error, title: message) {
-                    if manager.rcloneIsMissing {
-                        Button("Open Settings") { RcloneSettingsView.openBinarySettings() }
-                    }
                     Button("Dismiss") { manager.errorBanner = nil }
                 }
             }
@@ -31,7 +37,7 @@ struct RcloneTransferListView: View {
             if jobs.isEmpty {
                 if RcloneTransferPresentation.showsNewTransferAction(for: manager.filter) {
                     SamLinearEmptyState(emptyTitle, systemImage: "tray", message: emptyCaption) {
-                        Button("New Transfer") { manager.isPresentingNewTransfer = true }
+                        Button("New Transfer", action: openNewTransfer)
                             .buttonStyle(SamLinearButtonStyle(.soft))
                             .disabled(!manager.daemonIsHealthy)
                     }
@@ -57,6 +63,20 @@ struct RcloneTransferListView: View {
             }
         }
         .accessibilityIdentifier("rclone.transfers.\(manager.filter.rawValue)")
+    }
+
+    private var toolbar: some View {
+        @Bindable var manager = manager
+        return RSyncPageToolbar {
+            SamLinearSegmented(choices: JobFilter.allCases.map { ($0, $0 == .all ? "All" : $0.displayName) }, selection: $manager.filter,
+                               accessibilityLabel: "Transfers to show")
+        } trailing: {
+            RcloneTransferActions(showsSummary: false)
+            Button(action: openNewTransfer) { Label("New Transfer", systemImage: "plus") }
+                .buttonStyle(SamLinearButtonStyle(.pushProminent))
+                .disabled(!manager.daemonIsHealthy)
+                .accessibilityIdentifier("rclone.new-transfer")
+        }
     }
 
     private var emptyCaption: String {
@@ -110,6 +130,7 @@ enum RcloneTransferPresentation {
 /// The transfer page's pane toolbar actions: the summary, Clear finished, and Pause or Resume all.
 struct RcloneTransferActions: View {
     @Environment(RcloneJobManager.self) private var manager
+    var showsSummary = true
 
     private var subtitle: String {
         RcloneTransferPresentation.subtitle(
@@ -121,7 +142,7 @@ struct RcloneTransferActions: View {
     }
 
     var body: some View {
-        LinearCaption(subtitle)
+        if showsSummary { LinearCaption(subtitle) }
         if manager.jobs.contains(where: { $0.state.isTerminal && !$0.continuousSync }) {
             Button("Clear finished") { manager.clearFinished() }
                 .buttonStyle(SamLinearButtonStyle(.soft))

@@ -5,6 +5,7 @@ struct TransferJobRow: View {
     @Environment(RcloneJobManager.self) private var manager
     let job: TransferJob
 
+    @Environment(\.rsyncIsNarrow) private var isNarrow
     @State private var showInfo = false
 
     private var hasFiles: Bool { !job.stats.transferring.isEmpty }
@@ -20,10 +21,17 @@ struct TransferJobRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: SamLinearSpace.row) {
-            identityRow
+            if isNarrow { narrowRow } else { identityRow }
             SamLinearUsageBar(job.progressFraction, color: stateColor)
                 .frame(height: SamLinearMetrics.usageBar)
                 .accessibilityLabel("Transfer progress")
+            if isNarrow {
+                HStack(spacing: SamLinearSpace.small) {
+                    statusColumn
+                    Spacer(minLength: 0)
+                    sizeText
+                }
+            }
 
             if let message = job.errorMessage {
                 Label(message, systemImage: "exclamationmark.triangle.fill")
@@ -41,30 +49,52 @@ struct TransferJobRow: View {
         .accessibilityIdentifier("rclone.transfer.\(job.id)")
     }
 
+    /// The paths and keys; the state, speed and size go under the bar.
+    private var narrowRow: some View {
+        HStack(spacing: SamLinearSpace.group) {
+            paths
+            Spacer(minLength: SamLinearSpace.small)
+            if job.kind == .file { priorityMenu }
+            keys
+        }
+    }
+
+    @ViewBuilder private var paths: some View {
+        Image(systemName: job.operation.icon)
+            .font(.system(size: SamLinearEditorialMetrics.rowGlyphSize))
+            .foregroundStyle(SamLinearColor.secondary)
+            .frame(width: SamLinearEditorialMetrics.rowGlyph)
+            .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: SamLinearSpace.hair) {
+            pathChip(job.sourceDisplay, color: SamLinearColor.ink)
+            pathChip(job.destinationDisplay, color: SamLinearColor.secondary)
+        }
+    }
+
+    @ViewBuilder private var keys: some View {
+        actionButtons
+            .frame(width: Self.keySlot * 3 + SamLinearSpace.tight * 2, alignment: .trailing)
+        disclosureButton
+            .opacity(hasFiles || job.isExpanded ? 1 : 0)
+            .disabled(!(hasFiles || job.isExpanded))
+            .accessibilityHidden(!(hasFiles || job.isExpanded))
+    }
+
     private var identityRow: some View {
         HStack(spacing: SamLinearSpace.group) {
-            Image(systemName: job.operation.icon)
-                .font(.system(size: SamLinearEditorialMetrics.rowGlyphSize))
-                .foregroundStyle(SamLinearColor.secondary)
-                .frame(width: SamLinearEditorialMetrics.rowGlyph)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: SamLinearSpace.hair) {
-                pathChip(job.sourceDisplay, color: SamLinearColor.ink)
-                pathChip(job.destinationDisplay, color: SamLinearColor.secondary)
-            }
+            paths
             Spacer(minLength: SamLinearSpace.small)
             // Left of the size text, so the size, status, and key columns stay at one x in every row.
             if job.kind == .file { priorityMenu }
-            Text("\(RcloneFormat.bytes(job.progressBytes)) / \(RcloneFormat.bytes(job.effectiveTotalBytes))\(job.isSizing ? "~" : "") · \(job.progressFiles)/\(job.effectiveTotalFiles) files")
-                .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary).monospacedDigit().lineLimit(1)
+            sizeText
             statusColumn
-            actionButtons
-                .frame(width: Self.keySlot * 3 + SamLinearSpace.tight * 2, alignment: .trailing)
-            disclosureButton
-                .opacity(hasFiles || job.isExpanded ? 1 : 0)
-                .disabled(!(hasFiles || job.isExpanded))
-                .accessibilityHidden(!(hasFiles || job.isExpanded))
+            keys
         }
+    }
+
+    private var sizeText: some View {
+        Text("\(RcloneFormat.bytes(job.progressBytes)) / \(RcloneFormat.bytes(job.effectiveTotalBytes))\(job.isSizing ? "~" : "") · \(job.progressFiles)/\(job.effectiveTotalFiles) files")
+            .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary).monospacedDigit().lineLimit(1)
     }
 
     private static let keySlot = SamLinearMetrics.toolbarButton

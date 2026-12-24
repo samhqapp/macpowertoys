@@ -21,6 +21,7 @@ struct RcloneSettingsView: View {
     }
 
     @Environment(\.toolSettingsPage) private var page
+    @State private var manager = RcloneJobManager.shared
     @AppStorage("tool.rclone.startAtLaunch") private var startAtLaunch = false
     @AppStorage("tool.rclone.animatedMenuBarIcon") private var animatedIcon = true
     @AppStorage(RcloneDefaults.ignorePatternsKey) private var ignorePatterns = RcloneDefaults.ignorePatterns
@@ -37,7 +38,7 @@ struct RcloneSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: SamLinearMetrics.appletSectionGap) {
             if page == nil || page == "engine" { syncEngineSection }
-            if page == nil || page == "transfers" { transfersSection }
+            if page == nil || page == "limits" { transfersSection }
             if page == nil || page == "ignore" { ignorePatternsSection }
             if page == nil || page == "retries" { retriesSection }
             if page == nil || page == "binary" { binarySection }
@@ -45,10 +46,17 @@ struct RcloneSettingsView: View {
         .onChange(of: startAtLaunch) { _, enabled in
             Task { await RcloneJobManager.shared.backgroundPreferenceDidChange(enabled: enabled) }
         }
+        .onChange(of: binaryPath) { if manager.rcloneIsMissing { Task { await manager.restartDaemon() } } }
     }
 
-    private var syncEngineSection: some View {
+    @ViewBuilder private var syncEngineSection: some View {
+        RSyncEngineBanner()
         SamLinearAppletSection("Sync engine") {
+            SamLinearAppletRow("Status", detail: "Runs while a page needs it or a transfer is active.", systemImage: "bolt.horizontal") {
+                Text(manager.engineSummary).linearText(color: SamLinearColor.appletSecondary)
+                Button("Restart") { Task { await manager.restartDaemon() } }.buttonStyle(SamLinearButtonStyle(.push))
+                    .disabled(!manager.isDaemonRunning || !manager.activeJobs.isEmpty)
+            }
             SamLinearAppletRow("Start at launch", detail: "Ready after sign-in.", systemImage: "power") {
                 Toggle("Start at launch", isOn: $startAtLaunch).labelsHidden().toggleStyle(SamLinearSwitchStyle())
             }
@@ -59,7 +67,7 @@ struct RcloneSettingsView: View {
     }
 
     private var transfersSection: some View {
-        SamLinearAppletSection("Transfers") {
+        SamLinearAppletSection("Limits") {
             SamLinearAppletRow("Parallel transfers", detail: "Files copied at the same time.", systemImage: "square.stack") {
                 SamStepperField("Parallel transfers", value: $transfers, in: 1...64)
             }
@@ -112,7 +120,8 @@ struct RcloneSettingsView: View {
         }
     }
 
-    private var binarySection: some View {
+    @ViewBuilder private var binarySection: some View {
+        RSyncEngineBanner()
         SamLinearAppletSection("rclone binary") {
             SamLinearAppletRow("rclone binary path", detail: "Leave blank to use the detected binary.", systemImage: "terminal") {
                 SamLinearTextField("Auto-detected", text: $binaryPath)

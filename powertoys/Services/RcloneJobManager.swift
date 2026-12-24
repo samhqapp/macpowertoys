@@ -164,6 +164,16 @@ final class RcloneJobManager {
         }
     }
 
+    /// The engine in a settings row, such as "Running, rclone v1.76.1".
+    var engineSummary: String {
+        switch daemon.state {
+        case .stopped: "Stopped"
+        case .starting: "Starting"
+        case .running(_, let version): "Running, rclone \(version)"
+        case .failed: rcloneIsMissing ? "rclone not installed" : "Did not start"
+        }
+    }
+
     var daemonIsHealthy: Bool {
         if DemoMode.isActive { return true }
         if case .running = daemon.state { return true }
