@@ -80,6 +80,25 @@ final class ToolOpenRoutingTests: XCTestCase {
                        ToolActionRouter.windowIDs.subtracting(["main", "mac-tweaks"]))
     }
 
+    /// Share and Sound Control have no window: Settings and every page link change the main window's sidebar.
+    func testSettingsOfAToolWithoutAWindowSelectItsSidebarPage() {
+        for (id, settingsPage, other) in [("share-control", "settings", "log"), ("sound-control", "general", "equalizer"),
+                                          ("media-control", "automatic", "tools")] {
+            let key = ToolPages.storageKey(for: id), saved = UserDefaults.standard.string(forKey: key)
+            defer { UserDefaults.standard.set(saved, forKey: key) }
+            XCTAssertTrue(ToolPages.select(other, for: id))
+            XCTAssertEqual(UserDefaults.standard.string(forKey: key), other)
+            XCTAssertFalse(ToolPages.select("missing", for: id))
+            ToolPages.openSettings(for: id)
+            XCTAssertEqual(UserDefaults.standard.string(forKey: key), settingsPage)
+            XCTAssertEqual(ToolActionRouter.openTarget(for: id, applets: [AppletHooks(id: id)], isEnabled: enabled),
+                           .mainPage("tool/\(id)"))
+        }
+        for id in ["share-control", "sound-control"] {
+            if let applet = AppletHooks.find(id) { XCTAssertNil(applet.openWindow, "\(id) must use the main window") }
+        }
+    }
+
     func testDisabledToolsOpenNothingButMainStillOpens() {
         for tool in ToolRegistry.builtInTools {
             XCTAssertEqual(ToolActionRouter.openTarget(for: tool.id, isEnabled: { _ in false }), .ignored, tool.id)

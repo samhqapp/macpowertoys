@@ -37,6 +37,15 @@ enum ToolPages {
             ToolPage(id: "equalizer", title: "Equalizer", symbol: "slider.vertical.3", caption: "Sound"),
             ToolPage(id: "hotkeys", title: "Hotkeys & Links", symbol: "command", caption: "Controls")
         ],
+        "share-control": [
+            ToolPage(id: "folders", title: "Shared folders", symbol: "folder", caption: "Sharing"),
+            ToolPage(id: "log", title: "Access Log", symbol: "list.bullet.rectangle", caption: "Sharing"),
+            ToolPage(id: "settings", title: "Settings", symbol: "gearshape", caption: "Setup")
+        ],
+        "media-control": [
+            ToolPage(id: "automatic", title: "Automatic", symbol: "bolt", caption: "Media"),
+            ToolPage(id: "tools", title: "Tools", symbol: "shippingbox", caption: "Setup")
+        ],
         "portman": portman,
         "rclone": [
             ToolPage(id: "transfers", title: "Transfers", symbol: "arrow.left.arrow.right", caption: "Sync"),
@@ -61,7 +70,15 @@ enum ToolPages {
     }
 
     static func openSettings(for toolID: String) {
-        if let first = grouped[toolID]?.first { select(first, for: toolID) }
+        guard !select("settings", for: toolID), let first = grouped[toolID]?.first else { return }
+        select(first, for: toolID)
+    }
+
+    /// False when the tool has no page with that ID.
+    static func select(_ pageID: String, for toolID: String) -> Bool {
+        guard let page = grouped[toolID]?.first(where: { $0.id == pageID }) else { return false }
+        select(page, for: toolID)
+        return true
     }
 
     static func select(_ page: ToolPage, for toolID: String) {
