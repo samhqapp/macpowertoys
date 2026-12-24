@@ -220,7 +220,7 @@ final class SeparateAppSettings {
     private var app: SeparateAppSettingGroup {
         let look = AppAppearance(rawValue: defaults.string(forKey: AppAppearance.storageKey) ?? "") ?? .dark
         let login = LoginItemStatus.shared.status
-        // Only a tool with one icon that is all its own can move it: Agent Control's belongs to Agents too.
+        // Only a tool with one icon that is all its own can move it.
         let applet = Companion.toolID.flatMap { AppletHooks.find($0) }
         let movesIcon = applet?.panel != nil && applet?.hidesIcon == nil && Self.hasMacPowerToys
         let menuBar = SeparateAppSetting.choice(
