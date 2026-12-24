@@ -1,16 +1,18 @@
 #!/bin/zsh
-# Puts a new build at /Applications/MacPowerToys.app with one atomic swap, then deletes the old copy outside
-# /Applications. The installed path never disappears: AppCleaner's SmartDelete pops up when a bundle there is deleted.
+# Puts a new build of MacPowerToys or a separate app at its /Applications path with one atomic swap, then deletes the old
+# copy outside /Applications. The installed path never disappears: AppCleaner's SmartDelete pops up when a bundle there is
+# deleted.
 # Usage: zsh scripts/swap-installed-app.sh <new app>
 set -e
-new=$1
-dest=/Applications/MacPowerToys.app
+new=${1:A}
+name=${new:t}
+dest=/Applications/$name
 # Same volume as /Applications, so the swap is a rename and not a copy.
 stage=$HOME/Library/Caches/com.surajmandal.macpowertoys.install
-[[ -d $new ]] || { echo "No app at $new."; exit 1 }
+[[ -d $new && $name == *.app ]] || { echo "No app at $new."; exit 1 }
 rm -rf "$stage"
 mkdir -p "$stage"
-ditto "$new" "$stage/MacPowerToys.app"
+ditto "$new" "$stage/$name"
 if [[ -d $dest ]]; then
   /usr/bin/python3 -c '
 import ctypes, os, sys
@@ -18,8 +20,8 @@ libc = ctypes.CDLL(None, use_errno=True)
 RENAME_SWAP = 2
 if libc.renamex_np(sys.argv[1].encode(), sys.argv[2].encode(), RENAME_SWAP) != 0:
     sys.exit("Swap into /Applications failed: " + os.strerror(ctypes.get_errno()))
-' "$stage/MacPowerToys.app" "$dest"
+' "$stage/$name" "$dest"
 else
-  mv "$stage/MacPowerToys.app" "$dest"
+  mv "$stage/$name" "$dest"
 fi
 rm -rf "$stage"
