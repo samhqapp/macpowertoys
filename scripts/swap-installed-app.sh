@@ -26,5 +26,8 @@ else
 fi
 # Finder, Raycast and Spotlight keep the old icon until the bundle's date changes and Launch Services reads it again.
 touch "$dest"
-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$dest"
+lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+$lsregister -f "$dest"
+# Xcode registers the build copy too, and a link to an app that does not run could then start that one.
+[[ $new == $dest ]] || $lsregister -u "$new" || true
 rm -rf "$stage"
