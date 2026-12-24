@@ -61,7 +61,8 @@ struct ToolAboutView: View {
         SamLinearEditorialBody {
             header(tool)
             ToolOffBanner(tool: tool)
-            if let menuTool = IndividualMenuBarTool(rawValue: tool.id) {
+            // A separate app always has its own icon and no combined menu.
+            if !Companion.isActive, let menuTool = IndividualMenuBarTool(rawValue: tool.id) {
                 SamLinearAppletGroup { MainMenuBarPlacement(tool: menuTool) }
                     .disabled(!SettingsManager.shared.isToolEnabled(tool.id))
             }
