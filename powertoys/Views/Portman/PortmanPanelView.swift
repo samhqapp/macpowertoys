@@ -419,7 +419,7 @@ struct PortmanPanelView: View {
         .onReceive(NotificationCenter.default.publisher(for: .portmanSnapshotChanged)) { _ in
             if !menuIsOpen { overviewGeneration &+= 1 }
         }
-        .onChange(of: service.metadata.count) { overviewGeneration &+= 1 }
+        .onChange(of: service.metadata.count) { if !menuIsOpen { overviewGeneration &+= 1 } }
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in menuIsOpen = true }
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)) { _ in
             menuIsOpen = false
