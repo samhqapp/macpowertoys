@@ -151,7 +151,8 @@ final class SystemMonitorProcessIcons {
         var seen = loaded
         var missing = paths.filter { seen.insert($0).inserted }[...]
         guard !missing.isEmpty else { return }
-        let volumes = (FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil) ?? []).map(\.path)
+        // MacPowerToys keeps the real icons: its other tools work with files on every drive anyway.
+        let volumes = !Companion.isActive ? [] : (FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil) ?? []).map(\.path)
         while !missing.isEmpty, !Task.isCancelled {
             let group = missing.prefix(16)
             missing = missing.dropFirst(16)
