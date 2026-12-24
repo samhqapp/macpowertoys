@@ -591,8 +591,8 @@ struct PortmanPanelView: View {
         }
         guard !Task.isCancelled, overviewRequest == request else { return }
         overviewPresentation = presentation
-        await processIcons.load(bundlePaths: Set(presentation.rows.compactMap(\.iconPath)
-            + presentation.rows.compactMap(\.port.origin.startedByAppPath)))
+        await processIcons.load(bundlePaths: presentation.rows.compactMap(\.iconPath)
+            + presentation.rows.compactMap(\.port.origin.startedByAppPath))
     }
 
     /// Servers page: the hero ring, then the two-line rows. Sort, Refresh, and Clean up live
