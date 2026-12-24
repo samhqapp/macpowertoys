@@ -37,12 +37,78 @@ nonisolated struct SeparateAppPage: Codable, Equatable, Sendable {
         var isEnabled = true
         let control: Control
         var confirmation: Confirmation?
+        /// A `number` that is dragged on a slider in steps of this size.
+        var step: Int?
+    }
+
+    /// A line the user shapes by dragging its points, with the app's live reading on it. New points arrive at the app under
+    /// `id` as `RisingLine.text`, a dragged target under `targetID`, and the reset button under `resetID`.
+    struct Chart: Codable, Equatable, Sendable {
+        /// One value the whole line moves with. `shape` is the line around it, with x as the distance from `value`.
+        struct Target: Codable, Equatable, Sendable {
+            var value: Double
+            let minimum, maximum, band: Double
+            let title: String
+            let shape: [RisingLine.Point]
+        }
+
+        let id: String
+        let title: String
+        /// What the user types for one point.
+        let valueName, levelName: String
+        var points: [RisingLine.Point]
+        /// The fixed end of the line, with what it says above it and in its help.
+        let end: RisingLine.Point
+        let endCaption, endHelp: String
+        let minimum, maximum, ceiling: Double
+        let maxPoints: Int
+        let ticks: [Double]
+        let unit: String
+        /// The four x values where the color steps up from cool.
+        let heat: [Double]
+        /// The real values at level 0 and 1, such as 1,350 and 5,777 RPM.
+        var levels: [Double]?
+        let levelUnit: String
+        var target: Target?
+        /// The line shows what runs now and cannot be dragged.
+        var isFixed = false
+        let caption: String
+        var reset: String?
+        var canReset = false
+
+        /// The change that repairs what `Reading.problem` names.
+        var fixID: String?
+
+        var targetID: String { Self.targetID(id) }
+        var resetID: String { Self.resetID(id) }
+        static func targetID(_ id: String) -> String { id + ".target" }
+        static func resetID(_ id: String) -> String { id + ".reset" }
+        var line: RisingLine { RisingLine(points: points, end: end, minimum: minimum, ceiling: ceiling) }
+        func line(target: Double) -> RisingLine {
+            RisingLine(points: (self.target?.shape ?? []).map { .init(x: target + $0.x, level: $0.level) }, end: end,
+                       minimum: minimum, ceiling: ceiling)
+        }
+    }
+
+    /// What the app measures now, sent only while MacPowerToys shows its chart.
+    struct Reading: Codable, Equatable, Sendable {
+        /// The dot on the line.
+        var x: Double?
+        let title: String
+        let detail: String
+        /// The history under the chart, one value per reading.
+        var amount: Double?
+        let amountText: String
+        /// Why the app cannot follow the line now, or "".
+        var problem = ""
     }
 
     struct Section: Codable, Equatable, Identifiable, Sendable {
         let id: String
         let title: String
         let rows: [Row]
+        /// Drawn over the rows. A MacPowerToys from before charts leaves it out.
+        var chart: Chart?
     }
 
     struct Change: Codable, Equatable, Sendable {
@@ -66,6 +132,25 @@ nonisolated struct SeparateAppPage: Codable, Equatable, Sendable {
     static let windowPage = "window"
     /// The query on a link that a separate app passes on from the background: MacPowerToys opens it behind the front app.
     static let quiet = "quiet"
+
+    /// The row where the user picks None, Combined or Separate for the app's menu bar icon, and the row for its login item.
+    static let menuBarID = "app.menu-bar", loginID = "app.login"
+    /// The app has no icon of its own; the MacPowerToys menu holds a row for it.
+    var isInCombinedMenu: Bool {
+        sections.contains { $0.rows.contains { if $0.id == Self.menuBarID, case .choice("combined", _) = $0.control { true } else { false } } }
+    }
+    var opensAtLogin: Bool { sections.contains { $0.rows.contains { $0.id == Self.loginID && $0.control == .toggle(true) } } }
+    /// The first thing the page can open, such as a list of all processes.
+    var firstButton: Row? {
+        sections.lazy.flatMap(\.rows).first { if case .button = $0.control { $0.isEnabled } else { false } }
+    }
+
+    /// Live readings travel as distributed notifications, never through a file: MacPowerToys asks every few seconds while the
+    /// chart is on screen, and the app answers until the asking stops. Both carry the app's bundle ID as their object.
+    static let watchNotification = Notification.Name("com.surajmandal.macpowertoys.separate.watch")
+    static let readingNotification = Notification.Name("com.surajmandal.macpowertoys.separate.reading")
+    static let readingKey = "reading"
+    static let watchInterval = 5.0
 
     // No dots: macOS sends another program's change only for a key without one.
     static let key = "settingsPage", changesKey = "settingsChanges"

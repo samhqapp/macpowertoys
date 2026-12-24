@@ -57,15 +57,9 @@ nonisolated struct FanCurve: Codable, Equatable, Sendable {
     /// Sorts by temperature, clamps every value, drops repeated temperatures and points in the locked zone, and
     /// keeps speed rising.
     init(points: [Point]) {
-        var floor = 0.0
-        var cleaned: [Point] = []
-        for point in points.filter({ $0.celsius.isFinite && $0.speed.isFinite && $0.celsius <= Self.userCeiling })
-            .sorted(by: { $0.celsius < $1.celsius }) {
-            let celsius = max(point.celsius, Self.temperatureRange.lowerBound)
-            guard cleaned.last.map({ celsius > $0.celsius }) ?? true else { continue }
-            floor = max(floor, min(max(point.speed, 0), 1))
-            cleaned.append(Point(celsius: celsius, speed: floor))
-        }
+        let line = RisingLine(points: points.map(Self.point), end: Self.point(Self.lockedEnd),
+                              minimum: Self.temperatureRange.lowerBound, ceiling: Self.userCeiling)
+        let cleaned = line.points.map { Point(celsius: $0.x, speed: $0.level) }
         self.points = cleaned.isEmpty ? Self.standard.points : cleaned
     }
 
@@ -76,42 +70,19 @@ nonisolated struct FanCurve: Codable, Equatable, Sendable {
 
     var isEdited: Bool { self != Self.standard }
 
-    /// The user's points plus the locked end: what the curve runs through.
-    private var plotted: [Point] { points + [Self.lockedEnd] }
-
-    /// The speed the fans run at: a monotone cubic (Fritsch-Carlson) through the points and the locked end, so it
-    /// is smooth, never overshoots, and never falls. Flat at the first point's speed below it, full speed from 90 °C.
-    func speed(at celsius: Double) -> Double {
-        let points = plotted
-        guard let first = points.first, let last = points.last else { return 1 }
-        if celsius <= first.celsius { return first.speed }
-        if celsius >= last.celsius { return last.speed }
-        let upper = points.firstIndex { $0.celsius >= celsius } ?? points.count - 1
-        let k = upper - 1
-        let low = points[k], high = points[upper]
-        let width = high.celsius - low.celsius
-        let t = (celsius - low.celsius) / width
-        let m = Self.tangents(points)
-        let t2 = t * t, t3 = t2 * t
-        let value = (2 * t3 - 3 * t2 + 1) * low.speed + (t3 - 2 * t2 + t) * width * m[k]
-            + (-2 * t3 + 3 * t2) * high.speed + (t3 - t2) * width * m[upper]
-        return min(max(value, low.speed), high.speed)
+    var line: RisingLine {
+        RisingLine(points: points.map(Self.point), end: Self.point(Self.lockedEnd), minimum: Self.temperatureRange.lowerBound,
+                   ceiling: Self.userCeiling)
     }
 
-    private static func tangents(_ points: [Point]) -> [Double] {
-        let secants = zip(points, points.dropFirst()).map { ($1.speed - $0.speed) / ($1.celsius - $0.celsius) }
-        var m = [secants[0]] + zip(secants, secants.dropFirst()).map { $0 * $1 <= 0 ? 0 : ($0 + $1) / 2 } + [secants[secants.count - 1]]
-        for (k, secant) in secants.enumerated() {
-            if secant == 0 { m[k] = 0; m[k + 1] = 0; continue }
-            let a = m[k] / secant, b = m[k + 1] / secant
-            let length = a * a + b * b
-            if length > 9 {
-                let scale = 3 / length.squareRoot()
-                m[k] = scale * a * secant
-                m[k + 1] = scale * b * secant
-            }
-        }
-        return m
+    init(line points: [RisingLine.Point]) { self.init(points: points.map { Point(celsius: $0.x, speed: $0.level) }) }
+
+    private static func point(_ point: Point) -> RisingLine.Point { .init(x: point.celsius, level: point.speed) }
+
+    /// The speed the fans run at: `RisingLine` through the points and the locked end. Flat at the first point's speed below
+    /// it, full speed from the locked end.
+    func speed(at celsius: Double) -> Double {
+        RisingLine.level(at: celsius, through: (points + [Self.lockedEnd]).map(Self.point))
     }
 
     /// The curve Cool follows: the picked preset's, else the user's own.
@@ -201,9 +172,10 @@ nonisolated struct FanHold: Equatable, Sendable {
     /// The picture of what Hold does, for the charts: an eased S, minimum fan up to 6 °C under the target, half speed
     /// at it, full speed 8 °C over (Hold 64: 58, 64, 72 °C). The PI loop, not this curve, drives the fans.
     static func displayCurve(target: Double) -> FanCurve {
-        let rise: [(Double, Double)] = [(-6, 0), (-4, 0.5 / 9), (-2, 2 / 9), (0, 0.5), (2, 0.71875), (4, 0.875), (8, 1)]
-        return FanCurve(points: rise.map { .init(celsius: target + $0.0, speed: $0.1) })
+        FanCurve(points: rise.map { .init(celsius: target + $0.x, speed: $0.level) })
     }
+    static let rise: [RisingLine.Point] = [.init(x: -6, level: 0), .init(x: -4, level: 0.5 / 9), .init(x: -2, level: 2 / 9), .init(x: 0, level: 0.5),
+                                           .init(x: 2, level: 0.71875), .init(x: 4, level: 0.875), .init(x: 8, level: 1)]
 
     private(set) var target: Double
     private(set) var integral: Double
@@ -264,6 +236,21 @@ nonisolated enum FanFixed {
         defaults.removeObject(forKey: FanHold.storageKey)
         defaults.removeObject(forKey: FanCurvePreset.storageKey)
         defaults.set(rpm.map { String(Int($0.rounded())) }.joined(separator: ","), forKey: storageKey)
+    }
+
+    /// The saved speed, else the fan's speed now, so a slider starts where the fan is.
+    static func shown(_ index: Int, ranges: [ClosedRange<Double>], now: Double?, _ defaults: UserDefaults = .standard) -> Double {
+        let range = ranges[index]
+        if let fixed = saved(defaults) { return target(fixed, fan: index, minimum: range.lowerBound, maximum: range.upperBound) }
+        return min(max(now ?? range.lowerBound, range.lowerBound), range.upperBound).rounded()
+    }
+
+    /// Saves one fan's speed, and the others' too while they share one.
+    static func set(_ index: Int, rpm: Double, ranges: [ClosedRange<Double>], now: (Int) -> Double?, _ defaults: UserDefaults = .standard) {
+        save(ranges.indices.map { fan in
+            fan == index || same(defaults) ? min(max(rpm, ranges[fan].lowerBound), ranges[fan].upperBound)
+                : shown(fan, ranges: ranges, now: now(fan), defaults)
+        }, defaults)
     }
 
     /// "Same speed for both", on until turned off.

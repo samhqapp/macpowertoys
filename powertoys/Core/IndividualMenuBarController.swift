@@ -51,8 +51,13 @@ nonisolated struct IndividualMenuBarTool: RegisteredID, Identifiable, Sendable {
     var autosaveName: String { "MacPowerToys.\(rawValue)" }
 
     func displayMode(in defaults: UserDefaults = .standard) -> MenuBarDisplayMode {
-        // A companion has no panel to share, so its tool always has its own icon.
-        if Companion.toolID == rawValue { return .separate }
+        #if MPT_EXTRAS
+        // A separate app may leave its icon out only while MacPowerToys is there to open it.
+        if Companion.toolID == rawValue {
+            let mode = defaults.string(forKey: SeparateAppPage.menuBarID).flatMap(MenuBarDisplayMode.init(rawValue:)) ?? .separate
+            return mode != .separate && MainActor.assumeIsolated({ SeparateAppSettings.hasMacPowerToys }) ? mode : .separate
+        }
+        #endif
         if let rawValue = defaults.string(forKey: preferenceKey),
            let mode = MenuBarDisplayMode(rawValue: rawValue) {
             return mode

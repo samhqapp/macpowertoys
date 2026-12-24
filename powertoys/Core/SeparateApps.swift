@@ -30,6 +30,10 @@ final class SeparateApps {
     /// The part of a tool's page a link asked for. The page scrolls there and clears it.
     var requestedSection: Section?
     struct Section: Equatable { let tool, id: String }
+    /// Bundle IDs of the separate apps that run now.
+    private var running: Set<String> = []
+    /// Tools that are starting or quitting after a click on their switch.
+    private(set) var switching: Set<String> = []
     @ObservationIgnored private var watchers: [String: DefaultsWatcher] = [:]
     @ObservationIgnored private var activation: NSObjectProtocol?
 
@@ -40,6 +44,12 @@ final class SeparateApps {
         activation = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             Task { @MainActor in await Self.shared.scan() }
         }
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { Self.shared.readRunning() }
+            }
+        }
+        readRunning()
         Task { await scan() }
     }
 
@@ -102,7 +112,49 @@ final class SeparateApps {
         let waiting = saved.filter { $0.value.stamp > tool.page?.applied ?? 0 }
         guard let data = try? JSONEncoder().encode(waiting) else { return }
         defaults.set(data, forKey: SeparateAppPage.changesKey)
-        if NSRunningApplication.runningApplications(withBundleIdentifier: tool.bundleID).isEmpty { start(tool) }
+        readRunning()
+        if !isRunning(tool) { start(tool) }
+    }
+
+    func isRunning(_ tool: SeparateAppTool) -> Bool { running.contains(tool.bundleID) }
+
+    /// On starts the app. Off quits it and takes it out of Login Items; On puts it back there.
+    func setRunning(_ on: Bool, _ tool: SeparateAppTool) async throws {
+        guard switching.insert(tool.id).inserted else { return }
+        defer { switching.remove(tool.id) }
+        let defaults = UserDefaults.standard, key = "separate.\(tool.id).loginWhenOn"
+        if on {
+            if defaults.bool(forKey: key) { send("true", row: SeparateAppPage.loginID, tool: tool.id) }
+            defaults.removeObject(forKey: key)
+            if !isRunning(tool) { start(tool) }
+        } else {
+            if self.tool(tool.id)?.page?.opensAtLogin == true {
+                defaults.set(true, forKey: key)
+                send("false", row: SeparateAppPage.loginID, tool: tool.id)
+                for _ in 0..<30 where changes[tool.id]?.isEmpty == false { try? await Task.sleep(for: .milliseconds(100)) }
+            }
+            try await MarketplaceManager.shared.quit(tool.app)
+        }
+        readRunning()
+    }
+
+    private func readRunning() {
+        let next = Set(NSWorkspace.shared.runningApplications.filter { !$0.isTerminated }.compactMap(\.bundleIdentifier))
+            .filter { $0.hasPrefix("com.surajmandal.macpowertoys.") }
+        if next != running { running = next }
+    }
+
+    /// Quits the app and moves it to the Trash. An app from Marketplace leaves through Marketplace, so its receipt goes too.
+    func uninstall(_ tool: SeparateAppTool) async throws {
+        let marketplace = MarketplaceManager.shared
+        if let receipt = marketplace.receipts.first(where: { $0.toolID == tool.id }), !tool.app.path.hasPrefix("/Applications/") {
+            try await marketplace.uninstall(receipt)
+        } else {
+            try await marketplace.quit(tool.app)
+            try FileManager.default.trashItem(at: tool.app, resultingItemURL: nil)
+        }
+        LogManager.shared.info("Uninstalled \(tool.name)", source: "SeparateApps")
+        await scan()
     }
 
     /// Starts the app in the background, so it saves its page and applies changes.
