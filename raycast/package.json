@@ -29,13 +29,6 @@
       "mode": "no-view"
     },
     {
-      "name": "logs",
-      "title": "Event Viewer",
-      "description": "Open Event Viewer",
-      "icon": "logs.png",
-      "mode": "no-view"
-    },
-    {
       "name": "ruler",
       "title": "Ruler",
       "description": "Open the screen ruler",
@@ -68,13 +61,6 @@
       "title": "Input Control",
       "description": "Open Input Control",
       "icon": "input-devices.png",
-      "mode": "no-view"
-    },
-    {
-      "name": "portman",
-      "title": "Portman",
-      "description": "Open Portman in the menu bar",
-      "icon": "portman.png",
       "mode": "no-view"
     },
     {

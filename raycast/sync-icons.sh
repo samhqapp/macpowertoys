@@ -40,13 +40,11 @@ render_svg() {
 }
 
 render "$host_assets/CloudSyncLogo.imageset" cloud-sync
-render "$host_assets/LogsLogo.imageset" logs
 render "$host_assets/RulerLogo.imageset" ruler
 render "$host_assets/AwakeLogo.imageset" awake
 render "$host_assets/ColorPickerLogo.imageset" color-picker
 render "$host_assets/TextExtractorLogo.imageset" text-extractor
 render "$host_assets/InputDevicesLogoA.imageset" input-devices
-render "$host_assets/PortmanLogo.imageset" portman
 if [ -d "$pro_dir" ]; then
   render "$pro_dir/NotesArt.xcassets/NotesLogo.imageset" notes
   render "$pro_dir/OpenWithArt.xcassets/OpenWithLogo.imageset" open-with

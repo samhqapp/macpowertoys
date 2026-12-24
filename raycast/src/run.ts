@@ -14,18 +14,7 @@ export function runAction(actionID: string) {
   };
 }
 
-// Portman and Event Viewer are their own apps, each with its own link scheme (docs/SEPARATE_APPS.md).
-export function openSeparateApp(toolID: string, name: string) {
-  return async function run() {
-    const bundleId = `com.surajmandal.macpowertoys.${toolID}`;
-    const apps = await getApplications();
-    if (apps.some((item) => item.bundleId === bundleId)) {
-      await open(`macpowertoys.${toolID}://open/${toolID}`);
-    } else {
-      await showHUD(`${name} is its own app now. Install it first.`);
-    }
-  };
-}
+// The separate apps (docs/SEPARATE_APPS.md) have no command here: Raycast lists them as apps, so each would appear twice.
 
 // Pro builds embed the Pro helper app; the free build has no Pro tools, so the link would do nothing.
 async function hasPro() {
