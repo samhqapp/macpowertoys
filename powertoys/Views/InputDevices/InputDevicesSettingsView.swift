@@ -25,11 +25,16 @@ struct InputScrollDeviceBar: View {
 struct InputDevicesSettingsContent: View {
     @Environment(\.toolSettingsPage) private var page
     @State private var manager = InputDevicesManager.shared
+    /// The mouse whose own scrolling the Mouse page can set, and its name.
+    var mouse: (key: String, name: String)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: SamMetrics.cardGap) {
             if page != "device" { linearScrollControl }
-            if page == nil || page == "mouse" { mouseProfile }
+            if page == nil || page == "mouse" {
+                if let mouse { ownScrolling(mouse) }
+                mouseProfile
+            }
             if page == nil || page == "trackpad" { trackpadProfile }
             if page == nil || page == "device" { InputScrollDeviceBar() }
         }
@@ -60,9 +65,29 @@ struct InputDevicesSettingsContent: View {
         }
     }
 
+    /// One mouse can leave the shared profile and scroll its own way.
+    private func ownScrolling(_ mouse: (key: String, name: String)) -> some View {
+        let profile = setting(get: { $0.mice?[mouse.key] ?? $0.mouse }, set: { $0.mice = ($0.mice ?? [:]).merging([mouse.key: $1]) { _, new in new } })
+        let isOwn = manager.settings.mice?[mouse.key] != nil
+        return SamLinearAppletSection("\(mouse.name) scrolling") {
+            SamLinearAppletRow("Own scroll settings", detail: isOwn ? "The other mice keep the shared settings below." : "Uses the shared settings below.",
+                               systemImage: "computermouse") {
+                Toggle("Own scroll settings", isOn: setting(get: { $0.mice?[mouse.key] != nil }, set: { settings, on in
+                    settings.mice = settings.mice ?? [:]
+                    settings.mice?[mouse.key] = on ? settings.mouse : nil
+                }))
+                .toggleStyle(SamLinearSwitchStyle())
+                .disabled(!manager.settings.scrollControlEnabled)
+            }
+            if isOwn {
+                InputScrollProfileRows(title: mouse.name, scrollControlEnabled: manager.settings.scrollControlEnabled, profile: profile)
+            }
+        }
+    }
+
     private var mouseProfile: some View {
         InputScrollProfileCard(
-            title: "Mouse",
+            title: mouse == nil ? "Mouse" : "All other mice",
             deviceCount: deviceCount(of: .mouse),
             scrollControlEnabled: manager.settings.scrollControlEnabled,
             profile: profileBinding(\.mouse)
