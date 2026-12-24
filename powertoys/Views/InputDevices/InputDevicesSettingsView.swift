@@ -32,10 +32,14 @@ struct InputDevicesSettingsContent: View {
         VStack(alignment: .leading, spacing: SamMetrics.cardGap) {
             if page != "device" { linearScrollControl }
             if page == nil || page == "mouse" {
-                if let mouse { ownScrolling(mouse) }
-                mouseProfile
+                if let mouse {
+                    if manager.settings.scrollControlEnabled {
+                        ownScrolling(mouse)
+                        mouseProfile
+                    }
+                } else { mouseProfile }
             }
-            if page == nil || page == "trackpad" { trackpadProfile }
+            if page == nil || (page == "trackpad" && manager.settings.scrollControlEnabled) { trackpadProfile }
             if page == nil || page == "device" { InputScrollDeviceBar() }
         }
         .inputDevicesWatch()
@@ -77,7 +81,6 @@ struct InputDevicesSettingsContent: View {
                     settings.mice?[mouse.key] = on ? settings.mouse : nil
                 }))
                 .toggleStyle(SamLinearSwitchStyle())
-                .disabled(!manager.settings.scrollControlEnabled)
             }
             if isOwn {
                 InputScrollProfileRows(title: mouse.name, scrollControlEnabled: manager.settings.scrollControlEnabled, profile: profile)
