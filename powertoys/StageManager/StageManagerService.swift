@@ -22,6 +22,8 @@ final class StageManagerService {
     private(set) var pausedByFullScreenDisplayIDs: Set<StageDisplayID> = []
     /// The set whose window is still flying into the strip; its card stays hidden until the window lands.
     private(set) var landingSetID: UUID?
+    /// The set whose card the pointer is carrying.
+    private(set) var draggedSetID: UUID?
 
     let displayTracker = StageDisplayTracker()
     let thumbnails = StageThumbnailStore()
@@ -29,6 +31,7 @@ final class StageManagerService {
     @ObservationIgnored private let axBridge = StageAXBridge()
     @ObservationIgnored private let parkingEngine = StageParkingEngine()
     @ObservationIgnored private let flyAnimator = StageFlyAnimator()
+    @ObservationIgnored private let dragOverlay = StageDragOverlay()
     @ObservationIgnored private var stripControllers: [StageDisplayID: StageStripController] = [:]
 
     @ObservationIgnored private var workspaceObservers: [NSObjectProtocol] = []
@@ -56,6 +59,8 @@ final class StageManagerService {
     @ObservationIgnored private var pendingWindowDrop: StageWindowDrop?
     /// Observed: the strip skips its list animation while a switch flies.
     private(set) var isTransitioning = false
+    /// The last card clicked while a switch was still flying; it runs as soon as that one is done.
+    @ObservationIgnored private var queuedSwitch: (setID: UUID, displayID: StageDisplayID)?
     @ObservationIgnored private var edgeRevealedDisplayIDs: Set<StageDisplayID> = []
     /// A click on the wallpaper activates Finder; that activation is not a request for Finder's set.
     @ObservationIgnored private var lastDesktopClickAt: Date = .distantPast
@@ -123,6 +128,9 @@ final class StageManagerService {
         firstSeen = [:]
         lastFocusedWindowID = nil
         landingSetID = nil
+        queuedSwitch = nil
+        endCardDrag()
+        dragOverlay.hide()
     }
 
     private func restoreEveryWindow() {
@@ -316,29 +324,87 @@ final class StageManagerService {
 
     /// `broughtForwardPID` is the app that came forward on its own (Cmd-Tab, a link, a Dock click); nil from the strip.
     func activateSet(setID: UUID, on displayID: StageDisplayID, broughtForwardPID: pid_t? = nil) {
-        guard isRunning, !isPaused, !isTransitioning else { return }
+        guard isRunning, !isPaused else { return }
+        guard !isTransitioning else {
+            // The card still flying in is not drawn yet, so a click in its slot is a double-click, not a choice.
+            if broughtForwardPID == nil, setID != landingSetID { queuedSwitch = (setID, displayID) }
+            return
+        }
         guard var state = displayStates[displayID],
               let plan = StageManagerRules.switchToSet(setID: setID, state: &state) else { return }
         beginTransition(plan, state: state, from: stripSlot(of: setID, on: displayID), broughtForwardPID: broughtForwardPID)
     }
 
-    func addSetToCurrentStage(setID: UUID, on displayID: StageDisplayID) {
+    func addSetToCurrentStage(setID: UUID, on displayID: StageDisplayID, droppedAt point: CGPoint? = nil) {
         guard isRunning, !isPaused, !isTransitioning else { return }
         guard var state = displayStates[displayID],
               let plan = StageManagerRules.mergeIntoActiveStage(sourceSetID: setID, state: &state) else { return }
-        beginTransition(plan, state: state, from: stripSlot(of: setID, on: displayID))
+        var slot = stripSlot(of: setID, on: displayID)
+        slot?.droppedFrame = point.map(StageDragOverlay.slot(at:))
+        beginTransition(plan, state: state, from: slot)
+    }
+
+    /// The pointer carries the card's picture; the card or the stage windows it would join light up.
+    func dragCard(_ setID: UUID, on displayID: StageDisplayID, at stripPoint: CGPoint) {
+        guard isRunning, !isPaused, !isTransitioning,
+              let (display, point, drop) = cardDrop(of: setID, on: displayID, at: stripPoint) else { return endCardDrag() }
+        if draggedSetID != setID { draggedSetID = setID }
+        var target: UUID?
+        if case .card(let id) = drop { target = id }
+        highlightDrop(displayID: displayID, setID: target)
+        dragOverlay.show(
+            picture: recentSets(for: displayID).first { $0.id == setID }?.windowIDs.first.flatMap(thumbnails.cgImage(for:)),
+            at: point, joining: drop == .stage ? stageFrames(on: displayID) : [], style: config.stripStyle,
+            edge: displayConfig(for: display).stripEdge, on: display)
     }
 
     func dropCard(_ setID: UUID, on displayID: StageDisplayID, at stripPoint: CGPoint) {
-        guard let display = displayTracker.display(for: displayID),
-              let strip = stripControllers[displayID]?.restingFrame,
+        let drop = cardDrop(of: setID, on: displayID, at: stripPoint)
+        // A drop on the stage takes off from under the pointer, so the carried picture stays until the copy is up.
+        endCardDrag(keepsPicture: drop?.target == .stage)
+        guard isRunning, !isPaused, !isTransitioning, let drop else { return dragOverlay.hide() }
+        switch drop.target {
+        case .stage:
+            addSetToCurrentStage(setID: setID, on: displayID, droppedAt: drop.point)
+            if !isTransitioning { dragOverlay.hide() }
+        case .card(let targetID):
+            guard var state = displayStates[displayID],
+                  StageManagerRules.mergeCards(sourceSetID: setID, targetSetID: targetID, state: &state) else { return }
+            displayStates[displayID] = state
+            rememberGroups()
+            updateAllStripPanels()
+            scheduleReconcile(debounceMilliseconds: 150)
+        case nil:
+            break
+        }
+    }
+
+    private func cardDrop(of setID: UUID, on displayID: StageDisplayID, at stripPoint: CGPoint)
+        -> (display: StageConnectedDisplay, point: CGPoint, target: StageCardDrop?)? {
+        guard let display = displayTracker.display(for: displayID), let ctrl = stripControllers[displayID],
               !pausedByFullScreenDisplayIDs.contains(displayID),
-              recentSets(for: displayID).contains(where: { $0.id == setID }) else { return }
-        let edge = displayConfig(for: display).stripEdge
+              recentSets(for: displayID).contains(where: { $0.id == setID }) else { return nil }
+        let strip = ctrl.restingFrame
         let point = CGPoint(x: strip.minX + stripPoint.x, y: strip.maxY - stripPoint.y)
-        guard display.visibleFrame.contains(point),
-              edge == .left ? point.x >= strip.maxX : point.x < strip.minX else { return }
-        addSetToCurrentStage(setID: setID, on: displayID)
+        return (display, point, StageManagerRules.cardDrop(
+            of: setID, overCard: ctrl.card(at: point), at: point, strip: strip, visibleFrame: display.visibleFrame,
+            edge: displayConfig(for: display).stripEdge))
+    }
+
+    private func endCardDrag(keepsPicture: Bool = false) {
+        guard draggedSetID != nil else { return }
+        draggedSetID = nil
+        highlightDrop(displayID: nil, setID: nil)
+        if !keepsPicture { dragOverlay.hide() }
+    }
+
+    /// The windows on stage, in AppKit coordinates.
+    private func stageFrames(on displayID: StageDisplayID) -> [CGRect] {
+        guard let state = displayStates[displayID], !state.isDesktopRevealed, let active = state.activeSet else { return [] }
+        let primaryMaxY = StageDisplayTracker.primaryScreenMaxY
+        return latestWindows
+            .filter { active.contains(windowID: $0.windowID) && !parkingEngine.isParked($0.windowID) }
+            .map { StageDisplayTracker.axToAppKit($0.frame, primaryMaxY: primaryMaxY) }
     }
 
     func toggleDesktopReveal(on displayID: StageDisplayID) {
@@ -675,10 +741,11 @@ final class StageManagerService {
         let press = titleBarPress
         isDraggingWindow = false
         titleBarPress = nil
-        if dropHighlightedDisplayID != nil {
-            dropHighlightedSetID = nil
-            dropHighlightedDisplayID = nil
-            updateAllStripPanels()
+        highlightDrop(displayID: nil, setID: nil)
+        // SwiftUI ends no gesture whose card went away; a carried card taking off belongs to its flight.
+        if !isTransitioning {
+            endCardDrag()
+            dragOverlay.hide()
         }
         guard wasDragging, !isPaused, !isTransitioning else { return }
         guard let press, point != press.point else {
@@ -686,21 +753,24 @@ final class StageManagerService {
             return
         }
         let strip = stripDrop(at: point)
-        if strip?.setID == nil,
-           let display = displayTracker.display(containingAppKitPoint: point), display.visibleFrame.contains(point),
-           let state = displayStates[display.id], !pausedByFullScreenDisplayIDs.contains(display.id),
-           let target = StageManagerRules.windowServerID(windowNumber:
-               NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: Int(press.windowID))),
-           state.sets.contains(where: { $0.contains(windowID: target) }), !parkingEngine.isParked(target) {
+        if strip?.setID == nil, let target = stageWindow(at: point, below: press.windowID)?.windowID {
             pendingWindowDrop = StageWindowDrop(windowID: press.windowID, originalFrame: press.frame, targetID: target)
             scheduleReconcile(debounceMilliseconds: 0)
             return
         }
-        guard let drop = strip, let window = latestWindows.first(where: { $0.windowID == press.windowID }),
+        guard let drop = strip, let index = latestWindows.firstIndex(where: { $0.windowID == press.windowID }),
               var state = displayStates[drop.displayID] else {
             scheduleReconcile(debounceMilliseconds: 120)
             return
         }
+        // A window from another display joins this one, so its place to come back to is here too.
+        if latestWindows[index].displayID != drop.displayID,
+           let source = displayTracker.display(for: latestWindows[index].displayID),
+           let target = displayTracker.display(for: drop.displayID) {
+            let home = StageWindowLayout.moved(latestWindows[index].frame, from: source.axVisibleFrame, to: target.axVisibleFrame)
+            latestWindows[index] = latestWindows[index].moved(to: home, on: drop.displayID)
+        }
+        let window = latestWindows[index]
         let plan: StageTransitionPlan?
         if let target = drop.setID {
             plan = StageManagerRules.moveWindowToCard(windowID: press.windowID, targetSetID: target,
@@ -730,8 +800,11 @@ final class StageManagerService {
     /// The CGWindowList entry of the window a press at this point lands on, in any app.
     private static func pressedWindowInfo(at appKitPoint: CGPoint) -> [String: Any]? {
         let number = NSWindow.windowNumber(at: appKitPoint, belowWindowWithWindowNumber: 0)
-        guard let id = StageManagerRules.windowServerID(windowNumber: number) else { return nil }
-        return (CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]])?.first
+        return StageManagerRules.windowServerID(windowNumber: number).flatMap(windowInfo)
+    }
+
+    private static func windowInfo(_ id: CGWindowID) -> [String: Any]? {
+        (CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]])?.first
     }
 
     /// Like macOS, a title-bar double-click zooms a window beside the strip, not under it. A window the user
@@ -765,12 +838,38 @@ final class StageManagerService {
     }
 
     private func updateDragDropHighlight(at point: CGPoint) {
+        guard let press = titleBarPress else { return }
         let drop = stripDrop(at: point)
-        if dropHighlightedSetID != drop?.setID { dropHighlightedSetID = drop?.setID }
-        if dropHighlightedDisplayID != drop?.displayID {
-            dropHighlightedDisplayID = drop?.displayID
+        highlightDrop(displayID: drop?.displayID, setID: drop?.setID)
+        // The same checks the drop itself passes: a window already in the group, or a dragged tab, joins nothing.
+        guard drop?.setID == nil, let (display, target) = stageWindow(at: point, below: press.windowID),
+              let set = displayStates[display.id]?.sets.first(where: { $0.contains(windowID: target) }),
+              !set.contains(windowID: press.windowID), latestWindows.contains(where: { $0.windowID == press.windowID }),
+              let bounds = Self.windowInfo(press.windowID)?[kCGWindowBounds as String] as? NSDictionary,
+              let frame = CGRect(dictionaryRepresentation: bounds),
+              frame.origin != press.frame.origin, frame.size == press.frame.size else { return dragOverlay.hide() }
+        dragOverlay.show(picture: nil, at: point, joining: stageFrames(on: display.id), behind: press.windowID,
+                         style: config.stripStyle, edge: displayConfig(for: display).stripEdge, on: display)
+    }
+
+    private func highlightDrop(displayID: StageDisplayID?, setID: UUID?) {
+        if dropHighlightedSetID != setID { dropHighlightedSetID = setID }
+        if dropHighlightedDisplayID != displayID {
+            dropHighlightedDisplayID = displayID
             updateAllStripPanels()
         }
+    }
+
+    /// The managed window on stage right under the dragged one.
+    private func stageWindow(at point: CGPoint, below windowID: CGWindowID)
+        -> (display: StageConnectedDisplay, windowID: CGWindowID)? {
+        guard let display = displayTracker.display(containingAppKitPoint: point), display.visibleFrame.contains(point),
+              let state = displayStates[display.id], !pausedByFullScreenDisplayIDs.contains(display.id),
+              let target = StageManagerRules.windowServerID(windowNumber:
+                  NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: Int(windowID))),
+              state.sets.contains(where: { $0.contains(windowID: target) }), !parkingEngine.isParked(target)
+        else { return nil }
+        return (display, target)
     }
 
     private func handlePotentialDesktopClick(at appKitPoint: CGPoint) {
@@ -1059,6 +1158,11 @@ final class StageManagerService {
             rememberGroups()
             updateAllStripPanels()
             scheduleReconcile(debounceMilliseconds: 150)
+            dragOverlay.hide()
+            if let next = queuedSwitch {
+                queuedSwitch = nil
+                activateSet(setID: next.setID, on: next.displayID)
+            }
         }
         guard let display = displayTracker.display(for: plan.displayID) else {
             displayStates[plan.displayID] = state
@@ -1129,8 +1233,9 @@ final class StageManagerService {
             landingCopy = flyAnimator.animate(
                 image: image,
                 stageFrame: StageDisplayTracker.axToAppKit(landingFrame, primaryMaxY: primaryMaxY),
-                stripSlot: stripCtrl.cardAppKitFrame(at: slot.index, visibleCount: slot.count, edge: cfg.stripEdge),
-                isHovered: slot.isHovered, style: style, on: display, edge: cfg.stripEdge,
+                stripSlot: slot.droppedFrame
+                    ?? stripCtrl.cardAppKitFrame(at: slot.index, visibleCount: slot.count, edge: cfg.stripEdge),
+                isHovered: slot.isHovered || slot.droppedFrame != nil, style: style, on: display, edge: cfg.stripEdge,
                 isEnteringStrip: false, appIcon: plan.incomingSet.map { StageAppIconCache.icon(for: $0.primaryBundleID) },
                 holdsAtEnd: true
             )
@@ -1167,6 +1272,7 @@ final class StageManagerService {
             landingSetID = nil
         }
         stripCtrl.drawNow()
+        dragOverlay.hide()
         CATransaction.flush()
 
         // Only the parked window's live geometry is required before reveal. A slow screenshot must never hold it up.
@@ -1208,6 +1314,8 @@ final class StageManagerService {
             }
         }
 
+        // Leaving windows go away under the flight. A slow one of another app must not hold up the window coming in.
+        var parking: Task<Void, Never>?
         let windowsToPark = parkIDs.compactMap { byID[$0] }
         if !windowsToPark.isEmpty {
             let methods = StageManagerRules.parkingMethods(
@@ -1219,7 +1327,9 @@ final class StageManagerService {
                 stripEdge: cfg.stripEdge,
                 fallback: config.multiMonitorFallback
             )
-            await parkingEngine.park(windows: windowsToPark, methods: methods, displayID: display.id)
+            parking = Task.immediate { await parkingEngine.park(windows: windowsToPark, methods: methods, displayID: display.id) }
+            let shownPIDs = Set(plan.showWindowIDs.compactMap { byID[$0]?.pid })
+            if windowsToPark.contains(where: { shownPIDs.contains($0.pid) }) { await parking?.value }
         }
 
         await preparation.value
@@ -1236,13 +1346,10 @@ final class StageManagerService {
                 guard let landingCopy else { return }
                 // AXRaise can still be waiting after the real window appears.
                 release = Task.immediate {
-                    let drawn = await Self.waitUntilDrawn(leadID, activeApp: leadPID)
-                    let releaseAt = StageLanding.handoff(flightEnd: flightEnd) {
-                        self.flyAnimator.dropShadow(landingCopy)
-                        CATransaction.flush()
-                    }
-                    meter.mark(drawn ? "shadow handed off" : "shadow timeout")
-                    try? await Task.sleep(until: releaseAt, clock: .continuous)
+                    let handedOff = await self.handOffShadow(of: landingCopy, to: leadID, pid: leadPID)
+                    meter.mark(handedOff ? "shadow handed off" : "shadow timeout")
+                    // The picture needs two more frames to settle.
+                    try? await Task.sleep(until: max(flightEnd, .now + .milliseconds(34)), clock: .continuous)
                     self.flyAnimator.release(landingCopy, on: display.id)
                     Self.logSwitch("incoming copy released at \(elapsed()) ms")
                 }
@@ -1254,6 +1361,7 @@ final class StageManagerService {
         } else {
             flyAnimator.release(landingCopy, on: display.id)
         }
+        await parking?.value
         // A Cmd-Tab switch returns before the outgoing copy lands; the meter still covers the whole flight.
         Task {
             try? await Task.sleep(until: flightEnd, clock: .continuous)
@@ -1299,33 +1407,36 @@ final class StageManagerService {
         Task { await StageGroupStore.save(updated) }
     }
 
-    /// Return as soon as the active shadow is visible. Only the picture waits for drawing to settle.
-    /// True once the window is on screen and its app frontmost; false when the limit ran out first.
-    @discardableResult
-    private static func waitUntilDrawn(_ windowID: CGWindowID, activeApp pid: pid_t?) async -> Bool {
-        let start = ContinuousClock.now
-        let deadline = start + StageStripLook.landingWaitLimit
+    /// Lowers the copy's shadow step by step as the real window's own shadow comes up under it.
+    /// False when the limit ran out before the window's app was active.
+    private func handOffShadow(of copy: CALayer, to windowID: CGWindowID, pid: pid_t?) async -> Bool {
+        let deadline = ContinuousClock.now + StageStripLook.landingWaitLimit
         let events = StageWindowServerEvents.shared
-        var drawn = false
-        var viaEvent = false
-        while !drawn && ContinuousClock.now < deadline {
-            let isActive = pid == nil || NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
-            drawn = isActive ? await isOnScreen(windowID) : false
-            guard !drawn else { break }
-            if events.isOn {
-                // The app's activation can land after the window's order event, so a short tick checks again.
-                let remaining = ContinuousClock.now.duration(to: deadline)
-                viaEvent = await events.waitForOrderIn(windowID, timeout: min(remaining, eventWaitTick))
+        var shadow = StageLandingShadow.flying
+        while ContinuousClock.now < deadline {
+            let isShown = await Self.isOnScreen(windowID)
+            var isActive = isShown
+            if isShown, let pid {
+                isActive = await StageAXBridge.isActive(pid: pid, windowID: windowID, timeout: deadline - .now)
+                    ?? (NSWorkspace.shared.frontmostApplication?.processIdentifier == pid)
+            }
+            let next = shadow.next(isShown: isShown, isActive: isActive)
+            if next != shadow {
+                flyAnimator.dropShadow(copy, to: next.strength / shadow.strength, over: StageStripLook.shadowHandoff)
+                CATransaction.flush()
+                shadow = next
+            }
+            if shadow == .handedOff { return true }
+            if !isShown, events.isOn {
+                // The window can show between two events, so a short tick checks again.
+                _ = await events.waitForOrderIn(windowID, timeout: Self.eventWaitTick)
             } else {
-                try? await Task.sleep(for: eventWaitTick)
+                try? await Task.sleep(for: Self.eventWaitTick)
             }
         }
-        if drawn && events.isOn {
-            let ms = Int(start.duration(to: .now) / .milliseconds(1))
-            LogManager.shared.debug("SkyLight waitUntilDrawn via \(viaEvent ? "event" : "check") at \(ms) ms",
-                                    source: "Window Control")
-        }
-        return drawn
+        // The app is still not active: what is left of the shadow goes with the picture instead of in one frame.
+        flyAnimator.dropShadow(copy, over: StageStripLook.landingFade)
+        return false
     }
 
     private static let eventWaitTick = Duration.milliseconds(8)
