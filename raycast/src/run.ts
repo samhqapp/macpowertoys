@@ -14,8 +14,6 @@ export function runAction(actionID: string) {
   };
 }
 
-// The separate apps (docs/SEPARATE_APPS.md) have no command here: Raycast lists them as apps, so each would appear twice.
-
 // Pro builds embed the Pro helper app; the free build has no Pro tools, so the link would do nothing.
 async function hasPro() {
   const apps = await getApplications();
