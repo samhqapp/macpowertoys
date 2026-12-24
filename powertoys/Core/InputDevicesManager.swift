@@ -69,6 +69,8 @@ nonisolated struct InputDevicesSettings: Codable, Equatable, Sendable {
     var eventOverride = InputEventOverride.automatic
     var mouse = InputScrollProfile(smooth: true)
     var trackpad = InputScrollProfile()
+    /// Mice with scrolling of their own, by `InputDeviceDescriptor.mouseKey`. Optional, so older saved settings still load.
+    var mice: [String: InputScrollProfile]?
 
     static func decoded(from data: Data?) -> InputDevicesSettings {
         guard let data, let decoded = try? JSONDecoder().decode(Self.self, from: data) else {
@@ -80,9 +82,9 @@ nonisolated struct InputDevicesSettings: Codable, Equatable, Sendable {
     var encoded: Data? { try? JSONEncoder().encode(self) }
 
     var tracksScrolling: Bool {
-        scrollControlEnabled && [InputDeviceDescriptor.Kind.mouse, .trackpad].contains {
+        scrollControlEnabled && ([InputDeviceDescriptor.Kind.mouse, .trackpad].contains {
             InputScrollPolicy.profile(for: $0, settings: self).enabled
-        }
+        } || mice?.values.contains(where: \.enabled) == true)
     }
 }
 
@@ -210,10 +212,12 @@ nonisolated enum InputScrollPolicy {
         isContinuous: Bool,
         isPhased: Bool = true,
         shiftHeld: Bool = false,
+        device: String? = nil,
         settings: InputDevicesSettings
     ) -> InputScrollResult? {
         // Trackpads always send a scroll or momentum phase; phase-less continuous events come from smooth wheels.
-        let profile = profile(for: isContinuous && isPhased ? .trackpad : .mouse, settings: settings)
+        let profile = device.flatMap { settings.mice?[$0] }
+            ?? profile(for: isContinuous && isPhased ? .trackpad : .mouse, settings: settings)
         // Native stepped sliders can save one ULP beyond their endpoints.
         guard vertical != 0 || horizontal != 0,
               settings.scrollControlEnabled, profile.enabled, profile.speed.isFinite,
@@ -294,6 +298,12 @@ nonisolated struct InputDeviceDescriptor: Identifiable, Equatable, Sendable {
 
     nonisolated static func firmwareVersion(_ value: Int) -> String {
         String(format: "%X.%02X", value >> 8, value & 0xFF)
+    }
+
+    /// One name for the same mouse after a restart or a new connection: its serial number, else its port. Nil without either.
+    nonisolated static func mouseKey(vendor: Int, product: Int, serial: String?, location: Int) -> String? {
+        if let serial, !serial.isEmpty, serial != "0" { return "\(vendor)-\(product)-\(serial)" }
+        return location == 0 ? nil : "\(vendor)-\(product)-port\(location)"
     }
 
     nonisolated static let knownVendors: [Int: String] = [
@@ -702,6 +712,9 @@ nonisolated final class ScrollEventTap: NSObject, @unchecked Sendable {
     private var displayLinks: [(CGRect, CADisplayLink)] = []
     private weak var activeLink: CADisplayLink?
     private var syntheticFlags: CGEventFlags = []
+    private var senders: [Int64: String?] = [:]
+    /// The registry ID of the device that sent the event. The SDK has no name for this field.
+    private static let senderField = CGEventField(rawValue: 87)
 
     static let callback: CGEventTapCallBack = { _, type, event, userInfo in
         guard let userInfo else { return Unmanaged.passUnretained(event) }
@@ -742,6 +755,26 @@ nonisolated final class ScrollEventTap: NSObject, @unchecked Sendable {
         if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
     }
 
+    /// The mouse that sent the event. Each connection is looked up once; nil falls back to the shared profile.
+    private func mouse(behind event: CGEvent) -> String? {
+        guard let field = Self.senderField else { return nil }
+        let sender = event.getIntegerValueField(field)
+        guard sender > 0 else { return nil }
+        if let known = senders[sender] { return known }
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IORegistryEntryIDMatching(UInt64(sender)))
+        guard service != 0 else { return nil }
+        defer { IOObjectRelease(service) }
+        func property(_ key: String) -> Any? {
+            IORegistryEntrySearchCFProperty(service, kIOServicePlane, key as CFString, kCFAllocatorDefault,
+                                            IOOptionBits(kIORegistryIterateRecursively | kIORegistryIterateParents))
+        }
+        let key = InputDeviceDescriptor.mouseKey(vendor: property(kIOHIDVendorIDKey) as? Int ?? 0, product: property(kIOHIDProductIDKey) as? Int ?? 0,
+                                                 serial: property(kIOHIDSerialNumberKey) as? String, location: property(kIOHIDLocationIDKey) as? Int ?? 0)
+        if senders.count >= 32 { senders.removeAll() }
+        senders[sender] = .some(key)
+        return key
+    }
+
     private func processScroll(_ event: CGEvent, state: Snapshot) {
         let continuous = event.getIntegerValueField(.scrollWheelEventIsContinuous) != 0
         let phased = event.getIntegerValueField(.scrollWheelEventScrollPhase) != 0
@@ -758,6 +791,7 @@ nonisolated final class ScrollEventTap: NSObject, @unchecked Sendable {
             isContinuous: continuous,
             isPhased: phased,
             shiftHeld: event.flags.contains(.maskShift),
+            device: state.settings.mice?.isEmpty == false ? mouse(behind: event) : nil,
             settings: state.settings
         ) else { return }
 
