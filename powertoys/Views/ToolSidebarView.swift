@@ -69,7 +69,7 @@ struct ToolSidebarView: View {
 
     /// Scrolls only as far as needed, so a tool opened by a link, the search or Back is visible. A clicked row already is.
     private func reveal(_ id: String, in rows: ScrollViewProxy) {
-        let ids = groups.flatMap { $0.tools.map(\.id) }
+        let ids = ["all-tools"] + groups.flatMap { $0.tools.map(\.id) }
         guard let index = ids.firstIndex(of: id) else { return }
         // The neighbors first: the list fades out at its edges.
         if index > 0 { rows.scrollTo(ids[index - 1]) }
@@ -88,6 +88,7 @@ struct ToolSidebarView: View {
                 SamLinearNavRow("All tools", glyph: Image(SidebarGlyph.allTools), selected: selectedTool == "all-tools") {
                     selectedTool = "all-tools"
                 }
+                .id("all-tools")
                 .accessibilityIdentifier("main.sidebar.all-tools")
             }
             if ProPackage.hasProPage {
