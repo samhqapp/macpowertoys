@@ -267,7 +267,7 @@ struct MainPanelScrollBody<Content: View>: View {
             content.frame(width: width)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .samScrollIndicators(axes: .vertical)
+        .samScrollIndicators(axes: .vertical, gutter: TrayPopoverLayout.style.bodyInset)
         .layoutValue(key: MainPanelScrollingBody.self, value: true)
     }
 }
