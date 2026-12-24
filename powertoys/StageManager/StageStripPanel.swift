@@ -297,6 +297,7 @@ private struct StageStripView: View {
                     isHovered: (isDropTarget ? service.dropHighlightedSetID : hoveredSetID) == set.id
                         && service.landingSetID != set.id,
                     isLanding: service.landingSetID == set.id,
+                    isDragged: service.draggedSetID == set.id,
                     style: service.config.stripStyle,
                     onActivate: {
                         if NSEvent.modifierFlags.contains(.shift) {
@@ -315,9 +316,9 @@ private struct StageStripView: View {
                     return frame.intersection(clip.offsetBy(dx: frame.minX, dy: frame.minY))
                 } action: { onCardFrame(set.id, $0) }
                 .onDisappear { onCardFrame(set.id, nil) }
-                .simultaneousGesture(DragGesture(coordinateSpace: .named(StageStripLook.cameraSpace)).onEnded { drag in
-                    service.dropCard(set.id, on: displayID, at: drag.location)
-                })
+                .simultaneousGesture(DragGesture(coordinateSpace: .named(StageStripLook.cameraSpace))
+                    .onChanged { service.dragCard(set.id, on: displayID, at: $0.location) }
+                    .onEnded { service.dropCard(set.id, on: displayID, at: $0.location) })
                 .onHover { isOver in
                     guard !isDropTarget else { return }
                     hoveredSetID = isOver ? set.id : (hoveredSetID == set.id ? nil : hoveredSetID)
@@ -339,6 +340,8 @@ private struct StageStripCard: View {
     let isHovered: Bool
     /// Its window is still flying in; the card shows the moment it lands.
     let isLanding: Bool
+    /// The pointer carries its picture; the slot stays, faint, until the drop.
+    let isDragged: Bool
     let style: StageStripStyle
     let onActivate: () -> Void
     let onAddToStage: () -> Void
@@ -374,7 +377,7 @@ private struct StageStripCard: View {
         }
         .frame(width: cardSize.width, height: cardSize.height)
         .scaleEffect(isHovered ? style.hoverScale : 1, anchor: edge == .left ? .leading : .trailing)
-        .opacity(isLanding ? 0 : 1)
+        .opacity(isLanding ? 0 : isDragged ? StageStripLook.draggedCardOpacity : 1)
         .transaction(value: isLanding) { $0.animation = nil }
         // Use the turned width so an overflowing window never widens the panel.
         .frame(width: hitWidth, alignment: edge == .left ? .leading : .trailing)

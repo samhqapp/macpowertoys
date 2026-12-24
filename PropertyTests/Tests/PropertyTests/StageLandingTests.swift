@@ -2,14 +2,13 @@ import XCTest
 @testable import MPTLogic
 
 final class StageLandingTests: XCTestCase {
-    func testOnlyThePictureWaitsForTheLanding() {
-        let end = ContinuousClock.now
-        for offset in [-90, -5, 20] {
-            let drawn = end + .milliseconds(offset)
-            var hasShadow = true
-            let release = StageLanding.handoff(flightEnd: end, drawnAt: drawn) { hasShadow = false }
-            XCTAssertFalse(hasShadow, "Waiting here stacks both shadows")
-            XCTAssertEqual(release, end + .milliseconds(max(0, offset + 34)))
+    func testTheCopysShadowOnlyStepsDownAndOnlyUnderAShownWindow() {
+        for shadow in [StageLandingShadow.flying, .overInactive, .handedOff] {
+            for isActive in [false, true] {
+                XCTAssertEqual(shadow.next(isShown: false, isActive: isActive), shadow, "Nothing is drawn under the copy yet")
+                XCTAssertLessThanOrEqual(shadow.next(isShown: true, isActive: isActive).strength, shadow.strength, "The shadow would flicker")
+            }
+            XCTAssertEqual(shadow.next(isShown: true, isActive: true).strength, 0, "Two full shadows would stack")
         }
     }
 }

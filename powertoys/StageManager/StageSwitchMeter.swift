@@ -2,12 +2,24 @@ import CoreFoundation
 import Foundation
 import os
 
-/// The real shadow takes over immediately. Only the picture needs two more frames to settle.
-nonisolated enum StageLanding {
-    static func handoff(flightEnd: ContinuousClock.Instant, drawnAt: ContinuousClock.Instant = .now,
-                        dropShadow: () -> Void) -> ContinuousClock.Instant {
-        dropShadow()
-        return max(flightEnd, drawnAt + .milliseconds(34))
+/// How much of its own shadow the landing copy casts. The real window comes back in two steps, each with its own shadow:
+/// first shown but inactive (26% dark 6 pt below the edge), then active (52%), once its app has handled the activation.
+/// The two shadows together must stay at the active one's 52% all the way. It only ever steps down.
+nonisolated enum StageLandingShadow: Equatable, Sendable {
+    case flying, overInactive, handedOff
+
+    var strength: Float {
+        switch self {
+        case .flying: 1
+        // 1 - (1 - 0.52) / (1 - 0.26) = 0.35 of darkness is left to add, out of the copy's 0.52.
+        case .overInactive: 0.68
+        case .handedOff: 0
+        }
+    }
+
+    func next(isShown: Bool, isActive: Bool) -> Self {
+        guard self != .handedOff, isShown else { return self }
+        return isActive ? .handedOff : .overInactive
     }
 }
 
