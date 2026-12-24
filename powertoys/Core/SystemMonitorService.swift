@@ -300,6 +300,8 @@ nonisolated private final class SystemMonitorSampler: @unchecked Sendable {
     private var previousCPU: (timestamp: Date, aggregate: CPUCounters, cores: [CPUCounters])?
     private var previousNetwork: (timestamp: UInt64, received: UInt64, sent: UInt64)?
     private var previousDisk: (timestamp: UInt64, read: UInt64, write: UInt64)?
+    /// macOS counts its caches for each free-space reading (about 0.1 s of work), so one reading serves 10 seconds.
+    private var diskSpace: (timestamp: UInt64, usage: (used: Int64, total: Int64)?)?
     private var lastSample: UInt64?
     private let gpuReader = SystemMonitorGPUReader()
     /// A gap this short holds only a few 10 ms CPU ticks, so CPU reads anywhere from 0% to 100% and network spikes.
@@ -310,6 +312,7 @@ nonisolated private final class SystemMonitorSampler: @unchecked Sendable {
         previousCPU = nil
         previousNetwork = nil
         previousDisk = nil
+        diskSpace = nil
         lastSample = nil
     }
 
@@ -372,7 +375,10 @@ nonisolated private final class SystemMonitorSampler: @unchecked Sendable {
         if needsMemory && memory == nil { unavailableMetrics.insert(.memory) }
         let gpu = needsGPU ? gpuReader.usage() : nil
         if needsGPU && gpu == nil { unavailableMetrics.insert(.gpu) }
-        let disk = needsDisk ? Self.diskUsage() : nil
+        if needsDisk, diskSpace.map({ SystemMonitorDelta.elapsedSeconds(previous: $0.timestamp, current: uptime) >= 10 }) ?? true {
+            diskSpace = (uptime, Self.diskUsage())
+        }
+        let disk = needsDisk ? diskSpace?.usage : nil
         var diskDetails: SystemMonitorDiskDetails?
         if needsDisk, let counters = Self.diskCounters() {
             let elapsed = previousDisk.map { SystemMonitorDelta.elapsedSeconds(previous: $0.timestamp, current: uptime) }
