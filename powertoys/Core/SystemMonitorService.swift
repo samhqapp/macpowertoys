@@ -1,4 +1,3 @@
-#if MPT_EXTRAS
 import AppKit
 import Darwin
 import Foundation
@@ -70,6 +69,10 @@ nonisolated struct SystemMonitorBatteryDetails: Sendable {
 }
 
 nonisolated enum SystemMonitorBatteryProperties {
+    /// Every key that `details(from:)` reads.
+    static let keys = ["BatteryData", "NominalChargeCapacity", "DesignCapacity", "BatteryHealth", "Health", "CycleCount",
+                       "CurrentCapacity", "MaxCapacity", "Voltage", "AppleRawBatteryVoltage", "Amperage", "InstantAmperage"]
+
     static func details(from properties: [String: Any]) -> SystemMonitorBatteryDetails {
         let batteryData = properties["BatteryData"] as? [String: Any] ?? [:]
         let nominalCapacity = integer("NominalChargeCapacity", in: properties, fallback: batteryData)
@@ -301,6 +304,8 @@ nonisolated private final class SystemMonitorSampler: @unchecked Sendable {
     private var previousCPU: (timestamp: Date, aggregate: CPUCounters, cores: [CPUCounters])?
     private var previousNetwork: (timestamp: UInt64, received: UInt64, sent: UInt64)?
     private var previousDisk: (timestamp: UInt64, read: UInt64, write: UInt64)?
+    /// macOS counts its caches for each free-space reading (about 0.1 s of work), so one reading serves 10 seconds.
+    private var diskSpace: (timestamp: UInt64, usage: (used: Int64, total: Int64)?)?
     private var lastSample: UInt64?
     private let gpuReader = SystemMonitorGPUReader()
     /// A gap this short holds only a few 10 ms CPU ticks, so CPU reads anywhere from 0% to 100% and network spikes.
@@ -311,6 +316,7 @@ nonisolated private final class SystemMonitorSampler: @unchecked Sendable {
         previousCPU = nil
         previousNetwork = nil
         previousDisk = nil
+        diskSpace = nil
         lastSample = nil
     }
 
@@ -373,7 +379,10 @@ nonisolated private final class SystemMonitorSampler: @unchecked Sendable {
         if needsMemory && memory == nil { unavailableMetrics.insert(.memory) }
         let gpu = needsGPU ? gpuReader.usage() : nil
         if needsGPU && gpu == nil { unavailableMetrics.insert(.gpu) }
-        let disk = needsDisk ? Self.diskUsage() : nil
+        if needsDisk, diskSpace.map({ SystemMonitorDelta.elapsedSeconds(previous: $0.timestamp, current: uptime) >= 10 }) ?? true {
+            diskSpace = (uptime, Self.diskUsage())
+        }
+        let disk = needsDisk ? diskSpace?.usage : nil
         var diskDetails: SystemMonitorDiskDetails?
         if needsDisk, let counters = Self.diskCounters() {
             let elapsed = previousDisk.map { SystemMonitorDelta.elapsedSeconds(previous: $0.timestamp, current: uptime) }
@@ -636,14 +645,11 @@ nonisolated private final class SystemMonitorSampler: @unchecked Sendable {
         )
         guard service != 0 else { return nil }
         defer { IOObjectRelease(service) }
-        var rawProperties: Unmanaged<CFMutableDictionary>?
-        guard IORegistryEntryCreateCFProperties(
-            service,
-            &rawProperties,
-            kCFAllocatorDefault,
-            0
-        ) == KERN_SUCCESS,
-        let properties = rawProperties?.takeRetainedValue() as? [String: Any] else { return nil }
+        // This runs on every sample, and the whole battery report takes about 5 times as long as these values.
+        var properties = [String: Any]()
+        for key in SystemMonitorBatteryProperties.keys {
+            properties[key] = IORegistryEntryCreateCFProperty(service, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()
+        }
         return SystemMonitorBatteryProperties.details(from: properties)
     }
 
@@ -778,4 +784,3 @@ final class SystemMonitorService {
         timer = nil
     }
 }
-#endif

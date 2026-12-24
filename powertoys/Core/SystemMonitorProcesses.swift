@@ -1,4 +1,3 @@
-#if MPT_EXTRAS
 import Darwin
 import Foundation
 
@@ -150,7 +149,10 @@ actor SystemMonitorProcessSampler {
         return processes
     }
 
+    /// Processes of macOS itself hide their numbers from other programs, except from `ps`. MacPowerToys runs no command
+    /// for that, so those rows have no numbers there and sort last.
     private static func publicProcessInfo() async -> [Int32: PublicProcessInfo] {
+        #if MPT_EXTRAS
         guard let result = try? await SSHProcessRunner.run(
             executableURL: URL(fileURLWithPath: "/bin/ps"),
             arguments: ["-A", "-o", "pid=,ppid=,uid=,rss=,vsz=,%cpu=,comm="],
@@ -158,6 +160,9 @@ actor SystemMonitorProcessSampler {
             timeout: 5
         ), result.status == 0 else { return [:] }
         return parsePublicProcessInfo(result.standardOutput)
+        #else
+        return [:]
+        #endif
     }
 
     nonisolated static func parsePublicProcessInfo(_ text: String) -> [Int32: PublicProcessInfo] {
@@ -179,4 +184,3 @@ actor SystemMonitorProcessSampler {
         return result
     }
 }
-#endif

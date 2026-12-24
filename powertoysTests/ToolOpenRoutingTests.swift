@@ -32,6 +32,55 @@ final class ToolOpenRoutingTests: XCTestCase {
         XCTAssertEqual(received, raw)
     }
 
+    /// Owner, 2026-12-24: with MacPowerToys on the Mac, a separate app never shows a window of its own.
+    func testEveryWayToOpenASeparateAppGoesToMacPowerToys() throws {
+        let id = "fixture-separate"
+        let settings = SettingsManager.shared
+        let wasEnabled = settings.isToolEnabled(id)
+        defer { settings.setToolEnabled(wasEnabled, for: id) }
+        settings.setToolEnabled(true, for: id)
+        var opens = 0, sent: [String?] = [], fallback: (() -> Void)?
+        let router = ToolActionRouter(applets: [AppletHooks(id: id, openWindow: { _ in opens += 1 })]) { section, _, otherwise in
+            sent.append(section)
+            fallback = otherwise
+            return true
+        }
+        let link = try XCTUnwrap(URL(string: "macpowertoys://open/\(id)")), settingsLink = try XCTUnwrap(URL(string: "macpowertoys://open/\(id)/settings"))
+        let ways: [(String, () -> Void)] = [
+            ("Dock icon and launch", { router.open(toolID: "main") }),
+            ("Dock icon of an app without settings", { router.open(toolID: id) }),
+            ("Settings", { router.open(toolID: id, page: "settings") }),
+            ("a page", { router.openMainPage(toolID: id) }),
+            ("a link", { XCTAssertTrue(router.execute(url: link)) }),
+            ("a Settings link", { XCTAssertTrue(router.execute(url: settingsLink)) }),
+        ]
+        for (index, way) in ways.enumerated() {
+            way.1()
+            XCTAssertEqual(sent.count, index + 1, way.0)
+        }
+        XCTAssertEqual(opens, 0, "The app's own window stayed closed")
+        router.open(toolID: "main", page: "settings-about")
+        XCTAssertEqual(sent.last, "app", "The app's own Settings are the App part of its page")
+
+        // A row that names the working window opens it here.
+        router.open(toolID: id, page: SeparateAppPage.windowPage)
+        XCTAssertEqual(opens, 1)
+        XCTAssertEqual(sent.count, ways.count + 1)
+        // MacPowerToys could not open: the app shows its own window, once.
+        router.open(toolID: id)
+        try XCTUnwrap(fallback)()
+        XCTAssertEqual(opens, 2)
+        XCTAssertEqual(sent.count, ways.count + 2)
+    }
+
+    /// The arrow of every panel shows a window, so the test above covers it. Portman's own panel is not a window.
+    func testOnlyWindowsMoveToMacPowerToys() {
+        for tab in IndividualMenuBarTool.allCases.map(\.id) + ["portman", FanPageView.pageID] {
+            XCTAssertTrue(ToolActionRouter.isWindow(ToolActionRouter.panelOpenTarget(for: tab, isEnabled: enabled)), tab)
+        }
+        XCTAssertFalse(ToolActionRouter.isWindow(.portmanPanel))
+    }
+
     /// A double-click on a tool's row shows its popup when it has one, else its window. A tool that is off shows nothing.
     func testRowDoubleClickOpensThePopupOrTheWindow() {
         let settings = SettingsManager.shared
@@ -99,6 +148,25 @@ final class ToolOpenRoutingTests: XCTestCase {
     func testToolWindowSettingsOpenTheMainWindowPage() {
         XCTAssertEqual(ToolActionRouter.mainPageSettingsToolIDs.intersection(ToolActionRouter.windowIDs),
                        ToolActionRouter.windowIDs.subtracting(["main", "mac-tweaks"]))
+    }
+
+    /// Share and Sound Control have no window: Settings and every page link change the main window's sidebar.
+    func testSettingsOfAToolWithoutAWindowSelectItsSidebarPage() {
+        for (id, settingsPage, other) in [("share-control", "settings", "log"), ("sound-control", "general", "equalizer"),
+                                          ("media-control", "automatic", "tools")] {
+            let key = ToolPages.storageKey(for: id), saved = UserDefaults.standard.string(forKey: key)
+            defer { UserDefaults.standard.set(saved, forKey: key) }
+            XCTAssertTrue(ToolPages.select(other, for: id))
+            XCTAssertEqual(UserDefaults.standard.string(forKey: key), other)
+            XCTAssertFalse(ToolPages.select("missing", for: id))
+            ToolPages.openSettings(for: id)
+            XCTAssertEqual(UserDefaults.standard.string(forKey: key), settingsPage)
+            XCTAssertEqual(ToolActionRouter.openTarget(for: id, applets: [AppletHooks(id: id)], isEnabled: enabled),
+                           .mainPage("tool/\(id)"))
+        }
+        for id in ["share-control", "sound-control"] {
+            if let applet = AppletHooks.find(id) { XCTAssertNil(applet.openWindow, "\(id) must use the main window") }
+        }
     }
 
     func testDisabledToolsOpenNothingButMainStillOpens() {

@@ -180,9 +180,10 @@ nonisolated enum StageGroupMemory {
 }
 
 nonisolated extension StageWindowInfo {
-    func moved(to newFrame: CGRect) -> StageWindowInfo {
+    func moved(to newFrame: CGRect, on newDisplayID: StageDisplayID? = nil) -> StageWindowInfo {
         StageWindowInfo(windowID: windowID, pid: pid, bundleID: bundleID, appName: appName, title: title, frame: newFrame,
-                        displayID: displayID, isMinimized: isMinimized, isStandard: isStandard, isFullScreen: isFullScreen)
+                        displayID: newDisplayID ?? displayID, isMinimized: isMinimized, isStandard: isStandard,
+                        isFullScreen: isFullScreen)
     }
 }
 

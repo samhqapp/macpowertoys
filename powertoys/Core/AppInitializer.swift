@@ -94,12 +94,20 @@ final class AppInitializer {
             applet.startTracking?()
         }
 
+        SeparateApps.shared.start()
+        #if MPT_EXTRAS
+        SeparateAppSettings.shared.start()
+        #endif
+
         state = .ready
         routesReady()
         LogManager.shared.info("Built-in routes and status items ready in \(started.duration(to: .now))", source: "AppInitializer")
 
         restorationTask = Task { await restoreServices() }
         await openStorage()
+        guard ToolActionRouter.homeID == "main" else { return }
+        try? await Task.sleep(for: .seconds(2))
+        if !isShuttingDown { ToolActionRouter.shared.prepareMainWindow() }
     }
 
     private func restoreServices() async {
@@ -109,7 +117,7 @@ final class AppInitializer {
         if FanPageView.isAvailable {
             await FanHelperService.retireLegacyRegistrations()
             guard !Task.isCancelled else { return }
-            Task { await FanControlService.shared.restoreSavedPreset() }
+            if ProPackage.allows(FanPageView.pageID) { Task { await FanControlService.shared.restoreSavedPreset() } }
             FanMonitor.shared.start()
         }
         #endif

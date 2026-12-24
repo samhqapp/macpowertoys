@@ -4,7 +4,15 @@ import SwiftUI
 import SamUI
 
 struct ShortcutRecorderField: View {
-    let action: GlobalShortcutAction
+    /// The keys of a separate app, which registers them itself.
+    struct Separate {
+        let title: String
+        let shortcut: GlobalShortcut
+        let record: (GlobalShortcut) -> Void
+    }
+
+    var action: GlobalShortcutAction?
+    var separate: Separate?
     var width: CGFloat = SamMetrics.controlColumn
     @State private var shortcuts = GlobalShortcutManager.shared
     @State private var isRecording = false
@@ -13,21 +21,22 @@ struct ShortcutRecorderField: View {
     @Environment(\.samLinearControlLook) private var look
 
     private var registrationError: String? {
-        if case .failed(let message) = shortcuts.registrationStatus[action] { return message }
+        if let action, case .failed(let message) = shortcuts.registrationStatus[action] { return message }
         return nil
     }
+    private var shown: String { (separate?.shortcut ?? action.map { shortcuts.shortcut(for: $0) } ?? .unset).display }
 
     var body: some View {
         recorderButton
         .samNeutralControls()
         .environment(\.samControlState, isRecording ? .focus : .rest)
         .help(registrationError ?? (isRecording ? "Press the new keys, or Escape to cancel" : "Click, then press the new shortcut"))
-        .accessibilityLabel("\(registrationError == nil ? "Record" : "Change") \(action.title) shortcut")
-        .accessibilityValue(shortcuts.shortcut(for: action).display)
+        .accessibilityLabel("\(registrationError == nil ? "Record" : "Change") \(separate?.title ?? action?.title ?? "") shortcut")
+        .accessibilityValue(shown)
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { notification in
             if (notification.object as? NSWindow)?.windowNumber == recordingWindowNumber { stopRecording() }
         }
-        .onChange(of: shortcuts.isEnabled(action)) { _, enabled in
+        .onChange(of: action.map { shortcuts.isEnabled($0) } ?? true) { _, enabled in
             if !enabled { stopRecording() }
         }
         .onDisappear { stopRecording() }
@@ -54,7 +63,7 @@ struct ShortcutRecorderField: View {
             if isRecording { Text("Type shortcut…") }
             else if registrationError != nil {
                 Label("Change Shortcut", systemImage: "exclamationmark.triangle")
-            } else { Text(shortcuts.shortcut(for: action).display) }
+            } else { Text(shown) }
         }
         .lineLimit(1)
     }
@@ -84,7 +93,8 @@ struct ShortcutRecorderField: View {
             return true
         }
         guard let shortcut = Self.shortcut(from: event) else { return true }
-        shortcuts.setShortcut(shortcut, for: action)
+        if let action { shortcuts.setShortcut(shortcut, for: action) }
+        separate?.record(shortcut)
         stopRecording()
         return true
     }

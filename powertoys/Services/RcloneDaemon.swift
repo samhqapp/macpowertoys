@@ -40,13 +40,6 @@ final class RcloneDaemon {
     private var client: RcloneRCClient?
     private var generation = UUID()
 
-    private nonisolated static let candidatePaths = [
-        "/opt/homebrew/bin/rclone",
-        "/usr/local/bin/rclone",
-        "/usr/bin/rclone",
-        "/opt/local/bin/rclone"
-    ]
-
     var isRunning: Bool {
         if case .running = state, process?.isRunning == true { return true }
         return false
@@ -55,39 +48,7 @@ final class RcloneDaemon {
     // MARK: Binary resolution
 
     nonisolated static func resolveBinaryPath(preferred: String) -> String? {
-        let fm = FileManager.default
-        let trimmed = preferred.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty, fm.isExecutableFile(atPath: trimmed) {
-            return trimmed
-        }
-        for path in candidatePaths where fm.isExecutableFile(atPath: path) {
-            return path
-        }
-        return resolveViaLoginShell()
-    }
-
-    private nonisolated static func resolveViaLoginShell() -> String? {
-        let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: shell)
-        proc.arguments = ["-lc", "command -v rclone"]
-        let pipe = Pipe()
-        proc.standardInput = FileHandle.nullDevice
-        proc.standardOutput = pipe
-        proc.standardError = FileHandle.nullDevice
-        do {
-            try proc.run()
-        } catch {
-            return nil
-        }
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 5) {
-            if proc.isRunning { proc.terminate() }
-        }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        proc.waitUntilExit()
-        let path = String(data: data, encoding: .utf8)?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return FileManager.default.isExecutableFile(atPath: path) ? path : nil
+        RcloneBinary.resolve(preferred: preferred, support: AppDataLocation.directory)
     }
 
     // MARK: Stray daemon registry

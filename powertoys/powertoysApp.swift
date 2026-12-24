@@ -88,7 +88,7 @@ struct MacPowerToysApp: App {
                               styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
         window.identifier = .init(id)
-        window.title = id == "main" ? AppIdentity.displayName : ToolRegistry.tool(for: id)?.name ?? id
+        window.title = id == "main" || id == Companion.toolID ? AppIdentity.displayName : ToolRegistry.tool(for: id)?.name ?? id
         window.isReleasedWhenClosed = false
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
@@ -103,76 +103,68 @@ struct MacPowerToysApp: App {
         return window
     }
 
+    /// A scene wraps this in `SamWindowContent`; a `BackgroundToolWindow` parks it on close instead.
     @ViewBuilder
     static func windowContent(id: String) -> some View {
         switch id {
         case "main":
-            SamWindowContent {
-                MainWindowView()
-                    .modifier(AppStorageRecovery())
-                    .utilityMotionPolicy()
-                    .environment(\.toolWindowID, "main")
-                    .samFixedCanvas(.mainWindow)
-                    .onToolWindowURL("main")
-            }
+            MainWindowView()
+                .modifier(AppStorageRecovery())
+                .utilityMotionPolicy()
+                .environment(\.toolWindowID, "main")
+                .samFixedCanvas(.mainWindow)
+                .onToolWindowURL("main")
         case "rclone":
-            SamWindowContent {
-                AppStorageContent {
-                    ProPackage.gate("rclone", canvas: .rclone.linear, AnyView(RcloneWindowView().utilityMotionPolicy()))
-                }
-                .onToolWindowURL("rclone")
+            AppStorageContent {
+                ProPackage.gate("rclone", canvas: .rclone.linear, AnyView(RcloneWindowView().utilityMotionPolicy()))
             }
+            .onToolWindowURL("rclone")
         #if MPT_EXTRAS
         case "logs":
-            SamWindowContent {
-                LogsWindowView()
-                    .utilityMotionPolicy()
-                    .samFixedCanvas(.logs.linear)
-                    .onToolWindowURL("logs")
+            LogsWindowView()
+                .utilityMotionPolicy()
+                .samFixedCanvas(.logs.linear)
+                .onToolWindowURL("logs")
+        case FanPageView.pageID:
+            SamLinearApplet(FanPageView.title, canvas: .fanWindow) { EmptyView() } content: {
+                ProPackage.gate(FanPageView.pageID, AnyView(FanPageView()))
             }
+            .modifier(AppStorageRecovery())
+            .utilityMotionPolicy()
+            .onToolWindowURL(FanPageView.pageID)
         #endif
         case "color-picker":
             if let pro = ProPackage.colorPickerWindow(), let canvas = ProPackage.colorPickerCanvas {
-                SamWindowContent {
-                    pro
-                        .background(WindowAccessor(identifier: "color-picker"))
-                        .samFixedCanvas(canvas)
-                        .onToolWindowURL("color-picker")
-                }
+                pro
+                    .background(WindowAccessor(identifier: "color-picker"))
+                    .samFixedCanvas(canvas)
+                    .onToolWindowURL("color-picker")
             } else {
-                SamWindowContent {
-                    ColorHistoryView()
-                        .utilityMotionPolicy()
-                        .background(WindowAccessor(identifier: "color-picker"))
-                        .samFixedCanvas(.colorPicker)
-                        .onToolWindowURL("color-picker")
-                }
+                ColorHistoryView()
+                    .utilityMotionPolicy()
+                    .background(WindowAccessor(identifier: "color-picker"))
+                    .samFixedCanvas(.colorPicker)
+                    .onToolWindowURL("color-picker")
             }
         case "text-extractor":
-            SamWindowContent {
-                TextExtractorView()
-                    .utilityMotionPolicy()
-                    .background(WindowAccessor(identifier: "text-extractor"))
-                    .samFixedCanvas(.textExtractor)
-                    .onToolWindowURL("text-extractor")
-            }
+            TextExtractorView()
+                .utilityMotionPolicy()
+                .background(WindowAccessor(identifier: "text-extractor"))
+                .samFixedCanvas(.textExtractor)
+                .onToolWindowURL("text-extractor")
         case "input-devices":
-            SamWindowContent {
-                if AppletHooks.find("input-devices") == nil, SettingsManager.shared.isToolEnabled("input-devices") {
-                    InputDevicesWindowView()
-                        .utilityMotionPolicy()
-                        .samFixedCanvas(.inputDevicesWindow)
-                        .onToolWindowURL("input-devices")
-                }
+            if AppletHooks.find("input-devices") == nil, SettingsManager.shared.isToolEnabled("input-devices") {
+                InputDevicesWindowView()
+                    .utilityMotionPolicy()
+                    .samFixedCanvas(.inputDevicesWindow)
+                    .onToolWindowURL("input-devices")
             }
         #if MPT_EXTRAS
         case "mac-tweaks":
-            SamWindowContent {
-                MacTweaksWindowView()
-                    .utilityMotionPolicy()
-                    .samFixedCanvas(.macTweaks.linear)
-                    .onToolWindowURL("mac-tweaks")
-            }
+            MacTweaksWindowView()
+                .utilityMotionPolicy()
+                .samFixedCanvas(.macTweaks.linear)
+                .onToolWindowURL("mac-tweaks")
         #endif
         default: EmptyView()
         }
@@ -182,7 +174,7 @@ struct MacPowerToysApp: App {
         let _ = configureApplication()
 
         Window("MacPowerToys", id: "main") {
-            Self.windowContent(id: "main")
+            SamWindowContent { Self.windowContent(id: "main") }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(SamWindowCanvas.mainWindow.size)
@@ -196,7 +188,7 @@ struct MacPowerToysApp: App {
         }
 
         Window("RSync UI", id: "rclone") {
-            Self.windowContent(id: "rclone")
+            SamWindowContent { Self.windowContent(id: "rclone") }
         }
         .defaultSize(SamWindowCanvas.rclone.size)
         .windowResizability(.contentSize)
@@ -206,7 +198,7 @@ struct MacPowerToysApp: App {
 
         #if MPT_EXTRAS
         Window("Event Viewer", id: "logs") {
-            Self.windowContent(id: "logs")
+            SamWindowContent { Self.windowContent(id: "logs") }
         }
         .defaultSize(SamWindowCanvas.logs.size)
         .windowResizability(.contentSize)
@@ -216,7 +208,7 @@ struct MacPowerToysApp: App {
         #endif
 
         Window("Color Picker", id: "color-picker") {
-            Self.windowContent(id: "color-picker")
+            SamWindowContent { Self.windowContent(id: "color-picker") }
         }
         .defaultSize(
             width: ProPackage.colorPickerCanvas?.size.width ?? SamWindowCanvas.colorPicker.size.width,
@@ -229,7 +221,7 @@ struct MacPowerToysApp: App {
         .restorationBehavior(.disabled)
 
         Window("Text Extractor", id: "text-extractor") {
-            Self.windowContent(id: "text-extractor")
+            SamWindowContent { Self.windowContent(id: "text-extractor") }
         }
         .defaultSize(
             width: SamWindowCanvas.textExtractor.size.width,
@@ -241,7 +233,7 @@ struct MacPowerToysApp: App {
         .restorationBehavior(.disabled)
 
         Window("Input Control", id: "input-devices") {
-            Self.windowContent(id: "input-devices")
+            SamWindowContent { Self.windowContent(id: "input-devices") }
         }
         .defaultSize(SamWindowCanvas.macTweaks.size)
         .windowResizability(.contentSize)
@@ -251,7 +243,7 @@ struct MacPowerToysApp: App {
 
         #if MPT_EXTRAS
         Window("Mac Tweaks", id: "mac-tweaks") {
-            Self.windowContent(id: "mac-tweaks")
+            SamWindowContent { Self.windowContent(id: "mac-tweaks") }
         }
         .defaultSize(SamWindowCanvas.macTweaks.size)
         .windowResizability(.contentSize)
@@ -262,8 +254,11 @@ struct MacPowerToysApp: App {
     }
 }
 
+/// Closing detaches the content and keeps it: rebuilding it on every open held the main thread for 100-400 ms. SwiftUI
+/// runs `onDisappear` and cancels tasks on detach, and draws nothing until the content is back in the window.
 final class BackgroundToolWindow: NSWindow {
     private var allowsForegroundOrdering = false
+    private var parked: NSViewController?
 
     func prepareContent() {
         guard contentViewController == nil, let id = identifier?.rawValue else { return }
@@ -278,9 +273,9 @@ final class BackgroundToolWindow: NSWindow {
         window.styleMask = window.styleMask.union(.fullSizeContentView).subtracting(.resizable)
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
-        let host = NSHostingController(rootView: MacPowerToysApp.windowContent(id: id)
-            .environment(\.toolWindowID, id))
-        host.sizingOptions = canvas.heightRange == nil ? [] : [.intrinsicContentSize]
+        let host = window.parked ?? makeHost(id: id, canvas: canvas)
+        window.parked = nil
+        MenuPanelRelease.shared.cancel("window." + id)
         window.contentViewController = host
         host.view.layoutSubtreeIfNeeded()
         var size = canvas.size
@@ -296,22 +291,32 @@ final class BackgroundToolWindow: NSWindow {
         host.view.layoutSubtreeIfNeeded()
     }
 
-    override func close() {
-        super.close()
-        // An open context menu keeps a closed window on screen until the menu ends, so freeing the content
-        // now showed a blank window. The main queue runs only after the menu's tracking loop returns.
-        if RunLoop.current.currentMode == .default {
-            releaseContent()
-        } else {
-            DispatchQueue.main.async { [weak self] in self?.releaseContent() }
-        }
+    private static func makeHost(id: String, canvas: SamWindowCanvas) -> NSViewController {
+        let host = NSHostingController(rootView: MacPowerToysApp.windowContent(id: id)
+            .environment(\.toolWindowID, id).samFocusPolicy())
+        host.sizingOptions = canvas.heightRange == nil ? [] : [.intrinsicContentSize]
+        return host
     }
 
-    private func releaseContent() {
-        guard !isVisible, contentViewController != nil else { return }
+    override func close() {
+        super.close()
+        // Detached content gets no more updates, so it must first hear that it is hidden (`samIsVisible`): that ends a
+        // camera preview. The wait also covers an open context menu, which keeps a closed window on screen: the main
+        // queue runs only after the menu's tracking loop returns.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.parkContent() }
+    }
+
+    func parkContent() {
+        guard !isVisible, let host = contentViewController else { return }
+        host.view.layoutSubtreeIfNeeded()
         let size = contentView?.frame.size ?? .zero
         let frame = frame
         contentViewController = nil
+        if let id = identifier?.rawValue, SamWindowCanvas.appTool(id) != nil {
+            parked = host
+            // The main window opens from everywhere, so it stays ready; a tool window is freed after a while.
+            if id != "main" { MenuPanelRelease.shared.schedule("window." + id) { [weak self] in self?.parked = nil } }
+        }
         contentView = NSView(frame: .init(origin: .zero, size: size))
         setFrame(frame, display: false)
     }
