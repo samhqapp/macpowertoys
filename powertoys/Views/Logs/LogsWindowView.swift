@@ -450,7 +450,7 @@ private struct LogsSidebar: View {
             levelRows
         } bottom: {
             SamLinearNavRow("Settings", systemImage: "gearshape", shortcut: "⌘,") {
-                ToolActionRouter.shared.openMainPage(toolID: "logs")
+                ToolActionRouter.shared.open(toolID: "logs", page: "settings")
             }
                 .keyboardShortcut(",")
         }

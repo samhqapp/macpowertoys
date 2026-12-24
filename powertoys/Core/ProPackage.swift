@@ -49,6 +49,10 @@ nonisolated struct AppletHooks: Sendable {
     /// Receives the original URL without activation. The applet validates its path, query and authorization.
     var handleURL: (@MainActor @Sendable (URL) -> Void)?
     var settings: (@MainActor @Sendable () -> AnyView)?
+    #if MPT_EXTRAS
+    /// The same settings as data, for MacPowerToys' window. Only a separate app has them.
+    var separateSettings: (@MainActor @Sendable () -> [SeparateAppSettingGroup])?
+    #endif
     var panel: (@MainActor @Sendable (_ separate: Bool) -> AnyView)?
     /// Outer width in points for both menu-bar placements. Use a Sam UI panel metric.
     var panelWidth: CGFloat?

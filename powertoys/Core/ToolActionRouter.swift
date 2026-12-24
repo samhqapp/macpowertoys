@@ -45,6 +45,15 @@ final class ToolActionRouter {
 
     func open(toolID: String, page: String?, activateApp: Bool = true) {
         guard let page else { open(toolID: toolID, activateApp: activateApp); return }
+        #if MPT_EXTRAS
+        if page == "settings", SeparateAppSettings.openInMacPowerToys(section: toolID == "main" ? "app" : nil, activate: activateApp, otherwise: {
+            self.openHere(toolID: toolID, page: page, activateApp: activateApp)
+        }) { return }
+        #endif
+        openHere(toolID: toolID, page: page, activateApp: activateApp)
+    }
+
+    private func openHere(toolID: String, page: String, activateApp: Bool) {
         let resolved = Self.resolvedWindowID(toolID)
         guard resolved == "main" || (SettingsManager.shared.isToolEnabled(resolved)
             && ToolRegistry.builtInTools.contains(where: { $0.id == resolved })) else {
@@ -205,6 +214,11 @@ final class ToolActionRouter {
     }
 
     private func openMarketplaceTool(id resolved: String, activateApp: Bool) {
+        if let app = SeparateApps.shared.tool(resolved) {
+            SeparateApps.shared.open(app, activate: activateApp)
+            dismissMainWindowAfterToolOpen()
+            return
+        }
         Task {
             await MarketplaceManager.shared.restore()
             guard SettingsManager.shared.isToolEnabled(resolved) else { return }

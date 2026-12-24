@@ -49,6 +49,11 @@ struct ToolAboutView: View {
                     }
                     storedTab = MainToolTab.settings.rawValue
                 }
+                .onChange(of: SeparateApps.shared.requestedSection, initial: true) { _, wanted in
+                    guard let wanted, wanted.tool == tool.id else { return }
+                    SeparateApps.shared.requestedSection = nil
+                    DispatchQueue.main.async { proxy.scrollTo(SeparateAppSettingsView.anchor(wanted.id), anchor: .top) }
+                }
             }
             .accessibilityIdentifier("tool.\(tool.id).page")
         } else {
@@ -62,7 +67,7 @@ struct ToolAboutView: View {
             header(tool)
             ToolOffBanner(tool: tool)
             // A separate app always has its own icon and no combined menu.
-            if !Companion.isActive, let menuTool = IndividualMenuBarTool(rawValue: tool.id) {
+            if !Companion.isActive, !(tool is SeparateAppTool), let menuTool = IndividualMenuBarTool(rawValue: tool.id) {
                 SamLinearAppletGroup { MainMenuBarPlacement(tool: menuTool) }
                     .disabled(!SettingsManager.shared.isToolEnabled(tool.id))
             }
@@ -81,7 +86,10 @@ struct ToolAboutView: View {
         SamLinearToolHeader(tool.name, detail: tool.description) { size in
             ToolIconView(tool: tool, size: size)
         } actions: {
-            if SettingsManager.shared.isToolEnabled(tool.id) { MainLaunchTile(tool: tool) }
+            // A tool without a window (Mic Control) is already open here.
+            if SettingsManager.shared.isToolEnabled(tool.id), AppletHooks.find(tool.id).map({ $0.openWindow != nil }) ?? true {
+                MainLaunchTile(tool: tool)
+            }
         }
     }
 

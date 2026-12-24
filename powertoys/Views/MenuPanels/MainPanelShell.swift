@@ -246,8 +246,13 @@ struct MainPanelFrame<Regions: View>: View {
 
 /// A separate app's own icon beside its name in its panel.
 struct CompanionPanelIcon: View {
+    /// Read once from this copy's file: an install replaces the app while it runs, and macOS then hands out a folder icon.
+    static let image = (Bundle.main.object(forInfoDictionaryKey: "CFBundleIconFile") as? String)
+        .flatMap { Bundle.main.url(forResource: $0, withExtension: "icns") }.flatMap(NSImage.init(contentsOf:))
+        ?? NSApp.applicationIconImage ?? NSImage()
+
     var body: some View {
-        Image(nsImage: NSApp.applicationIconImage).resizable()
+        Image(nsImage: Self.image).resizable()
             .frame(width: SamLinearMetrics.navIcon, height: SamLinearMetrics.navIcon).accessibilityHidden(true)
     }
 }

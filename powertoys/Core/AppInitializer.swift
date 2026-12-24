@@ -94,6 +94,11 @@ final class AppInitializer {
             applet.startTracking?()
         }
 
+        SeparateApps.shared.start()
+        #if MPT_EXTRAS
+        SeparateAppSettings.shared.start()
+        #endif
+
         state = .ready
         routesReady()
         LogManager.shared.info("Built-in routes and status items ready in \(started.duration(to: .now))", source: "AppInitializer")
