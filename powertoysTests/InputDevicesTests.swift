@@ -23,6 +23,25 @@ final class InputDevicesTests: XCTestCase {
         )
     }
 
+    func testOneMouseScrollsItsOwnWayAndOldSettingsStillLoad() throws {
+        var settings = InputDevicesSettings(scrollControlEnabled: true)
+        let key = try XCTUnwrap(InputDeviceDescriptor.mouseKey(vendor: 1133, product: 50495, serial: "A1", location: 7))
+        settings.mice = [key: InputScrollProfile(reverseVertical: true, speed: 2)]
+        let restored = InputDevicesSettings.decoded(from: try XCTUnwrap(settings.encoded))
+        func scroll(_ device: String?) -> Double? {
+            InputScrollPolicy.transform(vertical: 3, horizontal: 0, isContinuous: false, device: device, settings: restored)?.vertical
+        }
+        XCTAssertEqual(scroll(key), -6)
+        XCTAssertEqual(scroll("1-2-other"), 3)
+        XCTAssertEqual(scroll(nil), 3)
+        XCTAssertEqual(InputDeviceDescriptor.mouseKey(vendor: 1, product: 2, serial: "0", location: 9), "1-2-port9")
+        XCTAssertNil(InputDeviceDescriptor.mouseKey(vendor: 1, product: 2, serial: "", location: 0))
+
+        let old = Data(#"{"scrollControlEnabled":true,"eventOverride":"automatic","mouse":{"speed":2},"trackpad":{}}"#.utf8)
+        XCTAssertEqual(InputDevicesSettings.decoded(from: old).mouse.speed, 2)
+        XCTAssertNil(InputDevicesSettings.decoded(from: old).mice)
+    }
+
     func testMouseHorizontalScrollingPersistsAndBlocksSidewaysMovement() throws {
         var settings = InputDevicesSettings(scrollControlEnabled: true)
         settings.mouse.horizontalEnabled = false

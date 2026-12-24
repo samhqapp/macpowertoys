@@ -5,6 +5,7 @@ import SwiftUI
 /// transfer groups, and the New Transfer and Open keys. Rows use Home's row inset and hover fill step.
 struct CloudSyncTrayView: View {
     @State private var manager = RcloneJobManager.shared
+    @State private var owner = UUID()
     @State private var remoteTransfers: [String: TransferJob] = [:]
     @Environment(\.samIsVisible) private var isVisible
     @Binding var jobs: [TransferJob]
@@ -15,17 +16,13 @@ struct CloudSyncTrayView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: TrayPopoverLayout.style.blockGap) {
-            if !manager.daemonIsHealthy {
-                SamLinearBanner(.warning, title: "The engine is not responding.") {
-                    Button("Retry") { Task { await manager.start() } }.buttonStyle(SamLinearKeyButtonStyle.compact)
-                }
-            }
+            RSyncEngineBanner(panel: true)
             CloudSyncTiles(active: activeJobs)
             VStack(spacing: 0) {
                 SamLinearPanelHeader("Remotes", note: manager.remotes.isEmpty ? nil : String(manager.remotes.count))
                 SamLinearList(style: .panel) {
                     if manager.remotes.isEmpty {
-                        CloudSyncEmptyRow(text: manager.daemonIsHealthy ? "No remotes loaded" : "Open RSync UI to load remotes")
+                        CloudSyncEmptyRow(text: manager.daemonIsHealthy ? "No remotes yet" : manager.daemon.state == .starting ? "Starting the engine" : "Remotes show here once the engine runs")
                     } else {
                         ForEach(manager.remotes) { remote in
                             CloudSyncRemoteRow(remote: remote, lastTransfer: remoteTransfers[remote.name])
@@ -45,21 +42,19 @@ struct CloudSyncTrayView: View {
             remoteTransfers = TrayPopoverLayout.latestTransfersByRemote(manager.jobs)
         }
         .task(id: isVisible) {
-            guard isVisible else { return }
+            // The engine runs while this tab is on screen, so its remotes and state are real.
+            guard isVisible, SettingsManager.shared.isToolEnabled("rclone") else { return manager.windowDidClose(owner: owner) }
+            await manager.windowDidOpen(owner: owner)
             jobs = TrayPopoverLayout.visibleTransferJobs(manager.jobs)
             remoteTransfers = TrayPopoverLayout.latestTransfersByRemote(manager.jobs)
             await manager.refreshRemotes()
         }
+        .onDisappear { manager.windowDidClose(owner: owner) }
     }
 
     private var actions: [SamLinearAction] {
         var actions: [SamLinearAction] = []
-        if manager.rcloneIsMissing {
-            actions.append(SamLinearAction("Open Settings", systemImage: "gearshape", id: "tray.action.rclone-settings") {
-                DiagnosticsMenuPanels.shared.closeMenuPanels()
-                RcloneSettingsView.openBinarySettings()
-            })
-        } else {
+        if manager.daemonIsHealthy {
             actions.append(SamLinearAction("New Transfer", systemImage: "plus", id: "tray.action.new-transfer") {
                 ToolActionRouter.shared.openFromPanel(toolID: "rclone", page: "new-transfer")
             })

@@ -91,29 +91,6 @@ struct SleepTimerCard: View {
     }
 }
 
-private struct AwakeStatusRow: View {
-    @State private var service = AwakeService.shared
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: SamLinearMetrics.appletCaptionBelow) {
-            SamLinearAppletSection("Status") {
-                // shortcut: SamLinearAppletRow (SamUI 2.4.7) has a String label only; use it once it takes a status dot.
-                HStack(spacing: SamLinearMetrics.appletRowGap) {
-                    SamStatus(service.statusText, state: service.isActive ? .online : .offline, textRole: .row)
-                        .monospacedDigit()
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Button("Turn Off") { service.setMode(.passive) }
-                        .disabled(service.configuration.mode == .passive)
-                }
-                .padding(.horizontal, SamLinearMetrics.appletRowPadding)
-                .linearRowHeight()
-            }
-            if let error = service.assertionError { SamBanner(error, tone: .error) }
-        }
-        .buttonStyle(SamLinearButtonStyle(.soft))
-    }
-}
-
 /// The whole Awake tool: the main window page hosts it, since Awake has no window.
 struct AwakeSettingsView: View {
     @State private var service = AwakeService.shared
@@ -133,11 +110,9 @@ struct AwakeSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: SamLinearMetrics.appletSectionGap) {
-            AwakeStatusRow()
-            modes
-            quickTimes
+            session
             SleepTimerCard()
-            process
+            more
         }
         .buttonStyle(SamLinearButtonStyle(.soft))
         .transformEnvironment(\.samLinearControlLook) { if $0 == nil { $0 = .quietRaised } }
@@ -158,81 +133,93 @@ struct AwakeSettingsView: View {
         }
     }
 
-    private var modes: some View {
-        SamLinearAppletSection("Session") {
-            SamLinearAppletRow("Keep awake", systemImage: "cup.and.saucer") {
-                SamLinearSelect(choices: [(AwakeMode.passive, "Off"), (.indefinite, "Indefinitely"),
-                                              (.timed, "For a duration"), (.until, "Until a time")],
-                                    selection: Binding(get: { shownMode }, set: pickMode),
-                                    accessibilityLabel: "Keep awake", width: AwakeLayout.selectWidth)
-                    .accessibilityIdentifier("awake.mode")
-            }
-            SamLinearAppletRow("Keep display on", systemImage: "display") {
-                Toggle("Keep Display On", isOn: Binding(
-                    get: { service.configuration.keepDisplayOn }, set: service.setKeepDisplayOn
-                )).toggleStyle(SamLinearSwitchStyle())
-                .accessibilityIdentifier("awake.keep-display-on")
-            }
-            SamLinearAppletRow("Menu bar symbol", systemImage: "eye") {
-                SamLinearSegmented(choices: AwakeMenuBarStyle.allCases.map { ($0, $0.title) },
-                                       selection: $menuBarStyle, accessibilityLabel: "Menu bar symbol", sizing: .fitted)
-                    .accessibilityIdentifier("awake.menu-bar-symbol")
-            }
-            SamLinearAppletRow("Animate menu bar icon", systemImage: "sparkles") {
-                Toggle("Animate menu bar icon", isOn: $animatedIcon).toggleStyle(SamLinearSwitchStyle())
-                    .accessibilityIdentifier("awake.animated-menu-bar-icon")
-            }
-            if shownMode == .timed || duration == 0 {
-                SamLinearAppletRow("Duration", systemImage: "hourglass") {
-                    HStack(spacing: SamLinearMetrics.appletActionGap) {
-                        SamStepperField("Hours", value: $hours, in: 0...168, unit: "h")
-                        SamStepperField("Minutes", value: $minutes, in: 0...59, step: 5, unit: "min")
-                        Button("Start") { start(.timed) }.disabled(duration == 0)
-                    }
-                }
-            }
-            if shownMode == .until {
-                SamLinearAppletRow("End time", systemImage: "calendar.badge.clock") {
-                    HStack(spacing: SamLinearMetrics.appletActionGap) {
-                        SamLinearDateField("End time", selection: $expiration, minimum: Date())
-                        Button("Start") { start(.until) }
-                    }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder private var quickTimes: some View {
-        SamLinearAppletSection("Quick times") {
-            ScrollView(.horizontal) {
-                HStack(spacing: SamLinearMetrics.appletActionGap) {
-                    ForEach(service.configuration.presets, id: \.self) { seconds in
-                        Button(quickTimeLabel(seconds)) { service.setMode(.timed, duration: seconds) }
-                            .fixedSize()
-                            .contextMenu { Button("Remove Preset", role: .destructive) { presetToRemove = seconds } }
-                    }
+    /// Everything for one session: what runs now, for how long, and the display.
+    private var session: some View {
+        VStack(alignment: .leading, spacing: SamLinearMetrics.appletCaptionBelow) {
+            SamLinearAppletSection("Keep awake") {
+                // shortcut: SamLinearAppletRow (SamUI 2.4.7) has a String label only; use it once it takes a status dot.
+                HStack(spacing: SamLinearMetrics.appletRowGap) {
+                    SamStatus(service.statusText, state: service.isActive ? .online : .offline, textRole: .row)
+                        .monospacedDigit()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    SamLinearSelect(choices: [(AwakeMode.passive, "Off"), (.indefinite, "Indefinitely"),
+                                                  (.timed, "For a duration"), (.until, "Until a time")],
+                                        selection: Binding(get: { shownMode }, set: pickMode),
+                                        accessibilityLabel: "Keep awake", width: AwakeLayout.selectWidth)
+                        .accessibilityIdentifier("awake.mode")
                 }
                 .padding(.horizontal, SamLinearMetrics.appletRowPadding)
                 .linearRowHeight()
-            }
-            .samScrollIndicators()
-            SamLinearAppletRow("New preset", detail: "Save up to eight durations.", systemImage: "plus.circle") {
-                HStack(spacing: SamLinearMetrics.appletActionGap) {
-                    SamStepperField("Preset minutes", value: $presetMinutes, in: 1...10_080, unit: "min")
-                    Button("Add") {
-                        service.setPresets(service.configuration.presets + [TimeInterval(presetMinutes * 60)])
+                if shownMode == .timed || duration == 0 {
+                    SamLinearAppletRow("Duration", systemImage: "hourglass") {
+                        HStack(spacing: SamLinearMetrics.appletActionGap) {
+                            SamStepperField("Hours", value: $hours, in: 0...168, unit: "h")
+                            SamStepperField("Minutes", value: $minutes, in: 0...59, step: 5, unit: "min")
+                            Button("Start") { start(.timed) }.disabled(duration == 0)
+                        }
                     }
-                    .disabled(service.configuration.presets.count >= 8
-                              || service.configuration.presets.contains(TimeInterval(presetMinutes * 60)))
+                }
+                if shownMode == .until {
+                    SamLinearAppletRow("End time", systemImage: "calendar.badge.clock") {
+                        HStack(spacing: SamLinearMetrics.appletActionGap) {
+                            SamLinearDateField("End time", selection: $expiration, minimum: Date())
+                            Button("Start") { start(.until) }
+                        }
+                    }
+                }
+                if !service.configuration.presets.isEmpty { quickTimes }
+                SamLinearAppletRow("Keep display on", systemImage: "display") {
+                    Toggle("Keep Display On", isOn: Binding(
+                        get: { service.configuration.keepDisplayOn }, set: service.setKeepDisplayOn
+                    )).toggleStyle(SamLinearSwitchStyle())
+                    .accessibilityIdentifier("awake.keep-display-on")
                 }
             }
+            if let error = service.assertionError { SamBanner(error, tone: .error) }
         }
     }
 
-    private var process: some View {
+    /// One click starts a timed session.
+    private var quickTimes: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: SamLinearMetrics.appletActionGap) {
+                ForEach(service.configuration.presets, id: \.self) { seconds in
+                    Button(quickTimeLabel(seconds)) { service.setMode(.timed, duration: seconds) }
+                        .fixedSize()
+                        .help("Keep awake for \(quickTimeLabel(seconds))")
+                        .contextMenu { Button("Remove Preset", role: .destructive) { presetToRemove = seconds } }
+                }
+            }
+            .padding(.horizontal, SamLinearMetrics.appletRowPadding)
+            .linearRowHeight()
+        }
+        .samScrollIndicators()
+    }
+
+    /// What is set once: the icon, the quick times, and the process Awake waits for.
+    private var more: some View {
         VStack(alignment: .leading, spacing: SamLinearMetrics.appletCaptionBelow) {
-            SamLinearAppletSection("Attach to a process") {
-                SamLinearAppletRow("Process ID", detail: processHelp, systemImage: "number") {
+            SamLinearAppletSection("Options") {
+                SamLinearAppletRow("Menu bar symbol", systemImage: "eye") {
+                    SamLinearSegmented(choices: AwakeMenuBarStyle.allCases.map { ($0, $0.title) },
+                                           selection: $menuBarStyle, accessibilityLabel: "Menu bar symbol", sizing: .fitted)
+                        .accessibilityIdentifier("awake.menu-bar-symbol")
+                }
+                SamLinearAppletRow("Animate menu bar icon", systemImage: "sparkles") {
+                    Toggle("Animate menu bar icon", isOn: $animatedIcon).toggleStyle(SamLinearSwitchStyle())
+                        .accessibilityIdentifier("awake.animated-menu-bar-icon")
+                }
+                SamLinearAppletRow("Add a quick time", detail: "Up to eight. Right-click one to remove it.", systemImage: "plus.circle") {
+                    HStack(spacing: SamLinearMetrics.appletActionGap) {
+                        SamStepperField("Preset minutes", value: $presetMinutes, in: 1...10_080, unit: "min")
+                        Button("Add") {
+                            service.setPresets(service.configuration.presets + [TimeInterval(presetMinutes * 60)])
+                        }
+                        .disabled(service.configuration.presets.count >= 8
+                                  || service.configuration.presets.contains(TimeInterval(presetMinutes * 60)))
+                    }
+                }
+                SamLinearAppletRow("Stop with a process", detail: processHelp, systemImage: "number") {
                     HStack(spacing: SamLinearMetrics.appletActionGap) {
                         SamLinearTextField("Process ID", text: $processID, onSubmit: attach)
                             .frame(width: AwakeLayout.processFieldWidth)

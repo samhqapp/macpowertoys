@@ -56,6 +56,7 @@ struct TrayHomeView: View {
             MainPanelControlCard(showsAwake: toolIDs.contains("awake"))
             #else
             if toolIDs.contains("awake") { AwakeTrayRow() }
+            SeparateAppMenuRows()
             #endif
         }
         .modifier(MainPanelReveal(.home))
