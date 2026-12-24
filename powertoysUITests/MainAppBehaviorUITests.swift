@@ -14,6 +14,25 @@ final class MainAppBehaviorUITests: XCTestCase {
         XCTAssertTrue(app.windows["Event Viewer"].waitForExistence(timeout: 2))
     }
 
+    /// The menu reads its commands from the key window's content, which a close detaches and a reopen puts back.
+    @MainActor
+    func testReopenedMainWindowKeepsItsMenuCommands() throws {
+        let app = launchApp()
+        let window = app.windows["MacPowerToys"]
+        for _ in 0..<2 {
+            XCTAssertTrue(window.waitForExistence(timeout: 5))
+            app.menuBars.menuBarItems["Edit"].click()
+            XCTAssertTrue(app.menuItems["Find a Tool"].waitForExistence(timeout: 2), "⌘F must reach the main window")
+            app.typeKey(.escape, modifierFlags: [])
+            app.typeKey("w", modifierFlags: .command)
+            XCTAssertTrue(window.waitForNonExistence(timeout: 2))
+            app.menuBars.menuBarItems["Window"].click()
+            app.menuItems["MacPowerToys"].click()
+        }
+        XCTAssertTrue(window.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.windows.count, 1, "The Window menu must not open a second copy")
+    }
+
     @MainActor
     func testOpeningToolCanCloseMainWindow() throws {
         let app = launchApp(additionalArguments: [

@@ -100,6 +100,9 @@ final class AppInitializer {
 
         restorationTask = Task { await restoreServices() }
         await openStorage()
+        guard ToolActionRouter.homeID == "main" else { return }
+        try? await Task.sleep(for: .seconds(2))
+        if !isShuttingDown { ToolActionRouter.shared.prepareMainWindow() }
     }
 
     private func restoreServices() async {
