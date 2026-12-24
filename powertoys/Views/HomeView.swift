@@ -21,6 +21,8 @@ struct HomeView: View {
     @State private var shortcutTools: [any Tool] = []
     @State private var history = MainPageHistory()
     @State private var traversingHistory = false
+    /// The tool a click in All tools just showed. The second click of a double-click lands on that tool's page.
+    @State private var clickedTool: String?
 
     var body: some View {
         MainWindowShell {
@@ -36,6 +38,7 @@ struct HomeView: View {
                 .id(selectedToolID)
                 .accessibilityIdentifier("main.toolbar")
                 SamLinearPageSwitch(selectedTool) { content }
+                    .overlay { if let clickedTool { SecondClickCatcher(toolID: clickedTool) { self.clickedTool = nil }.id(clickedTool) } }
             }
         }
         .samLinearMotion(.spring)
@@ -74,6 +77,7 @@ struct HomeView: View {
         .onChange(of: selectedTool) { old, value in
             if value != "all-tools" { query = "" }
             focusedToolID = nil
+            clickedTool = old == "all-tools" ? selectedToolID : nil
             if traversingHistory { traversingHistory = false }
             else { history.record(from: old ?? "all-tools", to: value ?? "all-tools") }
         }
@@ -207,6 +211,26 @@ struct HomeView: View {
 
     private func saveSelectedPage() {
         if let selectedPage, storedPage != selectedPage { storedPage = selectedPage }
+    }
+}
+
+/// Covers a tool's page for one double-click interval, so the second click on an All tools row opens the tool and never
+/// presses what the page shows at that spot.
+struct SecondClickCatcher: View {
+    let toolID: String
+    let done: () -> Void
+
+    var body: some View {
+        Color.clear.contentShape(Rectangle())
+            .onTapGesture {
+                done()
+                if NSApp.currentEvent?.clickCount == 2 { ToolActionRouter.shared.openFromRow(toolID: toolID) }
+            }
+            .accessibilityHidden(true)
+            .task {
+                try? await Task.sleep(for: .seconds(NSEvent.doubleClickInterval))
+                if !Task.isCancelled { done() }
+            }
     }
 }
 
