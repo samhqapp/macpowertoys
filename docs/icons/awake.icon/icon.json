@@ -59,34 +59,7 @@
               }
             }
           ]
-        }
-      ],
-      "shadow-specializations": [
-        {
-          "value": {
-            "kind": "neutral",
-            "opacity": 0
-          }
         },
-        {
-          "appearance": "dark",
-          "value": {
-            "kind": "neutral",
-            "opacity": 0
-          }
-        }
-      ],
-      "position": {
-        "scale": 1,
-        "translation-in-points": [
-          0,
-          0
-        ]
-      }
-    },
-    {
-      "name": "Layer 2",
-      "layers": [
         {
           "image-name": "02.svg",
           "name": "layer 2",

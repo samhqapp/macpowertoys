@@ -54,34 +54,7 @@
               }
             }
           ]
-        }
-      ],
-      "shadow-specializations": [
-        {
-          "value": {
-            "kind": "neutral",
-            "opacity": 0
-          }
         },
-        {
-          "appearance": "dark",
-          "value": {
-            "kind": "neutral",
-            "opacity": 0
-          }
-        }
-      ],
-      "position": {
-        "scale": 1,
-        "translation-in-points": [
-          0,
-          0
-        ]
-      }
-    },
-    {
-      "name": "Layer 2",
-      "layers": [
         {
           "image-name": "02.svg",
           "name": "layer 2",
@@ -134,46 +107,7 @@
               }
             }
           ]
-        }
-      ],
-      "shadow-specializations": [
-        {
-          "value": {
-            "kind": "neutral",
-            "opacity": 0.4
-          }
         },
-        {
-          "appearance": "dark",
-          "value": {
-            "kind": "layer-color",
-            "opacity": 0.32
-          }
-        }
-      ],
-      "position": {
-        "scale": 1,
-        "translation-in-points": [
-          0,
-          0
-        ]
-      },
-      "translucency-specializations": [
-        {
-          "value": {
-            "enabled": true,
-            "value": 0.12
-          }
-        }
-      ],
-      "specular": true,
-      "refractivity": true,
-      "refractivity-strength": 0.35,
-      "refractivity-depth": 0.25
-    },
-    {
-      "name": "Layer 4",
-      "layers": [
         {
           "image-name": "04.svg",
           "name": "layer 4",
@@ -238,34 +172,7 @@
               }
             }
           ]
-        }
-      ],
-      "shadow-specializations": [
-        {
-          "value": {
-            "kind": "neutral",
-            "opacity": 0
-          }
         },
-        {
-          "appearance": "dark",
-          "value": {
-            "kind": "neutral",
-            "opacity": 0
-          }
-        }
-      ],
-      "position": {
-        "scale": 1,
-        "translation-in-points": [
-          0,
-          0
-        ]
-      }
-    },
-    {
-      "name": "Layer 6",
-      "layers": [
         {
           "image-name": "06.svg",
           "name": "layer 6",
@@ -278,34 +185,7 @@
               }
             }
           ]
-        }
-      ],
-      "shadow-specializations": [
-        {
-          "value": {
-            "kind": "neutral",
-            "opacity": 0
-          }
         },
-        {
-          "appearance": "dark",
-          "value": {
-            "kind": "neutral",
-            "opacity": 0
-          }
-        }
-      ],
-      "position": {
-        "scale": 1,
-        "translation-in-points": [
-          0,
-          0
-        ]
-      }
-    },
-    {
-      "name": "Layer 7",
-      "layers": [
         {
           "image-name": "07.svg",
           "name": "layer 7",
