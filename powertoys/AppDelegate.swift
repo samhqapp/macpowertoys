@@ -101,8 +101,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         "text-extractor": "TextExtractorLogo",
         "input-devices": "InputDevicesLogoA",
         "mac-tweaks": "MacTweaksLogo",
-        // Pro art (OpenWithArt.xcassets); a free build has no Open With window.
-        "open-with": "OpenWithLogo"
+        // Pro art (OpenWithArt and ControlArt); a free build has none of these windows.
+        "open-with": "OpenWithLogo",
+        "sound-control": "SoundControlLogo",
+        "camera-control": "CameraControlLogo",
+        "media-control": "MediaControlLogo",
+        "mic-control": "MicControlLogo",
+        "share-control": "ShareControlLogo"
     ]
 
     func applicationWillFinishLaunching(_ notification: Notification) {

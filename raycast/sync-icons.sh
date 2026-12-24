@@ -22,18 +22,10 @@ compare() {
   fi
 }
 
-# render <imageset dir> <command name>: icon-dark.svg also gives Raycast's dark theme icon (<name>@dark.png).
+# render <imageset dir> <command name>
 render() {
-  if [ -f "$1/icon.png" ]; then
-    cp "$1/icon.png" "$output_dir/$2.png"
-  else
-    render_svg "$1/icon.svg" "$output_dir/$2.png"
-  fi
+  cp "$1/icon.png" "$output_dir/$2.png"
   compare "$2.png"
-  if [ -f "$1/icon-dark.svg" ]; then
-    render_svg "$1/icon-dark.svg" "$output_dir/$2@dark.png"
-    compare "$2@dark.png"
-  fi
 }
 
 render_svg() {
