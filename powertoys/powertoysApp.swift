@@ -159,13 +159,6 @@ struct MacPowerToysApp: App {
                     .samFixedCanvas(.inputDevicesWindow)
                     .onToolWindowURL("input-devices")
             }
-        #if MPT_EXTRAS
-        case "mac-tweaks":
-            MacTweaksWindowView()
-                .utilityMotionPolicy()
-                .samFixedCanvas(.macTweaks.linear)
-                .onToolWindowURL("mac-tweaks")
-        #endif
         default: EmptyView()
         }
     }
@@ -240,17 +233,6 @@ struct MacPowerToysApp: App {
         .windowStyle(.hiddenTitleBar)
         .handlesExternalEvents(matching: [])
         .restorationBehavior(.disabled)
-
-        #if MPT_EXTRAS
-        Window("Mac Tweaks", id: "mac-tweaks") {
-            SamWindowContent { Self.windowContent(id: "mac-tweaks") }
-        }
-        .defaultSize(SamWindowCanvas.macTweaks.size)
-        .windowResizability(.contentSize)
-        .windowStyle(.hiddenTitleBar)
-        .handlesExternalEvents(matching: [])
-        .restorationBehavior(.disabled)
-        #endif
     }
 }
 

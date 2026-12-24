@@ -237,7 +237,7 @@ final class AppDelegateTests: XCTestCase {
     func testQuitCommandClosesEachNativeSubAppScope() {
         for toolID in [
             "rclone", "logs", "awake", "color-picker",
-            "text-extractor", "input-devices", "mac-tweaks",
+            "text-extractor", "input-devices",
         ] {
             let toolWindow = CloseTrackingWindow(identifier: toolID)
             let settingsWindow = CloseTrackingWindow(identifier: "\(toolID)-settings")
@@ -262,14 +262,14 @@ final class AppDelegateTests: XCTestCase {
     @MainActor
     func testQuitCommandEndsAttachedSheetBeforeClosingToolWindows() {
         let parent = NSWindow()
-        parent.identifier = NSUserInterfaceItemIdentifier("mac-tweaks")
+        parent.identifier = NSUserInterfaceItemIdentifier("input-devices")
         let sheet = NSWindow()
         parent.beginSheet(sheet)
 
         XCTAssertTrue(parent.attachedSheet === sheet)
-        XCTAssertEqual(AppDelegate.quitCommandToolID(for: sheet), "mac-tweaks")
+        XCTAssertEqual(AppDelegate.quitCommandToolID(for: sheet), "input-devices")
         AppDelegate.closeToolWindows(
-            "mac-tweaks",
+            "input-devices",
             activeWindow: sheet,
             windows: []
         )
@@ -549,7 +549,7 @@ final class AppDelegateTests: XCTestCase {
     @MainActor
     func testNativeCommandWActionRemainsOnTheWindowClosePath() throws {
         let activeWindow = CloseTrackingWindow(identifier: "input-devices")
-        let otherWindow = CloseTrackingWindow(identifier: "mac-tweaks")
+        let otherWindow = CloseTrackingWindow(identifier: "logs")
         let sourceURL = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()

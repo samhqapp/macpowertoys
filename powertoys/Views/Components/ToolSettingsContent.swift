@@ -35,7 +35,6 @@ struct ToolSettingsContent: View {
         case "color-picker": ColorPickerSettingsView()
         case "text-extractor": TextExtractorSettingsView()
         #if MPT_EXTRAS
-        case "mac-tweaks": MacTweaksSettingsContent()
         case "portman": ProPackage.gate(toolID, AnyView(PortmanSettingsView()))
         case "logs": LogsSettingsView()
         #endif

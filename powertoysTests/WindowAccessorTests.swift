@@ -36,7 +36,6 @@ final class WindowAccessorTests: XCTestCase {
             "rclone": NSSize(width: 1240, height: 840),
             "logs": NSSize(width: 1080, height: 660),
             "input-devices": NSSize(width: 820, height: 660),
-            "mac-tweaks": NSSize(width: 820, height: 660),
             "awake": NSSize(width: 560, height: 500),
             "color-picker": NSSize(width: 420, height: 250),
             "text-extractor": NSSize(width: 480, height: 270),
@@ -45,7 +44,7 @@ final class WindowAccessorTests: XCTestCase {
             XCTAssertEqual(try XCTUnwrap(SamWindowCanvas.appTool(identifier)?.size), size, identifier)
         }
         XCTAssertNil(SamWindowCanvas.appTool("unknown"))
-        for identifier in ["main", "rclone", "logs", "input-devices", "mac-tweaks"] {
+        for identifier in ["main", "rclone", "logs", "input-devices"] {
             XCTAssertEqual(SamWindowCanvas.appTool(identifier)?.centerline, SamLinearMetrics.sidebarTop / 2, identifier)
         }
     }
@@ -83,12 +82,6 @@ final class WindowAccessorTests: XCTestCase {
         XCTAssertEqual(search.font?.pointSize, 12)
         XCTAssertEqual(search.accessibilityLabel(), "Find content")
         XCTAssertLessThanOrEqual(search.frame.height, 28)
-    }
-
-    func testMacTweaksContentSizeAccountsForNativeTitlebar() {
-        XCTAssertEqual(MacTweaksLayout.contentSize.width, MacTweaksLayout.windowSize.width)
-        XCTAssertEqual(MacTweaksLayout.contentSize.height + UtilityLayout.hiddenTitlebarBottomSurplus,
-                       MacTweaksLayout.windowSize.height, accuracy: 0.5)
     }
 
     private func firstView<T: NSView>(of type: T.Type, in view: NSView) -> T? {

@@ -8,7 +8,7 @@ struct ToolPageRouterTests {
     @Test func closeWindowDiagnosticsRequireOneBoundedToolID() throws {
         for scheme in ["macpowertoys", "powertoys"] {
             for tool in ["main", "rclone", "logs", "awake", "color-picker", "text-extractor",
-                         "input-devices", "mac-tweaks"] {
+                         "input-devices"] {
                 #expect(DiagnosticsRoute.parse(try #require(URL(string: "\(scheme)://diagnostics/close-window/\(tool)")))
                     == .closeWindow(tool))
                 #expect(DiagnosticsRoute.parse(try #require(URL(string: "\(scheme)://diagnostics/native-close/\(tool)")))
@@ -45,8 +45,8 @@ struct ToolPageRouterTests {
 
     @Test func parsesToolAndPageForBothSchemes() throws {
         for scheme in ["macpowertoys", "powertoys"] {
-            #expect(OpenToolRoute.parse(try #require(URL(string: "\(scheme)://open/mac-tweaks/finder")))
-                == OpenToolRoute(tool: "mac-tweaks", page: "finder"))
+            #expect(OpenToolRoute.parse(try #require(URL(string: "\(scheme)://open/input-devices/mouse")))
+                == OpenToolRoute(tool: "input-devices", page: "mouse"))
             #expect(OpenToolRoute.parse(try #require(URL(string: "\(scheme)://open/main/rclone")))
                 == OpenToolRoute(tool: "main", page: "rclone"))
         }

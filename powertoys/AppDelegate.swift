@@ -46,7 +46,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     private static let nativeSceneToolIDs: Set<String> = Set([
         "main", "rclone", "logs", "color-picker",
-        "text-extractor", "input-devices", "mac-tweaks", "open-with",
+        "text-extractor", "input-devices", "open-with",
     ] + AppletHooks.all.map(\.id))
 
     @MainActor
@@ -100,7 +100,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         "color-picker": "ColorPickerLogo",
         "text-extractor": "TextExtractorLogo",
         "input-devices": "InputDevicesLogoA",
-        "mac-tweaks": "MacTweaksLogo",
         // Pro art (OpenWithArt and ControlArt); a free build has none of these windows.
         "open-with": "OpenWithLogo",
         "sound-control": "SoundControlLogo",

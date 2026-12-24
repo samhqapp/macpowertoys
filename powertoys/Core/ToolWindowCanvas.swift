@@ -2,7 +2,7 @@ import Foundation
 import SamUI
 
 extension SamWindowCanvas {
-    // ponytail: input-devices keeps the Mac Tweaks size here because DESIGN.md says 820 x 660 and SamUI 2.4.7 `inputDevices` is 1080 x 660; call tool(_:) again once SamUI matches DESIGN.md
+    // ponytail: input-devices takes SamUI's `macTweaks` size here because DESIGN.md says 820 x 660 and SamUI 2.4.7 `inputDevices` is 1080 x 660; call tool(_:) again once SamUI matches DESIGN.md
     static var inputDevicesWindow: Self {
         let size = DemoMode.inputDevicesSize ?? macTweaks.size
         return Self(width: size.width, height: size.height).linear
@@ -18,7 +18,7 @@ extension SamWindowCanvas {
         switch id {
         case "input-devices": .inputDevicesWindow
         case "main": .mainWindow
-        case "rclone", "logs", "mac-tweaks": tool(id)?.linear
+        case "rclone", "logs": tool(id)?.linear
         case "color-picker": ProPackage.colorPickerCanvas ?? tool(id)
         #if MPT_EXTRAS
         case FanPageView.pageID: .fanWindow

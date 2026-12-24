@@ -18,7 +18,7 @@ final class MarketplaceManagerTests: XCTestCase {
     }
 
     private static let builtInToolIDs: Set<String> = [
-        "rclone", "logs", "ruler", "awake", "color-picker", "text-extractor", "input-devices", "portman", "mac-tweaks"
+        "rclone", "logs", "ruler", "awake", "color-picker", "text-extractor", "input-devices", "portman"
     ]
 
     private static let host = HostEnvironment(

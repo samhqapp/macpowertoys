@@ -7,7 +7,7 @@ import XCTest
 final class ToolGlyphTests: XCTestCase {
     func testToolGlyphsAndStatusImagesShareTheApprovedGeometry() throws {
         let tools = ToolRegistry.builtInTools
-        XCTAssertEqual(tools.count, 10)
+        XCTAssertEqual(tools.count, 9)
         XCTAssertEqual(Set(tools.map(\.icon)).count, tools.count)
         // Open With is a tray tab only.
         XCTAssertEqual(Set(tools.map(\.id)).union(["open-with"]), Set(ToolGlyph.allCases.map(\.rawValue)))

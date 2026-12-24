@@ -50,7 +50,7 @@ final class SeparateAppsTests: XCTestCase {
 
     /// Owner, 2026-12-24: the sidebar shows one-color glyphs, never an app icon.
     func testEverySeparateAppHasAOneColorSidebarGlyph() throws {
-        for id in ["fan", "portman", "logs", "mac-tweaks"] {
+        for id in ["fan", "portman", "logs"] {
             let asset = try XCTUnwrap(id == "fan" ? SidebarGlyph.fan : SidebarGlyph.assetName(for: id))
             let image = try XCTUnwrap(SidebarGlyph.pixels(asset).flatMap(NSImage.init(data:)), id)
             XCTAssertEqual(image.size, NSSize(width: 16, height: 16), id)

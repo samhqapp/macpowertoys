@@ -78,7 +78,6 @@ final class SeparateAppSettings {
     private let defaults = UserDefaults.standard
     private var watchers: [Any] = []
     private var publishing: Task<Void, Never>?
-    private var tweaks: [String: Int] = [:]
     private var sending: Task<Void, Never>?
     private var lastWatch = ContinuousClock.now
 
@@ -166,7 +165,6 @@ final class SeparateAppSettings {
         publishing = Task {
             try? await Task.sleep(for: .milliseconds(300))
             await LoginItemStatus.shared.refresh()
-            if Companion.toolID == "mac-tweaks" { tweaks = await Self.readTweaks() }
             publishing = nil
             publish()
         }
@@ -209,7 +207,6 @@ final class SeparateAppSettings {
         let own: [SeparateAppSettingGroup] = switch Companion.toolID {
         case "logs": logs
         case "portman": portman
-        case "mac-tweaks": macTweaks
         case "fan": fans
         case let id?: AppletHooks.find(id)?.separateSettings?() ?? []
         default: []
@@ -312,43 +309,6 @@ final class SeparateAppSettings {
                         key: "portman.sessionLinksEnabled", default: false),
                 .toggle("GitHub links", detail: "Find public pull requests and previews. Private repositories are excluded.", symbol: "link",
                         key: "portman.publicGitHubLinksEnabled", default: false),
-            ]),
-        ]
-    }
-
-    private static let tweakIDs = ["dialogs.expanded-save", "windows.scroll-animation"]
-
-    @concurrent nonisolated private static func readTweaks() async -> [String: Int] {
-        let fields = await tweakIDs.flatMap { TweakPreferences.fields(for: $0) }
-        let store = TweakPreferenceStore()
-        let originals = store.storedOriginalChoices(for: fields)
-        return Dictionary(uniqueKeysWithValues: fields.map {
-            ($0.identity, TweakPreferenceStore.readSelectedChoice(for: $0, userChanged: originals[$0.identity] != nil))
-        })
-    }
-
-    private var macTweaks: [SeparateAppSettingGroup] {
-        let window = Self.tweakIDs.flatMap { id in
-            TweakPreferences.fields(for: id).map { field in
-                SeparateAppSetting.choice(field.identity, field.label, symbol: id.hasPrefix("dialogs.") ? "doc.badge.ellipsis" : "macwindow",
-                                          isEnabled: TweakPreferences.supportsWrites(for: id) && tweaks[field.identity] != nil,
-                                          String(tweaks[field.identity] ?? -1), field.choices.enumerated().map { ("\($0.offset)", $0.element.label) }) {
-                    guard let choice = Int($0) else { return }
-                    do { try TweakPreferenceStore.shared.apply([field], selections: [field.identity: choice]) }
-                    catch { LogManager.shared.warning("\(field.label): \(error.localizedDescription)", source: "SeparateAppSettings") }
-                }
-            }
-        }
-        return [
-            SeparateAppSettingGroup(id: "input", title: "Input", settings: [
-                .toggle("mic-lock", "Mic Lock", detail: "Bluetooth headphones no longer take over the microphone", symbol: "mic",
-                        MicLockService.shared.isEnabled, set: MicLockService.shared.setEnabled),
-            ]),
-            SeparateAppSettingGroup(id: "window", title: "Window", settings: window),
-            SeparateAppSettingGroup(id: "more", title: "All tweaks", settings: [
-                .button("Dock, Finder, screenshots and more", detail: "Every change can be undone", symbol: "slider.horizontal.3", "Open") {
-                    ToolActionRouter.shared.open(toolID: "mac-tweaks", page: SeparateAppPage.windowPage)
-                },
             ]),
         ]
     }

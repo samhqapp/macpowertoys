@@ -1,6 +1,6 @@
 import Foundation
 
-/// Tools that are not part of MacPowerToys itself (Portman, Fans, Event Viewer, Mac Tweaks, and from Pro Companion Two,
+/// Tools that are not part of MacPowerToys itself (Portman, Fans, Event Viewer, and from Pro Companion Two,
 /// Companion One and System Control) ship as their own apps, listed in Marketplace. Each is this same source built with `MPT_EXTRAS` and one
 /// tool ID in its Info.plist: `make companion TOOL=portman`. The MacPowerToys build has neither, so it holds none of that
 /// code. Test builds set only `MPT_EXTRAS` and see every tool.
@@ -17,7 +17,7 @@ nonisolated enum Companion {
 
     /// Where each tool saved its settings inside MacPowerToys.
     private static let ownKeys = ["portman": ["portman.", "systemMonitor.remoteHost"], "fan": ["fan."], "logs": ["logs."],
-                                  "mac-tweaks": ["macTweaks."], "companion-two": ["companionTwo."], "companion-one": ["companionOne.", "companionHost."]]
+                                  "companion-two": ["companionTwo."], "companion-one": ["companionOne.", "companionHost."]]
     private static let ownFiles = ["companion-two": ["companion-history.json", "companion-vendors.json"]]
     private static let migratedKey = "companion.copiedMacPowerToysSettings"
 
