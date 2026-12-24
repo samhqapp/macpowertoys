@@ -373,7 +373,7 @@ final class InputDevicesTests: XCTestCase {
     }
 
     func testScrollSettingsStackInOneColumnAtTheWindowWidth() {
-        let width = SamWindowCanvas.macTweaks.size.width - SamWindowCanvas.macTweaks.sidebarWidth
+        let width = SamWindowCanvas.inputDevicesWindow.size.width - SamWindowCanvas.inputDevicesWindow.sidebarWidth
             - 2 * SamMetrics.gutter
         let mouse = InputScrollProfileCard(title: "Mouse", deviceCount: 1, scrollControlEnabled: true,
                                            profile: .constant(InputScrollProfile()))
@@ -383,8 +383,8 @@ final class InputDevicesTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(stacked, cardHeight(mouse, width: width) + cardHeight(trackpad, width: width))
     }
 
-    func testEveryPageRendersAtTheMacTweaksSizeInBothAppearances() throws {
-        let size = SamWindowCanvas.macTweaks.size
+    func testEveryPageRendersAtTheWindowSizeInBothAppearances() throws {
+        let size = SamWindowCanvas.inputDevicesWindow.size
         let directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("tmp/redesign/captures")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

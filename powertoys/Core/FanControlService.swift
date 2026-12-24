@@ -95,14 +95,6 @@ nonisolated enum FanCommand {
         return Int(version)
     }
 
-    /// Asks the root helper to restart Core Audio. Returns an empty string on success. Blocks; call off main.
-    static func restartAudio() -> String {
-        if DemoMode.blocks("fan.helper.restart-audio") { return "The demo build does not restart audio." }
-        let connection = helperConnection()
-        defer { connection.invalidate() }
-        return request(on: connection, seconds: 10) { helper, reply in helper.restartAudio(reply: reply) }
-    }
-
     /// Turns the root helper's sandboxd recovery on or off. Returns an empty string on success. Blocks; call off main.
     static func setSandboxRecovery(_ on: Bool) -> String {
         if DemoMode.blocks("fan.helper.sandbox-recovery") { return "The demo build does not change recovery." }

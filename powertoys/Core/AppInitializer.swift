@@ -81,9 +81,6 @@ final class AppInitializer {
         IndividualMenuBarController.shared.start()
         #if MPT_EXTRAS
         PortmanMenuController.shared.start()
-        if SettingsManager.shared.isToolEnabled("mac-tweaks") {
-            MicLockService.shared.startIfNeeded()
-        }
         #endif
         InputDevicesManager.startTrackingIfNeeded()
         if SettingsManager.shared.isToolEnabled("stage-manager") {
@@ -205,7 +202,6 @@ final class AppInitializer {
         StageManagerService.shared.shutdownForTermination()
         #if MPT_EXTRAS
         PortmanMenuController.shared.stop()
-        MicLockService.shared.stop()
         FanMonitor.shared.stop()
         #endif
     }
