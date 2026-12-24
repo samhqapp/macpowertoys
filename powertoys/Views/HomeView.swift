@@ -118,7 +118,7 @@ struct HomeView: View {
             SamLinearTextTabs(tabs: MainSettingsView.tabs, selection: settingsTab)
                 .accessibilityLabel("Settings page")
         case let id?:
-            if !Companion.isActive, let tool = ToolRegistry.tool(for: id) { MainToolEnableSwitch(tool: tool) }
+            if !Companion.isActive, let tool = ToolRegistry.tool(for: id), !(tool is SeparateAppTool) { MainToolEnableSwitch(tool: tool) }
         default: EmptyView()
         }
     }
@@ -146,7 +146,11 @@ struct HomeView: View {
     }
 
     private func openPage(_ id: String) {
-        guard let route = MainPageRoute.resolve(id, toolIDs: ToolRegistry.allTools.map(\.id),
+        #if MPT_EXTRAS
+        if id == "settings", SeparateAppSettings.openInMacPowerToys(section: "app") { return }
+        #endif
+        let page = SeparateApps.shared.page(for: id)
+        guard let route = MainPageRoute.resolve(page, toolIDs: ToolRegistry.allTools.map(\.id),
                                                savedSettingsTab: storedSettingsTab) else { return }
         query = ""
         switch route {

@@ -47,7 +47,7 @@ enum ToolPages {
         ]
     ]
 
-    static func drillsIn(_ toolID: String) -> Bool { grouped[toolID] != nil }
+    static func drillsIn(_ toolID: String) -> Bool { grouped[toolID]?.isEmpty == false }
 
     static func pages(for toolID: String) -> [ToolPage] {
         (grouped[toolID] ?? []) + [overview]
@@ -78,7 +78,7 @@ enum ToolPages {
                                                "input-devices", "portman", "logs", "stage-manager"]
 
     static func hasSettings(_ toolID: String) -> Bool {
-        settingsToolIDs.contains(toolID) || ProPackage.settingsIDs.contains(toolID)
+        settingsToolIDs.contains(toolID) || ProPackage.settingsIDs.contains(toolID) || SeparateApps.shared.tool(toolID) != nil
     }
 }
 

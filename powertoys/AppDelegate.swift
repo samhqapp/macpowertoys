@@ -473,10 +473,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             let scheme = url.scheme?.lowercased()
             let localHTML = url.isFileURL && ["html", "htm"].contains(url.pathExtension.lowercased())
             guard scheme == "http" || scheme == "https" || scheme == "mailto" || localHTML else {
-                // Only a click makes one of our own helper apps (Helper, Notes) open a link, so its window may come forward.
-                // Their IDs are the same inside a separate app.
-                let helpers = ["com.surajmandal.macpowertoys.pro", "com.surajmandal.macpowertoys.companion-host"]
-                MacPowerToysApp.handleIncomingURL(url, activateApp: source.map(helpers.contains) == true)
+                // Only a click makes one of our own apps (Helper, Notes, the separate apps) open a link, so its window may
+                // come forward.
+                MacPowerToysApp.handleIncomingURL(url, activateApp: source?.hasPrefix("com.surajmandal.macpowertoys.") == true)
                 continue
             }
             guard !DemoMode.blocks("open-with") else { continue }

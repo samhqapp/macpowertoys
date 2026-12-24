@@ -39,6 +39,9 @@ struct MainSidebarBottomRows: View {
             .accessibilityIdentifier("main.sidebar.apps-by-sam")
         }
         SamLinearNavRow("Settings", glyph: Image(systemName: "gearshape"), symbol: true, selected: selectedTool == "settings", shortcut: "⌘,") {
+            #if MPT_EXTRAS
+            if SeparateAppSettings.openInMacPowerToys(section: "app") { return }
+            #endif
             selectedTool = "settings"
         }
         .accessibilityIdentifier("main.sidebar.settings")

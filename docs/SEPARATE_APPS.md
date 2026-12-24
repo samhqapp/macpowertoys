@@ -14,6 +14,18 @@ Seven tools are not part of MacPowerToys. Each one is its own signed app, built 
 
 Each app has its own icon in the menu bar and its own process. Quit one from the menu of its icon; MacPowerToys and the other apps keep running.
 
+## Settings
+
+When MacPowerToys is on the Mac, Settings in any of these apps opens the MacPowerToys window on that app's page. The app opens its own settings only when MacPowerToys is missing or too old to have `MPTShowsSeparateApps` in its Info.plist.
+
+MacPowerToys holds no code or text of these apps. Each app saves its settings page as data in its own defaults, and MacPowerToys draws it (`SeparateAppPage`):
+
+- `SeparateAppSettings` (in the app) lists the rows, saves the page under `settingsPage`, and applies the changes it finds under `settingsChanges`. A Pro tool lists its rows in `AppletHooks.separateSettings`.
+- `SeparateApps` (in MacPowerToys) finds the apps in `/Applications` and among the Marketplace installs, checks their signature, and saves each change. If the app is not running, MacPowerToys starts it in the background so it can apply the change.
+- `macpowertoys://open/main/tool/<tool ID>/<section ID>` opens a page at one of its parts.
+
+A setting that needs the app itself, such as recording a shortcut or drawing a fan curve, is a button that opens it there.
+
 ## Build one
 
 ```sh

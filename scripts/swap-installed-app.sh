@@ -24,4 +24,7 @@ if libc.renamex_np(sys.argv[1].encode(), sys.argv[2].encode(), RENAME_SWAP) != 0
 else
   mv "$stage/$name" "$dest"
 fi
+# Finder, Raycast and Spotlight keep the old icon until the bundle's date changes and Launch Services reads it again.
+touch "$dest"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$dest"
 rm -rf "$stage"

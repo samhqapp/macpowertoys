@@ -295,7 +295,7 @@ struct PortmanPanelView: View {
 
     var body: some View {
         panelDialogs
-            .focusedValue(\.appOpenSettings) { ToolActionRouter.shared.openMainPage(toolID: "portman") }
+            .focusedValue(\.appOpenSettings) { ToolActionRouter.shared.open(toolID: "portman", page: "settings") }
             .onOpenToolPage("portman") { id in
                 if let destination = Page(panelID: id) { navigate(to: destination) }
             }
@@ -319,7 +319,7 @@ struct PortmanPanelView: View {
                 SamLinearIconTrack {
                     SamLinearIconButton(systemImage: "gearshape", help: "Portman settings", size: SamLinearMetrics.iconTab,
                                             busy: service.isLoadingRemote ? "Scanning" : nil) {
-                        ToolActionRouter.shared.openFromPanel(toolID: "main", page: "tool/portman")
+                        ToolActionRouter.shared.openFromPanel(toolID: "portman", page: "settings")
                     }
                     .accessibilityIdentifier("portman.settings")
                     SamLinearIconButton(systemImage: "arrow.up.right", help: "Open \(AppIdentity.displayName)", size: SamLinearMetrics.iconTab) {
