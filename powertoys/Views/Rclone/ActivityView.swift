@@ -79,11 +79,11 @@ struct ActivityView: View {
                 SamLinearList {
                     SamNativeTable(
                         columns: shown.map { [
-                            SamGridColumn("Time", width: isNarrow ? 112 : 176, textRole: .mono),
+                            SamGridColumn("Time", width: isNarrow ? 136 : 176, textRole: .mono),
                             SamGridColumn("Operation", width: 100),
-                            SamGridColumn("Source", width: isNarrow ? 168 : 188, textRole: .mono, textColor: SamLinearColor.ink),
-                            SamGridColumn("Destination", width: isNarrow ? 168 : 200, textRole: .mono),
-                            SamGridColumn("Size", width: isNarrow ? 76 : 88, trailing: true),
+                            SamGridColumn("Source", width: isNarrow ? 130 : 188, textRole: .mono, textColor: SamLinearColor.ink),
+                            SamGridColumn("Destination", width: isNarrow ? 130 : 200, textRole: .mono),
+                            SamGridColumn("Size", width: isNarrow ? 90 : 88, trailing: true),
                             SamGridColumn("Duration", width: 88, trailing: true),
                             SamGridColumn("Result", width: 96)
                         ][$0] },
@@ -141,6 +141,7 @@ struct ActivityView: View {
     ) -> PreparedActivity {
         let formatter = DateFormatter()
         formatter.setLocalizedDateFormatFromTemplate("MMM d HH:mm")
+        formatter.dateFormat = formatter.dateFormat.replacingOccurrences(of: " 'at' ", with: " ") // the column has no room for it
         let filtered = snapshots.filter {
             search.isEmpty
                 || $0.source.localizedCaseInsensitiveContains(search)

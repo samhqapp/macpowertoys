@@ -130,6 +130,7 @@ enum RcloneTransferPresentation {
 /// The transfer page's pane toolbar actions: the summary, Clear finished, and Pause or Resume all.
 struct RcloneTransferActions: View {
     @Environment(RcloneJobManager.self) private var manager
+    @Environment(\.rsyncIsNarrow) private var isNarrow
     var showsSummary = true
 
     private var subtitle: String {
@@ -144,14 +145,18 @@ struct RcloneTransferActions: View {
     var body: some View {
         if showsSummary { LinearCaption(subtitle) }
         if manager.jobs.contains(where: { $0.state.isTerminal && !$0.continuousSync }) {
-            Button("Clear finished") { manager.clearFinished() }
-                .buttonStyle(SamLinearButtonStyle(.soft))
+            key("Clear finished", symbol: "xmark.bin") { manager.clearFinished() }
         }
         if manager.isGloballyPaused || !manager.activeJobs.isEmpty {
-            Button(manager.isGloballyPaused ? "Resume all" : "Pause all") {
+            key(manager.isGloballyPaused ? "Resume all" : "Pause all", symbol: manager.isGloballyPaused ? "play" : "pause") {
                 manager.isGloballyPaused ? manager.resumeAll() : manager.pauseAll()
             }
-            .buttonStyle(SamLinearButtonStyle(.soft))
         }
+    }
+
+    /// The main window's page has no room for both words beside the filter and New Transfer.
+    @ViewBuilder private func key(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        if isNarrow { SamLinearIconButton(systemImage: symbol, help: title, size: 28, action: action) }
+        else { Button(title, action: action).buttonStyle(SamLinearButtonStyle(.soft)) }
     }
 }
