@@ -56,7 +56,7 @@ struct StageManagerSettingsView: View {
         .confirmationDialog("Reset Window Control settings?", isPresented: $isConfirmingReset) {
             Button("Reset", role: .destructive) { service.updateConfig { $0 = StageManagerConfig() } }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("Turns Window Control off on every display and clears strip size, app rules, and behavior choices.") }
+        } message: { Text("Turns Window Control off on every display and clears the strip look, app rules, and behavior choices.") }
         .confirmationDialog("Clear \(clearingList?.rawValue ?? "") apps?", isPresented: Binding(
             get: { clearingList != nil }, set: { if !$0 { clearingList = nil } }
         ), presenting: clearingList) { list in
