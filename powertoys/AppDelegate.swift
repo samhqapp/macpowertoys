@@ -218,7 +218,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         guard !hasVisibleWindows else { return true }
         guard isActive else { openMainWindowOnNextActivation(); return false }
         openMainWindowAfterLaunch()
-        return true
+        // A separate app may have sent the click to MacPowerToys. On true, SwiftUI would open this app's window as well.
+        return !Companion.isActive
     }
 
     @MainActor

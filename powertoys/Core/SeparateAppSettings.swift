@@ -46,6 +46,15 @@ struct SeparateAppSetting {
         Self(row: .init(id: title, title: title, detail: detail, symbol: symbol, control: .value(value)))
     }
 
+    /// Keys another app already uses stay unchanged, and the row says so.
+    static func shortcut(_ title: String, symbol: String = "", _ action: GlobalShortcutAction) -> Self {
+        let manager = GlobalShortcutManager.shared
+        let problem = if case .failed(let message) = manager.registrationStatus[action] { message } else { "" }
+        return Self(row: .init(id: title, title: title, detail: problem, symbol: symbol, control: .shortcut(manager.shortcut(for: action).text))) {
+            if let shortcut = GlobalShortcut(text: $0) { manager.setShortcut(shortcut, for: action) }
+        }
+    }
+
     static func button(_ title: String, detail: String = "", symbol: String = "", _ label: String, action: @escaping () -> Void) -> Self {
         Self(row: .init(id: title, title: title, detail: detail, symbol: symbol, control: .button(label))) { _ in action() }
     }
@@ -58,7 +67,7 @@ struct SeparateAppSettingGroup {
 }
 
 /// The separate app's side of `SeparateAppPage`: it saves the page, applies what the user changes in MacPowerToys, and
-/// sends a Settings click there. Without MacPowerToys on this Mac, Settings opens in the app itself.
+/// sends every open of its window there. Without MacPowerToys on this Mac, the app opens its own window.
 @MainActor
 final class SeparateAppSettings {
     static let shared = SeparateAppSettings()
@@ -97,6 +106,8 @@ final class SeparateAppSettings {
         return true
     }
 
+    static var hasMacPowerToys: Bool { Companion.isActive && !AppRuntime.isRunningTests && macPowerToys != nil }
+
     private static var macPowerToys: URL? {
         let id = "com.surajmandal.macpowertoys"
         guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: id).first?.bundleURL
@@ -129,8 +140,11 @@ final class SeparateAppSettings {
         let tool = Companion.toolID.flatMap { id in ToolRegistry.tool(for: id) } ?? FanTool.shared
         return SeparateAppPage(name: AppIdentity.displayName, summary: tool.description, category: tool.category.rawValue,
                                sections: groups.map { .init(id: $0.id, title: $0.title, rows: $0.settings.map(\.row)) },
-                               applied: defaults.double(forKey: Self.appliedKey))
+                               applied: defaults.double(forKey: Self.appliedKey), symbol: tool.icon, glyph: Self.glyph)
     }
+
+    private static let glyph = Companion.toolID.flatMap { $0 == FanPageView.pageID ? SidebarGlyph.fan : SidebarGlyph.assetName(for: $0) }
+        .flatMap(SidebarGlyph.pixels)
 
     private func applyChanges() {
         let applied = defaults.double(forKey: Self.appliedKey)
@@ -182,6 +196,9 @@ final class SeparateAppSettings {
 
     private var logs: [SeparateAppSettingGroup] {
         [SeparateAppSettingGroup(id: "logs", title: "Logs", settings: [
+            .button("Event log", detail: "Search, filter and export the events", symbol: "list.bullet.rectangle", "Open") {
+                ToolActionRouter.shared.open(toolID: "logs", page: SeparateAppPage.windowPage)
+            },
             .choice("logs.fontSize", "Detail text size", symbol: "textformat.size", String(defaults.object(forKey: "logs.fontSize") as? Int ?? 11),
                     [("10", "Small"), ("11", "Default"), ("12", "Large"), ("14", "Extra Large")]) {
                 UserDefaults.standard.set(Int($0), forKey: "logs.fontSize")
@@ -205,14 +222,14 @@ final class SeparateAppSettings {
         let mode = PortmanCleanupMode(rawValue: defaults.string(forKey: "portman.cleanupMode") ?? "") ?? .ask
         return [
             SeparateAppSettingGroup(id: "general", title: "General", settings: [
+                .button("Open ports", detail: "The list under the menu bar icon", symbol: "network", "Show") {
+                    ToolActionRouter.shared.open(toolID: "portman", page: SeparateAppPage.windowPage)
+                },
                 .choice("portman.editor", "Open folders in", symbol: "folder", defaults.string(forKey: "portman.editor") ?? "auto",
                         [("auto", "Automatic")] + PortmanEditor.installed.map { ($0.id, $0.name) } + [("finder", "Finder")]) {
                     defaults.set($0, forKey: "portman.editor")
                 },
-                .button("Shortcut", detail: "Record the keys that open Portman", symbol: "keyboard", "Open") {
-                    ToolPages.openSettings(for: "portman")
-                    ToolActionRouter.shared.openMainPage(toolID: "portman")
-                },
+                .shortcut("Shortcut", symbol: "keyboard", .portman),
             ]),
             SeparateAppSettingGroup(id: "ports", title: "Ports & processes", settings: [
                 .toggle("All listeners", detail: "Include other listening processes", symbol: "antenna.radiowaves.left.and.right",
@@ -278,7 +295,7 @@ final class SeparateAppSettings {
             SeparateAppSettingGroup(id: "window", title: "Window", settings: window),
             SeparateAppSettingGroup(id: "more", title: "All tweaks", settings: [
                 .button("Dock, Finder, screenshots and more", detail: "Every change can be undone", symbol: "slider.horizontal.3", "Open") {
-                    ToolActionRouter.shared.open(toolID: "mac-tweaks")
+                    ToolActionRouter.shared.open(toolID: "mac-tweaks", page: SeparateAppPage.windowPage)
                 },
             ]),
         ]
@@ -297,7 +314,7 @@ final class SeparateAppSettings {
                     else { FanCurvePreset(rawValue: picked)?.pick() }
                 },
                 .button("Curve, sensor and fixed speed", detail: "Drag the curve and see the fans live", symbol: "chart.xyaxis.line", "Open") {
-                    ToolActionRouter.shared.open(toolID: FanPageView.pageID)
+                    ToolActionRouter.shared.open(toolID: FanPageView.pageID, page: SeparateAppPage.windowPage)
                 },
             ]),
             SeparateAppSettingGroup(id: "alerts", title: "Alerts", settings: [

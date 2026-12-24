@@ -9,8 +9,10 @@ nonisolated struct SeparateAppPage: Codable, Equatable, Sendable {
         let title: String
     }
 
-    /// A change travels as text: "true" or "false", a choice ID, a number, or the typed text. A button sends "".
+    /// A change travels as text: "true" or "false", a choice ID, a number, or the typed text. A button sends "", and a
+    /// shortcut sends `GlobalShortcut.text`.
     enum Control: Codable, Equatable, Sendable {
+        case shortcut(String)
         case toggle(Bool)
         case choice(String, [Choice])
         case number(Int, minimum: Int, maximum: Int, unit: String)
@@ -55,6 +57,13 @@ nonisolated struct SeparateAppPage: Codable, Equatable, Sendable {
     var sections: [Section]
     /// The stamp of the newest change the app has applied.
     var applied: Double = 0
+    /// The one-color glyph for the sidebar: an SF Symbol, and the tool's own drawing when it has one.
+    var symbol: String?
+    var glyph: Data?
+
+    /// The page that opens a tool's own working window, for the rows that name one. Every other way in ends at the
+    /// tool's page in MacPowerToys.
+    static let windowPage = "window"
 
     // No dots: macOS sends another program's change only for a key without one.
     static let key = "settingsPage", changesKey = "settingsChanges"

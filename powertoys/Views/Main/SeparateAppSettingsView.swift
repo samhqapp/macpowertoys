@@ -27,7 +27,7 @@ struct SeparateAppSettingsView: View {
                 } else {
                     SamLinearAppletSection("Settings") {
                         SamLinearAppletRow("Not loaded yet", detail: "\(tool.name) shows its settings here after it has started once.") {
-                            Button("Start") { apps.open(tool, activate: false) }.buttonStyle(SamLinearButtonStyle(.push))
+                            Button("Start") { apps.start(tool) }.buttonStyle(SamLinearButtonStyle(.push))
                         }
                     }
                 }
@@ -70,7 +70,12 @@ struct SeparateAppSettingsView: View {
         case .value(let text):
             Text(text).linearText(color: SamLinearColor.appletSecondary)
         case .button(let title):
-            Button(title) { apps.send("", row: row.id, tool: toolID) }.buttonStyle(SamLinearButtonStyle(.push))
+            Button(title) { if let tool = apps.tool(toolID) { apps.press(row.id, tool: tool) } }.buttonStyle(SamLinearButtonStyle(.push))
+        case .shortcut(let saved):
+            let value = current(row, saved)
+            ShortcutRecorderField(separate: .init(title: row.title, shortcut: GlobalShortcut(text: value.wrappedValue) ?? .unset) {
+                value.wrappedValue = $0.text
+            })
         }
     }
 }

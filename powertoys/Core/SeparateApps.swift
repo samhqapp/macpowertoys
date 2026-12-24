@@ -1,5 +1,6 @@
 import AppKit
 import Security
+import SwiftUI
 
 /// A separate app on this Mac, shown as a tool in MacPowerToys. All its texts come from the app itself.
 struct SeparateAppTool: Tool {
@@ -11,10 +12,11 @@ struct SeparateAppTool: Tool {
 
     var name: String { page?.name ?? app.deletingPathExtension().lastPathComponent }
     var description: String { page?.summary ?? "Open it once to see its settings here." }
-    var icon: String { "shippingbox" }
+    var icon: String { page?.symbol ?? "shippingbox" }
     var logoAsset: String { "" }
     var category: ToolCategory { page.flatMap { ToolCategory(rawValue: $0.category) } ?? .system }
     var manual: [ToolManualSection] { [] }
+    var glyph: Image? { page?.glyph.flatMap(NSImage.init(data:)).map { Image(nsImage: $0) } }
 }
 
 /// Finds the separate apps on this Mac and passes their settings on, see `SeparateAppPage`.
@@ -100,16 +102,23 @@ final class SeparateApps {
         let waiting = saved.filter { $0.value.stamp > tool.page?.applied ?? 0 }
         guard let data = try? JSONEncoder().encode(waiting) else { return }
         defaults.set(data, forKey: SeparateAppPage.changesKey)
-        if NSRunningApplication.runningApplications(withBundleIdentifier: tool.bundleID).isEmpty { open(tool, activate: false) }
+        if NSRunningApplication.runningApplications(withBundleIdentifier: tool.bundleID).isEmpty { start(tool) }
     }
 
-    func open(_ tool: SeparateAppTool, activate: Bool) {
+    /// Starts the app in the background, so it saves its page and applies changes.
+    func start(_ tool: SeparateAppTool) {
         let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = activate
+        configuration.activates = false
         NSWorkspace.shared.openApplication(at: tool.app, configuration: configuration) { _, error in
             guard let message = error?.localizedDescription else { return }
             Task { @MainActor in ToolActionRouter.shared.launchFailure = ToolLaunchFailure(toolID: tool.id, message: message) }
         }
+    }
+
+    /// A button may open a window of the app, so the app may come to the front.
+    func press(_ row: String, tool: SeparateAppTool) {
+        NSApp.yieldActivation(toApplicationWithBundleIdentifier: tool.bundleID)
+        send("", row: row, tool: tool.id)
     }
 
     // MARK: Finding them

@@ -86,8 +86,8 @@ struct ToolAboutView: View {
         SamLinearToolHeader(tool.name, detail: tool.description) { size in
             ToolIconView(tool: tool, size: size)
         } actions: {
-            // A tool without a window (Mic Control) is already open here.
-            if SettingsManager.shared.isToolEnabled(tool.id), AppletHooks.find(tool.id).map({ $0.openWindow != nil }) ?? true {
+            // A tool without a window (Mic Control) and a separate app are already open here.
+            if SettingsManager.shared.isToolEnabled(tool.id), !(tool is SeparateAppTool), AppletHooks.find(tool.id).map({ $0.openWindow != nil }) ?? true {
                 MainLaunchTile(tool: tool)
             }
         }

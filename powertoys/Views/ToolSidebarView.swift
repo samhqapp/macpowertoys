@@ -99,18 +99,10 @@ struct ToolSidebarView: View {
     }
 
     private func toolRow(_ tool: any Tool) -> some View {
-        Group {
-            if let glyph = SidebarGlyph.glyph(for: tool.id) {
-                SamLinearNavRow(tool.name, glyph: glyph, selected: selectedTool == tool.id,
-                                    dimmed: !settings.isToolEnabled(tool.id)) { selectedTool = tool.id }
-            } else if tool.iconFileURL == nil {
-                SamLinearNavRow(tool.name, glyph: Image(systemName: tool.icon), symbol: true,
-                                    selected: selectedTool == tool.id, dimmed: !settings.isToolEnabled(tool.id)) { selectedTool = tool.id }
-            } else {
-                SamLinearNavRow(tool.name, image: MainToolIcon.image(for: tool), selected: selectedTool == tool.id,
-                                    dimmed: !settings.isToolEnabled(tool.id)) { selectedTool = tool.id }
-            }
-        }
+        // Owner, 2026-12-24: every row has a one-color glyph, never the app icon.
+        let glyph = SidebarGlyph.glyph(for: tool.id) ?? (tool as? SeparateAppTool)?.glyph
+        return SamLinearNavRow(tool.name, glyph: glyph ?? Image(systemName: tool.icon), symbol: glyph == nil,
+                               selected: selectedTool == tool.id, dimmed: !settings.isToolEnabled(tool.id)) { selectedTool = tool.id }
         .overlay(alignment: .trailing) {
             if ProPackage.sells(tool.id) {
                 Text("Pro").linearText(SamLinearMetrics.caption, color: SamLinearColor.muted)
