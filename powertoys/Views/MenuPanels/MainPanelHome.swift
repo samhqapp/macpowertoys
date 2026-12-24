@@ -25,41 +25,44 @@ struct MainPanelReveal: ViewModifier {
     }
 }
 
-/// The combined panel's Home: the Awake card and the joined action bar. The Fans app adds the metric bento, the Fan
-/// row and the top processes.
+/// The combined panel's Home: the metric bento, the Awake card, the top processes and the joined action bar. The bento
+/// needs no permission. macOS has none for the process list either, so the user allows it here first.
 struct TrayHomeView: View {
     static let owner = "main-tray-home"
+    static let processesKey = "tray.topProcesses"
     let toolIDs: [String]
-    #if MPT_EXTRAS
+    @AppStorage(Self.processesKey) private var showsProcesses = false
     @State private var taskManager: MainPanelTaskManager?
     @Environment(\.samIsVisible) private var isVisible
-    #endif
 
     var body: some View {
         #if MPT_EXTRAS
-        if FanPageView.isAvailable { metrics } else { tools }
+        // Fans is only the fans; System Control and MacPowerToys have the readings.
+        if Companion.isActive {
+            ProPackage.gate(FanPageView.pageID, panel: true, AnyView(MainPanelControlCard(showsAwake: false)))
+        } else { metrics }
         #else
-        tools
+        metrics
         #endif
     }
 
-    #if MPT_EXTRAS
     private var metrics: some View {
         MainPanelHomeContent(readings: MainPanelReadingsModel.shared.readings,
                              processes: MainPanelProcessDisplay.rows(MenuPanelTopProcesses.shared),
-                             actions: actions, taskManager: taskManager) {
+                             actions: actions, taskManager: taskManager,
+                             allowProcesses: showsProcesses ? nil : { showsProcesses = true },
+                             hideProcesses: { showsProcesses = false }) {
+            #if MPT_EXTRAS
             MainPanelControlCard(showsAwake: toolIDs.contains("awake"))
+            #else
+            if toolIDs.contains("awake") { AwakeTrayRow() }
+            #endif
         }
         .modifier(MainPanelReveal(.home))
         .background { MainPanelReadingsFeed(model: .shared) }
         .task(id: isVisible) { if isVisible { taskManager = .installed() } }
-        .modifier(MenuPanelProcessRefresh())
+        .modifier(MenuPanelProcessRefresh(allowed: showsProcesses))
         .modifier(MenuPanelMetricSampling(owner: Self.owner))
-    }
-    #endif
-
-    private var tools: some View {
-        MainPanelToolsHome(showsAwake: toolIDs.contains("awake"), actions: actions).modifier(MainPanelReveal(.home))
     }
 
     private var actions: [SamLinearAction] {
@@ -72,23 +75,6 @@ struct TrayHomeView: View {
             SamLinearAction(item.title, systemImage: ToolGlyph(rawValue: item.id)?.symbol ?? "circle",
                                 id: "tray.action.\(item.id)") {
                 ToolActionRouter.shared.execute(ToolActionRequest(action: item.action))
-            }
-        }
-    }
-}
-
-/// Home without the metric tiles, from prepared values only.
-struct MainPanelToolsHome: View {
-    let showsAwake: Bool
-    let actions: [SamLinearAction]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: TrayPopoverLayout.style.blockGap) {
-            if showsAwake { AwakeTrayRow() }
-            if !actions.isEmpty { SamLinearActionBar(actions) }
-            if !showsAwake && actions.isEmpty {
-                Text("Turn on Awake, Color Picker, Ruler or Text Extractor to use them here.")
-                    .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
             }
         }
     }

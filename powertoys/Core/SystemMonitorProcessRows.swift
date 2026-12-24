@@ -1,4 +1,3 @@
-#if MPT_EXTRAS
 import AppKit
 import SamUI
 import Observation
@@ -85,14 +84,21 @@ nonisolated enum SystemMonitorProcessHierarchy {
 }
 
 nonisolated enum SystemMonitorProcessRows {
+    /// A search matches the name, the process ID, or the place the program runs from.
     static func prepare(
         _ processes: [SystemMonitorProcess],
+        search: String = "",
         column: ProcessSortColumn,
         descending: Bool,
         limit: Int? = nil
     ) -> [SystemMonitorProcessHierarchy.Row] {
         let names = Dictionary(processes.map { ($0.pid, $0.name) }, uniquingKeysWith: { first, _ in first })
-        let sorted = SystemMonitorProcessSorting.sorted(processes, by: column, descending: descending)
+        let search = search.trimmingCharacters(in: .whitespaces)
+        let found = search.isEmpty ? processes : processes.filter {
+            $0.name.localizedCaseInsensitiveContains(search) || String($0.pid) == search
+                || $0.executablePath.localizedCaseInsensitiveContains(search)
+        }
+        let sorted = SystemMonitorProcessSorting.sorted(found, by: column, descending: descending)
         return (limit.map { Array(sorted.prefix($0)) } ?? sorted)
             .map { SystemMonitorProcessHierarchy.Row(process: $0, parentName: names[$0.parentPID]) }
     }
@@ -186,6 +192,8 @@ final class MenuPanelTopProcesses {
             let prepared = await Task.detached(priority: .userInitiated) {
                 SystemMonitorProcessRows.prepare(processes, column: .cpu, descending: true, limit: limit)
             }.value
+            // Without a CPU reading yet, the order would mean nothing.
+            guard prepared.first?.process.cpuPercent != nil else { return }
             await icons.load(for: prepared, live: processes)
             rows = prepared
         }
@@ -194,4 +202,3 @@ final class MenuPanelTopProcesses {
         refreshTask = nil
     }
 }
-#endif

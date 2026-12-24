@@ -205,7 +205,16 @@ struct MainPanelFrame<Regions: View>: View {
     var body: some View {
         SamLinearPanel(style: TrayPopoverLayout.style, width: width) {
             SamLinearPanelFooter(edge: .top) {
-                SamLinearIconTabs(tabs: menuTabs, selection: $selection, onMove: onMove)
+                if Companion.isActive {
+                    HStack(spacing: SamLinearMetrics.rowGap) {
+                        CompanionPanelIcon()
+                        Text(AppIdentity.displayName).linearText(weight: .semibold).lineLimit(1)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+                } else {
+                    SamLinearIconTabs(tabs: menuTabs, selection: $selection, onMove: onMove)
+                }
             } trailing: {
                 AttentionBell()
                 SamLinearIconTrack {
@@ -232,6 +241,14 @@ struct MainPanelFrame<Regions: View>: View {
             SamMenuTab(tab, tab.title, systemImage: tab.symbol, image: ToolGlyph(rawValue: tab.rawValue)?.assetImage,
                            accessibilityIdentifier: "tray.tab.\(tab.rawValue)")
         }
+    }
+}
+
+/// A separate app's own icon beside its name in its panel.
+struct CompanionPanelIcon: View {
+    var body: some View {
+        Image(nsImage: NSApp.applicationIconImage).resizable()
+            .frame(width: SamLinearMetrics.navIcon, height: SamLinearMetrics.navIcon).accessibilityHidden(true)
     }
 }
 
@@ -302,6 +319,8 @@ struct IndividualToolMenuPanel: View {
             HStack(spacing: SamLinearMetrics.rowGap) {
                 if let logo = ToolRegistry.builtInTools.first(where: { $0.id == tool.id }) {
                     ToolIconView(tool: logo, size: SamLinearMetrics.navIcon).accessibilityHidden(true)
+                } else if Companion.isActive {
+                    CompanionPanelIcon()
                 }
                 Text(tool.title).linearText(weight: .semibold).lineLimit(1)
             }
