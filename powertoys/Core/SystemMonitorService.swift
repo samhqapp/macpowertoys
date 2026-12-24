@@ -69,6 +69,10 @@ nonisolated struct SystemMonitorBatteryDetails: Sendable {
 }
 
 nonisolated enum SystemMonitorBatteryProperties {
+    /// Every key that `details(from:)` reads.
+    static let keys = ["BatteryData", "NominalChargeCapacity", "DesignCapacity", "BatteryHealth", "Health", "CycleCount",
+                       "CurrentCapacity", "MaxCapacity", "Voltage", "AppleRawBatteryVoltage", "Amperage", "InstantAmperage"]
+
     static func details(from properties: [String: Any]) -> SystemMonitorBatteryDetails {
         let batteryData = properties["BatteryData"] as? [String: Any] ?? [:]
         let nominalCapacity = integer("NominalChargeCapacity", in: properties, fallback: batteryData)
@@ -641,14 +645,11 @@ nonisolated private final class SystemMonitorSampler: @unchecked Sendable {
         )
         guard service != 0 else { return nil }
         defer { IOObjectRelease(service) }
-        var rawProperties: Unmanaged<CFMutableDictionary>?
-        guard IORegistryEntryCreateCFProperties(
-            service,
-            &rawProperties,
-            kCFAllocatorDefault,
-            0
-        ) == KERN_SUCCESS,
-        let properties = rawProperties?.takeRetainedValue() as? [String: Any] else { return nil }
+        // This runs on every sample, and the whole battery report takes about 5 times as long as these values.
+        var properties = [String: Any]()
+        for key in SystemMonitorBatteryProperties.keys {
+            properties[key] = IORegistryEntryCreateCFProperty(service, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()
+        }
         return SystemMonitorBatteryProperties.details(from: properties)
     }
 
