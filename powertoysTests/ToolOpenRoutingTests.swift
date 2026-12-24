@@ -32,6 +32,27 @@ final class ToolOpenRoutingTests: XCTestCase {
         XCTAssertEqual(received, raw)
     }
 
+    /// A double-click on a tool's row shows its popup when it has one, else its window. A tool that is off shows nothing.
+    func testRowDoubleClickOpensThePopupOrTheWindow() {
+        let settings = SettingsManager.shared
+        let ids = ["fixture-popup", "fixture-window"]
+        let wasEnabled = ids.map(settings.isToolEnabled)
+        defer { for (id, on) in zip(ids, wasEnabled) { settings.setToolEnabled(on, for: id) } }
+        var shown: [String] = []
+        let router = ToolActionRouter(applets: [
+            AppletHooks(id: ids[0], openWindow: { _ in shown.append("window") }, openPopup: { shown.append("popup") }),
+            AppletHooks(id: ids[1], openWindow: { _ in shown.append("window") })
+        ])
+        ids.forEach { settings.setToolEnabled(false, for: $0) }
+        ids.forEach(router.openFromRow)
+        XCTAssertEqual(shown, [])
+        ids.forEach { settings.setToolEnabled(true, for: $0) }
+        ids.forEach(router.openFromRow)
+        XCTAssertEqual(shown, ["popup", "window"])
+        router.open(toolID: ids[0])
+        XCTAssertEqual(shown.last, "window", "The Open tile still opens the window")
+    }
+
     private let enabled: (String) -> Bool = { _ in true }
     private let expected: [String: ToolActionRouter.OpenTarget] = [
         "main": .window("main"),
