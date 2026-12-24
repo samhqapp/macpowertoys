@@ -152,7 +152,8 @@ private struct RSyncLogPage: View {
                             HStack(alignment: .firstTextBaseline, spacing: SamLinearSpace.group) {
                                 Text(entry.timestamp, format: .dateTime.hour().minute().second())
                                     .linearText(SamLinearMetrics.control, color: SamLinearColor.muted).monospacedDigit()
-                                Text(entry.message)
+                                // rclone starts its lines with the time, which the row shows already.
+                                Text(entry.message.replacingOccurrences(of: #"^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d "#, with: "", options: .regularExpression))
                                     .font(.system(size: SamLinearMetrics.control, design: .monospaced))
                                     .foregroundStyle(entry.level == .error ? SamLinearColor.destructiveText : entry.level == .warning ? SamLinearColor.warning : SamLinearColor.ink)
                                     .textSelection(.enabled)
