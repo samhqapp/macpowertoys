@@ -47,7 +47,7 @@ enum ToolPages {
         ]
     ]
 
-    static func drillsIn(_ toolID: String) -> Bool { grouped[toolID] != nil }
+    static func drillsIn(_ toolID: String) -> Bool { grouped[toolID]?.isEmpty == false }
 
     static func pages(for toolID: String) -> [ToolPage] {
         (grouped[toolID] ?? []) + [overview]
@@ -78,7 +78,7 @@ enum ToolPages {
                                                "input-devices", "portman", "logs", "stage-manager"]
 
     static func hasSettings(_ toolID: String) -> Bool {
-        settingsToolIDs.contains(toolID) || ProPackage.settingsIDs.contains(toolID)
+        settingsToolIDs.contains(toolID) || ProPackage.settingsIDs.contains(toolID) || SeparateApps.shared.tool(toolID) != nil
     }
 }
 
@@ -113,8 +113,10 @@ struct ToolPageSidebar: View {
         let pages = ToolPages.pages(for: toolID)
         let current = ToolPages.page(storedPage, for: toolID)
         SamLinearSidebar {
-            SamLinearBackRow("All Tools") { selectedTool = "all-tools" }
-                .accessibilityIdentifier("main.sidebar.back")
+            if !Companion.isActive {
+                SamLinearBackRow("All Tools") { selectedTool = "all-tools" }
+                    .accessibilityIdentifier("main.sidebar.back")
+            }
         } navigation: {
             ForEach(pages.indices, id: \.self) { index in
                 let page = pages[index]

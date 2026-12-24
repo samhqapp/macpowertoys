@@ -4,6 +4,8 @@
 <dict>
 	<key>MPTSourceCommit</key>
 	<string>$(MPT_SOURCE_COMMIT)</string>
+	<key>MPTShowsSeparateApps</key>
+	<true/>
 	<key>MPTProSourceCommit</key>
 	<string>$(MPT_PRO_SOURCE_COMMIT)</string>
 	<key>NSCameraUsageDescription</key>

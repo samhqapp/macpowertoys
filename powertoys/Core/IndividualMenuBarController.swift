@@ -242,7 +242,7 @@ final class IndividualMenuBarController: NSObject {
                 .separate,
                 enabled: SettingsManager.shared.isToolEnabled($0.id),
                 in: defaults
-            )
+            ) && AppletHooks.find($0.id)?.hidesIcon?() != true
         }
         let plan = IndividualMenuBarRefreshPlan(current: Set(statusItems.keys), desired: desired)
         for tool in plan.insertions {

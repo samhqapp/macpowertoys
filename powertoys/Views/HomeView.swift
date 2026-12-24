@@ -3,10 +3,10 @@ import SamUI
 
 struct HomeView: View {
     @Environment(\.appearsActive) private var appearsActive
-    @AppStorage("main.page") private var storedPage = Companion.toolID ?? "all-tools"
+    @AppStorage("main.page") private var storedPage = "all-tools"
     @State private var selectedPage: String?
     private var selectedTool: String? {
-        get { selectedPage ?? storedPage }
+        get { MainPageRoute.page(selectedPage ?? storedPage) }
         nonmutating set { selectedPage = newValue ?? "all-tools" }
     }
     private var selectedToolBinding: Binding<String?> {
@@ -100,7 +100,7 @@ struct HomeView: View {
             ProPackage.proPage(open: openPage)
         #if MPT_EXTRAS
         case FanPageView.pageID:
-            FanPageView()
+            ProPackage.gate(FanPageView.pageID, AnyView(FanPageView()))
         #endif
         case let toolID?:
             // One identity per tool: a reused pane keeps the last tool's scroll offset and tab key.
@@ -118,7 +118,7 @@ struct HomeView: View {
             SamLinearTextTabs(tabs: MainSettingsView.tabs, selection: settingsTab)
                 .accessibilityLabel("Settings page")
         case let id?:
-            if !Companion.isActive, let tool = ToolRegistry.tool(for: id) { MainToolEnableSwitch(tool: tool) }
+            if !Companion.isActive, let tool = ToolRegistry.tool(for: id), !(tool is SeparateAppTool) { MainToolEnableSwitch(tool: tool) }
         default: EmptyView()
         }
     }
@@ -146,7 +146,11 @@ struct HomeView: View {
     }
 
     private func openPage(_ id: String) {
-        guard let route = MainPageRoute.resolve(id, toolIDs: ToolRegistry.allTools.map(\.id),
+        #if MPT_EXTRAS
+        if id == "settings", SeparateAppSettings.openInMacPowerToys(section: "app") { return }
+        #endif
+        let page = SeparateApps.shared.page(for: id)
+        guard let route = MainPageRoute.resolve(page, toolIDs: ToolRegistry.allTools.map(\.id),
                                                savedSettingsTab: storedSettingsTab) else { return }
         query = ""
         switch route {

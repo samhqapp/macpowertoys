@@ -107,10 +107,12 @@ struct MainToolContextMenu: View {
             MainToolTab.select(.settings, for: tool.id)
             select()
         }
-        MainOpenToolButton(toolID: tool.id, toolName: tool.name)
-        Button(settings.isToolEnabled(tool.id) ? "Disable" : "Enable") {
-            settings.setToolEnabled(!settings.isToolEnabled(tool.id), for: tool.id)
-        }.disabled(settings.isToolTransitioning(tool.id))
+        if !(tool is SeparateAppTool) {
+            MainOpenToolButton(toolID: tool.id, toolName: tool.name)
+            Button(settings.isToolEnabled(tool.id) ? "Disable" : "Enable") {
+                settings.setToolEnabled(!settings.isToolEnabled(tool.id), for: tool.id)
+            }.disabled(settings.isToolTransitioning(tool.id))
+        }
         Button(favorites.contains(tool.id) ? "Remove favorite" : "Add favorite") {
             storedFavorites = MainCatalog.storing(
                 favorites: MainCatalog.setting(favorite: !favorites.contains(tool.id), for: tool.id, in: favorites))

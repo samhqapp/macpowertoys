@@ -26,7 +26,8 @@ final class SettingsManager {
 
     func isToolEnabled(_ toolID: String) -> Bool {
         if let companion = Companion.toolID { return companion == toolID }
-        return !disabledToolIDs.contains(toolID)
+        // A separate app is on while it is installed, also when its tool was off inside an older MacPowerToys.
+        return !disabledToolIDs.contains(toolID) || SeparateApps.shared.tool(toolID) != nil
     }
 
     func isToolTransitioning(_ toolID: String) -> Bool {
