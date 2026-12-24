@@ -6,7 +6,7 @@ import SwiftUI
 struct FanTool: Tool {
     static let shared = FanTool()
     let id = FanPageView.pageID
-    let name = "Fans"
+    let name = FanPageView.title
     let description = "Fan speed, temperature and presets."
     let icon = "fan"
     let logoAsset = "FanLogo"
@@ -18,7 +18,7 @@ struct FanTool: Tool {
 /// double-click a point to type exact values, double-click empty space to add a point.
 struct FanPageView: View {
     static let pageID = "fan"
-    static let title = "Fan"
+    static let title = "Fans"
     nonisolated static var isAvailable: Bool { Companion.shows("fan") }
     private static let owner = "fan-page"
 
