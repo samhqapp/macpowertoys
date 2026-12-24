@@ -1072,7 +1072,7 @@ final class RcloneJobManager {
 
     func cancel(_ job: TransferJob) {
         guard job.canCancel else { return }
-        let jobid = job.rcJobId
+        let jobid = job.rcJobId, group = job.statsGroup
         job.continuousSync = false
         job.state = .cancelled
         job.finishedAt = Date()
@@ -1083,7 +1083,7 @@ final class RcloneJobManager {
         Task {
             if let jobid, let client {
                 try? await client.stopJob(jobid: jobid)
-                await client.deleteStats(group: job.statsGroup)
+                await client.deleteStats(group: group)
             }
         }
         stopIfUnneededSoon()
@@ -1092,7 +1092,7 @@ final class RcloneJobManager {
     func pause(_ job: TransferJob) {
         guard job.canPause else { return }
         if DemoMode.blocks("rclone.pause") { job.state = .paused; return }
-        let jobid = job.rcJobId
+        let jobid = job.rcJobId, group = job.statsGroup
         if job.state == .running {
             job.commitAttemptProgress()
         }
@@ -1104,7 +1104,7 @@ final class RcloneJobManager {
         Task {
             if let jobid, let client {
                 try? await client.stopJob(jobid: jobid)
-                await client.deleteStats(group: job.statsGroup)
+                await client.deleteStats(group: group)
             }
         }
     }
@@ -1441,7 +1441,7 @@ final class RcloneJobManager {
             job.errorMessage = message
             job.rcJobId = nil
             job.nextRetryAt = Date().addingTimeInterval(policy.delay(forAttempt: job.attempt - 1))
-            Task { await client.deleteStats(group: job.statsGroup) }
+            Task { [group = job.statsGroup] in await client.deleteStats(group: group) }
             LogManager.shared.warning("Transfer failed (attempt \(job.attempt)/\(job.maxRetries)), retrying: \(message)", source: "RcloneJobManager")
         } else {
             finish(job, success: false, error: message, client: client)
@@ -1467,7 +1467,7 @@ final class RcloneJobManager {
             stopSourceWatcher(for: job, discardPendingChanges: false)
         }
         persistJobsSoon()
-        Task { await client.deleteStats(group: job.statsGroup) }
+        Task { [group = job.statsGroup] in await client.deleteStats(group: group) }
         stopIfUnneededSoon()
     }
 
@@ -1589,6 +1589,7 @@ final class RcloneJobManager {
         }
         persistJobsSoon()
 
+        job.runNumber += 1
         job.state = .running
         job.isSizing = job.kind == .directory
         job.startedAt = job.startedAt ?? Date()
