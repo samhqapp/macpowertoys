@@ -15,12 +15,37 @@ final class SeparateAppsTests: XCTestCase {
             .init(id: "c", title: "Hours", isEnabled: false, control: .number(4, minimum: 1, maximum: 72, unit: "hours")),
             .init(id: "d", title: "Apps", control: .text("", prompt: "Names")),
             .init(id: "e", title: "Curve", control: .button("Open")),
+            .init(id: "f", title: "Shortcut", control: .shortcut(GlobalShortcut(keyCode: 49, carbonModifiers: 6144, keyLabel: "Space").text)),
         ]
         let page = SeparateAppPage(name: "Portman", summary: "Ports", category: ToolCategory.dev.rawValue,
                                    sections: [.init(id: "ports", title: "Ports", rows: rows)], applied: 12)
         defaults.set(try JSONEncoder().encode(page), forKey: SeparateAppPage.key)
         XCTAssertEqual(SeparateAppPage.read(defaults), page)
         XCTAssertFalse(SeparateAppPage.key.contains(".") || SeparateAppPage.changesKey.contains("."), "macOS sends no change of a key with a dot to another app")
+    }
+
+    /// Owner, 2026-12-24: the sidebar shows one-color glyphs, never an app icon.
+    func testEverySeparateAppHasAOneColorSidebarGlyph() throws {
+        for (id, tool) in ["fan": FanTool.shared as any Tool, "portman": PortmanTool.shared, "logs": LogsTool.shared, "mac-tweaks": MacTweaksTool.shared] {
+            let asset = try XCTUnwrap(id == "fan" ? SidebarGlyph.fan : SidebarGlyph.assetName(for: id))
+            let image = try XCTUnwrap(SidebarGlyph.pixels(asset).flatMap(NSImage.init(data:)), id)
+            XCTAssertEqual(image.size, NSSize(width: 16, height: 16), id)
+            XCTAssertEqual(image.representations.map(\.pixelsWide).sorted(), [16, 32], id)
+            let large = try XCTUnwrap(image.representations.compactMap { $0 as? NSBitmapImageRep }.first { $0.pixelsWide == 32 })
+            let alphas = (0..<32).flatMap { x in (0..<32).map { large.colorAt(x: x, y: $0)?.alphaComponent ?? 0 } }
+            XCTAssertTrue(alphas.contains { $0 > 0.9 } && alphas.contains(0), "\(id) is a drawing on clear ground, not a tile")
+            XCTAssertNotNil(NSImage(systemSymbolName: tool.icon, accessibilityDescription: nil), id)
+        }
+        for tool in AppletHooks.all.compactMap({ $0.tool?() }) {
+            XCTAssertNotNil(NSImage(systemSymbolName: tool.icon, accessibilityDescription: nil), tool.id)
+        }
+    }
+
+    func testAShortcutSurvivesAsText() {
+        for shortcut in [GlobalShortcut(keyCode: 49, carbonModifiers: 6144, keyLabel: "Space"), .init(keyCode: 24, carbonModifiers: 256, keyLabel: " "), .unset] {
+            XCTAssertEqual(GlobalShortcut(text: shortcut.text), shortcut)
+        }
+        XCTAssertNil(GlobalShortcut(text: "x"))
     }
 
     func testAnAppAppliesOnlyNewChangesInTheOrderTheyWereMade() {

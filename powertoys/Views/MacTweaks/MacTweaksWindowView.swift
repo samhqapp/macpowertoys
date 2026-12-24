@@ -118,7 +118,7 @@ struct MacTweaksSettingsContent: View {
                 }
             }
             Button("Review changes") {
-                ToolActionRouter.shared.open(toolID: "mac-tweaks", page: "modified")
+                ToolPageRouter.shared.post(tool: "mac-tweaks", page: "modified")
             }
             .buttonStyle(SamLinearButtonStyle(.soft))
             .frame(maxWidth: .infinity, alignment: .trailing)

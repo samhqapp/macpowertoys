@@ -284,7 +284,8 @@ struct AppCommands: Commands {
 
         CommandGroup(after: .appInfo) {
             Button("Check for Updates…") {
-                openAbout()
+                // A separate app shows its own answer: its Settings may be in the MacPowerToys window.
+                if Companion.isActive { MacPowerToysAbout.show() } else { openAbout() }
                 HostUpdateChecker.shared.check()
             }
             .disabled(HostUpdateChecker.shared.isChecking)

@@ -29,8 +29,13 @@ final class ToolActionRouter {
 
     private let applets: [AppletHooks]
 
-    init(applets: [AppletHooks] = AppletHooks.all) {
+    init(applets: [AppletHooks] = AppletHooks.all, handOver: HandOver? = nil) {
         self.applets = applets
+        #if MPT_EXTRAS
+        self.handOver = handOver ?? { SeparateAppSettings.openInMacPowerToys(section: $0, activate: $1, otherwise: $2) }
+        #else
+        self.handOver = handOver ?? { _, _, _ in false }
+        #endif
     }
 
     func configure(openWindow: OpenWindowAction) {
@@ -40,18 +45,42 @@ final class ToolActionRouter {
         requests.forEach(execute)
         let toolOpens = pendingToolOpens
         pendingToolOpens.removeAll()
-        toolOpens.forEach { open(toolID: $0.id, activateApp: $0.activateApp) }
+        // These were routed already. Routing them again would send a separate app's own window to MacPowerToys.
+        toolOpens.forEach { self.openWindow(id: $0.id, activateApp: $0.activateApp) }
     }
 
     func open(toolID: String, page: String?, activateApp: Bool = true) {
         guard let page else { open(toolID: toolID, activateApp: activateApp); return }
-        #if MPT_EXTRAS
-        if page == "settings", SeparateAppSettings.openInMacPowerToys(section: toolID == "main" ? "app" : nil, activate: activateApp, otherwise: {
+        if page == SeparateAppPage.windowPage {
+            #if MPT_EXTRAS
+            if Companion.isActive, toolID == FanPageView.pageID { openWindow(id: toolID, activateApp: activateApp); return }
+            #endif
+            stayingHere { open(toolID: toolID, activateApp: activateApp) }
+            return
+        }
+        let section = toolID == "main" && page.hasPrefix("settings") ? "app" : nil
+        if opensInMacPowerToys(section: section, activateApp: activateApp, otherwise: {
             self.openHere(toolID: toolID, page: page, activateApp: activateApp)
         }) { return }
-        #endif
         openHere(toolID: toolID, page: page, activateApp: activateApp)
     }
+
+    @ObservationIgnored private var staysHere = false
+
+    private func stayingHere(_ open: () -> Void) {
+        staysHere = true
+        defer { staysHere = false }
+        open()
+    }
+
+    /// With MacPowerToys on this Mac, a separate app shows no window of its own: its arrow, Settings, Dock icon and
+    /// links all open its page in the MacPowerToys window. Only `windowPage` opens the tool itself.
+    private func opensInMacPowerToys(section: String? = nil, activateApp: Bool, otherwise: @escaping () -> Void) -> Bool {
+        !staysHere && handOver(section, activateApp) { self.stayingHere(otherwise) }
+    }
+
+    typealias HandOver = @MainActor (_ section: String?, _ activate: Bool, _ otherwise: @escaping @MainActor () -> Void) -> Bool
+    private let handOver: HandOver
 
     private func openHere(toolID: String, page: String, activateApp: Bool) {
         let resolved = Self.resolvedWindowID(toolID)
@@ -152,7 +181,16 @@ final class ToolActionRouter {
         open(Self.openTarget(for: toolID, applets: applets, isEnabled: SettingsManager.shared.isToolEnabled), activateApp: activateApp)
     }
 
+    /// Whether a target is a window. Portman's and Ruler's surfaces are not, so they always open in their own app.
+    static func isWindow(_ target: OpenTarget) -> Bool {
+        switch target {
+        case .window, .mainPage: true
+        case .ruler, .portmanPanel, .marketplace, .ignored: false
+        }
+    }
+
     private func open(_ target: OpenTarget, activateApp: Bool) {
+        if Self.isWindow(target), opensInMacPowerToys(activateApp: activateApp, otherwise: { self.open(target, activateApp: activateApp) }) { return }
         switch target {
         case .ignored:
             LogManager.shared.info("Ignored disabled tool open", source: "ToolActionRouter")
@@ -205,6 +243,9 @@ final class ToolActionRouter {
     /// Builds the main window's content while nobody waits for it, so the first open is as fast as the next ones.
     /// Not when it would open on a tool whose page starts work, such as Sound Control's mixer.
     func prepareMainWindow() {
+        #if MPT_EXTRAS
+        if SeparateAppSettings.hasMacPowerToys { return }
+        #endif
         let page = UserDefaults.standard.string(forKey: "main.page") ?? ""
         guard backgroundWindows["main"] == nil, !ProPackage.settingsIDs.contains(where: { page == "tool/" + $0 }),
               !NSApp.windows.contains(where: { Self.windowIdentifier($0.identifier?.rawValue, matches: "main") && $0.isVisible }),
@@ -214,9 +255,9 @@ final class ToolActionRouter {
     }
 
     private func openMarketplaceTool(id resolved: String, activateApp: Bool) {
-        if let app = SeparateApps.shared.tool(resolved) {
-            SeparateApps.shared.open(app, activate: activateApp)
-            dismissMainWindowAfterToolOpen()
+        // A separate app is one page here. The rows on it open what needs a window.
+        if SeparateApps.shared.tool(resolved) != nil {
+            openMainPage(toolID: resolved, activateApp: activateApp)
             return
         }
         Task {

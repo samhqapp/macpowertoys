@@ -107,8 +107,8 @@ struct MainToolContextMenu: View {
             MainToolTab.select(.settings, for: tool.id)
             select()
         }
-        MainOpenToolButton(toolID: tool.id, toolName: tool.name)
         if !(tool is SeparateAppTool) {
+            MainOpenToolButton(toolID: tool.id, toolName: tool.name)
             Button(settings.isToolEnabled(tool.id) ? "Disable" : "Enable") {
                 settings.setToolEnabled(!settings.isToolEnabled(tool.id), for: tool.id)
             }.disabled(settings.isToolTransitioning(tool.id))

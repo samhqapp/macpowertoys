@@ -88,7 +88,7 @@ struct MacPowerToysApp: App {
                               styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
         window.identifier = .init(id)
-        window.title = id == "main" ? AppIdentity.displayName : ToolRegistry.tool(for: id)?.name ?? id
+        window.title = id == "main" || id == Companion.toolID ? AppIdentity.displayName : ToolRegistry.tool(for: id)?.name ?? id
         window.isReleasedWhenClosed = false
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
@@ -125,6 +125,13 @@ struct MacPowerToysApp: App {
                 .utilityMotionPolicy()
                 .samFixedCanvas(.logs.linear)
                 .onToolWindowURL("logs")
+        case FanPageView.pageID:
+            SamLinearApplet(FanPageView.title, canvas: .fanWindow) { EmptyView() } content: {
+                ProPackage.gate(FanPageView.pageID, AnyView(FanPageView()))
+            }
+            .modifier(AppStorageRecovery())
+            .utilityMotionPolicy()
+            .onToolWindowURL(FanPageView.pageID)
         #endif
         case "color-picker":
             if let pro = ProPackage.colorPickerWindow(), let canvas = ProPackage.colorPickerCanvas {
