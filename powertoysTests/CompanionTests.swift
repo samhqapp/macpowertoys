@@ -12,7 +12,7 @@ final class CompanionTests: XCTestCase {
 
     /// Fans once saved "all-tools" as its last page and then opened on an empty list of tools.
     func testASeparateAppOpensOnItsToolAndNeverOnAllTools() {
-        for id in ["fan", "logs", "cable-tester", "mac-tweaks", "portman", "agent-lock", "system-control"] {
+        for id in ["fan", "logs", "cable-tester", "portman", "agent-lock", "system-control"] {
             for page in ["all-tools", "favorites", id] { XCTAssertEqual(MainPageRoute.page(page, companion: id), id) }
             XCTAssertEqual(MainPageRoute.page("settings", companion: id), "settings")
         }

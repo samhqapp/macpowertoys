@@ -17,7 +17,7 @@ for key in NSCameraUsageDescription NSAudioCaptureUsageDescription NSLocationUsa
 done
 # Only these install the root helper, which accepts their bundle IDs (NetToysHelper/Info.plist).
 case $tool in
-  fan|mac-tweaks|agent-lock)
+  fan|agent-lock)
     plutil -insert SMPrivilegedExecutables -json '{}' "$out"
     plutil -insert 'SMPrivilegedExecutables.com\.surajmandal\.macpowertoys\.helper' -string \
       'identifier "com.surajmandal.macpowertoys.helper" and anchor apple generic and certificate leaf[subject.OU] = "GF57JXJF5A"' "$out" ;;

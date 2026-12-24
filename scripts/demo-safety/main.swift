@@ -103,7 +103,7 @@ check(DemoSafety.count("xpc.helper") == 1 && helper.serviceName != "com.surajman
       "the helper connection goes to a name nobody serves")
 helper.invalidate()
 
-// Audio input device (Mic Lock).
+// Audio input device.
 var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice,
                                          mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
 var device = AudioObjectID(0)

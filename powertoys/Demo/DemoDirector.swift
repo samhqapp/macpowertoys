@@ -45,7 +45,6 @@ enum DemoDirector {
         "event-viewer": { DemoEventViewer.scene },
         "rsync": { DemoRSync.scene },
         "rsync-menu": { DemoRSync.menuScene },
-        "mac-tweaks": { DemoMacTweaks.scene },
         "color-picker": { DemoColorPicker.scene },
         "text-extractor": { DemoTextExtractor.scene },
         "text-extractor-denied": { DemoTextExtractor.deniedScene },
@@ -63,7 +62,6 @@ enum DemoDirector {
         DemoPortman.seed()
         DemoEventViewer.seed()
         DemoRSync.seed()
-        DemoMacTweaks.seed()
         DemoColorPicker.seed()
         DemoTextExtractor.seed()
         DemoRuler.seed()

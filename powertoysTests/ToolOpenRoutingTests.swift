@@ -110,7 +110,6 @@ final class ToolOpenRoutingTests: XCTestCase {
         "color-picker": .window("color-picker"),
         "text-extractor": .window("text-extractor"),
         "input-devices": .window("input-devices"),
-        "mac-tweaks": .window("mac-tweaks"),
         "ruler": .ruler,
         "portman": .portmanPanel,
         // Awake and Stage Manager have no standalone settings window: their main-window page is the explicit fallback.
@@ -147,7 +146,18 @@ final class ToolOpenRoutingTests: XCTestCase {
     /// Tool windows link to the main window tool page for settings, so no window shows a second copy.
     func testToolWindowSettingsOpenTheMainWindowPage() {
         XCTAssertEqual(ToolActionRouter.mainPageSettingsToolIDs.intersection(ToolActionRouter.windowIDs),
-                       ToolActionRouter.windowIDs.subtracting(["main", "mac-tweaks"]))
+                       ToolActionRouter.windowIDs.subtracting(["main"]))
+    }
+
+    /// Mac Tweaks was removed: its links open the main window, and a saved Mac Tweaks page falls back to All tools.
+    func testOldMacTweaksLinksAndSavedPageOpenTheMainWindow() throws {
+        for path in ["mac-tweaks", "mac-tweaks/finder"] {
+            let route = try XCTUnwrap(OpenToolRoute.parse(XCTUnwrap(URL(string: "macpowertoys://open/\(path)"))))
+            for isEnabled in [true, false] {
+                XCTAssertEqual(ToolActionRouter.openTarget(for: route.tool, isEnabled: { _ in isEnabled }), .window("main"), path)
+            }
+        }
+        for page in ["mac-tweaks", "tool/mac-tweaks"] { XCTAssertFalse(MainPageRoute.canOpen(page), page) }
     }
 
     /// Share and Sound Control have no window: Settings and every page link change the main window's sidebar.

@@ -8,13 +8,13 @@ bad() { print -r -- "FAIL  $1"; fail=1 }
 [[ -x $app/Contents/MacOS/MacPowerToys ]] || { bad "no app at $app"; exit 1 }
 # Swift keeps each type's name in the program.
 names=$(strings -a "$app/Contents/MacOS/MacPowerToys")
-for type in FanControlService FanHelperService PortmanService MacTweaksWindowView LogsWindowView CableTester AgentLockModel AgentsHost \
-  SystemControlTool AudioReviveService MainPanelProcessQuit MacPowerToysHelperContract SandboxRecoveryStatus; do
+for type in FanControlService FanHelperService PortmanService LogsWindowView CableTester AgentLockModel AgentsHost \
+  SystemControlTool MainPanelProcessQuit MacPowerToysHelperContract SandboxRecoveryStatus; do
   [[ $names == *$type* ]] && bad "the app holds $type; wrap its file in #if MPT_EXTRAS"
 done
 # Texts a person would only see in a moved tool.
 for text in "with administrator privileges" "fan helper" "Fan control" "Ports & processes" "Each port now opens on this Mac" "Extra protected process names" \
-  "Mac Tweaks restores" "Could not export logs" "Cable history" "Blocked while locked" \
+  "Could not export logs" "Cable history" "Blocked while locked" \
   "mpt-portman" "mpt-agentcontrol" "mpt-fans" "Your SSH hosts are kept" "SidebarGlyphPortman"; do
   [[ $names == *$text* ]] && bad "the app holds the text \"$text\"; it belongs to a separate app"
 done

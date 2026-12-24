@@ -13,8 +13,7 @@ final class UtilityToolsTests: XCTestCase {
         "AwakeLogo",
         "ColorPickerLogo",
         "TextExtractorLogo",
-        "InputDevicesLogoA",
-        "MacTweaksLogo"
+        "InputDevicesLogoA"
     ]
 
     func testDockIconInsetsFullCanvasToOpticalBounds() throws {
@@ -104,7 +103,6 @@ final class UtilityToolsTests: XCTestCase {
         XCTAssertEqual(AppDelegate.dockIconAsset(for: "color-picker"), "ColorPickerLogo")
         XCTAssertEqual(AppDelegate.dockIconAsset(for: "text-extractor"), "TextExtractorLogo")
         XCTAssertEqual(AppDelegate.dockIconAsset(for: "input-devices"), "InputDevicesLogoA")
-        XCTAssertEqual(AppDelegate.dockIconAsset(for: "mac-tweaks"), "MacTweaksLogo")
         XCTAssertEqual(AppDelegate.dockIconAsset(for: "sound-control"), "SoundControlLogo")
         XCTAssertEqual(AppDelegate.dockIconAsset(for: "main"), "AppIcon")
         XCTAssertEqual(AppDelegate.dockIconAsset(for: nil), "AppIcon")
@@ -285,7 +283,7 @@ final class UtilityToolsTests: XCTestCase {
             XCTAssertFalse(source.contains(forbidden), forbidden)
         }
         for content in ["RcloneSettingsView()", "AwakeSettingsView()",
-                        "MacTweaksSettingsContent()", "InputDevicesSettingsContent()", "PortmanSettingsView()",
+                        "InputDevicesSettingsContent()", "PortmanSettingsView()",
                         "ColorPickerSettingsView()", "TextExtractorSettingsView()", "LogsSettingsView()"] {
             XCTAssertTrue(source.contains(content), content)
         }

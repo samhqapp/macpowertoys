@@ -39,7 +39,6 @@ enum SidebarGlyph {
         #if MPT_EXTRAS
         case "logs": "SidebarGlyphEventViewer"
         case "portman": "SidebarGlyphPortman"
-        case "mac-tweaks": "SidebarGlyphMacTweaks"
         #endif
         case "ruler": "SidebarGlyphRuler"
         case "awake": "SidebarGlyphKwake"
