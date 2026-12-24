@@ -56,8 +56,28 @@ struct ToolSidebarView: View {
     var searchFocusTrigger = 0
     @State private var settings = SettingsManager.shared
     @State private var groups: [MainToolGroup] = []
+    @State private var clicked: String?
 
     var body: some View {
+        ScrollViewReader { rows in
+            list.onChange(of: selectedTool, initial: true) { _, id in
+                defer { clicked = nil }
+                if let id, id != clicked { DispatchQueue.main.async { reveal(id, in: rows) } }
+            }
+        }
+    }
+
+    /// Scrolls only as far as needed, so a tool opened by a link, the search or Back is visible. A clicked row already is.
+    private func reveal(_ id: String, in rows: ScrollViewProxy) {
+        let ids = groups.flatMap { $0.tools.map(\.id) }
+        guard let index = ids.firstIndex(of: id) else { return }
+        // The neighbors first: the list fades out at its edges.
+        if index > 0 { rows.scrollTo(ids[index - 1]) }
+        if index + 1 < ids.count { rows.scrollTo(ids[index + 1]) }
+        rows.scrollTo(id)
+    }
+
+    private var list: some View {
         SamLinearSidebar {
             if !Companion.isActive {
                 SamLinearSearchField(text: $searchText, accessibilityIdentifier: "main.sidebar.search",
@@ -102,7 +122,10 @@ struct ToolSidebarView: View {
         // Owner, 2026-12-24: every row has a one-color glyph, never the app icon.
         let glyph = SidebarGlyph.glyph(for: tool.id) ?? (tool as? SeparateAppTool)?.glyph
         return SamLinearNavRow(tool.name, glyph: glyph ?? Image(systemName: tool.icon), symbol: glyph == nil,
-                               selected: selectedTool == tool.id, dimmed: !settings.isToolEnabled(tool.id)) { selectedTool = tool.id }
+                               selected: selectedTool == tool.id, dimmed: !settings.isToolEnabled(tool.id)) {
+            if selectedTool != tool.id { clicked = tool.id }
+            selectedTool = tool.id
+        }
         .overlay(alignment: .trailing) {
             if ProPackage.sells(tool.id) {
                 Text("Pro").linearText(SamLinearMetrics.caption, color: SamLinearColor.muted)
