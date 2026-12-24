@@ -171,7 +171,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     static let launchActivationWindow: TimeInterval = 3
     // Raycast launches the app as a default launch and sends its link about 80 ms after activation.
     var launchLinkGrace: Duration = .milliseconds(400)
-    var openMainWindowAfterLaunch: @MainActor () -> Void = { ToolActionRouter.shared.open(toolID: "main") }
+    var openMainWindowAfterLaunch: @MainActor () -> Void = { ToolActionRouter.shared.open(toolID: ToolActionRouter.homeID) }
     private(set) var opensMainWindowOnLaunchActivation = false
     private var launchWaitsForLinks = false
     private var launchMainWindowOpen: Task<Void, Never>?
@@ -287,7 +287,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     @MainActor
     @objc func openMainWindowFromStatusItem() {
-        ToolActionRouter.shared.open(toolID: "main")
+        ToolActionRouter.shared.open(toolID: ToolActionRouter.homeID)
     }
 
     @MainActor

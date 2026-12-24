@@ -60,6 +60,12 @@ final class ToolActionRouter {
         open(toolID: resolved, activateApp: activateApp)
     }
 
+    /// What the app opens on. A separate app without settings (System Control) opens its tool, not an empty main window.
+    static var homeID: String {
+        guard let id = Companion.toolID, let applet = AppletHooks.find(id), applet.openWindow != nil, applet.settings == nil else { return "main" }
+        return id
+    }
+
     /// These tools keep their settings on the main window tool page. Awake has no window at all.
     static let mainPageSettingsToolIDs: Set<String> = {
         var ids = ProPackage.settingsIDs.union(["color-picker", "text-extractor", "rclone", "input-devices", "ruler"])
