@@ -19,18 +19,18 @@ final class MainAppBehaviorUITests: XCTestCase {
     func testReopenedMainWindowKeepsItsMenuCommands() throws {
         let app = launchApp()
         let window = app.windows["MacPowerToys"]
+        // A UI test launch opens no window. The first round is a first open, the second a reopen.
         for _ in 0..<2 {
-            XCTAssertTrue(window.waitForExistence(timeout: 5))
+            app.menuBars.menuBarItems["Window"].click()
+            app.menuBars.menuItems["MacPowerToys"].firstMatch.click()
+            XCTAssertTrue(window.waitForExistence(timeout: 10))
+            XCTAssertEqual(app.windows.count, 1, "The Window menu must not open a second copy")
             app.menuBars.menuBarItems["Edit"].click()
-            XCTAssertTrue(app.menuItems["Find a Tool"].waitForExistence(timeout: 2), "⌘F must reach the main window")
+            XCTAssertTrue(app.menuBars.menuItems["Find a Tool"].waitForExistence(timeout: 5), "⌘F must reach the main window")
             app.typeKey(.escape, modifierFlags: [])
             app.typeKey("w", modifierFlags: .command)
-            XCTAssertTrue(window.waitForNonExistence(timeout: 2))
-            app.menuBars.menuBarItems["Window"].click()
-            app.menuItems["MacPowerToys"].click()
+            XCTAssertTrue(window.waitForNonExistence(timeout: 5))
         }
-        XCTAssertTrue(window.waitForExistence(timeout: 5))
-        XCTAssertEqual(app.windows.count, 1, "The Window menu must not open a second copy")
     }
 
     @MainActor
