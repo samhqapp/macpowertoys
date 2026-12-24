@@ -515,7 +515,7 @@ private struct FanReadoutView: View {
     }
 }
 
-/// The page icon: Midnight in Light, Porcelain in Dark, like Portman.
+/// The page icon, the same art in Light and Dark.
 struct FanPageIcon: View {
     let size: CGFloat
 
