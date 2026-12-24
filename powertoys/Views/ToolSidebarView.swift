@@ -62,19 +62,11 @@ struct ToolSidebarView: View {
         ScrollViewReader { rows in
             list.onChange(of: selectedTool, initial: true) { _, id in
                 defer { clicked = nil }
-                if let id, id != clicked { DispatchQueue.main.async { reveal(id, in: rows) } }
+                // A tool opened by a link, the search or Back can be out of view. Centered, because the list fades out at its
+                // edges. A clicked row is in view, so nothing moves.
+                if let id, id != clicked { DispatchQueue.main.async { rows.scrollTo(id, anchor: .center) } }
             }
         }
-    }
-
-    /// Scrolls only as far as needed, so a tool opened by a link, the search or Back is visible. A clicked row already is.
-    private func reveal(_ id: String, in rows: ScrollViewProxy) {
-        let ids = ["all-tools"] + groups.flatMap { $0.tools.map(\.id) }
-        guard let index = ids.firstIndex(of: id) else { return }
-        // The neighbors first: the list fades out at its edges.
-        if index > 0 { rows.scrollTo(ids[index - 1]) }
-        if index + 1 < ids.count { rows.scrollTo(ids[index + 1]) }
-        rows.scrollTo(id)
     }
 
     private var list: some View {
