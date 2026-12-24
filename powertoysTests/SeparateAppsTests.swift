@@ -16,12 +16,36 @@ final class SeparateAppsTests: XCTestCase {
             .init(id: "d", title: "Apps", control: .text("", prompt: "Names")),
             .init(id: "e", title: "Curve", control: .button("Open")),
             .init(id: "f", title: "Shortcut", control: .shortcut(GlobalShortcut(keyCode: 49, carbonModifiers: 6144, keyLabel: "Space").text)),
+            .init(id: "g", title: "Speed", control: .number(1500, minimum: 1200, maximum: 5700, unit: "RPM"), step: 10),
         ]
         let page = SeparateAppPage(name: "Portman", summary: "Ports", category: ToolCategory.dev.rawValue,
-                                   sections: [.init(id: "ports", title: "Ports", rows: rows)], applied: 12)
+                                   sections: [.init(id: "ports", title: "Ports", rows: rows, chart: Self.chart)], applied: 12)
         defaults.set(try JSONEncoder().encode(page), forKey: SeparateAppPage.key)
         XCTAssertEqual(SeparateAppPage.read(defaults), page)
         XCTAssertFalse(SeparateAppPage.key.contains(".") || SeparateAppPage.changesKey.contains("."), "macOS sends no change of a key with a dot to another app")
+    }
+
+    private static let chart = SeparateAppPage.Chart(
+        id: "line", title: "Line", valueName: "Load", levelName: "Speed", points: [.init(x: 40, level: 0), .init(x: 60, level: 0.4)],
+        end: .init(x: 80, level: 1), endCaption: "", endHelp: "", minimum: 30, maximum: 90, ceiling: 79, maxPoints: 8, ticks: [40, 80],
+        unit: "%", heat: [46, 57, 68, 76], levels: [1200, 5700], levelUnit: "RPM",
+        target: .init(value: 58, minimum: 40, maximum: 72, band: 2, title: "Hold", shape: [.init(x: -6, level: 0), .init(x: 8, level: 1)]), caption: "")
+
+    func testChartPointsSurviveTheTripAndATargetMovesTheWholeLine() {
+        XCTAssertEqual(RisingLine.points(RisingLine.text(Self.chart.points)), Self.chart.points)
+        for bad in ["", "40", "40:x", "nan:1", "40:0,50"] { XCTAssertNil(RisingLine.points(bad), bad) }
+        let line = Self.chart.line(target: 60)
+        XCTAssertEqual(line.level(at: 54), 0)
+        XCTAssertEqual(line.level(at: 68), 1)
+    }
+
+    func testTheHistoryKeepsOneValueEveryFiveSecondsForFiveMinutes() {
+        var samples = CurveHistory.Samples()
+        let start = ContinuousClock.now
+        for second in 0..<400 { samples.add(Double(second), at: start + .seconds(second)) }
+        samples.add(.nan, at: start + .seconds(900))
+        XCTAssertEqual(samples.values.count, 60)
+        XCTAssertEqual(samples.values.last, 395)
     }
 
     /// Owner, 2026-12-24: the sidebar shows one-color glyphs, never an app icon.

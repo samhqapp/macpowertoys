@@ -446,6 +446,11 @@ final class MarketplaceManager {
             return
         }
         guard let url = await installedAppURL(for: toolID) else { return }
+        try await quit(url)
+    }
+
+    /// Quits every running copy of the app at `url`, and waits until it has.
+    func quit(_ url: URL) async throws {
         let path = url.resolvingSymlinksInPath().path
         // Another copy with the same bundle ID may be running outside the Marketplace. A helper app inside the tool, such as
         // Agents in Agent Control, can outlive it, so it quits too.
