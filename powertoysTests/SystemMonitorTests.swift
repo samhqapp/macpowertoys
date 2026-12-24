@@ -208,6 +208,20 @@ final class SystemMonitorTests: XCTestCase {
         XCTAssertEqual(rows.map(\.process.pid), [12, 11, 10, 9, 8])
         XCTAssertEqual(rows.first?.cpuText, "12.0%")
         XCTAssertNotEqual(rows.first?.memoryText, "—")
+
+        func found(_ search: String) -> [Int32] {
+            SystemMonitorProcessRows.prepare(processes, search: search, column: .pid, descending: false).map(\.process.pid)
+        }
+        XCTAssertEqual(found(" worker 12 "), [12], "A search matches the name.")
+        XCTAssertEqual(found("3"), [3], "A number matches the whole process ID, or part of a name.")
+        XCTAssertEqual(found("nothing"), [])
+    }
+
+    /// Issue #222: macOS counts its caches for each free-space reading, so it is read only while a panel shows it.
+    @MainActor
+    func testTheClosedMenuNeverReadsTheDisk() {
+        XCTAssertFalse(MenuPanelMetricSampling.backgroundMetrics.contains(.disk))
+        XCTAssertTrue(MenuPanelMetricSampling.metrics.contains(.disk))
     }
 
     func testUnknownProcessUsageSortsLastInEitherDirection() {

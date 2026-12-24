@@ -67,6 +67,19 @@ nonisolated struct GlobalShortcut: Equatable, Sendable {
         return symbols + keyLabel
     }
 
+    /// How a separate app and MacPowerToys hand it to each other: the key code, the modifiers, then the key's name.
+    var text: String { "\(keyCode) \(carbonModifiers) \(keyLabel)" }
+
+    init(keyCode: UInt32, carbonModifiers: UInt32, keyLabel: String) {
+        (self.keyCode, self.carbonModifiers, self.keyLabel) = (keyCode, carbonModifiers, keyLabel)
+    }
+
+    init?(text: String) {
+        let parts = text.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: false)
+        guard parts.count == 3, let keyCode = UInt32(parts[0]), let modifiers = UInt32(parts[1]) else { return nil }
+        self.init(keyCode: keyCode, carbonModifiers: modifiers, keyLabel: String(parts[2]))
+    }
+
     var overridesSystemScreenshotShortcut: Bool {
         let screenshotKeys = [kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5].map(UInt32.init)
         return screenshotKeys.contains(keyCode)

@@ -1,4 +1,3 @@
-#if MPT_EXTRAS
 import IOKit
 import IOKit.ps
 import SamUI
@@ -10,6 +9,10 @@ struct MainPanelHomeContent<Controls: View>: View {
     let processes: [MainPanelProcessDisplay]
     let actions: [SamLinearAction]
     var taskManager: MainPanelTaskManager?
+    /// Set while the user has not allowed the process list: a locked row takes its place, and everything else works.
+    var allowProcesses: (() -> Void)?
+    /// Adds "Hide Top Processes" to a row's menu.
+    var hideProcesses: (() -> Void)?
     @ViewBuilder let controls: Controls
     /// Tracked by PID: rows reorder on every refresh.
     @State private var selectedPID: Int32?
@@ -19,14 +22,25 @@ struct MainPanelHomeContent<Controls: View>: View {
         VStack(alignment: .leading, spacing: TrayPopoverLayout.style.blockGap) {
             MainPanelBento(readings: readings)
             controls
-            VStack(spacing: 0) {
-                SamLinearPanelHeader.processes()
+            if let allowProcesses {
                 SamLinearList(style: .panel) {
-                    ForEach(0..<MainPanelProcessDisplay.rowCount, id: \.self) { index in
-                        if index < processes.count {
-                            processRow(processes[index])
-                        } else {
-                            Color.clear.frame(height: SamLinearMetrics.processRow)
+                    SamLinearControlRow("Top processes", systemImage: "lock", status: "Needs permission", titleWidth: nil) {
+                        Button("Allow", action: allowProcesses)
+                            .buttonStyle(SamLinearKeyButtonStyle.compact)
+                            .accessibilityIdentifier("tray.processes.allow")
+                    }
+                }
+                .help("Shows the name, CPU and memory of your busiest apps. Nothing leaves this Mac.")
+            } else {
+                VStack(spacing: 0) {
+                    SamLinearPanelHeader.processes()
+                    SamLinearList(style: .panel) {
+                        ForEach(0..<MainPanelProcessDisplay.rowCount, id: \.self) { index in
+                            if index < processes.count {
+                                processRow(processes[index])
+                            } else {
+                                Color.clear.frame(height: SamLinearMetrics.processRow)
+                            }
                         }
                     }
                 }
@@ -45,18 +59,21 @@ struct MainPanelHomeContent<Controls: View>: View {
         }
         .buttonStyle(SamLinearPlainRowStyle())
         .contextMenu {
+            #if MPT_EXTRAS
             Button("Quit Process…") { MainPanelProcessQuit.confirm(name: row.name, pid: row.pid, started: row.started) }
+            #endif
             if let taskManager {
                 Button(taskManager.menuTitle) {
-                    MainMenuBarController.shared.closePanel()
+                    DiagnosticsMenuPanels.shared.closeMenuPanels()
                     taskManager.open()
                 }
-            } else {
+            } else if !Companion.isActive {
                 Button("Get Task Manager…") {
                     MainMenuBarController.shared.closePanel()
                     ToolActionRouter.shared.open(toolID: AppsBySamView.pageID)
                 }
             }
+            if let hideProcesses { Button("Hide Top Processes", action: hideProcesses) }
         }
     }
 }
@@ -80,19 +97,21 @@ struct MainPanelProcessDisplay {
 }
 
 /// Home samples every second while visible. While the panel exists but Home is hidden, a background owner
-/// samples every 5 seconds, so the charts open with up to 5 minutes of history.
+/// samples every 5 seconds, so the charts open with up to 5 minutes of history. Free disk space has no chart, and macOS
+/// counts its caches for each reading, so it is read only while Home is visible.
 struct MenuPanelMetricSampling: ViewModifier {
     static let metrics: Set<SystemMonitorMetric> = {
         let hardware = MainPanelHardware.current
         return Set<SystemMonitorMetric>([.cpu, .memory, .disk, .network])
             .union(hardware.hasGPU ? [.gpu] : []).union(hardware.hasBattery ? [.battery] : [])
     }()
+    static let backgroundMetrics = metrics.subtracting([.disk])
     static let backgroundOwner = "main-panel-background"
     static let backgroundInterval: TimeInterval = 5
 
     static func setBackground(_ enabled: Bool) {
         if enabled {
-            SystemMonitorService.shared.startDetailed(owner: backgroundOwner, metrics: metrics, interval: backgroundInterval)
+            SystemMonitorService.shared.startDetailed(owner: backgroundOwner, metrics: backgroundMetrics, interval: backgroundInterval)
         } else {
             SystemMonitorService.shared.stopDetailed(owner: backgroundOwner)
         }
@@ -381,6 +400,7 @@ struct MainPanelBento: View {
     }
 }
 
+#if MPT_EXTRAS
 /// One card with the Fan row and the Awake row. A Mac without fans shows a Temperature row in the Fan row's place,
 /// decided at launch, so the first frame already has it.
 struct MainPanelControlCard: View {
@@ -400,6 +420,7 @@ struct MainPanelControlCard: View {
         }
     }
 }
+#endif
 
 /// Top processes refresh only while Home is visible: a CPU baseline, a first reading 0.5 s later, then every 2 s.
 enum MainPanelProcessCadence {
@@ -420,15 +441,15 @@ enum MainPanelProcessCadence {
 
 /// Runs the top-process cadence while Home is visible; hiding, closing, or a tab change cancels it.
 struct MenuPanelProcessRefresh: ViewModifier {
+    var allowed = true
     @Environment(\.samIsVisible) private var isVisible
 
     func body(content: Content) -> some View {
-        content.task(id: isVisible) {
-            guard isVisible else { return }
+        content.task(id: isVisible && allowed) {
+            guard isVisible, allowed else { return }
             await MainPanelProcessCadence.run {
                 await MenuPanelTopProcesses.shared.refresh(limit: MainPanelProcessDisplay.rowCount)
             }
         }
     }
 }
-#endif

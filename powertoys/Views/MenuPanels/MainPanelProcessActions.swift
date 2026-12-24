@@ -23,7 +23,7 @@ nonisolated enum MainPanelTaskManager: String, CaseIterable {
 }
 
 #if MPT_EXTRAS
-/// Quits one process: a top process in Fans or a dev server in Portman.
+/// Quits one process: a row in System Control or a dev server in Portman.
 @MainActor
 enum MainPanelProcessQuit {
     nonisolated enum Failure: Equatable, Sendable {
@@ -33,7 +33,7 @@ enum MainPanelProcessQuit {
     /// Quit Process from the panel. Asks first; nothing is sent without Quit or Force Quit. The panel closes so it never covers the alert.
     /// The alert runs without activating the app; its buttons take clicks at once.
     static func confirm(name: String, pid: pid_t, started: UInt64) {
-        MainMenuBarController.shared.closePanel()
+        DiagnosticsMenuPanels.shared.closeMenuPanels()
         DispatchQueue.main.async {
             let alert = NSAlert()
             alert.messageText = "Are you sure you want to quit \(name)?"
@@ -54,7 +54,7 @@ enum MainPanelProcessQuit {
             error.messageText = "\(name) could not be quit"
             error.informativeText = switch failure {
             case .exited: "It has already quit."
-            case .notPermitted: "It runs as another user or as the system, so MacPowerToys is not allowed to quit it."
+            case .notPermitted: "It runs as another user or as the system, so \(AppIdentity.displayName) is not allowed to quit it."
             case .other(let code): String(cString: strerror(code))
             }
             error.runModal()

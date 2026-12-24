@@ -60,7 +60,7 @@ final class DeepLinkHandler {
         }
 
         #if MPT_EXTRAS
-        if url.host == "fan", FanPageView.isAvailable {
+        if url.host == "fan", FanPageView.isAvailable, ProPackage.allows(FanPageView.pageID) {
             // Any web page can open a URL; only a local shell can set this default.
             guard UserDefaults.standard.bool(forKey: "MPTAllowFanLinks") else {
                 LogManager.shared.warning("Fan link ignored: MPTAllowFanLinks is off.", source: "DeepLinkHandler")

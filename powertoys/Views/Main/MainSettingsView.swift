@@ -24,6 +24,7 @@ private struct MainGeneralSettings: View {
     @AppStorage(AppAppearance.storageKey) private var appearance = AppAppearance.dark
     @AppStorage("app.closeMainWindowAfterOpeningTool") private var closeMainAfterOpen = false
     @AppStorage("app.showTray") private var showTray = true
+    @AppStorage(TrayHomeView.processesKey) private var topProcesses = false
     @AppStorage(IndividualMenuBarController.animatedIconsKey) private var animatedIcons = true
     @AppStorage(DailyCounts.storageKey) private var shareDailyCounts = true
     @State private var sync = SettingsSyncManager.shared
@@ -70,6 +71,12 @@ private struct MainGeneralSettings: View {
                                   help: "Lets a tool's menu bar icon move while it works, such as Awake's rays while it keeps the Mac awake. Each tool also has its own switch.") {
                     Toggle("Animated menu bar icons", isOn: $animatedIcons)
                         .labelsHidden().toggleStyle(SamSwitchStyle())
+                }
+                if !Companion.isActive {
+                    SamSettingRow("Top processes in the menu",
+                                  help: "Shows the name, CPU and memory of your busiest apps in the menu. It stays on this Mac.") {
+                        Toggle("Top processes in the menu", isOn: $topProcesses).labelsHidden().toggleStyle(SamSwitchStyle())
+                    }
                 }
                 SamSettingRow("Show the menu-bar icon",
                                   help: "This switch controls MacPowerToys. macOS can hide the icon in System Settings > Menu Bar > Allow in the Menu Bar. If the menu bar is full, hide or move other items to make room.",

@@ -77,21 +77,22 @@ build: pro-sources
 		"$(CURDIR)/$(PROJECT)/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" "$(DERIVED_DATA)/ProAgent"; fi
 
 # make companion TOOL=portman: one tool as its own signed app next to MacPowerToys.app in the Release products
-# (powertoys/Core/Companion.swift). Portman, Cable Tester and Agent Control need the Pro checkout.
+# (powertoys/Core/Companion.swift). All but Event Viewer and Mac Tweaks need the Pro checkout.
 COMPANION_portman := Portman
 COMPANION_fan := Fans
 COMPANION_logs := Event Viewer
 COMPANION_mac-tweaks := Mac Tweaks
 COMPANION_cable-tester := Cable Tester
 COMPANION_agent-lock := Agent Control
+COMPANION_system-control := System Control
 COMPANION_NAME = $(COMPANION_$(TOOL))
 COMPANION_ID = $(if $(filter agent-lock,$(TOOL)),agent-control,$(TOOL))
 COMPANION_APP = $(DERIVED_DATA)/Build/Products/Release/$(COMPANION_NAME).app
 COMPANION_INFO = $(abspath $(DERIVED_DATA))/Companion-Info.plist
 
-companion: PRO = $(if $(filter fan logs mac-tweaks,$(TOOL)),0,1)
+companion: PRO = $(if $(filter logs mac-tweaks,$(TOOL)),0,1)
 companion: pro-sources
-	@test -n "$(COMPANION_NAME)" || (echo "TOOL must be portman, fan, logs, mac-tweaks, cable-tester or agent-lock." && exit 1)
+	@test -n "$(COMPANION_NAME)" || (echo "TOOL must be portman, fan, logs, mac-tweaks, cable-tester, agent-lock or system-control." && exit 1)
 	@zsh scripts/companion.zsh "$(TOOL)" "$(COMPANION_NAME)" "$(COMPANION_INFO)"
 	@rm -rf "$(COMPANION_APP)"
 	$(XCODEBUILD) -scheme $(SCHEME) -configuration Release $(SIGNING) MPT_EXTRAS_CONDITION=MPT_EXTRAS MPT_HOST_INFO_PLIST="$(COMPANION_INFO)" \
@@ -190,8 +191,17 @@ notarize-app:
 
 install: raycast-assets install-preflight raycast-install $(INSTALL_BUILD) verify-app $(if $(filter 1,$(NOTARIZE)),notarize-app)
 	@zsh scripts/stop-installed-app.sh
-	@! pgrep -f '^/Applications/MacPowerToys.app/Contents/MacOS/MacPowerToys$$' >/dev/null || (echo "Refusing to replace the running installed MacPowerToys app." && exit 1)
+	@! pgrep -f '^/Applications/MacPowerToys.app/Contents/MacOS/MacPowerToys( .*)?$$' >/dev/null || (echo "Refusing to replace the running installed MacPowerToys app." && exit 1)
 	@zsh scripts/swap-installed-app.sh "$(INSTALL_APP)"
+
+# make install-companion TOOL=fan: builds one separate app, notarizes it with NOTARIZE=1, replaces the installed copy and
+# restarts it when it ran, so no old copy keeps running beside the new one.
+install-companion: pro-guard check-pro-source
+	@test "$(ALLOW_INSTALL)" = "1" || (echo "Refusing to install. Re-run with ALLOW_INSTALL=1." && exit 1)
+	@test -z "$$(git status --porcelain)" || (echo "Refusing to install from a dirty worktree. Commit the complete source state first." && exit 1)
+	@$(MAKE) companion TOOL="$(TOOL)" PRO_ROOT="$(PRO_ROOT)"
+	$(if $(filter 1,$(NOTARIZE)),@$(MAKE) notarize-app INSTALL_APP="$(COMPANION_APP)")
+	@zsh scripts/install_companion.zsh "$(COMPANION_APP)"
 
 # make notes: puts a new Notes helper in the installed app in seconds, with no app rebuild or restart. The running
 # helper saves and ProAgent starts the new one. A change to the app's own code (or to ProAgent) still needs make install.
@@ -254,4 +264,4 @@ release: release-preflight build verify-app notarize-app
 		--url "https://github.com/samhqapp/macpowertoys/releases/download/v$$VERSION/MacPowerToys-$$VERSION.dmg" \
 		macpowertoys "$$VERSION" $(BUILD_NUMBER) macpowertoys
 
-.PHONY: pro-guard pro-sources pro-info build companion build-for-testing props test demo raycast-assets raycast raycast-install install install-preflight notes agents verify-app notarize-app release release-preflight
+.PHONY: pro-guard pro-sources pro-info build companion build-for-testing props test demo raycast-assets raycast raycast-install install install-companion install-preflight notes agents verify-app notarize-app release release-preflight

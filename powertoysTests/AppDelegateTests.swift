@@ -140,8 +140,11 @@ final class AppDelegateTests: XCTestCase {
         XCTAssertFalse(delegate.contains("requiresManualURLRouting"))
         XCTAssertTrue(delegate.contains("for url in urls {"))
         XCTAssertTrue(delegate.contains("guard scheme == \"http\" || scheme == \"https\" || scheme == \"mailto\" || localHTML else {"))
-        XCTAssertTrue(delegate.contains("let helpers = [\"com.surajmandal.macpowertoys.pro\", \"com.surajmandal.macpowertoys.agents\"]\n                MacPowerToysApp.handleIncomingURL(url, activateApp: source.map(helpers.contains) == true)\n                continue"),
-                      "Only the app's own helpers may bring a window forward with a link.")
+        XCTAssertTrue(delegate.contains("MacPowerToysApp.handleIncomingURL(url, activateApp: source?.hasPrefix(\"com.surajmandal.macpowertoys.\") == true\n                    && url.query != SeparateAppPage.quiet)\n                continue"),
+                      "Only a click in our own helpers and separate apps may bring a window forward with a link.")
+        let quiet = try XCTUnwrap(URL(string: "macpowertoys://open/main/tool/fan?" + SeparateAppPage.quiet))
+        XCTAssertEqual(quiet.query, SeparateAppPage.quiet)
+        XCTAssertEqual(OpenToolRoute.parse(quiet), OpenToolRoute(tool: "main", page: "tool/fan"))
         XCTAssertEqual(delegate.components(separatedBy: "handleIncomingURL(").count - 1, 1)
     }
 
