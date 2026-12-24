@@ -113,8 +113,10 @@ struct ToolPageSidebar: View {
         let pages = ToolPages.pages(for: toolID)
         let current = ToolPages.page(storedPage, for: toolID)
         SamLinearSidebar {
-            SamLinearBackRow("All Tools") { selectedTool = "all-tools" }
-                .accessibilityIdentifier("main.sidebar.back")
+            if !Companion.isActive {
+                SamLinearBackRow("All Tools") { selectedTool = "all-tools" }
+                    .accessibilityIdentifier("main.sidebar.back")
+            }
         } navigation: {
             ForEach(pages.indices, id: \.self) { index in
                 let page = pages[index]
