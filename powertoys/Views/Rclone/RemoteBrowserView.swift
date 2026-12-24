@@ -34,6 +34,8 @@ struct RemoteBrowserView: View {
     private enum SortColumn: Int, Sendable { case name, size, modified }
 
     let remote: RcloneRemote
+    /// Leaves the browser, on a page that has no sidebar with the remotes.
+    var back: (() -> Void)?
 
     @Environment(RcloneJobManager.self) private var manager
     @Environment(\.isEnabled) private var isEnabled
@@ -215,6 +217,9 @@ struct RemoteBrowserView: View {
             }
 
             RSyncPageToolbar {
+                if let back {
+                    SamLinearIconButton(systemImage: "chevron.left", help: "All remotes", size: SamLinearMetrics.toolbarButton, action: back)
+                }
                 breadcrumbs
             } trailing: {
                 actions
@@ -400,7 +405,8 @@ struct RemoteBrowserView: View {
 
     private func chooseUpload() {
         guard !isBusy, manager.client != nil else { return }
-        guard let window = NSApp.windows.first(where: { $0.identifier?.rawValue == "rclone" }),
+        let id = back == nil ? "rclone" : "main"
+        guard let window = NSApp.keyWindow ?? NSApp.windows.first(where: { ToolActionRouter.windowIdentifier($0.identifier?.rawValue, matches: id) }),
               window.attachedSheet == nil else { return }
         let panel = NSOpenPanel()
         panel.canChooseFiles = true

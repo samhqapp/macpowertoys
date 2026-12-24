@@ -99,14 +99,10 @@ private struct RemoteShortcut: ViewModifier {
 }
 
 private struct RcloneRemoteNavRow: View {
-    @Environment(RcloneJobManager.self) private var manager
     let remote: RcloneRemote
     let selected: Bool
     @Binding var showAddRemote: Bool
     let action: () -> Void
-    @State private var showSettings = false
-    @State private var showCleanup = false
-    @State private var confirmRemoval = false
 
     var body: some View {
         SamLinearNavRow(
@@ -117,6 +113,28 @@ private struct RcloneRemoteNavRow: View {
             action: action
         )
         .accessibilityValue(remote.typeLabel)
+        .remoteActions(remote, showAddRemote: $showAddRemote)
+        .accessibilityIdentifier("rclone.remote.\(remote.name)")
+    }
+}
+
+extension View {
+    /// A remote's right-click menu with its sheets and the question before it is removed.
+    func remoteActions(_ remote: RcloneRemote, showAddRemote: Binding<Bool>) -> some View {
+        modifier(RemoteActions(remote: remote, showAddRemote: showAddRemote))
+    }
+}
+
+private struct RemoteActions: ViewModifier {
+    @Environment(RcloneJobManager.self) private var manager
+    let remote: RcloneRemote
+    @Binding var showAddRemote: Bool
+    @State private var showSettings = false
+    @State private var showCleanup = false
+    @State private var confirmRemoval = false
+
+    func body(content: Content) -> some View {
+        content
         .contextMenu {
             Button("Remote Settings…") { showSettings = true }
             Button("Reconnect…") {
@@ -139,6 +157,5 @@ private struct RcloneRemoteNavRow: View {
         } message: {
             Text("This removes the remote from rclone. It does not delete files.")
         }
-        .accessibilityIdentifier("rclone.remote.\(remote.name)")
     }
 }

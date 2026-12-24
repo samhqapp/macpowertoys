@@ -24,6 +24,10 @@ enum ProPackage {
     @MainActor static func gate(_ toolID: String, canvas: SamWindowCanvas? = nil, panel: Bool = false, _ content: AnyView) -> AnyView { content }
     /// True when that tool may run its work in the background. The free build has no Pro tools.
     static func allows(_ toolID: String) -> Bool { true }
+    /// True when this build can download rclone itself.
+    static let installsRclone = false
+    /// Downloads the pinned rclone into the app's `Tools` folder, where `RcloneBinary` finds it.
+    @Sendable static func installRclone(progress: @escaping @Sendable (Double) -> Void) async throws { throw CocoaError(.featureUnsupported) }
     /// Color Picker Pro themes: the window body and its canvas, or nil for the free applet.
     @MainActor static func colorPickerWindow() -> AnyView? { nil }
     static var colorPickerCanvas: SamWindowCanvas? { nil }

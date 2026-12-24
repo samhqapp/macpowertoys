@@ -45,6 +45,9 @@ nonisolated private struct ActivityVersion: Equatable, Sendable {
 
 struct ActivityView: View {
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.rsyncIsNarrow) private var isNarrow
+    /// The columns on screen, by their place in a prepared row. The main window has no room for operation and duration.
+    private var shown: [Int] { isNarrow ? [0, 2, 3, 4, 6] : Array(0..<7) }
     @Query(sort: \TransferRecord.createdAt, order: .reverse) private var records: [TransferRecord]
     @State private var search = ""
     @State private var searchFocus = 0
@@ -65,7 +68,7 @@ struct ActivityView: View {
         RSyncFixedPane {
             RSyncPageToolbar {
                 SamLinearSearchField("Search activity", text: $search, focusTrigger: searchFocus, style: .applet)
-                    .frame(width: RSyncPaneMetrics.searchWidth)
+                    .frame(width: isNarrow ? 240 : RSyncPaneMetrics.searchWidth)
             } trailing: {
                 LinearCaption("\(records.count) transfers · \(RcloneFormat.bytes(aggregateBytes)) moved")
             }
@@ -75,20 +78,20 @@ struct ActivityView: View {
             } else {
                 SamLinearList {
                     SamNativeTable(
-                        columns: [
-                            SamGridColumn("Time", width: 176, textRole: .mono),
+                        columns: shown.map { [
+                            SamGridColumn("Time", width: isNarrow ? 112 : 176, textRole: .mono),
                             SamGridColumn("Operation", width: 100),
-                            SamGridColumn("Source", width: 188, textRole: .mono, textColor: SamLinearColor.ink),
-                            SamGridColumn("Destination", width: 200, textRole: .mono),
-                            SamGridColumn("Size", width: 88, trailing: true),
+                            SamGridColumn("Source", width: isNarrow ? 168 : 188, textRole: .mono, textColor: SamLinearColor.ink),
+                            SamGridColumn("Destination", width: isNarrow ? 168 : 200, textRole: .mono),
+                            SamGridColumn("Size", width: isNarrow ? 76 : 88, trailing: true),
                             SamGridColumn("Duration", width: 88, trailing: true),
                             SamGridColumn("Result", width: 96)
-                        ],
-                        rows: rows,
+                        ][$0] },
+                        rows: isNarrow ? rows.map { row in SamTableItem(id: row.id, cells: shown.map { row.cells[$0] }, symbol: row.symbol) } : rows,
                         selection: $selection,
-                        sortColumn: sortColumn,
+                        sortColumn: shown.firstIndex(of: sortColumn) ?? 0,
                         ascending: ascending,
-                        sort: { sortColumn = $0; ascending = $1 },
+                        sort: { sortColumn = shown[$0]; ascending = $1 },
                         open: showDetails,
                         preview: showDetails,
                         actions: actions

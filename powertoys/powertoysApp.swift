@@ -381,7 +381,9 @@ private struct AppStorageRecovery: ViewModifier {
     }
 }
 
-private struct AppStorageContent<Content: View>: View {
+struct AppStorageContent<Content: View>: View {
+    /// The window's fixed size, or nil inside a page.
+    var canvas: SamWindowCanvas? = .rclone.linear
     @ViewBuilder let content: () -> Content
     private var store: AppModelStore { AppInitializer.shared.modelStore }
 
@@ -408,7 +410,15 @@ private struct AppStorageContent<Content: View>: View {
             }
         }
         .modifier(AppStorageRecovery())
-        .samFixedCanvas(.rclone.linear)
+        .frame(maxWidth: canvas == nil ? .infinity : nil, maxHeight: canvas == nil ? .infinity : nil)
+        .modifier(OptionalCanvas(canvas: canvas))
+    }
+}
+
+private struct OptionalCanvas: ViewModifier {
+    let canvas: SamWindowCanvas?
+    func body(content: Content) -> some View {
+        if let canvas { content.samFixedCanvas(canvas) } else { content }
     }
 }
 
