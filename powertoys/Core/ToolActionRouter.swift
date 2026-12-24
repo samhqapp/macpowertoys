@@ -194,6 +194,12 @@ final class ToolActionRouter {
         }
     }
 
+    /// A double-click on a tool's row in the main window. A single click only shows the tool's page.
+    func openFromRow(toolID: String) {
+        guard SettingsManager.shared.isToolEnabled(toolID), !SettingsManager.shared.isToolTransitioning(toolID) else { return }
+        if let openPopup = applets.first(where: { $0.id == toolID })?.openPopup { openPopup() } else { open(toolID: toolID) }
+    }
+
     private func open(_ target: OpenTarget, activateApp: Bool) {
         if Self.isWindow(target), opensInMacPowerToys(activateApp: activateApp, otherwise: { self.open(target, activateApp: activateApp) }) { return }
         switch target {
