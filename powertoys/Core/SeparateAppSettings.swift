@@ -92,7 +92,8 @@ final class SeparateAppSettings {
     /// Opens this app's page in the MacPowerToys window. False when MacPowerToys is not installed, or is too old to show it.
     static func openInMacPowerToys(section: String? = nil, activate: Bool = true, otherwise: (@MainActor () -> Void)? = nil) -> Bool {
         guard let tool = Companion.toolID, !AppRuntime.isRunningTests, let app = macPowerToys,
-              let url = URL(string: "macpowertoys://open/main/tool/\(tool)" + (section.map { "/\($0)" } ?? "")) else { return false }
+              let url = URL(string: "macpowertoys://open/main/tool/\(tool)" + (section.map { "/\($0)" } ?? "")
+                              + (activate ? "" : "?" + SeparateAppPage.quiet)) else { return false }
         shared.publish()
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = activate
