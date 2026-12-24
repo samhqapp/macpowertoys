@@ -56,13 +56,17 @@ struct ToolSidebarView: View {
 
     var body: some View {
         SamLinearSidebar {
-            SamLinearSearchField(text: $searchText, accessibilityIdentifier: "main.sidebar.search",
-                                     focusTrigger: searchFocusTrigger)
-        } navigation: {
-            SamLinearNavRow("All tools", glyph: Image(SidebarGlyph.allTools), selected: selectedTool == "all-tools") {
-                selectedTool = "all-tools"
+            if !Companion.isActive {
+                SamLinearSearchField(text: $searchText, accessibilityIdentifier: "main.sidebar.search",
+                                         focusTrigger: searchFocusTrigger)
             }
-            .accessibilityIdentifier("main.sidebar.all-tools")
+        } navigation: {
+            if !Companion.isActive {
+                SamLinearNavRow("All tools", glyph: Image(SidebarGlyph.allTools), selected: selectedTool == "all-tools") {
+                    selectedTool = "all-tools"
+                }
+                .accessibilityIdentifier("main.sidebar.all-tools")
+            }
             if ProPackage.hasProPage {
                 SamLinearNavRow(ProPackage.proPageTitle, glyph: Image(systemName: SidebarGlyph.proTools), symbol: true,
                                 selected: selectedTool == ProPackage.proPageID) {
@@ -71,7 +75,7 @@ struct ToolSidebarView: View {
                 .accessibilityIdentifier("main.sidebar.pro-tools")
             }
             ForEach(groups) { group in
-                SamLinearNavCaption(group.category.rawValue)
+                if !Companion.isActive { SamLinearNavCaption(group.category.rawValue) }
                 #if MPT_EXTRAS
                 // Fan is the first item in System.
                 if FanPageView.isAvailable, group.category == .system, searchText.isEmpty || FanPageView.title.localizedCaseInsensitiveContains(searchText) {

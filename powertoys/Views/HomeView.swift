@@ -3,10 +3,10 @@ import SamUI
 
 struct HomeView: View {
     @Environment(\.appearsActive) private var appearsActive
-    @AppStorage("main.page") private var storedPage = Companion.toolID ?? "all-tools"
+    @AppStorage("main.page") private var storedPage = "all-tools"
     @State private var selectedPage: String?
     private var selectedTool: String? {
-        get { selectedPage ?? storedPage }
+        get { MainPageRoute.page(selectedPage ?? storedPage) }
         nonmutating set { selectedPage = newValue ?? "all-tools" }
     }
     private var selectedToolBinding: Binding<String?> {
@@ -100,7 +100,7 @@ struct HomeView: View {
             ProPackage.proPage(open: openPage)
         #if MPT_EXTRAS
         case FanPageView.pageID:
-            FanPageView()
+            ProPackage.gate(FanPageView.pageID, AnyView(FanPageView()))
         #endif
         case let toolID?:
             // One identity per tool: a reused pane keeps the last tool's scroll offset and tab key.
