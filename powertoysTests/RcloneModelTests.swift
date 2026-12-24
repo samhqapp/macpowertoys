@@ -314,6 +314,14 @@ final class RcloneModelTests: XCTestCase {
         XCTAssertEqual(restored.stats.transfers, 2)
     }
 
+    func testEachRunCountsInItsOwnGroup() {
+        let job = TransferJob(operation: .copy, sourceFs: "/source", destinationFs: "remote:", sourceDisplay: "/source", destinationDisplay: "remote:",
+                              excludePatterns: [], maxRetries: 0)
+        let first = job.statsGroup
+        job.runNumber += 1
+        XCTAssertNotEqual(job.statsGroup, first, "A stopped run's late error must not reach the resumed run")
+    }
+
     func testVolumeMountPointOnlyAcceptsMountedVolumePaths() {
         XCTAssertEqual(VolumeIdentity.mountPoint(forPath: "/Volumes/Backup/photos/2026"), "/Volumes/Backup")
         XCTAssertEqual(VolumeIdentity.mountPoint(forPath: "/Volumes/Backup"), "/Volumes/Backup")

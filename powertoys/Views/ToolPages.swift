@@ -48,15 +48,24 @@ enum ToolPages {
         ],
         "portman": portman,
         "rclone": [
+            // The first five are `RSyncMainPage`, the rest are settings.
             ToolPage(id: "transfers", title: "Transfers", symbol: "arrow.left.arrow.right", caption: "Sync"),
-            ToolPage(id: "retries", title: "Retries", symbol: "arrow.clockwise", caption: "Sync"),
-            ToolPage(id: "ignore", title: "Ignore patterns", symbol: "line.3.horizontal.decrease", caption: "Sync"),
+            ToolPage(id: "remotes", title: "Remotes", symbol: "externaldrive.connected.to.line.below", caption: "Sync"),
+            ToolPage(id: "dev-sync", title: "Dev Sync", symbol: "externaldrive.badge.plus", caption: "Sync"),
+            ToolPage(id: "activity", title: "Activity", symbol: "clock.arrow.circlepath", caption: "History"),
+            ToolPage(id: "log", title: "Engine log", symbol: "text.alignleft", caption: "History"),
+            ToolPage(id: "limits", title: "Limits", symbol: "speedometer", caption: "Setup"),
+            ToolPage(id: "retries", title: "Retries", symbol: "arrow.clockwise", caption: "Setup"),
+            ToolPage(id: "ignore", title: "Ignore patterns", symbol: "line.3.horizontal.decrease", caption: "Setup"),
             ToolPage(id: "engine", title: "Sync engine", symbol: "gearshape", caption: "Setup"),
             ToolPage(id: "binary", title: "rclone binary", symbol: "terminal", caption: "Setup")
         ]
     ]
 
     static func drillsIn(_ toolID: String) -> Bool { grouped[toolID]?.isEmpty == false }
+
+    /// Pages that fill the pane and scroll by themselves, instead of settings cards in the page's own scroll view.
+    static func fillsPane(_ pageID: String, for toolID: String) -> Bool { toolID == "rclone" && RSyncMainPage.pageIDs.contains(pageID) }
 
     static func pages(for toolID: String) -> [ToolPage] {
         (grouped[toolID] ?? []) + [overview]
@@ -70,7 +79,7 @@ enum ToolPages {
     }
 
     static func openSettings(for toolID: String) {
-        guard !select("settings", for: toolID), let first = grouped[toolID]?.first else { return }
+        guard !select("settings", for: toolID), let first = grouped[toolID]?.first(where: { !fillsPane($0.id, for: toolID) }) else { return }
         select(first, for: toolID)
     }
 

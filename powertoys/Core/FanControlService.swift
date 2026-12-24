@@ -181,6 +181,7 @@ nonisolated struct FanError: LocalizedError {
 nonisolated struct FanControlPresentation: Equatable, Sendable {
     var status = "— RPM · —%"
     var rpm = "— RPM"
+    var averageRPM: Double?
     /// A completed read found no fans, so the panel hides the Fan row.
     var hasNoFans = false
     var detail = "Fan data unavailable"
@@ -219,6 +220,7 @@ nonisolated struct FanControlPresentation: Equatable, Sendable {
         sensors = FanSensor.menu(keys: FanSensorCatalog.known)
         rpmRange = snapshot?.rpmRange
         curvePercent = snapshot?.curvePercent
+        averageRPM = snapshot?.averageRPM.map(Double.init)
         rpm = snapshot?.averageRPM.map { $0.formatted() + " RPM" } ?? "— RPM"
         let utilization = snapshot?.utilization.map { "\($0)%" } ?? "—%"
         status = "\(rpm) · \(utilization)"
@@ -505,6 +507,8 @@ final class FanControlService {
             display = FanControlPresentation(snapshot: snapshot)
         }
     }
+
+    func actualRPM(_ fan: Int) -> Double? { snapshot?.fans.first { $0.index == fan }?.actualRPM }
 
     var pollOwnerCount: Int { pollTask == nil ? 0 : 1 }
     var isAvailable: Bool { snapshot?.fans.isEmpty == false }

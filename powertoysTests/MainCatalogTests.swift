@@ -6,7 +6,7 @@ import XCTest
 final class MainCatalogTests: XCTestCase {
     func testOnlyGroupedSettingsReplaceTheToolList() {
         let groups = ["stage-manager": 5, "input-devices": 3, "sound-control": 3, "share-control": 3, "media-control": 2,
-                      "portman": 4, "rclone": 5]
+                      "portman": 4, "rclone": 10]
         for id in ToolRegistry.builtInTools.map(\.id) + ["marketplace-example", "fan", "sound-control", "share-control", "media-control"] {
             let pages = ToolPages.pages(for: id)
             XCTAssertEqual(ToolPages.drillsIn(id), groups[id] != nil, id)

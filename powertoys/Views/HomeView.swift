@@ -83,6 +83,8 @@ struct HomeView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .marketplaceReceiptsChanged)) { _ in
             refreshShortcutTools()
+            // The page of an app that was just uninstalled has nothing left to show.
+            if !MainPageRoute.canOpen(selectedTool ?? "") { selectedTool = "all-tools" }
         }
         .onAppear {
             if selectedPage == nil { selectedPage = storedPage }
@@ -122,7 +124,9 @@ struct HomeView: View {
             SamLinearTextTabs(tabs: MainSettingsView.tabs, selection: settingsTab)
                 .accessibilityLabel("Settings page")
         case let id?:
-            if !Companion.isActive, let tool = ToolRegistry.tool(for: id), !(tool is SeparateAppTool) { MainToolEnableSwitch(tool: tool) }
+            if !Companion.isActive, let tool = ToolRegistry.tool(for: id) {
+                if let app = tool as? SeparateAppTool { SeparateAppSwitch(tool: app) } else { MainToolEnableSwitch(tool: tool) }
+            }
         default: EmptyView()
         }
     }

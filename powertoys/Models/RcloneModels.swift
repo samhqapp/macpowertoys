@@ -399,7 +399,10 @@ final class TransferJob: Identifiable {
     private(set) var displayEta: Double?
     private var lastEtaRefresh = Date.distantPast
 
-    var statsGroup: String { "job/\(id.uuidString)" }
+    /// Each run counts in a group of its own: a stopped run still reports "context canceled" after its group is deleted,
+    /// and in a shared group that made the resumed run fail.
+    var runNumber = 0
+    var statsGroup: String { "job/\(id.uuidString)/\(runNumber)" }
 
     init(
         operation: RcloneOperation,

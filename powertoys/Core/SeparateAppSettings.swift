@@ -30,9 +30,9 @@ struct SeparateAppSetting {
     }
 
     static func number(_ id: String, _ title: String, symbol: String = "", isEnabled: Bool = true, _ value: Int, in range: ClosedRange<Int>,
-                       unit: String = "", set: @escaping (Int) -> Void) -> Self {
+                       unit: String = "", step: Int? = nil, set: @escaping (Int) -> Void) -> Self {
         Self(row: .init(id: id, title: title, symbol: symbol, isEnabled: isEnabled,
-                        control: .number(value, minimum: range.lowerBound, maximum: range.upperBound, unit: unit))) { text in
+                        control: .number(value, minimum: range.lowerBound, maximum: range.upperBound, unit: unit), step: step)) { text in
             if let number = Int(text) { set(min(max(number, range.lowerBound), range.upperBound)) }
         }
     }
@@ -64,6 +64,9 @@ struct SeparateAppSettingGroup {
     let id: String
     let title: String
     let settings: [SeparateAppSetting]
+    var chart: SeparateAppPage.Chart?
+    /// What the chart changes, by the ID the change arrives under.
+    var chartChanges: [String: (String) -> Void] = [:]
 }
 
 /// The separate app's side of `SeparateAppPage`: it saves the page, applies what the user changes in MacPowerToys, and
@@ -76,6 +79,8 @@ final class SeparateAppSettings {
     private var watchers: [Any] = []
     private var publishing: Task<Void, Never>?
     private var tweaks: [String: Int] = [:]
+    private var sending: Task<Void, Never>?
+    private var lastWatch = ContinuousClock.now
 
     func start() {
         guard Companion.isActive, !AppRuntime.isRunningTests, watchers.isEmpty else { return }
@@ -85,6 +90,12 @@ final class SeparateAppSettings {
             NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main, using: again),
             NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main, using: again),
         ]
+        if Companion.toolID == FanPageView.pageID {
+            watchers.append(DistributedNotificationCenter.default().addObserver(
+                forName: SeparateAppPage.watchNotification, object: Bundle.main.bundleIdentifier, queue: .main) { _ in
+                MainActor.assumeIsolated { Self.shared.sendReadings() }
+            })
+        }
         applyChanges()
         publishSoon()
     }
@@ -118,6 +129,36 @@ final class SeparateAppSettings {
         return info[SeparateAppPage.hostKey] as? Bool == true ? app : nil
     }
 
+    // MARK: Live readings
+
+    /// Answers MacPowerToys while it shows this app's chart, and stops the sensors soon after it stops asking.
+    private func sendReadings() {
+        lastWatch = .now
+        guard sending == nil else { return }
+        let service = FanControlService.shared, owner = "separate-page"
+        service.start(owner: owner)
+        sending = Task {
+            var count = 0
+            while !Task.isCancelled, lastWatch.duration(to: .now) < .seconds(SeparateAppPage.watchInterval * 3) {
+                var reading = FanChart.reading(service.display)
+                if let item = Self.fanProblem { reading.problem = "\(item.title). \(item.line)" }
+                if let data = try? JSONEncoder().encode(reading) {
+                    DistributedNotificationCenter.default().postNotificationName(
+                        SeparateAppPage.readingNotification, object: Bundle.main.bundleIdentifier,
+                        userInfo: [SeparateAppPage.readingKey: String(decoding: data, as: UTF8.self)], deliverImmediately: true)
+                }
+                // The sensors and the speed range on the page come from the first reads.
+                if count < 3 { publish() }
+                count += 1
+                try? await Task.sleep(for: .seconds(count < 3 ? 1 : SeparateAppPage.watchInterval))
+            }
+            service.stop(owner: owner)
+            sending = nil
+        }
+    }
+
+    private static var fanProblem: AttentionItem? { AttentionItem.current.first { $0.id.hasPrefix("fan-") } }
+
     // MARK: Page
 
     func publishSoon() {
@@ -140,7 +181,7 @@ final class SeparateAppSettings {
     private func page(_ groups: [SeparateAppSettingGroup]) -> SeparateAppPage {
         let tool = Companion.toolID.flatMap { id in ToolRegistry.tool(for: id) } ?? FanTool.shared
         return SeparateAppPage(name: AppIdentity.displayName, summary: tool.description, category: tool.category.rawValue,
-                               sections: groups.map { .init(id: $0.id, title: $0.title, rows: $0.settings.map(\.row)) },
+                               sections: groups.map { .init(id: $0.id, title: $0.title, rows: $0.settings.map(\.row), chart: $0.chart) },
                                applied: defaults.double(forKey: Self.appliedKey), symbol: tool.icon, glyph: Self.glyph)
     }
 
@@ -153,9 +194,10 @@ final class SeparateAppSettings {
         guard let newest = pending.last?.change.stamp else { return }
         // Saved first: a change that crashes the app must not run again at every start.
         defaults.set(newest, forKey: Self.appliedKey)
-        for (id, change) in pending {
-            let setting = groups().lazy.flatMap(\.settings).first { $0.row.id == id && $0.row.isEnabled }
-            setting?.apply(change.value)
+        for (id, value) in pending.map({ ($0.id, $0.change.value) }) {
+            let groups = groups()
+            if let change = groups.lazy.compactMap({ $0.chartChanges[id] }).first { change(value) }
+            else { groups.lazy.flatMap(\.settings).first { $0.row.id == id && $0.row.isEnabled }?.apply(value) }
         }
         publish()
         publishSoon()
@@ -178,12 +220,21 @@ final class SeparateAppSettings {
     private var app: SeparateAppSettingGroup {
         let look = AppAppearance(rawValue: defaults.string(forKey: AppAppearance.storageKey) ?? "") ?? .dark
         let login = LoginItemStatus.shared.status
-        return SeparateAppSettingGroup(id: "app", title: "App", settings: [
+        // Only a tool with one icon that is all its own can move it.
+        let applet = Companion.toolID.flatMap { AppletHooks.find($0) }
+        let movesIcon = applet?.panel != nil && applet?.hidesIcon == nil && Self.hasMacPowerToys
+        let menuBar = SeparateAppSetting.choice(
+            SeparateAppPage.menuBarID, "Menu bar icon", detail: "Combined puts it in the MacPowerToys menu", symbol: "menubar.rectangle",
+            defaults.string(forKey: SeparateAppPage.menuBarID) ?? MenuBarDisplayMode.separate.rawValue, MenuBarDisplayMode.allCases.map { ($0.rawValue, $0.title) }) {
+            UserDefaults.standard.set($0, forKey: SeparateAppPage.menuBarID)
+            IndividualMenuBarController.shared.refresh()
+        }
+        return SeparateAppSettingGroup(id: "app", title: "App", settings: (movesIcon ? [menuBar] : []) + [
             .choice("app.appearance", "Appearance", symbol: "circle.lefthalf.filled", look.rawValue, AppAppearance.allCases.map { ($0.rawValue, $0.title) }) {
                 UserDefaults.standard.set($0, forKey: AppAppearance.storageKey)
                 AppAppearance(rawValue: $0)?.apply()
             },
-            .toggle("app.login", "Open at login", detail: login == .requiresApproval ? "Allow it in System Settings, Login Items" : "", symbol: "power",
+            .toggle(SeparateAppPage.loginID, "Open at login", detail: login == .requiresApproval ? "Allow it in System Settings, Login Items" : "", symbol: "power",
                     login == .enabled || login == .requiresApproval) { on in
                 Task {
                     do { try await LoginItemStatus.set(on) }
@@ -303,23 +354,59 @@ final class SeparateAppSettings {
     }
 
     private var fans: [SeparateAppSettingGroup] {
+        let service = FanControlService.shared, display = service.display, defaults = defaults
         let alert = FanAlert.saved(), on = defaults.object(forKey: FanAlert.enabledKey) as? Bool ?? true
-        let hold = FanHold.savedTarget(), fixed = FanFixed.saved() != nil
+        let hold = FanHold.savedTarget(), fixed = FanFixed.saved(), ranges = service.fanRanges, preset = FanCurvePreset.saved()
         var modes = FanCurvePreset.allCases.filter { $0 != .custom }.map { ($0.rawValue, $0.name) }
         modes += [("hold", "Hold \(Int(hold ?? FanHold.defaultTarget)) °C"), (FanCurvePreset.custom.rawValue, FanCurvePreset.custom.name)]
-        if fixed { modes.append(("fixed", "Fixed speed")) }
+        if fixed != nil { modes.append(("fixed", "Fixed speed")) }
+        let holdRange = Int(FanHold.range.lowerBound)...Int(FanHold.range.upperBound)
+        let curve = fixed.map { FanChart.fixedCurve($0, ranges: ranges) } ?? hold.map(FanHold.displayCurve) ?? FanCurve.load()
+        let chart = service.hasNoFans ? nil : FanChart.chart(
+            curve, rpmRange: display.rpmRange ?? ranges.first, hold: fixed == nil ? hold : nil, isFixed: fixed != nil,
+            noun: FanSensor.saved().noun, canReset: preset == .custom && defaults.data(forKey: FanCurve.storageKey) != nil)
+        var speed: [SeparateAppSetting] = [
+            .choice("fan.run", "Fans run on", detail: "Auto leaves them to macOS", symbol: "fanblades", FanControlService.savedPreset.rawValue,
+                    FanPreset.allCases.map { ($0.rawValue, $0.rawValue) }) { picked in FanPreset(rawValue: picked).map(service.select) },
+            .choice("fan.mode", "Curve", symbol: "chart.xyaxis.line", fixed != nil ? "fixed" : hold != nil ? "hold" : preset.rawValue, modes) { picked in
+                if picked == "hold" { FanHold.save(hold ?? FanHold.defaultTarget) }
+                else { FanCurvePreset(rawValue: picked)?.pick() }
+            },
+        ]
+        if fixed == nil, let hold {
+            speed.append(.number("fan.hold", "Hold at", symbol: "scope", Int(hold), in: holdRange, unit: "°C") { FanHold.save(Double($0)) })
+        }
+        speed.append(sensorChoice("fan.sensor", "Fans react to", FanSensor.saved()) { service.select(sensor: $0) })
+        for index in ranges.indices {
+            let low = Int(ranges[index].lowerBound.rounded(.up)), high = Int(ranges[index].upperBound)
+            guard low < high else { continue }
+            speed.append(.number("fan.fixed.\(index)", FanPageView.fanName(index, count: ranges.count), symbol: "fan",
+                                 Int(FanFixed.shown(index, ranges: ranges, now: service.actualRPM(index))), in: low...high, unit: "RPM", step: 10) {
+                FanFixed.set(index, rpm: Double($0), ranges: ranges, now: service.actualRPM)
+            })
+        }
+        if ranges.count > 1 {
+            speed.append(.toggle(FanFixed.sameKey, ranges.count == 2 ? "Same speed for both" : "Same speed for all", symbol: "link", FanFixed.same()) { same in
+                defaults.set(same, forKey: FanFixed.sameKey)
+                if same, FanFixed.saved() != nil {
+                    FanFixed.set(0, rpm: FanFixed.shown(0, ranges: ranges, now: nil), ranges: ranges, now: service.actualRPM)
+                }
+            })
+        }
+        // A MacPowerToys from before charts still needs a way to the curve.
+        speed.append(.button("Fans window", detail: "The same page in its own window", symbol: "macwindow", "Open") {
+            ToolActionRouter.shared.open(toolID: FanPageView.pageID, page: SeparateAppPage.windowPage)
+        })
         return [
-            SeparateAppSettingGroup(id: "speed", title: "Fan speed", settings: [
-                .choice("fan.mode", "Preset", symbol: "fan", fixed ? "fixed" : hold != nil ? "hold" : FanCurvePreset.saved().rawValue, modes) { picked in
-                    if picked == "hold" { FanHold.save(hold ?? FanHold.defaultTarget) }
-                    else { FanCurvePreset(rawValue: picked)?.pick() }
-                },
-                .button("Curve, sensor and fixed speed", detail: "Drag the curve and see the fans live", symbol: "chart.xyaxis.line", "Open") {
-                    ToolActionRouter.shared.open(toolID: FanPageView.pageID, page: SeparateAppPage.windowPage)
-                },
+            SeparateAppSettingGroup(id: "speed", title: "Fan speed", settings: service.hasNoFans ? [] : speed, chart: chart, chartChanges: [
+                FanChart.id: { RisingLine.points($0).map { FanCurve(line: $0).save() } },
+                FanChart.targetID: { Double($0).map { FanHold.save($0) } },
+                FanChart.resetID: { _ in FanCurve.standard.save() },
+                FanChart.fixID: { _ in Self.fanProblem?.fix() },
             ]),
             SeparateAppSettingGroup(id: "alerts", title: "Alerts", settings: [
                 .toggle("Alert when hot", detail: "One notification when the sensor gets there", symbol: "bell.badge", key: FanAlert.enabledKey, default: true),
+                sensorChoice(FanAlert.sensorKey, "Sensor", isEnabled: on, alert.sensor) { UserDefaults.standard.set($0.rawValue, forKey: FanAlert.sensorKey) },
                 .number(FanAlert.celsiusKey, "Alert at", symbol: "bell", isEnabled: on, alert.celsius, in: FanAlert.range, unit: "°C") {
                     UserDefaults.standard.set($0, forKey: FanAlert.celsiusKey)
                 },
@@ -331,6 +418,18 @@ final class SeparateAppSettings {
                         defaults.bool(forKey: FanMonitor.menuBarKey)) { FanMonitor.shared.setMenuBar($0) },
             ]),
         ]
+    }
+
+    /// The sensors this Mac reads now, main ones first. The current pick stays listed when it reads nothing.
+    private func sensorChoice(_ id: String, _ title: String, isEnabled: Bool = true, _ current: FanSensor,
+                              pick: @escaping (FanSensor) -> Void) -> SeparateAppSetting {
+        let display = FanControlService.shared.display
+        let sensors = display.sensors.filter(\.isMain) + display.sensors.filter { !$0.isMain }
+        var shown = sensors.filter { $0 == .automatic || $0 == current || display.temperatures == nil || display.temperatures?.celsius($0) != nil }
+        if !shown.contains(current) { shown.append(current) }
+        return .choice(id, title, symbol: "thermometer.medium", isEnabled: isEnabled, current.rawValue, shown.map { ($0.rawValue, $0.name) }) {
+            FanSensor(rawValue: $0).map(pick)
+        }
     }
 }
 #endif

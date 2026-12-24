@@ -14,12 +14,12 @@ struct SeparateAppSettingsView: View {
             VStack(alignment: .leading, spacing: SamLinearEditorialMetrics.blockGap) {
                 if let page = tool.page {
                     ForEach(page.sections) { section in
-                        SamLinearAppletSection(section.title) {
-                            ForEach(section.rows) { row in
-                                SamLinearAppletRow(row.title, detail: row.detail.isEmpty ? nil : row.detail, systemImage: row.symbol.isEmpty ? nil : row.symbol) {
-                                    control(row).disabled(!row.isEnabled)
+                        VStack(alignment: .leading, spacing: SamLinearEditorialMetrics.blockGap) {
+                            if let chart = section.chart { SeparateAppChartView(tool: tool, chart: chart) }
+                            if !section.rows.isEmpty {
+                                SamLinearAppletSection(section.title) {
+                                    ForEach(section.rows) { row in line(row).accessibilityIdentifier("separate.\(toolID).\(row.id)") }
                                 }
-                                .accessibilityIdentifier("separate.\(toolID).\(row.id)")
                             }
                         }
                         .id(Self.anchor(section.id))
@@ -36,6 +36,23 @@ struct SeparateAppSettingsView: View {
                                 titleVisibility: .visible, presenting: asked) { asked in
                 Button(asked.confirmation.button, role: .destructive) { apps.send(asked.confirmation.value, row: asked.row.id, tool: toolID) }
             } message: { Text($0.confirmation.message) }
+        }
+    }
+
+    @ViewBuilder private func line(_ row: SeparateAppPage.Row) -> some View {
+        let symbol = row.symbol.isEmpty ? nil : row.symbol
+        if let step = row.step, case .number(let number, let minimum, let maximum, let unit) = row.control, minimum < maximum {
+            let value = current(row, String(number))
+            SamLinearAppletSliderRow(row.title, value: Binding(get: { Double(value.wrappedValue) ?? Double(number) }, set: { value.wrappedValue = String(Int($0.rounded())) }),
+                                     in: Double(minimum)...Double(maximum), step: Double(step), systemImage: symbol) {
+                let text = "\(Int($0.rounded()))"
+                return unit == "%" ? text + unit : text
+            }
+            .disabled(!row.isEnabled)
+        } else {
+            SamLinearAppletRow(row.title, detail: row.detail.isEmpty ? nil : row.detail, systemImage: symbol) {
+                control(row).disabled(!row.isEnabled)
+            }
         }
     }
 
