@@ -1,15 +1,18 @@
 # Tools with their own app
 
-Six tools are not part of MacPowerToys. Each one is its own signed app, built from this source with one flag. MacPowerToys does not contain these tools: `make verify-app` runs `scripts/check-sold-app.zsh`, which fails when it finds their main types, their texts, or the root helper. A few shared names, such as a shortcut's saved key, stay in the code.
+Seven tools are not part of MacPowerToys. Each one is its own signed app, built from this source with one flag. MacPowerToys does not contain these tools: `make verify-app` runs `scripts/check-sold-app.zsh`, which fails when it finds their main types, their texts, or the root helper. A few shared names, such as a shortcut's saved key, stay in the code.
 
 | App | Tool ID | Bundle ID | Source |
 | --- | --- | --- | --- |
 | Portman | `portman` | `com.surajmandal.macpowertoys.portman` | this repo and the private Pro repo |
-| Fans | `fan` | `com.surajmandal.macpowertoys.fan` | this repo |
+| Fans | `fan` | `com.surajmandal.macpowertoys.fan` | this repo and the private Pro repo |
 | Event Viewer | `logs` | `com.surajmandal.macpowertoys.logs` | this repo |
 | Mac Tweaks | `mac-tweaks` | `com.surajmandal.macpowertoys.mac-tweaks` | this repo |
 | Cable Tester | `cable-tester` | `com.surajmandal.macpowertoys.cable-tester` | the private Pro repo |
 | Agent Control | `agent-lock` | `com.surajmandal.macpowertoys.agent-control` | the private Pro repo |
+| System Control | `system-control` | `com.surajmandal.macpowertoys.system-control` | this repo and the private Pro repo |
+
+Each app has its own icon in the menu bar and its own process. Quit one from the menu of its icon; MacPowerToys and the other apps keep running.
 
 ## Build one
 
@@ -20,6 +23,12 @@ make companion TOOL=fan
 The app lands next to `MacPowerToys.app` in the Release products of `DERIVED_DATA`. `scripts/companion.zsh` writes its Info.plist, and `Companion` in `powertoys/Core/Companion.swift` limits it to its one tool. Its icon is `powertoys/CompanionIcons/AppIcon-<tool ID>.icon`.
 
 On its first start, a separate app copies the settings that its tool had inside MacPowerToys. MacPowerToys keeps its own copy.
+
+To build one and put it in `/Applications`, commit your changes and run this. It quits the running copy, swaps in the new one, and opens it again if it was running, so an old copy never stays beside a new one:
+
+```sh
+make install-companion TOOL=fan ALLOW_INSTALL=1
+```
 
 ## Install one from Marketplace
 
