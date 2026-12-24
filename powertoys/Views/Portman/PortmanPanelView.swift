@@ -228,6 +228,8 @@ struct PortmanPanelView: View {
     /// Set once Forward has waited `forwardPlaceholderLimit` for its hosts to answer.
     @State private var forwardWaitOver = false
     @State private var overviewGeneration = 0
+    /// New rows rebuild an open right-click menu, and its Sort by submenu closes under the pointer. The list waits.
+    @State private var menuIsOpen = false
     @State private var overviewPresentation = PortmanOverviewPresentation.empty
     @State private var processIcons = SystemMonitorProcessIcons()
     /// Hosts whose chart tiles are open, one per line. The first-run value opens the first host.
@@ -295,7 +297,7 @@ struct PortmanPanelView: View {
 
     var body: some View {
         panelDialogs
-            .focusedValue(\.appOpenSettings) { ToolActionRouter.shared.openMainPage(toolID: "portman") }
+            .focusedValue(\.appOpenSettings) { ToolActionRouter.shared.open(toolID: "portman", page: "settings") }
             .onOpenToolPage("portman") { id in
                 if let destination = Page(panelID: id) { navigate(to: destination) }
             }
@@ -319,7 +321,7 @@ struct PortmanPanelView: View {
                 SamLinearIconTrack {
                     SamLinearIconButton(systemImage: "gearshape", help: "Portman settings", size: SamLinearMetrics.iconTab,
                                             busy: service.isLoadingRemote ? "Scanning" : nil) {
-                        ToolActionRouter.shared.openFromPanel(toolID: "main", page: "tool/portman")
+                        ToolActionRouter.shared.openFromPanel(toolID: "portman", page: "settings")
                     }
                     .accessibilityIdentifier("portman.settings")
                     SamLinearIconButton(systemImage: "arrow.up.right", help: "Open \(AppIdentity.displayName)", size: SamLinearMetrics.iconTab) {
@@ -415,10 +417,16 @@ struct PortmanPanelView: View {
         }
         .task(id: overviewRequest) { await prepareOverview() }
         .onReceive(NotificationCenter.default.publisher(for: .portmanSnapshotChanged)) { _ in
+            if !menuIsOpen { overviewGeneration &+= 1 }
+        }
+        .onChange(of: service.metadata.count) { if !menuIsOpen { overviewGeneration &+= 1 } }
+        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in menuIsOpen = true }
+        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)) { _ in
+            menuIsOpen = false
             overviewGeneration &+= 1
         }
-        .onChange(of: service.metadata.count) { overviewGeneration &+= 1 }
         .onDisappear {
+            menuIsOpen = false
             serverMonitor.setPanel(open: false, forwardTab: false)
             if panelOwnsMonitoring { service.endMonitoring() }
             panelOwnsMonitoring = false
@@ -589,10 +597,10 @@ struct PortmanPanelView: View {
         } onCancel: {
             work.cancel()
         }
-        guard !Task.isCancelled, overviewRequest == request else { return }
+        guard !Task.isCancelled, !menuIsOpen, overviewRequest == request else { return }
         overviewPresentation = presentation
-        await processIcons.load(bundlePaths: Set(presentation.rows.compactMap(\.iconPath)
-            + presentation.rows.compactMap(\.port.origin.startedByAppPath)))
+        await processIcons.load(bundlePaths: presentation.rows.compactMap(\.iconPath)
+            + presentation.rows.compactMap(\.port.origin.startedByAppPath))
     }
 
     /// Servers page: the hero ring, then the two-line rows. Sort, Refresh, and Clean up live

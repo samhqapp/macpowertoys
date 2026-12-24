@@ -176,7 +176,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     static let launchActivationWindow: TimeInterval = 3
     // Raycast launches the app as a default launch and sends its link about 80 ms after activation.
     var launchLinkGrace: Duration = .milliseconds(400)
-    var openMainWindowAfterLaunch: @MainActor () -> Void = { ToolActionRouter.shared.open(toolID: "main") }
+    var openMainWindowAfterLaunch: @MainActor () -> Void = { ToolActionRouter.shared.open(toolID: ToolActionRouter.homeID) }
     private(set) var opensMainWindowOnLaunchActivation = false
     private var launchWaitsForLinks = false
     private var launchMainWindowOpen: Task<Void, Never>?
@@ -218,7 +218,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         guard !hasVisibleWindows else { return true }
         guard isActive else { openMainWindowOnNextActivation(); return false }
         openMainWindowAfterLaunch()
-        return true
+        // A separate app may have sent the click to MacPowerToys. On true, SwiftUI would open this app's window as well.
+        return !Companion.isActive
     }
 
     @MainActor
@@ -292,7 +293,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     @MainActor
     @objc func openMainWindowFromStatusItem() {
-        ToolActionRouter.shared.open(toolID: "main")
+        ToolActionRouter.shared.open(toolID: ToolActionRouter.homeID)
     }
 
     @MainActor
@@ -473,10 +474,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             let scheme = url.scheme?.lowercased()
             let localHTML = url.isFileURL && ["html", "htm"].contains(url.pathExtension.lowercased())
             guard scheme == "http" || scheme == "https" || scheme == "mailto" || localHTML else {
-                // Only a click makes one of our own helper apps (Agents, Notes) open a link, so its window may come forward.
-                // Their IDs are the same inside a separate app.
-                let helpers = ["com.surajmandal.macpowertoys.pro", "com.surajmandal.macpowertoys.agents"]
-                MacPowerToysApp.handleIncomingURL(url, activateApp: source.map(helpers.contains) == true)
+                // A link from one of our own apps (Agents, Notes, the separate apps) is a click, so its window may come
+                // forward. A separate app that passes a background link on marks it quiet.
+                MacPowerToysApp.handleIncomingURL(url, activateApp: source?.hasPrefix("com.surajmandal.macpowertoys.") == true
+                    && url.query != SeparateAppPage.quiet)
                 continue
             }
             guard !DemoMode.blocks("open-with") else { continue }

@@ -334,6 +334,30 @@ final class PortmanTests: XCTestCase {
         XCTAssertTrue(icons.images.isEmpty)
     }
 
+    /// The process list restarts the load every 2 seconds; dropping the icons it had left some rows without one for good.
+    @MainActor
+    func testStoppedIconLoadKeepsWhatItLoaded() async {
+        let icons = SystemMonitorProcessIcons()
+        let finder = "/System/Library/CoreServices/Finder.app"
+        let load = Task { await icons.load(bundlePaths: [finder]) }
+        await Task.yield()
+        load.cancel()
+        await load.value
+        XCTAssertNotNil(icons.images[finder])
+    }
+
+    /// Reading an app there made macOS ask for access to the drive.
+    func testAppsOnAnotherDriveAreNeverRead() {
+        let volumes = ["/", "/System/Volumes/Preboot", "/Volumes/Work", "/Library/Developer/CoreSimulator/Volumes/iOS_27"]
+        let reads = { SystemMonitorProcessIcons.isOnAnotherDrive($0, volumes: volumes) }
+        XCTAssertTrue(reads("/Volumes/Work/Tool.app"))
+        XCTAssertTrue(reads("/Library/Developer/CoreSimulator/Volumes/iOS_27/Applications/Health.app"))
+        XCTAssertFalse(reads("/Applications/Safari.app"))
+        XCTAssertFalse(reads("/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app"))
+        XCTAssertFalse(reads("/Volumes/Workshop/Tool.app"))
+        XCTAssertFalse(reads("/Volumes/Work/site/favicon.png"), "Portman shows a project's own icon")
+    }
+
     func testServerRowsKeepProjectAndBranchContextDistinct() throws {
         for (project, branch, command, title, subtitle) in [
             ("Project", "main", "node server.js", "Project", "main"),

@@ -280,17 +280,23 @@ final class StageFlyAnimator {
         CATransaction.commit()
     }
 
-    /// Takes the copy's shadow away now, even mid-flight: the real window's own shadow is drawn under it.
-    /// Added after the flight, the hold wins over the flight's shadow animation for the rest of the flight.
-    func dropShadow(_ flight: CALayer?) {
+    /// Lowers the copy's shadow to `share` of what it is now, even mid-flight: the real window's own shadow is drawn
+    /// under it. Added after the flight, the hold wins over the flight's shadow animation until the copy is gone.
+    func dropShadow(_ flight: CALayer?, to share: Float = 0, over ramp: TimeInterval = 0) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for layer in flight?.sublayers ?? [] where layer.animation(forKey: Self.shadowOffKey) == nil {
-            layer.shadowOpacity = 0
+        // One already going to nothing keeps its own ramp.
+        for layer in flight?.sublayers ?? [] where layer.shadowOpacity > 0 {
+            let target = layer.shadowOpacity * share
             let hold = CABasicAnimation(keyPath: "shadowOpacity")
-            hold.fromValue = 0
-            hold.toValue = 0
-            hold.duration = StageStripLook.flyDuration
+            hold.fromValue = ramp > 0 ? layer.presentation()?.shadowOpacity ?? layer.shadowOpacity : target
+            hold.toValue = target
+            // Zero would mean Core Animation's own 0.25 s.
+            hold.duration = max(ramp, 0.001)
+            hold.fillMode = .forwards
+            hold.isRemovedOnCompletion = false
+            hold.preferredFrameRateRange = Self.fullFrameRate
+            layer.shadowOpacity = target
             layer.add(hold, forKey: Self.shadowOffKey)
         }
         CATransaction.commit()
@@ -321,6 +327,13 @@ final class StageFlyAnimator {
         if let existing = overlaysByDisplay[display.id] {
             return existing
         }
+        let window = Self.makeOverlay(on: display)
+        overlaysByDisplay[display.id] = window
+        return window
+    }
+
+    /// A clear, click-through window over one whole display that hosts layers.
+    static func makeOverlay(on display: StageConnectedDisplay) -> NSWindow {
         let window = NSWindow(
             contentRect: display.frame,
             styleMask: .borderless,
@@ -338,7 +351,6 @@ final class StageFlyAnimator {
         hostView.wantsLayer = true
         hostView.layer?.backgroundColor = NSColor.clear.cgColor
         window.contentView = hostView
-        overlaysByDisplay[display.id] = window
         return window
     }
 
@@ -408,7 +420,7 @@ final class StageFlyAnimator {
         return CATransform3DRotate(transform, CGFloat(degrees * .pi / 180), 0, 1, 0)
     }
 
-    private static func grown(_ rect: CGRect, by scale: CGFloat, about point: CGPoint) -> CGRect {
+    static func grown(_ rect: CGRect, by scale: CGFloat, about point: CGPoint) -> CGRect {
         CGRect(x: point.x + (rect.minX - point.x) * scale, y: point.y + (rect.minY - point.y) * scale,
                width: rect.width * scale, height: rect.height * scale)
     }

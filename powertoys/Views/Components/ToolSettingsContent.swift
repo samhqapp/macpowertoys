@@ -42,7 +42,8 @@ struct ToolSettingsContent: View {
         case "input-devices": InputDevicesSettingsContent()
         case "stage-manager": StageManagerSettingsView(page: WindowControlPage(rawValue: pageID) ?? .stageManager)
         default:
-            if let settings = ProPackage.settingsView(for: toolID) { settings }
+            if SeparateApps.shared.tool(toolID) != nil { SeparateAppSettingsView(toolID: toolID) }
+            else if let settings = ProPackage.settingsView(for: toolID) { settings }
             else { SamEmptyState("No settings available", systemImage: "slider.horizontal.3") }
         }
     }

@@ -39,6 +39,9 @@ struct MainSidebarBottomRows: View {
             .accessibilityIdentifier("main.sidebar.apps-by-sam")
         }
         SamLinearNavRow("Settings", glyph: Image(systemName: "gearshape"), symbol: true, selected: selectedTool == "settings", shortcut: "⌘,") {
+            #if MPT_EXTRAS
+            if SeparateAppSettings.openInMacPowerToys(section: "app") { return }
+            #endif
             selectedTool = "settings"
         }
         .accessibilityIdentifier("main.sidebar.settings")
@@ -53,16 +56,33 @@ struct ToolSidebarView: View {
     var searchFocusTrigger = 0
     @State private var settings = SettingsManager.shared
     @State private var groups: [MainToolGroup] = []
+    @State private var clicked: String?
 
     var body: some View {
-        SamLinearSidebar {
-            SamLinearSearchField(text: $searchText, accessibilityIdentifier: "main.sidebar.search",
-                                     focusTrigger: searchFocusTrigger)
-        } navigation: {
-            SamLinearNavRow("All tools", glyph: Image(SidebarGlyph.allTools), selected: selectedTool == "all-tools") {
-                selectedTool = "all-tools"
+        ScrollViewReader { rows in
+            list.onChange(of: selectedTool, initial: true) { _, id in
+                defer { clicked = nil }
+                // A tool opened by a link, the search or Back can be out of view. Centered, because the list fades out at its
+                // edges. A clicked row is in view, so nothing moves.
+                if let id, id != clicked { DispatchQueue.main.async { rows.scrollTo(id, anchor: .center) } }
             }
-            .accessibilityIdentifier("main.sidebar.all-tools")
+        }
+    }
+
+    private var list: some View {
+        SamLinearSidebar {
+            if !Companion.isActive {
+                SamLinearSearchField(text: $searchText, accessibilityIdentifier: "main.sidebar.search",
+                                         focusTrigger: searchFocusTrigger)
+            }
+        } navigation: {
+            if !Companion.isActive {
+                SamLinearNavRow("All tools", glyph: Image(SidebarGlyph.allTools), selected: selectedTool == "all-tools") {
+                    selectedTool = "all-tools"
+                }
+                .id("all-tools")
+                .accessibilityIdentifier("main.sidebar.all-tools")
+            }
             if ProPackage.hasProPage {
                 SamLinearNavRow(ProPackage.proPageTitle, glyph: Image(systemName: SidebarGlyph.proTools), symbol: true,
                                 selected: selectedTool == ProPackage.proPageID) {
@@ -71,7 +91,7 @@ struct ToolSidebarView: View {
                 .accessibilityIdentifier("main.sidebar.pro-tools")
             }
             ForEach(groups) { group in
-                SamLinearNavCaption(group.category.rawValue)
+                if !Companion.isActive { SamLinearNavCaption(group.category.rawValue) }
                 #if MPT_EXTRAS
                 // Fan is the first item in System.
                 if FanPageView.isAvailable, group.category == .system, searchText.isEmpty || FanPageView.title.localizedCaseInsensitiveContains(searchText) {
@@ -92,17 +112,12 @@ struct ToolSidebarView: View {
     }
 
     private func toolRow(_ tool: any Tool) -> some View {
-        Group {
-            if let glyph = SidebarGlyph.glyph(for: tool.id) {
-                SamLinearNavRow(tool.name, glyph: glyph, selected: selectedTool == tool.id,
-                                    dimmed: !settings.isToolEnabled(tool.id)) { selectedTool = tool.id }
-            } else if tool.iconFileURL == nil {
-                SamLinearNavRow(tool.name, glyph: Image(systemName: tool.icon), symbol: true,
-                                    selected: selectedTool == tool.id, dimmed: !settings.isToolEnabled(tool.id)) { selectedTool = tool.id }
-            } else {
-                SamLinearNavRow(tool.name, image: MainToolIcon.image(for: tool), selected: selectedTool == tool.id,
-                                    dimmed: !settings.isToolEnabled(tool.id)) { selectedTool = tool.id }
-            }
+        // Owner, 2026-12-24: every row has a one-color glyph, never the app icon.
+        let glyph = SidebarGlyph.glyph(for: tool.id) ?? (tool as? SeparateAppTool)?.glyph
+        return SamLinearNavRow(tool.name, glyph: glyph ?? Image(systemName: tool.icon), symbol: glyph == nil,
+                               selected: selectedTool == tool.id, dimmed: !settings.isToolEnabled(tool.id)) {
+            if selectedTool != tool.id { clicked = tool.id }
+            selectedTool = tool.id
         }
         .overlay(alignment: .trailing) {
             if ProPackage.sells(tool.id) {

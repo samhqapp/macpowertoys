@@ -403,7 +403,8 @@ struct ToolRegistry {
     }()
 
     static var allTools: [any Tool] {
-        builtInTools + MarketplaceManager.shared.installedTools
+        let separate = SeparateApps.shared.tools
+        return builtInTools + separate + MarketplaceManager.shared.installedTools.filter { tool in !separate.contains { $0.id == tool.id } }
     }
 
     static func tools(for category: ToolCategory) -> [any Tool] {
