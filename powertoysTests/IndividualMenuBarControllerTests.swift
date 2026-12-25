@@ -27,43 +27,30 @@ final class IndividualMenuBarControllerTests: XCTestCase {
         }
     }
 
-    func testSupportedToolsHaveStableUniquePreferencesAndActions() {
+    @MainActor
+    func testSupportedToolsHaveStableUniquePreferencesAndActions() throws {
         let tools = IndividualMenuBarTool.allCases
+        let builtIns = ["rclone", "awake", "color-picker", "text-extractor", "input-devices", "stage-manager"]
+        // Compiled-in applets follow the built-ins; the free build has none.
+        let added = AppletHooks.all.filter { $0.panel != nil && !builtIns.contains($0.id) }.map(\.id)
 
-        XCTAssertEqual(tools.map(\.id), [
-            "rclone",
-            "awake",
-            "color-picker",
-            "text-extractor",
-            "input-devices",
-            "stage-manager"
-        ])
+        XCTAssertEqual(tools.map(\.id), builtIns + added)
         XCTAssertEqual(Set(tools.map(\.preferenceKey)).count, tools.count)
         XCTAssertEqual(Set(tools.map(\.autosaveName)).count, tools.count)
-        XCTAssertEqual(tools.map(\.autosaveName), [
-            "MacPowerToys.rclone",
-            "MacPowerToys.awake",
-            "MacPowerToys.color-picker",
-            "MacPowerToys.text-extractor",
-            "MacPowerToys.input-devices",
-            "MacPowerToys.stage-manager"
-        ])
-        XCTAssertEqual(tools.map { IndividualMenuBarController.clickResult(for: $0, secondary: false) }, [
-            .togglePanel,
-            .execute(.awakeToggle),
-            .execute(.colorPickerPick),
-            .execute(.textExtractorCapture),
-            .togglePanel,
-            .togglePanel
-        ])
-        XCTAssertEqual(tools.map { IndividualMenuBarController.clickResult(for: $0, secondary: true) }, [
-            .appMenu,
-            .togglePanel,
-            .togglePanel,
-            .togglePanel,
-            .appMenu,
-            .appMenu
-        ])
+        XCTAssertEqual(tools.map(\.autosaveName), (builtIns + added).map { "MacPowerToys.\($0)" })
+
+        // A one-action item runs it on left click and opens its panel on right click.
+        var oneAction: [String: ToolActionID] = [
+            "awake": .awakeToggle, "color-picker": .colorPickerPick, "text-extractor": .textExtractorCapture
+        ]
+        for applet in AppletHooks.all {
+            guard let action = applet.actions.first(where: \.onClick) else { continue }
+            oneAction[applet.id] = try XCTUnwrap(ToolActionID(rawValue: "\(applet.id).\(action.name)"))
+        }
+        XCTAssertEqual(tools.map { IndividualMenuBarController.clickResult(for: $0, secondary: false) },
+                       tools.map { oneAction[$0.id].map(IndividualMenuBarController.ClickResult.execute) ?? .togglePanel })
+        XCTAssertEqual(tools.map { IndividualMenuBarController.clickResult(for: $0, secondary: true) },
+                       tools.map { oneAction[$0.id] == nil ? .appMenu : .togglePanel })
     }
 
     /// macOS tracks status item clicks inside the button (MenuBarAgent), so a button that sends its action only
@@ -105,9 +92,17 @@ final class IndividualMenuBarControllerTests: XCTestCase {
     @MainActor
     func testMenuBarGlyphsAreNoTallerThanTheMainIcon() {
         for tool in IndividualMenuBarTool.allCases {
-            guard let image = StatusItemIcon.glyph(tool.menuBarGlyph) else { return XCTFail(tool.id) }
+            let traced = !tool.menuBarGlyph.isEmpty
+            // An applet that draws its own image has no traced glyph, and asking it for the image can start the tool.
+            if !traced, AppletHooks.find(tool.id)?.image != nil { continue }
+            guard let image = traced ? StatusItemIcon.glyph(tool.menuBarGlyph) : StatusItemIcon.symbol(tool.symbol)
+            else { return XCTFail(tool.id) }
             let ink = StatusItemIcon.rasterized(image).1
-            XCTAssertLessThanOrEqual(ink.height, 14.0, "\(tool.menuBarGlyph) ink is \(ink.height) pt tall; scale the SVG down.")
+            XCTAssertLessThanOrEqual(ink.height, 14.0, "\(tool.id) ink is \(ink.height) pt tall; scale its glyph down.")
+        }
+        // Cable Tester draws this traced glyph inside its own image, which stays blank if the asset is not bundled.
+        if AppletHooks.find("cable-tester") != nil {
+            XCTAssertNotNil(StatusItemIcon.glyph("MenuBarGlyphCableTester"))
         }
     }
 
