@@ -247,6 +247,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if let statusItemTimingMonitor { NSEvent.removeMonitor(statusItemTimingMonitor) }
         statusItemTimingMonitor = nil
         SamFocusPolicy.shared.stop()
+        RcloneJobManager.current?.terminateNow()
         #if MPT_EXTRAS
         PortmanService.shared.stopAll()
         PortmanServerMonitor.shared.stop()
