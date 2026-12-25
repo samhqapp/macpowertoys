@@ -1,14 +1,26 @@
 name: macOS unit tests
 
 on:
-  # Manual only: the owner runs builds and tests locally (2026-10-01).
+  push:
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  public-checks:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: make props
+      - run: python3 scripts/validate-marketplace-fixtures.py
+
   unit-tests:
+    if: &manual github.event_name == 'workflow_dispatch'
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -70,6 +82,7 @@ jobs:
           retention-days: 3
 
   sam-ui:
+    if: *manual
     runs-on: xcode-27
     timeout-minutes: 20
     env:
@@ -106,6 +119,7 @@ jobs:
           if-no-files-found: error
 
   portman-ui:
+    if: *manual
     runs-on: xcode-27
     timeout-minutes: 15
     steps:
@@ -136,6 +150,7 @@ jobs:
           if-no-files-found: warn
 
   tray-fan-ui:
+    if: *manual
     runs-on: xcode-27
     timeout-minutes: 15
     steps:

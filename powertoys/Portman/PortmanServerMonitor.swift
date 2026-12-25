@@ -408,14 +408,8 @@ nonisolated extension PortmanServerSample {
         return parts.joined(separator: " · ")
     }
 
-    private nonisolated(unsafe) static let formatter: ByteCountFormatter = {
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .memory
-        return formatter
-    }()
-
     nonisolated static func bytes(_ value: UInt64) -> String {
-        formatter.string(fromByteCount: Int64(clamping: value))
+        ByteCountFormatter.string(fromByteCount: Int64(clamping: value), countStyle: .memory)
     }
 
     nonisolated static func duration(_ seconds: TimeInterval) -> String {
