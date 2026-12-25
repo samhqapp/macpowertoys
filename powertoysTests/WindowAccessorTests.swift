@@ -37,7 +37,8 @@ final class WindowAccessorTests: XCTestCase {
             "logs": NSSize(width: 1080, height: 660),
             "input-devices": NSSize(width: 1080, height: 660),
             "awake": NSSize(width: 560, height: 500),
-            "color-picker": NSSize(width: 420, height: 250),
+            // A compiled-in Color Picker window brings its own canvas.
+            "color-picker": ProPackage.colorPickerCanvas?.size ?? NSSize(width: 420, height: 250),
             "text-extractor": NSSize(width: 480, height: 270),
         ]
         for (identifier, size) in expected {
@@ -51,6 +52,11 @@ final class WindowAccessorTests: XCTestCase {
 
     func testSceneContentUsesTheSameCanvasAsTheWindowLookup() throws {
         for id in ["main", "input-devices"] {
+            // An applet that takes over an ID opens its own window, and the scene stays empty.
+            if let applet = AppletHooks.find(id) {
+                XCTAssertNotNil(applet.openWindow, id)
+                continue
+            }
             let host = NSHostingView(rootView: MacPowerToysApp.windowContent(id: id))
             host.layoutSubtreeIfNeeded()
             XCTAssertEqual(host.fittingSize, try XCTUnwrap(SamWindowCanvas.appTool(id)).size, id)

@@ -251,8 +251,10 @@ final class AppDelegateTests: XCTestCase {
                 windows: [toolWindow, settingsWindow, otherWindow]
             )
 
-            XCTAssertEqual(toolWindow.performCloseCount, 1, toolID)
-            XCTAssertEqual(settingsWindow.performCloseCount, 1, toolID)
+            // An applet with its own close hook closes its own windows.
+            let closes = AppletHooks.find(toolID)?.closeWindows == nil ? 1 : 0
+            XCTAssertEqual(toolWindow.performCloseCount, closes, toolID)
+            XCTAssertEqual(settingsWindow.performCloseCount, closes, toolID)
             XCTAssertEqual(otherWindow.performCloseCount, 0, toolID)
 
             [toolWindow, settingsWindow, otherWindow].forEach { $0.close() }
