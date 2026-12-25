@@ -195,11 +195,11 @@ struct DevSyncPairSettingsPage: View {
         } message: {
             Text("Removing the pair stops syncing. It keeps every file on both drives and keeps the safety store.")
         }
-        .confirmationDialog("Move \(DevSyncFormat.count(pendingDropCount, singular: "file", plural: "files")) out of the mirror?", isPresented: isConfirmingDrop, presenting: pendingConfiguration) { pending in
+        .confirmationDialog("Stop syncing \(DevSyncFormat.count(pendingDropCount, singular: "file", plural: "files"))?", isPresented: isConfirmingDrop, presenting: pendingConfiguration) { pending in
             Button("Save") { Task { await save(pending) } }
             Button("Cancel", role: .cancel) { configuration = savedConfiguration }
         } message: { _ in
-            Text("The new rules skip files that are already on the external drive. The next sync moves them to the Safety Store. The copies on this Mac stay.")
+            Text("The new rules skip these files. Existing copies stay on this Mac and on the external drive.")
         }
     }
 

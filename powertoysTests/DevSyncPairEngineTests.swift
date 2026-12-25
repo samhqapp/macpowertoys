@@ -605,6 +605,29 @@ final class DevSyncPairEngineTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: fixture.externalProject.appendingPathComponent("source.swift")), Data("source".utf8))
     }
 
+    func testRestoreFromHistoryWithOriginalTimestampCopiesBack() async throws {
+        let fixture = try await makeFixture(mode: .devBidirectional, configure: Self.ignoreFileEvents)
+        await fixture.engine.start()
+        let local = fixture.internalProject.appendingPathComponent("source.swift")
+        let drive = fixture.externalProject.appendingPathComponent("source.swift")
+        let original = try DevSnapshotScanner.signature(of: drive, includeHash: true)
+        try FileManager.default.removeItem(at: local)
+        await fixture.engine.syncProject(fixture.project.id)
+        try await waitUntil {
+            let status = await fixture.engine.status()
+            return status.state == .idle && !FileManager.default.fileExists(atPath: drive.path)
+        }
+        let records = await fixture.store.loadSafetyRecords(pairID: fixture.pair.id)
+        let saved = try XCTUnwrap(records.first { $0.kind == .deleted })
+        try FileManager.default.copyItem(at: URL(fileURLWithPath: saved.safetyPath), to: drive)
+        let restored = try DevSnapshotScanner.signature(of: drive, includeHash: true)
+        XCTAssertEqual(restored.modificationTimeNanoseconds, original.modificationTimeNanoseconds)
+        await fixture.engine.syncProject(fixture.project.id)
+        try await waitUntil { FileManager.default.fileExists(atPath: local.path) }
+        XCTAssertEqual(try Data(contentsOf: local), Data("source".utf8))
+        XCTAssertEqual(try Data(contentsOf: drive), Data("source".utf8))
+    }
+
     func testGitFailureBlocksDeletionOfTrackedVendor() async throws {
         let fixture = try await makeFixture(gitRepository: true, configure: Self.ignoreFileEvents)
         let vendor = fixture.internalProject.appendingPathComponent("vendor")
@@ -795,7 +818,8 @@ final class DevSyncPairEngineTests: XCTestCase {
 
     func testBaselineSplitsAtTheNewProject() throws {
         let entry = DevBaselineEntry(signature: DevFileSignature(kind: .file, size: 1), lastVerifiedAt: Date(timeIntervalSince1970: 1))
-        let baseline = DevBaseline(projectID: UUID(), entries: ["notes.md": entry, "tools": entry, "tools/run.sh": entry, "tools-old/run.sh": entry])
+        var baseline = DevBaseline(projectID: UUID(), entries: ["notes.md": entry, "tools": entry, "tools/run.sh": entry, "tools-old/run.sh": entry])
+        baseline.excludedPaths = ["tools/local", "tools-old/local"]
         let childID = UUID()
 
         let split = try XCTUnwrap(DevSyncPairEngine.splitBaseline(baseline, at: "tools", for: childID))
@@ -803,6 +827,8 @@ final class DevSyncPairEngineTests: XCTestCase {
         XCTAssertEqual(Set(split.parent.entries.keys), ["notes.md", "tools-old/run.sh"])
         XCTAssertEqual(split.child.projectID, childID)
         XCTAssertEqual(Set(split.child.entries.keys), ["run.sh"])
+        XCTAssertEqual(split.parent.excludedPaths, ["tools-old/local"])
+        XCTAssertEqual(split.child.excludedPaths, ["local"])
         XCTAssertNil(DevSyncPairEngine.splitBaseline(baseline, at: "elsewhere", for: childID))
     }
 
