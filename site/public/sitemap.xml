@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://macpowertoys.samhq.app/</loc></url>
+  <url><loc>https://macpowertoys.samhq.app/powertoys-for-mac</loc></url>
+  <url><loc>https://macpowertoys.samhq.app/ruler</loc></url>
+  <url><loc>https://macpowertoys.samhq.app/awake</loc></url>
+  <url><loc>https://macpowertoys.samhq.app/color-picker</loc></url>
+  <url><loc>https://macpowertoys.samhq.app/text-extractor</loc></url>
+  <url><loc>https://macpowertoys.samhq.app/rsync-ui</loc></url>
+  <url><loc>https://macpowertoys.samhq.app/input-control</loc></url>
   <url><loc>https://macpowertoys.samhq.app/privacy</loc></url>
   <url><loc>https://macpowertoys.samhq.app/terms</loc></url>
 </urlset>
