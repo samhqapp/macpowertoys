@@ -3,6 +3,19 @@ import XCTest
 
 @MainActor
 final class RcloneModelTests: XCTestCase {
+    func testListUploadedPrefersNewestFileThenLargestRegardlessOfListingOrder() {
+        func entry(_ size: Int64, _ time: Double?, directory: Bool = false) -> RemoteEntry {
+            RemoteEntry(path: "a", name: "a", size: size, modTime: time.map { Date(timeIntervalSince1970: $0) }, isDir: directory, mimeType: "")
+        }
+        let winner = entry(2, 10)
+        let entries = [entry(9, nil), entry(8, 1), winner, entry(1, 10), entry(4, 12, directory: true)]
+        for listing in [entries, Array(entries.reversed())] {
+            let index = RemoteEntry.destinationIndex(listing)
+            XCTAssertEqual(index, ["a": winner])
+            XCTAssertEqual(TransferFileStatus.resolve(source: winner, destination: index["a"]), .uploaded)
+        }
+    }
+
     func testOperationMetadataAndDestructiveClassification() {
         XCTAssertEqual(RcloneOperation.allCases.map(\.displayName), ["Copy", "Sync", "Move"])
         XCTAssertEqual(RcloneOperation.allCases.map(\.rcEndpoint), ["sync/copy", "sync/sync", "sync/move"])

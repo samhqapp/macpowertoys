@@ -605,6 +605,130 @@ final class DevSyncPairEngineTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: fixture.externalProject.appendingPathComponent("source.swift")), Data("source".utf8))
     }
 
+    func testRestoreFromHistoryWithOriginalTimestampCopiesBack() async throws {
+        let fixture = try await makeFixture(mode: .devBidirectional, configure: Self.ignoreFileEvents)
+        await fixture.engine.start()
+        let local = fixture.internalProject.appendingPathComponent("source.swift")
+        let drive = fixture.externalProject.appendingPathComponent("source.swift")
+        let original = try DevSnapshotScanner.signature(of: drive, includeHash: true)
+        try FileManager.default.removeItem(at: local)
+        await fixture.engine.syncProject(fixture.project.id)
+        try await waitUntil {
+            let status = await fixture.engine.status()
+            return status.state == .idle && !FileManager.default.fileExists(atPath: drive.path)
+        }
+        let records = await fixture.store.loadSafetyRecords(pairID: fixture.pair.id)
+        let saved = try XCTUnwrap(records.first { $0.kind == .deleted })
+        try FileManager.default.copyItem(at: URL(fileURLWithPath: saved.safetyPath), to: drive)
+        let restored = try DevSnapshotScanner.signature(of: drive, includeHash: true)
+        XCTAssertEqual(restored.modificationTimeNanoseconds, original.modificationTimeNanoseconds)
+        await fixture.engine.syncProject(fixture.project.id)
+        try await waitUntil { FileManager.default.fileExists(atPath: local.path) }
+        XCTAssertEqual(try Data(contentsOf: local), Data("source".utf8))
+        XCTAssertEqual(try Data(contentsOf: drive), Data("source".utf8))
+    }
+
+    func testGitFailureBlocksDeletionOfTrackedVendor() async throws {
+        let fixture = try await makeFixture(gitRepository: true, configure: Self.ignoreFileEvents)
+        let vendor = fixture.internalProject.appendingPathComponent("vendor")
+        try FileManager.default.createDirectory(at: vendor, withIntermediateDirectories: true)
+        try Data("tracked".utf8).write(to: vendor.appendingPathComponent("file"))
+        try runGit(["add", "vendor/file"], at: fixture.internalProject)
+        await fixture.engine.start()
+        await fixture.engine.syncProject(fixture.project.id)
+        let copy = fixture.externalProject.appendingPathComponent("vendor/file")
+        try await waitUntil { FileManager.default.fileExists(atPath: copy.path) }
+        try Data("broken".utf8).write(to: fixture.internalProject.appendingPathComponent(".git/index"))
+        let preview = await fixture.engine.previewProject(fixture.project.id)
+        XCTAssertEqual(preview?.deletionsAllowed, false)
+        XCTAssertEqual(preview?.actions.count, 0)
+        XCTAssertEqual(try Data(contentsOf: copy), Data("tracked".utf8))
+    }
+
+    private func conflictingFiles(missing: DevSyncSide? = nil) async throws -> (PairFixture, DevConflict) {
+        let fixture = try await makeFixture(mode: .devBidirectional, configure: Self.ignoreFileEvents)
+        await fixture.engine.start()
+        for side in DevSyncSide.allCases {
+            let file = (side == .internal ? fixture.internalProject : fixture.externalProject).appendingPathComponent("source.swift")
+            if side == missing {
+                try FileManager.default.removeItem(at: file)
+            } else {
+                try Data((side == .internal ? "local edit" : "drive version").utf8).write(to: file)
+            }
+        }
+        await fixture.engine.syncProject(fixture.project.id)
+        try await waitUntil {
+            let status = await fixture.engine.status()
+            return status.state == .idle && status.conflictCount == 1
+        }
+        let conflicts = await fixture.engine.conflicts()
+        return (fixture, try XCTUnwrap(conflicts.first))
+    }
+
+    private func checkResolution(_ choice: DevConflictResolution, missing: DevSyncSide? = nil) async throws {
+        let (fixture, conflict) = try await conflictingFiles(missing: missing)
+        try await fixture.engine.resolveConflict(conflict.id, resolution: choice)
+        let stored = await fixture.store.loadConflicts(pairID: fixture.pair.id)
+        XCTAssertTrue(stored.isEmpty)
+        let saved = await fixture.store.loadBaseline(projectID: fixture.project.id, pairID: fixture.pair.id)
+        let baseline = try XCTUnwrap(saved)
+        let path = "source.swift"
+        let copy = "source (external conflict).swift"
+        for side in DevSyncSide.allCases {
+            let root = side == .internal ? fixture.internalProject : fixture.externalProject
+            let file = root.appendingPathComponent(path)
+            if missing != nil {
+                XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+                XCTAssertNil(baseline.entries[path])
+                continue
+            }
+            let unchanged = choice == .markSame || choice == .excludePath
+            let driveWins = choice == .keepExternal || (unchanged && side == .external)
+            XCTAssertEqual(try Data(contentsOf: file), Data((driveWins ? "drive version" : "local edit").utf8))
+            if choice == .keepBoth {
+                XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent(copy)), Data("drive version".utf8))
+                XCTAssertNotNil(baseline.entries[copy])
+            }
+            if choice == .excludePath {
+                XCTAssertNil(baseline.entries[path])
+                XCTAssertEqual(baseline.excludedPaths, [path])
+            } else {
+                let entry = try XCTUnwrap(baseline.entries[path])
+                let expected = side == .external ? entry.acceptedExternalSignature ?? entry.signature : entry.signature
+                XCTAssertEqual(expected.contentHash, try DevSnapshotScanner.hash(url: file))
+            }
+        }
+        if missing != nil || choice == .keepInternal || choice == .keepExternal || choice == .keepBoth {
+            let records = await fixture.store.loadSafetyRecords(pairID: fixture.pair.id)
+            XCTAssertTrue(records.contains { $0.kind == .overwritten || $0.kind == .deleted })
+        }
+        let next = await fixture.engine.previewProject(fixture.project.id)
+        XCTAssertEqual(next?.actions.filter { $0.relativePath == path || $0.relativePath == copy }.count, 0)
+    }
+
+    func testKeepInternal() async throws { try await checkResolution(.keepInternal) }
+    func testKeepExternal() async throws { try await checkResolution(.keepExternal) }
+    func testKeepBoth() async throws { try await checkResolution(.keepBoth) }
+    func testMarkSame() async throws { try await checkResolution(.markSame) }
+    func testExcludePath() async throws { try await checkResolution(.excludePath) }
+    func testKeepInternalDeletion() async throws { try await checkResolution(.keepInternal, missing: .internal) }
+    func testKeepExternalDeletion() async throws { try await checkResolution(.keepExternal, missing: .external) }
+
+    func testDeferralAndStaleResolutionKeepConflictOpen() async throws {
+        let (fixture, conflict) = try await conflictingFiles()
+        try await fixture.engine.resolveConflict(conflict.id, resolution: .deferred)
+        let file = fixture.externalProject.appendingPathComponent("source.swift")
+        let latest = Data("changed again before resolution".utf8)
+        try latest.write(to: file)
+        do {
+            try await fixture.engine.resolveConflict(conflict.id, resolution: .keepInternal)
+            XCTFail("A stale choice must not overwrite the later edit")
+        } catch DevOperationRunnerError.preconditionChanged(_) {}
+        let stored = await fixture.store.loadConflicts(pairID: fixture.pair.id)
+        XCTAssertEqual(stored.filter { !$0.isResolved }.map(\.id), [conflict.id])
+        XCTAssertEqual(try Data(contentsOf: file), latest)
+    }
+
     func testPlanWithOnlyAConflictShowsAConflictCard() async throws {
         let fixture = try await makeFixture(mode: .devBidirectional)
         await fixture.engine.start()
@@ -694,7 +818,8 @@ final class DevSyncPairEngineTests: XCTestCase {
 
     func testBaselineSplitsAtTheNewProject() throws {
         let entry = DevBaselineEntry(signature: DevFileSignature(kind: .file, size: 1), lastVerifiedAt: Date(timeIntervalSince1970: 1))
-        let baseline = DevBaseline(projectID: UUID(), entries: ["notes.md": entry, "tools": entry, "tools/run.sh": entry, "tools-old/run.sh": entry])
+        var baseline = DevBaseline(projectID: UUID(), entries: ["notes.md": entry, "tools": entry, "tools/run.sh": entry, "tools-old/run.sh": entry])
+        baseline.excludedPaths = ["tools/local", "tools-old/local"]
         let childID = UUID()
 
         let split = try XCTUnwrap(DevSyncPairEngine.splitBaseline(baseline, at: "tools", for: childID))
@@ -702,6 +827,8 @@ final class DevSyncPairEngineTests: XCTestCase {
         XCTAssertEqual(Set(split.parent.entries.keys), ["notes.md", "tools-old/run.sh"])
         XCTAssertEqual(split.child.projectID, childID)
         XCTAssertEqual(Set(split.child.entries.keys), ["run.sh"])
+        XCTAssertEqual(split.parent.excludedPaths, ["tools-old/local"])
+        XCTAssertEqual(split.child.excludedPaths, ["local"])
         XCTAssertNil(DevSyncPairEngine.splitBaseline(baseline, at: "elsewhere", for: childID))
     }
 

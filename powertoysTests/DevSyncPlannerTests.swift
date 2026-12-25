@@ -168,14 +168,22 @@ final class DevSyncPlannerTests: XCTestCase {
         XCTAssertEqual(output.plan.actions.map(\.relativePath), ["gone.txt", "gone.txt"])
     }
 
-    func testDeletedFolderFollowsItsFilesAndStaysWhileItHoldsOthers() {
+    func testDeletedFolderStagesOnceAndStaysWhileItHoldsOthers() {
         let folder = signature(1, kind: .directory)
         let entries = ["docs": folder, "docs/a.txt": signature(2), "docs/sub": folder]
         let whole = plan(mode: .devOneWay, baselineEntries: entries, internalEntries: [:], externalEntries: entries)
         XCTAssertEqual(
             whole.plan.actions.filter { $0.kind == .stageExistingVersion }.map(\.relativePath),
-            ["docs/a.txt", "docs/sub", "docs"]
+            ["docs"]
         )
+        XCTAssertEqual(whole.plan.coveredDeletes?.count, 2)
+        XCTAssertEqual(whole.plan.summary.deletionCount, 1)
+        let reverse = plan(mode: .devBidirectional, baselineEntries: entries, internalEntries: entries, externalEntries: [:])
+        XCTAssertEqual(reverse.plan.actions.map(\.relativePath), ["docs", "docs"])
+        XCTAssertTrue(reverse.plan.actions.allSatisfy { $0.destinationSide == .internal })
+        let excluded = plan(mode: .devOneWay, baselineEntries: entries, internalEntries: [:], externalEntries: entries,
+                            externalExcluded: ["docs/private": .explicitUserExclude])
+        XCTAssertFalse(excluded.plan.actions.contains { $0.relativePath == "docs" })
 
         let withOwnFile = entries.merging(["docs/notes.txt": signature(9)]) { old, _ in old }
         for mode in [DevSyncMode.devOneWay, .devBidirectional] {
@@ -503,7 +511,23 @@ final class DevSyncPlannerTests: XCTestCase {
         XCTAssertEqual(output.projectState, .dirtyBoth)
     }
 
-    func testScenario49NewIgnoreRuleStagesAndDeletesMirroredPath() {
+    func testIdenticalRestoreAfterCommittedDeletionIsNewOnEitherSide() {
+        let original = signature(1)
+        var record = makeTombstone(signature: original)
+        for expiry in [now.addingTimeInterval(-1), now.addingTimeInterval(1)] {
+            record.expiresAt = expiry
+            for side in DevSyncSide.allCases {
+                let output = plan(mode: .devBidirectional, baseline: nil, internalEntry: side == .internal ? original : nil,
+                                  externalEntry: side == .external ? original : nil, tombstones: [record])
+                assertKinds(output, [.copyPath])
+                XCTAssertEqual(output.plan.actions.first?.destinationSide, side.opposite)
+            }
+            let oneWay = plan(mode: .devOneWay, baseline: nil, internalEntry: nil, externalEntry: original, tombstones: [record])
+            XCTAssertTrue(oneWay.plan.actions.isEmpty)
+        }
+    }
+
+    func testScenario49NewIgnoreRuleOnlyForgetsMirroredPath() {
         let baseline = signature(1, kind: .directory)
         let output = plan(
             mode: .devOneWay,
@@ -513,9 +537,19 @@ final class DevSyncPlannerTests: XCTestCase {
             internalExcluded: ["build": .gitIgnored],
             externalExcluded: ["build": .gitIgnored]
         )
-        assertKinds(output, [.stageExistingVersion, .deletePath])
+        assertKinds(output, [.forgetBaseline])
         XCTAssertEqual(output.plan.actions.last?.relativePath, "build")
         XCTAssertTrue(output.newTombstones.isEmpty)
+    }
+
+    func testAsymmetricExclusionLeavesDriveAndLocalCopiesAlone() {
+        let original = signature(1)
+        for exists in [true, false] {
+            let output = plan(mode: .devBidirectional, baselineEntries: [path: original], baselineExists: exists,
+                              internalEntries: [path: original], externalEntries: [:], externalExcluded: [path: .explicitUserExclude])
+            assertKinds(output, exists ? [.forgetBaseline] : [])
+            XCTAssertTrue(output.plan.manifestToExternal.isEmpty)
+        }
     }
 
     func testCatalogRealInternalMissingExternalPlansMirror() {

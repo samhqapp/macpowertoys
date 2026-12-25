@@ -558,7 +558,7 @@ struct TransferFileTreeView: View {
             let entries = try await manager.listDirectory(fs: destinationFs, path: "", recurse: true, filesOnly: true)
             // Some clouds, such as Google Drive, hold two files with one path.
             destinationEntries = await Task.detached(priority: .userInitiated) {
-                Dictionary(entries.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+                RemoteEntry.destinationIndex(entries)
             }.value
             rebuildProjection()
         } catch {

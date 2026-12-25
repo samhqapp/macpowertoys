@@ -190,7 +190,8 @@ private nonisolated struct DevPlanningContext {
             var removed = Set(actions.filter { $0.kind == .deletePath && $0.destinationSide == side }.map(\.relativePath))
             removed.formUnion(folderDeletions.filter { $0.destination == side }.map(\.path))
             var used = Set<String>()
-            for entry in (snapshot?.entries ?? [:]).keys {
+            let entries = Set((snapshot?.entries ?? [:]).keys).union((snapshot?.excluded ?? [:]).keys)
+            for entry in entries {
                 var path = entry
                 for move in moves {
                     guard let newPath = move.destinationRelativePath,
@@ -266,27 +267,25 @@ private nonisolated struct DevPlanningContext {
     }
 
     private mutating func processPolicyExclusions() {
-        guard let baseline = input.baseline, let internalSnapshot = input.internalSnapshot else { return }
-        let roots = internalSnapshot.excluded
+        guard let internalSnapshot = input.internalSnapshot, let externalSnapshot = input.externalSnapshot else { return }
+        let roots = internalSnapshot.excluded.merging(externalSnapshot.excluded) { first, _ in first }
             .filter { path, reason in
-                baseline.entries[path] != nil
-                    && reason != .managedLink
+                reason != .managedLink
                     && reason != .cloudSyncInternalPath
                     && reason != .separateProject
                     && DevReconciliationPlanner.plannablePath(path)
             }
-            .map(\.key)
-            .sorted(by: DevReconciliationPlanner.bytewisePrecedes)
-        for path in roots where !consumedPaths.contains(path) {
-            let descendants = baseline.entries.keys.filter { $0 == path || $0.hasPrefix(path + "/") }
-            consumedPaths.formUnion(descendants)
-            guard deletionsAllowed, let baselineSignature = baseline.entries[path]?.signature else {
-                deferred = true
-                continue
-            }
-            let externalSignature = input.externalSnapshot?.entries[path] ?? baselineSignature
-            // The Mac copy still exists, so a tombstone would delete it once the rule no longer excludes the path.
-            appendDeletion(path: path, deletedFrom: .internal, destination: .external, signature: externalSignature, baseline: baselineSignature, reason: "Path excluded by current policy", createTombstone: false)
+        guard !roots.isEmpty else { return }
+        let baseline = input.baseline?.entries ?? [:]
+        var dropped = Set<String>()
+        let paths = Set(baseline.keys).union(internalSnapshot.entries.keys).union(externalSnapshot.entries.keys)
+        for path in paths {
+            guard let root = sequence(first: path, next: DevRelativePath.parent).first(where: { roots[$0] != nil }) else { continue }
+            consumedPaths.insert(path)
+            if baseline[path] != nil { dropped.insert(root) }
+        }
+        for path in dropped.sorted(by: DevReconciliationPlanner.bytewisePrecedes) {
+            appendAction(kind: .forgetBaseline, destinationSide: .external, path: path, source: nil, destination: nil, overwrites: false, bytes: 0, reason: "Stop tracking excluded path")
         }
     }
 
@@ -299,7 +298,7 @@ private nonisolated struct DevPlanningContext {
             ? Dictionary(uniqueKeysWithValues: collapsedRenames(DevReconciliationPlanner.matchRenames(baseline: baseline, snapshot: input.externalSnapshot!), baseline: baseline).map { ($0.from, $0.to) })
             : [:]
         let oldPaths = Set(internalRenames.keys).union(externalRenames.keys)
-        let tombstonePaths = Set(input.tombstones.filter { $0.projectID == input.project.id }.map(\.relativePath))
+        let tombstonePaths = Set(input.tombstones.filter { $0.projectID == input.project.id && $0.expiresAt > input.now }.map(\.relativePath))
         let excludedPaths = consumedPaths
         var renamedFolders: [String] = []
 
@@ -456,7 +455,8 @@ private nonisolated struct DevPlanningContext {
 
         let effectiveBaseline = tombstoneFor(path: path) == nil ? storedBaseline : nil
         let internalState = state(baseline: effectiveBaseline, current: internalSignature, snapshot: input.internalSnapshot, path: path)
-        let externalState = state(baseline: effectiveBaseline, current: externalSignature, snapshot: input.externalSnapshot, path: path)
+        let externalBaseline = effectiveBaseline == nil ? nil : input.baseline?.entries[path]?.acceptedExternalSignature ?? effectiveBaseline
+        let externalState = state(baseline: externalBaseline, current: externalSignature, snapshot: input.externalSnapshot, path: path)
         if [.unreadable, .unstable].contains(internalState) || [.unreadable, .unstable].contains(externalState) {
             deferred = true
             if internalState == .unreadable || externalState == .unreadable { deletionsAllowed = false }
@@ -578,17 +578,17 @@ private nonisolated struct DevPlanningContext {
     private mutating func processTombstone(path: String, internalSignature: DevFileSignature?, externalSignature: DevFileSignature?) -> Bool {
         guard let tombstone = tombstoneFor(path: path) else { return false }
         if input.pair.mode == .devOneWay {
-            guard internalSignature == nil, let externalEntry = externalSignature,
+            guard tombstone.deletedFromSide == .internal, internalSignature == nil, let externalEntry = externalSignature,
                   signatureMatches(externalEntry, tombstone.baselineSignature)
             else { return false }
             appendDeletionIfAllowed(path: path, deletedFrom: .internal, destination: .external, signature: externalEntry, baseline: tombstone.baselineSignature, createTombstone: false)
             return true
         }
-        if externalSignature == nil, let internalEntry = internalSignature, signatureMatches(internalEntry, tombstone.baselineSignature) {
+        if tombstone.deletedFromSide == .external, externalSignature == nil, let internalEntry = internalSignature, signatureMatches(internalEntry, tombstone.baselineSignature) {
             appendDeletionIfAllowed(path: path, deletedFrom: .external, destination: .internal, signature: internalEntry, baseline: tombstone.baselineSignature, createTombstone: false)
             return true
         }
-        if internalSignature == nil, let externalEntry = externalSignature, signatureMatches(externalEntry, tombstone.baselineSignature) {
+        if tombstone.deletedFromSide == .internal, internalSignature == nil, let externalEntry = externalSignature, signatureMatches(externalEntry, tombstone.baselineSignature) {
             appendDeletionIfAllowed(path: path, deletedFrom: .internal, destination: .external, signature: externalEntry, baseline: tombstone.baselineSignature, createTombstone: false)
             return true
         }
@@ -596,7 +596,12 @@ private nonisolated struct DevPlanningContext {
     }
 
     private func tombstoneFor(path: String) -> DevTombstone? {
-        input.tombstones.first { $0.projectID == input.project.id && $0.relativePath == path }
+        // Committed deletes remove the baseline. A later appearance is a restore.
+        guard let baseline = input.baseline?.entries[path]?.signature else { return nil }
+        return input.tombstones.first {
+            $0.projectID == input.project.id && $0.relativePath == path && $0.expiresAt > input.now
+                && !($0.observedInternal && $0.observedExternal) && $0.baselineSignature == baseline
+        }
     }
 
     private func state(baseline: DevFileSignature?, current: DevFileSignature?, snapshot: DevSnapshot?, path: String) -> DevEntryState {
@@ -805,7 +810,7 @@ private nonisolated struct DevPlanningContext {
         if !externalOnlyPaths.isEmpty { addWarning(.externalOnlyPaths) }
         let sortedActions = actions
         let summary = summary(for: sortedActions)
-        let plan = DevSyncPlan(
+        var plan = DevSyncPlan(
             id: stableUUID(["plan", input.pair.id.uuidString, input.project.id.uuidString, String(input.now.timeIntervalSinceReferenceDate)]),
             pairID: input.pair.id,
             projectID: input.project.id,
@@ -817,6 +822,7 @@ private nonisolated struct DevPlanningContext {
             scanComplete: scanComplete,
             deletionsAllowed: deletionsAllowed
         )
+        plan.collapseFolderDeletes()
         return DevPlannerOutput(
             plan: plan,
             newConflicts: conflicts,

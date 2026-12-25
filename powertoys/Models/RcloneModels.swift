@@ -309,6 +309,18 @@ enum TransferKind: String, Codable, Sendable {
 // MARK: - Remote Entry (browser listing)
 
 nonisolated struct RemoteEntry: Identifiable, Sendable, Hashable {
+    static func destinationIndex(_ entries: [RemoteEntry]) -> [String: RemoteEntry] {
+        Dictionary(entries.map { ($0.path, $0) }, uniquingKeysWith: { a, b in
+            if a.isDir != b.isDir { return a.isDir ? b : a }
+            if a.modTime != b.modTime {
+                guard let left = a.modTime else { return b }
+                guard let right = b.modTime else { return a }
+                return left > right ? a : b
+            }
+            return (a.size, a.name, a.mimeType) > (b.size, b.name, b.mimeType) ? a : b
+        })
+    }
+
     let path: String
     let name: String
     let size: Int64
