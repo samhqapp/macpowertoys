@@ -3,16 +3,22 @@
 ## Build
 
 You need macOS 26.2 or later, Xcode 26.2 or later, and
-[rclone](https://rclone.org/install/) for RSync UI.
+[rclone](https://rclone.org/install/) for RSync UI. Building the app also needs
+two private packages; [Packages](#packages) lists what works without them.
 
 ```bash
 brew install rclone
-make build ADHOC=1         # ad hoc signature, works on every Mac
+make build ADHOC=1         # ad hoc signature, needs no certificate
 make build                 # signed with the maintainer's Developer ID certificate
 make build-for-testing     # compiles the app and test bundles, launches nothing
 ```
 
 You can also open `powertoys.xcodeproj` and run the `powertoys` scheme.
+A routine PR that is not a release needs only the tests of the tools or modules
+it touches, such as
+`TEST_SESSION=isolated make test TEST_ARGS=-only-testing:powertoysTests/PortmanTests`. The full suite
+runs for a release.
+
 Executable tests launch the app as a test host. Run them with
 `TEST_SESSION=isolated make test` while nothing you need is in front. Add
 `ADHOC=1` without the maintainer's Apple Development certificate.
@@ -33,18 +39,39 @@ Executable tests launch the app as a test host. Run them with
   symbol key from `IC_SECRET_KEY` or the file in `IC_KEYS`, and the publish
   scripts from the folder in `SAMHQ_BACKEND`. Without the last two it prints
   what it skipped.
+- `release.json` names the version and the edition of the DMG: `pro` with the
+  Pro tools, or `free` with only the code in this repository.
 
 ## Packages
 
-Sam UI and some other `samhqapp` packages are private for now. Without access
-to them, Xcode cannot resolve the packages and nothing builds.
+Two packages are private and stay private. Xcode resolves every package before
+it builds, so without access to both, no app or Xcode test target builds.
 
-| Package | Repository | Used for |
+| Package | Access | Used for |
 | --- | --- | --- |
-| Sam UI | [samhqapp/sam-ui](https://github.com/samhqapp/sam-ui) | Every window, page, card, control, and menu panel |
+| Sam UI | Private | Every window, page, card, control, and menu panel |
+| Usage and crash reports | Private | The daily counts and crash reports in [PRIVACY.md](../PRIVACY.md) |
+| [Sam Permissions](https://github.com/samhqapp/sam-permissions) | Public | Permission requests and their guides |
+| [PermissionFlow](https://github.com/jaywcjlove/PermissionFlow) | Public | Used by Sam Permissions |
 
-The package is pinned to an exact version tag in
-`powertoys.xcodeproj/project.pbxproj`. To update it, tag a new version in its
+What works in a public clone:
+
+| Command | Needs | Result |
+| --- | --- | --- |
+| `make props` | macOS 26.2, Swift 6.2 | Property tests on the app's own logic, with no app or window |
+| `make version-guard` | A shell | Checks that `VERSION` and the project agree |
+| `uv run --script scripts/validate-marketplace-fixtures.py` | uv | Checks the Marketplace schema and examples |
+| `npm ci`, `npm run lint`, `npm run build` in `raycast` | Node | The Raycast extension |
+
+What needs the private packages: `make build` (also with `ADHOC=1`),
+`make build-for-testing`, `make test`, `make demo`, `make install`, and a build
+in Xcode.
+
+Pull requests from a public clone are welcome. GitHub runs the first three
+checks on each one, and the maintainer builds the app before merging.
+
+Each package the app uses directly is pinned to an exact version tag in
+`powertoys.xcodeproj/project.pbxproj`. To update one, tag a new version in its
 repository, change the exact version here, resolve, review
 `Package.resolved`, and run the tests.
 
