@@ -135,6 +135,17 @@ final class CoreModelTests: XCTestCase {
         XCTAssertEqual(service.state, .selecting)
         service.begin()
         XCTAssertEqual(service.state, .idle)
+
+        service.begin()
+        XCTAssertEqual(service.state, .selecting)
+        service.stop()
+        XCTAssertEqual(service.state, .idle, "Turning the tool off closes an open selection.")
+    }
+
+    func testPreferredLanguagesVisionCannotReadAreReported() {
+        let settings = TextExtractorSettings(preferredLanguages: ["en", "fr-FR", "xx-XX"])
+        XCTAssertEqual(TextExtractorService.unsupportedLanguages(settings, supported: ["en-US", "fr-FR"]), ["en", "xx-XX"])
+        XCTAssertEqual(TextExtractorService.unsupportedLanguages(TextExtractorSettings(), supported: ["en-US"]), [])
     }
 
     func testRecognitionCopiesOnlyText() {
