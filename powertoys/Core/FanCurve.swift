@@ -265,7 +265,8 @@ nonisolated enum FanFixed {
 
 /// What Cool follows: the CPU die average and the GPU die
 /// average, each over a 30 s average, so one busy core never spins the fans up. Each goes through the curve and the
-/// higher request wins. A picked `FanSensor` replaces both with its own 30 s average while it reads. The hottest
+/// higher request wins. A picked `FanSensor` replaces both with its own 30 s average while it reads, but a CPU or GPU
+/// average at the locked 80 °C end still means full speed. The hottest
 /// single core only guards the chip: 10 s in a row at 90 °C or more forces full speed until it reads below 85 °C.
 nonisolated struct FanInput: Equatable, Sendable {
     static let timeConstant = 30.0
@@ -328,10 +329,15 @@ nonisolated struct FanInput: Equatable, Sendable {
         }
     }
 
+    /// The CPU or GPU average is at the curve's locked full-speed end, whatever sensor is picked.
+    func reachesLockedEnd(warmer: Double = 0) -> Bool {
+        max(cpu ?? 0, gpu ?? 0) + warmer >= FanCurve.lockedEnd.celsius
+    }
+
     /// The fan speed (0-1) the curve asks for: the higher of the two requests, or full speed while the safety holds.
     /// `warmer` reads the curve that many °C above the input, for `FanLevel`'s hysteresis.
     func speed(_ curve: FanCurve, warmer: Double = 0) -> Double {
-        if forcesFull { return 1 }
+        if forcesFull || reachesLockedEnd(warmer: warmer) { return 1 }
         let speed = { (celsius: Double) in curve.speed(at: celsius + warmer) }
         if let chosen { return speed(chosen) }
         return max(cpu.map(speed) ?? 0, gpu.map(speed) ?? 0)

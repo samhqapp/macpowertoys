@@ -236,8 +236,8 @@ nonisolated enum StageMultiMonitorFallback: String, CaseIterable, Codable, Ident
 
     var title: String {
         switch self {
-        case .cornerTuck: "Corner Tuck"
-        case .minimize: "Minimize Window"
+        case .cornerTuck: "In a corner"
+        case .minimize: "Minimize"
         }
     }
 }

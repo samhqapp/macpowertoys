@@ -71,16 +71,20 @@ struct RulerLauncherSettingsView: View {
                 SamLinearAppletRow("Ruler color", systemImage: "paintpalette") {
                     SamLinearColorWell("Ruler color", color: binding(\.rulerColor, ruler: \.rulerColor))
                 }
-                SamLinearAppletSliderRow("Foreground opacity", value: percent(\.foregroundOpacity, ruler: \.foregroundOpacity), in: 0.05...1, systemImage: "circle.lefthalf.filled")
-                SamLinearAppletSliderRow("Background opacity", value: percent(\.backgroundOpacity, ruler: \.backgroundOpacity), in: 0.05...1, systemImage: "square.lefthalf.filled")
-                SamLinearAppletSliderRow("Border opacity", value: percent(\.borderOpacity, ruler: \.borderOpacity), systemImage: "square.dashed")
             }
             SamLinearAppletSection("Behavior") {
-                toggleRow("Float ruler above other applications", \.floatRulers, glyph: "square.stack.3d.up")
-                toggleRow("Show ruler shadow", \.rulerShadow, glyph: "shadow")
+                toggleRow("Keep rulers above other apps", \.floatRulers, glyph: "square.stack.3d.up")
                 toggleRow("Drag touching rulers together", \.groupRulers, glyph: "link")
+                toggleRow("Show ruler shadow", \.rulerShadow, glyph: "shadow")
             }
-            Button("Reset to Factory Defaults", role: .destructive) { resetToFactoryDefaults() }
+            AdvancedSettings {
+                SamLinearAppletSection("Opacity") {
+                    SamLinearAppletSliderRow("Marks and numbers", value: percent(\.foregroundOpacity, ruler: \.foregroundOpacity), in: 0.05...1, systemImage: "circle.lefthalf.filled")
+                    SamLinearAppletSliderRow("Background", value: percent(\.backgroundOpacity, ruler: \.backgroundOpacity), in: 0.05...1, systemImage: "square.lefthalf.filled")
+                    SamLinearAppletSliderRow("Border", value: percent(\.borderOpacity, ruler: \.borderOpacity), systemImage: "square.dashed")
+                }
+            }
+            Button("Reset Ruler Settings", role: .destructive) { resetToFactoryDefaults() }
                 .buttonStyle(SamLinearButtonStyle(.resetBlock))
         }
         .transformEnvironment(\.samLinearControlLook) { if $0 == nil { $0 = .quietRaised } }

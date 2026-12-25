@@ -339,6 +339,27 @@ final class StageManagerTests: XCTestCase {
         }
     }
 
+    func testAnIdleRescanChangesOnlyTheUseTime() {
+        let windows = [
+            makeWindow(id: 1, pid: 100, bundleID: "com.apple.Safari", appName: "Safari", displayID: display1),
+            makeWindow(id: 2, pid: 200, bundleID: "com.apple.Notes", appName: "Notes", displayID: display1)
+        ]
+        var state = StageDisplayState(displayID: display1)
+        func rescan(_ windows: [StageWindowInfo], at time: TimeInterval) {
+            StageManagerRules.reconcile(windows: windows, focusedWindowID: 1, displayID: display1, config: StageManagerConfig(),
+                                        ourParkedWindowIDs: [], state: &state, now: Date(timeIntervalSince1970: time))
+        }
+        rescan(windows, at: 0)
+        let first = state
+
+        rescan(windows, at: 4)
+        XCTAssertNotEqual(state, first)
+        XCTAssertEqual(state.withoutUseTimes, first.withoutUseTimes)
+
+        rescan([windows[0]], at: 8)
+        XCTAssertNotEqual(state.withoutUseTimes, first.withoutUseTimes)
+    }
+
     func testRescansKeepParkedCardsWhenTheActiveWindowCloses() {
         XCTAssertEqual(StageManagerRules.rescanDelay(sinceActivity: .zero), .milliseconds(150))
         XCTAssertEqual(StageManagerRules.rescanDelay(sinceActivity: .milliseconds(1999)), .milliseconds(150))

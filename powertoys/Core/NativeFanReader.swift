@@ -143,6 +143,8 @@ nonisolated final class FanManualLease: @unchecked Sendable {
     private let now: @Sendable () -> TimeInterval
     private var owner: ObjectIdentifier?
     private var lastTouch: TimeInterval = 0
+    /// The mode keys last written as manual.
+    private var manualModes = Set<String>()
 
     init(openStore: @escaping @Sendable () -> FanKeyStore? = { SMCSession() },
          now: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
@@ -164,9 +166,11 @@ nonisolated final class FanManualLease: @unchecked Sendable {
                 Self.logger.error("\(failure, privacy: .public)")
                 return failure
             }
-            // Ftst = 0 is the last step of Auto. Every other write leaves the fans manual for this client.
-            // Reads would lag the write, so ownership follows the write itself.
-            if key == "Ftst", value == 0 {
+            // Ftst = 0 is the last step of Auto, or the last mode key = 0 on a Mac without Ftst. Every other write
+            // leaves the fans manual for this client. Reads would lag the write, so ownership follows the write itself.
+            let isMode = key.lowercased().hasSuffix("md")
+            if isMode { if value == 0 { manualModes.remove(key) } else { manualModes.insert(key) } }
+            if value == 0, key == "Ftst" || (isMode && manualModes.isEmpty && store.number("Ftst") == nil) {
                 owner = nil
             } else {
                 owner = client
@@ -196,6 +200,7 @@ nonisolated final class FanManualLease: @unchecked Sendable {
         for attempt in 0..<3 {
             if let store = openStore(), FanKeyPolicy.restoreAutomatic(store) == nil {
                 owner = nil
+                manualModes = []
                 return
             }
             if attempt < 2 { Thread.sleep(forTimeInterval: 0.5) }

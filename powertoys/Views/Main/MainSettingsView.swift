@@ -39,6 +39,7 @@ private struct MainGeneralSettings: View {
             launchCard
             shortcutCard
             privacyCard
+            AdvancedSettings { advancedCard }
         }
         .onChange(of: appearance) { _, value in value.apply() }
         .onChange(of: shareDailyCounts) { _, value in DailyCounts.setEnabled(value) }
@@ -57,30 +58,15 @@ private struct MainGeneralSettings: View {
     }
 
     private var appearanceCard: some View {
-        MainSection(title: "Appearance and windows") {
+        MainSection(title: "Appearance and menu bar") {
             VStack(spacing: 0) {
                 SamSettingRow("Appearance", controlWidth: SamCatalogMetrics.placementWidth) {
                     SamSegmented(choices: AppAppearance.allCases.map { ($0, $0.title) },
                                      selection: $appearance, accessibilityLabel: "Appearance")
                 }
-                SamSettingRow("Close after opening a tool") {
-                    Toggle("Close main window after opening a tool", isOn: $closeMainAfterOpen)
-                        .labelsHidden().toggleStyle(SamSwitchStyle())
-                }
-                SamSettingRow("Animated menu bar icons",
-                                  help: "Lets a tool's menu bar icon move while it works, such as Awake's rays while it keeps the Mac awake. Each tool also has its own switch.") {
-                    Toggle("Animated menu bar icons", isOn: $animatedIcons)
-                        .labelsHidden().toggleStyle(SamSwitchStyle())
-                }
-                if !Companion.isActive {
-                    SamSettingRow("Top processes in the menu",
-                                  help: "Shows the name, CPU and memory of your busiest apps in the menu. It stays on this Mac.") {
-                        Toggle("Top processes in the menu", isOn: $topProcesses).labelsHidden().toggleStyle(SamSwitchStyle())
-                    }
-                }
-                SamSettingRow("Show the menu-bar icon",
+                SamSettingRow("Show the menu bar icon",
                                   help: "This switch controls MacPowerToys. macOS can hide the icon in System Settings > Menu Bar > Allow in the Menu Bar. If the menu bar is full, hide or move other items to make room.",
-                                  separator: false) {
+                                  separator: !Companion.isActive) {
                     HStack(spacing: SamMetrics.actionSpacing) {
                         Button("System Settings") {
                             // settings-link: not a permission (Menu Bar page)
@@ -90,8 +76,32 @@ private struct MainGeneralSettings: View {
                         }
                         .buttonStyle(SamButtonStyle(.link, horizontalPadding: 0))
                         .help("Open System Settings, then choose Menu Bar")
-                        Toggle("Show the menu-bar icon", isOn: $showTray).labelsHidden().toggleStyle(SamSwitchStyle())
+                        Toggle("Show the menu bar icon", isOn: $showTray).labelsHidden().toggleStyle(SamSwitchStyle())
                     }
+                }
+                if !Companion.isActive {
+                    SamSettingRow("Top processes in the menu",
+                                  help: "Shows the name, CPU and memory of your busiest apps in the menu. It stays on this Mac.",
+                                  separator: false) {
+                        Toggle("Top processes in the menu", isOn: $topProcesses).labelsHidden().toggleStyle(SamSwitchStyle())
+                    }
+                }
+            }
+        }
+    }
+
+    private var advancedCard: some View {
+        MainSection(title: "Windows and animation") {
+            VStack(spacing: 0) {
+                SamSettingRow("Close this window after opening a tool") {
+                    Toggle("Close this window after opening a tool", isOn: $closeMainAfterOpen)
+                        .labelsHidden().toggleStyle(SamSwitchStyle())
+                }
+                SamSettingRow("Animated menu bar icons",
+                                  help: "Lets a tool's menu bar icon move while it works, such as Awake's rays while it keeps the Mac awake. Each tool also has its own switch.",
+                                  separator: false) {
+                    Toggle("Animated menu bar icons", isOn: $animatedIcons)
+                        .labelsHidden().toggleStyle(SamSwitchStyle())
                 }
             }
         }
@@ -127,15 +137,15 @@ private struct MainGeneralSettings: View {
     }
 
     private var shortcutCard: some View {
-        MainSection(title: "Quick Access shortcut") {
+        MainSection(title: "Menu shortcut") {
             VStack(spacing: 0) {
                 SamSettingRow("Enable shortcut") {
-                    Toggle("Enable Quick Access shortcut", isOn: Binding(
+                    Toggle("Enable the menu shortcut", isOn: Binding(
                         get: { shortcuts.isEnabled(.mainPanel) },
                         set: { shortcuts.setEnabled($0, for: .mainPanel) }
                     )).labelsHidden().toggleStyle(SamSwitchStyle())
                 }
-                SamSettingRow("Keyboard shortcut", help: "Assign a shortcut to open Quick Access from any app.",
+                SamSettingRow("Keyboard shortcut", help: "Opens the \(AppIdentity.displayName) menu from any app.",
                                   separator: false) {
                     ShortcutRecorderField(action: .mainPanel).disabled(!shortcuts.isEnabled(.mainPanel))
                 }

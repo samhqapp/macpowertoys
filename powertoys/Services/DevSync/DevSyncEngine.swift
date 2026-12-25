@@ -251,9 +251,9 @@ nonisolated enum DevMissingProjectDecision: String, Codable, CaseIterable, Senda
 
     var displayName: String {
         switch self {
-        case .keepExternalOnly: return "Keep external only"
-        case .bringBackFromExternal: return "Bring back from external"
-        case .deleteExternalToHistory: return "Delete external too"
+        case .keepExternalOnly: return "Keep on the drive only"
+        case .bringBackFromExternal: return "Copy back to this Mac"
+        case .deleteExternalToHistory: return "Delete from the drive too"
         }
     }
 }
@@ -265,9 +265,9 @@ nonisolated enum DevDriftResolution: String, Codable, CaseIterable, Sendable {
 
     var displayName: String {
         switch self {
-        case .overwriteExternal: return "Overwrite"
-        case .adoptExternal: return "Adopt external copy"
-        case .restoreToExternal: return "Restore to external"
+        case .overwriteExternal: return "Use Mac version"
+        case .adoptExternal: return "Use drive version"
+        case .restoreToExternal: return "Restore to the drive"
         }
     }
 }

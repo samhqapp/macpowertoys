@@ -19,7 +19,7 @@ struct DevSyncProjectRow: View {
     private var driftPaths: [String] { manager.driftPaths[project.id] ?? [] }
 
     private func replacedCopy(_ resolution: DevDriftResolution?) -> String {
-        resolution == .adoptExternal ? "Mac" : "external"
+        resolution == .adoptExternal ? "Mac" : "drive"
     }
 
     private func safetyRetentionText(_ copy: String, days: Int) -> String {
@@ -30,8 +30,8 @@ struct DevSyncProjectRow: View {
 
     private func driftMessage(_ path: String, _ resolution: DevDriftResolution) -> String {
         let replacement = resolution == .adoptExternal
-            ? "\(path) on this Mac is replaced with the external version."
-            : "\(path) on the external drive is replaced with the Mac version."
+            ? "\(path) on this Mac is replaced with the drive version."
+            : "\(path) on the drive is replaced with the Mac version."
         return "\(replacement) \(safetyRetentionText(replacedCopy(resolution), days: pair.configuration.safety.retainOverwritesDays))"
     }
 
@@ -69,11 +69,11 @@ struct DevSyncProjectRow: View {
         } message: { drift in
             Text(driftMessage(drift.path, drift.resolution))
         }
-        .confirmationDialog("Delete the external copy of \"\(project.displayName)\"?", isPresented: $isConfirmingExternalDelete) {
-            Button("Delete External Copy", role: .destructive) { decideMissingProject(.deleteExternalToHistory) }
+        .confirmationDialog("Delete \"\(project.displayName)\" from the drive?", isPresented: $isConfirmingExternalDelete) {
+            Button("Delete from Drive", role: .destructive) { decideMissingProject(.deleteExternalToHistory) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("The project is already gone from the Mac. \(safetyRetentionText("external", days: pair.configuration.safety.retainDeletesDays))")
+            Text("The project is already gone from the Mac. \(safetyRetentionText("drive", days: pair.configuration.safety.retainDeletesDays))")
         }
         .confirmationDialog("Delete the other copies in \"\(project.displayName)\"?", isPresented: $isConfirmingDeletions) {
             Button("Delete Files", role: .destructive) {
@@ -81,8 +81,7 @@ struct DevSyncProjectRow: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text(safetyRetentionText("remaining", days: pair.configuration.safety.retainDeletesDays))
-        }
+            Text(safetyRetentionText("remaining", days: pair.configuration.safety.retainDeletesDays))        }
     }
 
     private func resolveDrift(_ path: String, _ resolution: DevDriftResolution) {
@@ -168,14 +167,14 @@ struct DevSyncProjectRow: View {
         } label: {
             DevSyncStateBadge(
                 icon: "arrow.triangle.branch",
-                title: DevSyncFormat.count(driftPaths.count, singular: "drift path", plural: "drift paths"),
+                title: DevSyncFormat.count(driftPaths.count, singular: "file changed on the drive", plural: "files changed on the drive"),
                 tint: SamLinearColor.warning
             )
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
         .contentShape(Rectangle())
-        .accessibilityLabel("Resolve destination drift")
+        .accessibilityLabel("Choose a version of the files changed on the drive")
         .popover(isPresented: $isShowingDrift, arrowEdge: .bottom) {
             driftPopover.samFocusPolicy().samOpaquePopover()
         }
@@ -183,7 +182,7 @@ struct DevSyncProjectRow: View {
 
     private var driftPopover: some View {
         VStack(alignment: .leading, spacing: 10) {
-            DevSyncSectionHeader(title: "Drift paths")
+            DevSyncSectionHeader(title: "Changed on the drive")
             ForEach(driftPaths, id: \.self) { path in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(path)
@@ -193,7 +192,8 @@ struct DevSyncProjectRow: View {
                         .truncationMode(.middle)
                         .textSelection(.enabled)
                     HStack(spacing: 8) {
-                        ForEach(DevDriftResolution.allCases, id: \.self) { resolution in
+                        // `restoreToExternal` does the same as `overwriteExternal`, so it has no button.
+                        ForEach([DevDriftResolution.overwriteExternal, .adoptExternal], id: \.self) { resolution in
                             Button(resolution.displayName) {
                                 isShowingDrift = false
                                 pendingDrift = (path, resolution)
@@ -215,11 +215,11 @@ struct DevSyncProjectRow: View {
             var items: [SamPopupMenuEntry] = []
             if !project.isRootUnit {
                 if project.residency == .mirrored || project.residency == .internalOnlyPendingMirror {
-                    items.append(.item(.init("Move to External") {
+                    items.append(.item(.init("Move to Drive") {
                         Task { await manager.moveToExternal(pairID: pair.id, projectID: project.id) }
                     }))
                 } else {
-                    items.append(.item(.init("Bring Internal") {
+                    items.append(.item(.init("Move to This Mac") {
                         Task { await manager.bringInternal(pairID: pair.id, projectID: project.id) }
                     }))
                 }
@@ -235,7 +235,7 @@ struct DevSyncProjectRow: View {
                 items.append(.item(.init("Resolve Conflict") { manager.focusedConflictProjectID = project.id }))
             }
             items.append(.separator())
-            items.append(.item(.init("Open Real Location") { manager.open(realLocation) }))
+            items.append(.item(.init("Open Folder") { manager.open(realLocation) }))
             return items
         }
     }
@@ -262,7 +262,7 @@ struct DevSyncProjectRow: View {
 
     private var missingDecisions: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("This project is no longer on the internal drive.")
+            Text("This project is no longer on this Mac.")
                 .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
             HStack(spacing: 8) {
                 ForEach(DevMissingProjectDecision.allCases, id: \.self) { decision in

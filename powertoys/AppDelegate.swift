@@ -71,10 +71,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         manager.onActiveControllerChanged = { [weak self] _ in self?.updateDisplay() }
         manager.onStateChanged = { [weak self] _ in
             self?.updateDisplay()
-            self?.saveRulerSetState()
+            self?.scheduleRulerSetSave()
         }
         return manager
     }()
+    var rulerSetSaveTask: Task<Void, Never>?
     var timer: Timer?
     var timerInterval: TimeInterval?
     let mouseTickDrawingSuppressedOwners = NSHashTable<AnyObject>.weakObjects()

@@ -19,10 +19,10 @@ struct MarketplaceSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: SamMetrics.cardGap) {
-            sourceEntry
-            sourcesCard
-            toolCards
             if let toolError { SamBanner(toolError, tone: .error).textSelection(.enabled) }
+            toolCards
+            sourcesCard
+            sourceEntry
         }
         .task {
             refreshPresentation()
@@ -57,7 +57,7 @@ struct MarketplaceSettingsView: View {
                       empty: "Tools you install from your sources appear here.")
                 .frame(maxWidth: .infinity)
             toolsCard("Available tools", entries: available,
-                      empty: "Add a catalog source to find more tools.")
+                      empty: "Add a catalog URL below to find more tools.")
                 .frame(maxWidth: .infinity)
         }
     }
