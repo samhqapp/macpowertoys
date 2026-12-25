@@ -179,6 +179,21 @@ final class IndividualMenuBarController: NSObject {
         Self.current = self
     }
 
+    private var lastPreferences: [String?] = []
+
+    private func menuPreferences() -> [String?] {
+        var keys = [Self.animatedIconsKey, AwakeMenuBarStyle.key]
+        #if MPT_EXTRAS
+        keys.append(SeparateAppPage.menuBarID)
+        #endif
+        for tool in IndividualMenuBarTool.allCases {
+            keys.append(tool.preferenceKey)
+            keys.append(tool.legacyPreferenceKey)
+            if let key = tool.animationPreferenceKey { keys.append(key) }
+        }
+        return keys.map { defaults.string(forKey: $0) }
+    }
+
     func start() {
         guard observers.isEmpty else {
             refresh()
@@ -192,7 +207,10 @@ final class IndividualMenuBarController: NSObject {
                 object: defaults,
                 queue: .main
             ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.refresh() }
+                MainActor.assumeIsolated {
+                    guard let self, self.menuPreferences() != self.lastPreferences else { return }
+                    self.refresh()
+                }
             },
             center.addObserver(
                 forName: .toolEnablementChanged,
@@ -231,6 +249,8 @@ final class IndividualMenuBarController: NSObject {
             NSWorkspace.shared.notificationCenter.removeObserver($0)
         }
         observers.removeAll()
+        cloudTimer?.invalidate()
+        cloudTimer = nil
         awakeTimer?.invalidate()
         awakeTimer = nil
         stopPulse()
@@ -242,6 +262,7 @@ final class IndividualMenuBarController: NSObject {
     }
 
     func refresh() {
+        lastPreferences = menuPreferences()
         let desired = IndividualMenuBarTool.allCases.filter {
             $0.usesMenuBarMode(
                 .separate,
@@ -254,6 +275,8 @@ final class IndividualMenuBarController: NSObject {
             statusItems[tool] = makeStatusItem(for: tool)
         }
         for tool in plan.removals {
+            if tool == .awake { tracksAwake = false }
+            if tool == .cloudSync { tracksCloud = false }
             popovers.removeValue(forKey: tool)?.performClose(nil)
             if let item = statusItems.removeValue(forKey: tool) {
                 NSStatusBar.system.removeStatusItem(item)

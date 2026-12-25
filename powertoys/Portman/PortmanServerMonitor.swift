@@ -203,7 +203,13 @@ nonisolated struct PortmanServerState: Equatable, Sendable {
 final class PortmanServerMonitor {
     enum Cadence: Equatable { case fast, slow, off }
 
-    static let shared = PortmanServerMonitor()
+    private(set) static var current: PortmanServerMonitor?
+    static var shared: PortmanServerMonitor {
+        if let current { return current }
+        let monitor = PortmanServerMonitor()
+        current = monitor
+        return monitor
+    }
     nonisolated static let fastInterval: TimeInterval = 2
     nonisolated static let slowInterval: TimeInterval = 45
     nonisolated static let fastBackoffCap: TimeInterval = 30

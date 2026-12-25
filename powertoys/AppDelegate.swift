@@ -128,7 +128,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
-        installFreeRulerRouting()
         ActivationDiagnostics.install()
         if !Companion.isActive {
             DailyCounts.start()
@@ -250,8 +249,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         SamFocusPolicy.shared.stop()
         RcloneJobManager.current?.terminateNow()
         #if MPT_EXTRAS
-        PortmanService.shared.stopAll()
-        PortmanServerMonitor.shared.stop()
+        PortmanService.current?.stopAll()
+        PortmanServerMonitor.current?.stop()
         #endif
     }
 
@@ -541,7 +540,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 await finishWebLinks()
                 try await AppInitializer.shared.shutdown(systemQuit: systemQuit)
                 prepareFreeRulerForTermination()
-                AwakeService.shared.shutdown()
+                AwakeService.current?.shutdown()
                 GlobalShortcutManager.shared.shutdown()
                 WindowStateManager.shared.saveOpenWindows()
                 terminationTask = nil

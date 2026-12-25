@@ -272,7 +272,7 @@ final class ToolActionRouter {
             return
         }
         Task {
-            await MarketplaceManager.shared.restore()
+            await MarketplaceManager.shared.restoreInstalledTools()
             guard SettingsManager.shared.isToolEnabled(resolved) else { return }
             guard MarketplaceManager.shared.receipts.contains(where: { $0.toolID == resolved }) else {
                 LogManager.shared.warning("Unknown tool ID: \(resolved)", source: "ToolActionRouter")
@@ -343,6 +343,17 @@ final class ToolActionRouter {
             return
         }
 
+        // Install shortcut listeners only when an action actually needs them.
+        switch request.action {
+        case .colorPickerPick, .colorPickerCopyLast, .colorPickerQuick: _ = ColorPickerService.shared
+        case .textExtractorCapture: _ = TextExtractorService.shared
+        case .rulerOpen: AppDelegate.current?.installFreeRulerRouting()
+        case .rulerSettings:
+            AppDelegate.current?.performFreeRulerAction(request.action, activateApp: request.activateApp)
+            return
+        default:
+            if request.action.toolID == "awake" { _ = AwakeService.shared }
+        }
         if request.action.opensWindow {
             open(toolID: request.action.toolID, activateApp: request.activateApp)
         }

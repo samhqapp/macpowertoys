@@ -5,7 +5,7 @@ import SwiftUI
 
 /// The Home layout from prepared values only, so tests can render it with fixed data.
 struct MainPanelHomeContent<Controls: View>: View {
-    let readings: MainPanelReadings
+    let readings: MainPanelReadings?
     let processes: [MainPanelProcessDisplay]
     let actions: [SamLinearAction]
     var taskManager: MainPanelTaskManager?
@@ -20,7 +20,8 @@ struct MainPanelHomeContent<Controls: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: TrayPopoverLayout.style.blockGap) {
-            MainPanelBento(readings: readings)
+            if let readings { MainPanelBento(readings: readings) }
+            else { LiveHomeTiles() }
             controls
             if let allowProcesses {
                 SamLinearList(style: .panel) {
@@ -80,6 +81,13 @@ struct MainPanelHomeContent<Controls: View>: View {
     }
 }
 
+/// Read the observable snapshot here so chart changes never rebuild process rows or controls.
+private struct LiveHomeTiles: View {
+    var body: some View {
+        MainPanelBento(readings: MainPanelReadingsModel.shared.readings)
+    }
+}
+
 /// One top-process row as the panel draws it. Rows hold their slot while the first reading loads.
 struct MainPanelProcessDisplay {
     static let rowCount = 5
@@ -100,9 +108,7 @@ struct MainPanelProcessDisplay {
     }
 }
 
-/// Home samples every second while visible. For 5 minutes after it hides, a background owner samples every
-/// 5 seconds, so a reopen shows the recent history; before the first open and after that, nothing samples. Free disk space has no chart, and macOS
-/// counts its caches for each reading, so it is read only while Home is visible.
+/// Home owns one sampler while visible. Closing keeps history but stops the timer immediately.
 struct MenuPanelMetricSampling: ViewModifier {
     static let metrics: Set<SystemMonitorMetric> = {
         let hardware = MainPanelHardware.current
@@ -150,7 +156,6 @@ struct MenuPanelMetricSampling: ViewModifier {
             .onChange(of: isVisible, initial: true) {
                 if isVisible {
                     SystemMonitorService.shared.startDetailed(owner: owner, metrics: Self.metrics)
-                    if !Companion.isActive { Self.setBackground(true) }
                 } else {
                     hide()
                 }
@@ -159,8 +164,7 @@ struct MenuPanelMetricSampling: ViewModifier {
     }
 
     private func hide() {
-        SystemMonitorService.shared.stopDetailed(owner: owner)
-        if Self.isSamplingInBackground { Self.stopBackground() }
+        SystemMonitorService.current?.stopDetailed(owner: owner)
     }
 }
 
@@ -171,9 +175,9 @@ struct MainPanelReadingsFeed: View {
     @Environment(\.samIsVisible) private var isVisible
 
     var body: some View {
-        let service = SystemMonitorService.shared
-        Color.clear.task(id: isVisible ? service.snapshot?.id : nil) {
-            guard isVisible, let sample = service.snapshot else { return }
+        let service = isVisible ? SystemMonitorService.shared : nil
+        Color.clear.task(id: service?.snapshot?.id) {
+            guard let service, let sample = service.snapshot else { return }
             let history = service.history
             let hardware = MainPanelHardware.current
             let previous = model.readings
@@ -292,7 +296,10 @@ nonisolated struct MainPanelReadings: Equatable, Sendable {
                 : "battery.\([0, 25, 50, 75, 100].min { abs($0 - percent) < abs($1 - percent) } ?? 100)percent"
         }
         if let download = sample.networkDownload { (down, downUnit) = Self.rate(download) }
-        if let upload = sample.networkUpload { up = Self.rate(upload).0 + " " + Self.rate(upload).1 }
+        if let upload = sample.networkUpload {
+            let (value, unit) = Self.rate(upload)
+            up = value + " " + unit
+        }
         downHistory = Self.recent(history, .network, \.networkDownload)
         upHistory = Self.recent(history, .network, \.networkUpload)
         networkRange = 0...SamChartSmoothing.ceiling(peak: Self.peak(downHistory + upHistory),
@@ -470,6 +477,7 @@ struct MenuPanelProcessRefresh: ViewModifier {
     func body(content: Content) -> some View {
         content.task(id: isVisible && allowed) {
             guard isVisible, allowed else { return }
+            defer { MenuPanelTopProcesses.shared.releaseUnusedIcons() }
             await MainPanelProcessCadence.run {
                 await MenuPanelTopProcesses.shared.refresh(limit: MainPanelProcessDisplay.rowCount)
             }

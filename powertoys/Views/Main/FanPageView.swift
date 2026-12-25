@@ -177,6 +177,7 @@ struct FanPageView: View {
         SamLinearAppletSection("Alerts") {
             SamLinearAppletRow("Alert when hot", detail: "One notification when the sensor gets there", systemImage: "bell.badge") {
                 Toggle("Alert when hot", isOn: $alertEnabled).toggleStyle(SamLinearSwitchStyle())
+                    .onChange(of: alertEnabled) { FanMonitor.shared.start() }
             }
             SamLinearAppletRow("Sensor", systemImage: "thermometer.medium") {
                 sensorSelect(alertSensorName.flatMap(FanSensor.init(rawValue:)) ?? FanAlert().sensor,

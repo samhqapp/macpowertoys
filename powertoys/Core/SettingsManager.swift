@@ -69,17 +69,16 @@ final class SettingsManager {
         }
         switch toolID {
         case "awake":
-            enabled ? AwakeService.shared.resume() : AwakeService.shared.shutdown()
+            if enabled { AwakeService.restoreIfNeeded() } else { AwakeService.disable() }
         case "input-devices":
             if enabled { InputDevicesManager.startTrackingIfNeeded() }
             else { InputDevicesManager.current?.stop() }
         case "stage-manager":
-            enabled ? StageManagerService.shared.startIfNeeded() : StageManagerService.shared.stop()
+            if enabled { StageManagerService.startTrackingIfNeeded() } else { StageManagerService.disable() }
         case "text-extractor":
-            enabled ? TextExtractorService.shared.prewarm() : TextExtractorService.shared.stop()
+            if !enabled { TextExtractorService.disable() }
         case "color-picker":
-            // Launch skips the service while the tool is off, and the shortcut needs it listening.
-            if enabled { _ = ColorPickerService.shared }
+            if !enabled { ColorPickerService.disable() }
             ProPackage.setEnabled(enabled, toolID: toolID)
         case "rclone":
             transitioningToolIDs.insert(toolID)
@@ -92,7 +91,7 @@ final class SettingsManager {
                         await RcloneJobManager.shared.start()
                     }
                 } else {
-                    await RcloneJobManager.shared.shutdown()
+                    await RcloneJobManager.disable()
                 }
                 transitioningToolIDs.remove(toolID)
             }

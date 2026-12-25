@@ -365,7 +365,10 @@ final class SeparateAppSettings {
                 FanChart.fixID: { _ in Self.fanProblem?.fix() },
             ]),
             SeparateAppSettingGroup(id: "alerts", title: "Alerts", settings: [
-                .toggle("Alert when hot", detail: "One notification when the sensor gets there", symbol: "bell.badge", key: FanAlert.enabledKey, default: true),
+                .toggle(FanAlert.enabledKey, "Alert when hot", detail: "One notification when the sensor gets there", symbol: "bell.badge", on) {
+                    UserDefaults.standard.set($0, forKey: FanAlert.enabledKey)
+                    FanMonitor.shared.start()
+                },
                 sensorChoice(FanAlert.sensorKey, "Sensor", isEnabled: on, alert.sensor) { UserDefaults.standard.set($0.rawValue, forKey: FanAlert.sensorKey) },
                 .number(FanAlert.celsiusKey, "Alert at", symbol: "bell", isEnabled: on, alert.celsius, in: FanAlert.range, unit: "°C") {
                     UserDefaults.standard.set($0, forKey: FanAlert.celsiusKey)
