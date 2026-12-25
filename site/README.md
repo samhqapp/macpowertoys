@@ -2,10 +2,12 @@
 
 Static site for macpowertoys.samhq.app. No build step and no dependencies.
 
-- `public/` is the whole site: `index.html`, `site.css` (page, hero, footer), `mid.css` (tool tiles), `site.js` (grain, scroll bar, copy), `bento.js` (tool tiles), `privacy.html` and `terms.html` (text pages, `.doc` in `site.css`), `404.html`, `_headers`, and `assets/`.
+- `public/` is the whole site: `index.html`, `site.css` (page, hero, footer), `mid.css` (tool tiles), `site.js` (grain, scroll bar, copy), `bento.js` (tool tiles), `privacy.html` and `terms.html` (text pages, `.doc` in `site.css`), a page for each released tool (`ruler.html`, `awake.html`, `color-picker.html`, `text-extractor.html`, `rsync-ui.html`, `input-control.html`), `powertoys-for-mac.html` (comparison), `404.html`, `_headers`, and `assets/`.
 - Preview: `python3 site/preview.py` and open http://127.0.0.1:4831.
+- Check: `python3 site/check.py` after every edit. It compares titles, descriptions, canonical URLs, alt text, JSON-LD, links, `sitemap.xml`, and `llms.md` with the pages.
+- Search files: `llms.md` is the text that the live site serves at `/llms.txt`. The deploy adds `/patchnotes` to the sitemap and the download URL to the home page's `SoftwareApplication`, and it removes `softwareVersion`, so leave these out here. Every question in a `FAQPage` block is also an `h3` and a `p` on the page, word for word.
 - Deploy: commit, then run the samhq website deploy (`samhq_backend/web/deploy.zsh`), after the owner approves. It ships the committed `public/` and runs `worker/src/index.js`.
-- Version: the worker (`worker/src/index.js`) writes the latest GitHub release into every `[data-version]` span and its `.dmg` asset into every `a[data-download]` link, cached for an hour. It also fills the star count into `[data-stars]`, so no visitor calls api.github.com. The HTML keeps the last known release as the fallback, so a release needs no site edit. The site goes live only with a notarized release; the page does not mention notarization.
+- Version: the worker (`worker/src/index.js`) writes the latest GitHub release into every `[data-version]` span and its `.dmg` asset into every `a[data-download]` link, cached for an hour. It also fills the star count into `[data-stars]`, so no visitor calls api.github.com. The HTML keeps the last known release as the fallback, so a release needs no site edit. The site goes live only with a notarized release, and the home page says so under "Is it safe to install?".
 
 Every tool tile has a stable id for links, such as `/#ruler` and `/#color-picker`. Keep the ids when you edit a tile.
 
@@ -33,3 +35,4 @@ The owner picked these from real renders. Change them only with a new pick.
 1. Add a `.t` tile in the `.bento` of `public/index.html` with a stable `id`, a `data-tool` key, a `grid-area`, and its icon and line (`img.ic`, `p.txt`); add the area to the grid in `mid.css` (desktop and phone). Add the tool to the list in "What MacPowerToys does."
 2. Add the tool to `TOOLS` in `bento.js` (name, capture folder), its `CUT`, and its icon to `ICONS` for the Slots card.
 3. Put the capture at `assets/captures/<folder>/still@2x.webp` and the icon at `assets/tools/<tool>.webp`.
+4. When a public release has the tool, copy a tool page, link it from the home page list and the other tool pages, and add it to `sitemap.xml`, `llms.md`, and `run_worker_first` in `worker/wrangler.jsonc`.
