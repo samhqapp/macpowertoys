@@ -2,6 +2,13 @@
 
 Notable changes are documented here. The project follows semantic versioning after its first stable release.
 
+## [Unreleased]
+
+### Fixed
+
+- With two displays, a menu bar panel stays open when you click its icon on
+  the other display. Before, it opened and closed at once.
+
 ## [2.2.0] - 2026-11-27
 
 ### Added
