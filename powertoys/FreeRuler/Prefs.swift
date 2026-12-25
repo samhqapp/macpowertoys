@@ -7,9 +7,6 @@ import Cocoa
 // - listens for changes and persists new values to UserDefaults
 // - provides save method to synchronize UserDefaults on applicationWillTerminate
 
-// TODO: there's a lot of boilerplate in here, not sure if we can reduce it
-// TODO: figure out how avoid saving values that haven't changed from the default
-
 // MARK: - global shortcut to shared prefs instance
 let prefs = Prefs.shared
 

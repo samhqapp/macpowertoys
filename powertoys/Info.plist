@@ -15,7 +15,15 @@
 	<key>NSLocationUsageDescription</key>
 	<string>MacPowerToys uses Location Services to read the Wi-Fi network name and apply your network rules.</string>
 	<key>NSScreenCaptureUsageDescription</key>
-	<string>MacPowerToys reads screen content to pick colors and recognize text in the area you select.</string>
+	<string>MacPowerToys reads screen content to pick colors, recognize text in the area you select, and show window previews in Window Control.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>MacPowerToys reads and writes files on your Desktop when you pick them for a transfer or a tool.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>MacPowerToys reads and writes files in your Documents folder when you pick them for a transfer or a tool.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>MacPowerToys reads and writes files in your Downloads folder when you pick them for a transfer or a tool.</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>MacPowerToys reads and writes files on external drives when you pick them for a transfer or a tool.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>MacPowerToys connects to hosts you choose and shares folders you select with devices on your local network.</string>
 	<key>NSMicrophoneUsageDescription</key>

@@ -87,6 +87,28 @@ final class MarketplaceModelTests: XCTestCase {
         }
     }
 
+    func testRejectsTextLongerThanTheSchemaAllows() throws {
+        try assertThrows("invalid-long-summary.json") {
+            XCTAssertEqual($0, .invalidValue("tools[window-snapper].summary"))
+        }
+        let schema = try XCTUnwrap(String(data: Data(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("marketplace.schema.json")), encoding: .utf8))
+        XCTAssertTrue(schema.contains("\"summary\": { \"type\": \"string\", \"minLength\": 1, \"maxLength\": \(MarketplaceCatalog.maxSummaryLength),"))
+        XCTAssertTrue(schema.contains("\"name\": { \"type\": \"string\", \"minLength\": 1, \"maxLength\": \(MarketplaceCatalog.maxNameLength) }"))
+        XCTAssertEqual(MarketplaceCatalog.maxSummaryLength, ToolRegistry.maxDescriptionLength)
+
+        let valid = try XCTUnwrap(String(data: fixture("valid-catalog.json"), encoding: .utf8))
+        for (name, field) in [("Acme Tools", "source.name"), ("Window Snapper", "tools[window-snapper].name")] {
+            func catalog(length: Int) -> Data {
+                Data(valid.replacingOccurrences(of: "\"name\": \"\(name)\"", with: "\"name\": \"\(String(repeating: "n", count: length))\"").utf8)
+            }
+            XCTAssertNoThrow(try MarketplaceCatalog.decode(catalog(length: 100), reservedToolIDs: []))
+            XCTAssertThrowsError(try MarketplaceCatalog.decode(catalog(length: 101), reservedToolIDs: [])) {
+                XCTAssertEqual($0 as? MarketplaceCatalogError, .invalidValue(field))
+            }
+        }
+    }
+
     func testRejectsDuplicateToolIDs() throws {
         try assertThrows("host-invalid-duplicate-tool-id.json") {
             XCTAssertEqual($0, .duplicateToolID("window-snapper"))

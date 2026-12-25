@@ -28,12 +28,10 @@ struct MacPowerToysApp: App {
         // A second copy quits at launch; it must not start work first.
         guard AppInstanceCoordinator.shared.ownsInstance else { return }
         if !AppRuntime.isRunningTests {
-            let started = ContinuousClock.now
             if Companion.isActive {
                 let folder = AppDataLocation.directory
                 Companion.copyHostSettings(hostFolder: folder.deletingLastPathComponent().appendingPathComponent("MacPowerToys"), folder: folder)
             } else { AppIdentity.migrateLegacyPreferences() }
-            NSLog("Startup preferences migrated in %@", String(describing: started.duration(to: .now)))
         }
         #if MPT_EXTRAS
         if !DemoMode.isActive { PortmanShortcuts.updateAppShortcutParameters() }
@@ -418,9 +416,16 @@ struct OpenPortmanIntent: AppIntent {
     static let openAppWhenRun = true
 
     func perform() async throws -> some IntentResult {
-        await MainActor.run { PortmanMenuController.shared.show() }
+        try await MainActor.run {
+            guard SettingsManager.shared.isToolEnabled("portman") else { throw PortmanOffError() }
+            PortmanMenuController.shared.show()
+        }
         return .result()
     }
+}
+
+private nonisolated struct PortmanOffError: Error, CustomLocalizedStringResourceConvertible {
+    var localizedStringResource: LocalizedStringResource { "Portman is off. Turn it on in the app, then try again." }
 }
 
 struct PortmanShortcuts: AppShortcutsProvider {

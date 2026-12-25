@@ -368,15 +368,28 @@ final class IndividualMenuBarController: NSObject {
         cloudDraw = view
     }
 
-    /// `MenuBarGlyphCloud.svg`'s path (SVG units, y down) placed in the layer (y up).
+    /// `MenuBarGlyphCloud.svg`'s paths (SVG units, y down) placed in the layer (y up).
     private static func cloudPath(origin: CGPoint, height: CGFloat) -> CGPath {
         let path = CGMutablePath()
-        path.move(to: CGPoint(x: 4.5, y: 12.75))
-        path.addLine(to: CGPoint(x: 11.5, y: 12.75))
-        path.addArc(center: CGPoint(x: 11.5, y: 9.75), radius: 3, startAngle: .pi / 2, endAngle: -1.370, clockwise: true)
-        path.addArc(center: CGPoint(x: 8.059, y: 9.008), radius: 4.6, startAngle: -0.4975, endAngle: -2.9429, clockwise: true)
-        path.addArc(center: CGPoint(x: 4.377, y: 10.353), radius: 2.4, startAngle: -1.9234, endAngle: -4.7631, clockwise: true)
-        var transform = CGAffineTransform(translationX: origin.x - 0.7, y: origin.y + height + 1.35).scaledBy(x: 1, y: -1)
+        func arc(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat, _ start: CGFloat, _ end: CGFloat, clockwise: Bool = true) {
+            path.addArc(center: CGPoint(x: x, y: y), radius: radius, startAngle: start, endAngle: end, clockwise: clockwise)
+        }
+        func line(_ points: (CGFloat, CGFloat)...) {
+            path.addLines(between: points.map { CGPoint(x: $0.0, y: $0.1) })
+        }
+        path.move(to: CGPoint(x: 3.6, y: 13))
+        path.addLine(to: CGPoint(x: 10.9, y: 13))
+        arc(10.889, 10.3, 2.7, 1.5668, -1.3426)
+        arc(7.838, 9.012, 3.9, -0.3513, -2.8525)
+        arc(4.289, 10.493, 2.6, -1.6437, 1.8392)
+        path.move(to: CGPoint(x: 9.3, y: 3.6))
+        arc(10.04, 6.507, 3, -1.8202, -0.3072, clockwise: false)
+        arc(12.773, 7.896, 2.3, -1.5154, 0.9013, clockwise: false)
+        line((6, 11.2), (6, 8))
+        line((4.8, 9.1), (6, 7.9), (7.2, 9.1))
+        line((9, 8), (9, 11.2))
+        line((7.8, 10.1), (9, 11.3), (10.2, 10.1))
+        var transform = CGAffineTransform(translationX: origin.x, y: origin.y + height).scaledBy(x: 1, y: -1)
         return path.copy(using: &transform) ?? path
     }
 

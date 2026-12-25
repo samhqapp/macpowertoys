@@ -42,6 +42,22 @@ final class CoreModelTests: XCTestCase {
         XCTAssertEqual(migrated?.speed, .accurate)
         XCTAssertEqual(migrated?.preferredLanguages, ["fr-FR"])
         XCTAssertEqual(migrated?.detectCodes, true)
+        XCTAssertEqual(migrated?.keepHistory, true)
+    }
+
+    func testTextExtractorKeepsNoNewTextWhenHistoryIsOff() {
+        let suiteName = "TextExtractorTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let service = TextExtractorService(defaults: defaults)
+        service.record("Before")
+        service.settings.keepHistory = false
+        service.record("After")
+
+        let restored = TextExtractorService(defaults: defaults)
+        XCTAssertFalse(restored.settings.keepHistory)
+        XCTAssertEqual(restored.history.map(\.text), ["Before"])
     }
 
     func testTextExtractorPersistsAndMaintainsHistory() {
@@ -135,6 +151,17 @@ final class CoreModelTests: XCTestCase {
         XCTAssertEqual(service.state, .selecting)
         service.begin()
         XCTAssertEqual(service.state, .idle)
+
+        service.begin()
+        XCTAssertEqual(service.state, .selecting)
+        service.stop()
+        XCTAssertEqual(service.state, .idle, "Turning the tool off closes an open selection.")
+    }
+
+    func testPreferredLanguagesVisionCannotReadAreReported() {
+        let settings = TextExtractorSettings(preferredLanguages: ["en", "fr-FR", "xx-XX"])
+        XCTAssertEqual(TextExtractorService.unsupportedLanguages(settings, supported: ["en-US", "fr-FR"]), ["en", "xx-XX"])
+        XCTAssertEqual(TextExtractorService.unsupportedLanguages(TextExtractorSettings(), supported: ["en-US"]), [])
     }
 
     func testRecognitionCopiesOnlyText() {

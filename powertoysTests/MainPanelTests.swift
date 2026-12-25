@@ -34,6 +34,10 @@ final class MainPanelTests: XCTestCase {
         XCTAssertEqual(MainPanelProcessQuit.signal(0, pid: 99_999_999), .exited)
         XCTAssertEqual(MainPanelProcessQuit.signal(0, pid: 0), .exited)
         XCTAssertTrue(MainPanelProcessQuit.isSameProcess(pid: getpid(), started: 0))
+        let name = SystemMonitorProcessSampler.kernelName(of: getpid())
+        XCTAssertNotNil(name)
+        XCTAssertTrue(MainPanelProcessQuit.isSameProcess(pid: getpid(), started: 0, kernelName: name))
+        XCTAssertFalse(MainPanelProcessQuit.isSameProcess(pid: getpid(), started: 0, kernelName: "launchd"))
         XCTAssertFalse(MainPanelProcessQuit.isSameProcess(pid: getpid(), started: 1))
         XCTAssertFalse(MainPanelProcessQuit.isSameProcess(pid: 99_999_999, started: 1))
     }

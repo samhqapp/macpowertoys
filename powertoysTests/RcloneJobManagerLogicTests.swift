@@ -168,6 +168,77 @@ final class RcloneJobManagerLogicTests: XCTestCase {
         XCTAssertEqual(manager.jobs.map(\.id), [watching.id, running.id])
     }
 
+    func testIgnoringAFileKeepsAPausedJobPausedAndSkipsFileJobs() {
+        let manager = RcloneJobManager()
+        let paused = makeJob()
+        paused.state = .paused
+        let file = TransferJob(
+            operation: .copy, kind: .file, sourceFs: "/source/a.txt", destinationFs: "remote:a.txt",
+            sourceDisplay: "a.txt", destinationDisplay: "a.txt", excludePatterns: [], maxRetries: 3
+        )
+        file.state = .running
+        manager.jobs = [paused, file]
+
+        manager.ignoreFile(paused, path: "a.txt", addToGlobalList: false)
+        manager.ignoreFile(file, path: "a.txt", addToGlobalList: false)
+
+        XCTAssertEqual(paused.state, .paused)
+        XCTAssertEqual(paused.excludePatterns, ["/a.txt"])
+        XCTAssertEqual(file.state, .running)
+        XCTAssertEqual(file.excludePatterns, [])
+    }
+
+    func testAnIgnoredPathStaysInItsTransferAndSurvivesARetry() {
+        let manager = RcloneJobManager()
+        let globalRules = UserDefaults.standard.string(forKey: RcloneDefaults.ignorePatternsKey)
+        let job = makeJob(source: "remote:source")
+        job.state = .failed
+        manager.jobs = [job]
+
+        manager.addExclude(job, path: "cache", isDir: true)
+        manager.retry(job)
+
+        XCTAssertTrue(job.excludePatterns.contains("/cache/**"))
+        XCTAssertEqual(UserDefaults.standard.string(forKey: RcloneDefaults.ignorePatternsKey), globalRules)
+    }
+
+    func testContinuousSyncWarnsOnlyWhenFilesCanBeRemoved() {
+        func job(_ operation: RcloneOperation) -> TransferJob {
+            TransferJob(operation: operation, sourceFs: "/source", destinationFs: "remote:backup", sourceDisplay: "source",
+                        destinationDisplay: "backup", excludePatterns: [], maxRetries: 3)
+        }
+        XCTAssertNil(RcloneJobManager.continuousSyncWarning(for: job(.copy)))
+        XCTAssertNotNil(RcloneJobManager.continuousSyncWarning(for: job(.sync)))
+        XCTAssertNotNil(RcloneJobManager.continuousSyncWarning(for: job(.move)))
+    }
+
+    func testMoveIgnoresTheFilesItRemovedItself() {
+        let gone = FileChangeEvent(path: "/source/moved.txt", kind: .removed)
+        // A file saved again within one batch still reports its removal.
+        let replaced = FileChangeEvent(path: "/source/new.txt", kind: .removed)
+        XCTAssertEqual(RcloneJobManager.moveEvents([gone, replaced], exists: { $0 == replaced.path }), [replaced])
+    }
+
+    func testReaperStopsOnlyTheDaemonThatWasRegistered() {
+        let alive = [10: "10 100", 20: "20 200"]
+        func state(_ marker: String) -> RcloneDaemon.MarkerState {
+            RcloneDaemon.markerState(marker, daemonPid: 20) { alive[Int($0)] }
+        }
+        XCTAssertEqual(state("10 100\n20 200"), .inUse)
+        XCTAssertEqual(state("10 99\n20 200"), .stray)
+        XCTAssertEqual(state("11 100\n20 200"), .stray)
+        XCTAssertEqual(state("10 99\n20 150"), .stale, "the pid now belongs to another rclone")
+        XCTAssertEqual(state("10 99"), .stale, "a marker from an older version names no start time")
+        XCTAssertEqual(state(""), .inUse, "a marker that is being written")
+    }
+
+    func testEncryptedConfigIsRecognizedAndNotRetried() {
+        XCTAssertTrue(RcloneDaemon.isEncryptedConfigError("CRITICAL: Failed to load config file \"rclone.conf\": unable to decrypt configuration and not allowed to ask for password"))
+        XCTAssertTrue(RcloneDaemon.isEncryptedConfigError("Enter configuration password:"))
+        XCTAssertFalse(RcloneDaemon.isEncryptedConfigError("NOTICE: Config file \"rclone.conf\" not found - using defaults"))
+        XCTAssertFalse(RcloneRCError.engineRetryHelps(RcloneRCError.encryptedConfig))
+    }
+
     func testRcloneStderrPreservesSplitLevelsAndUTF8() {
         var stderr = RcloneStderr()
         XCTAssertEqual(stderr.lines(read: Data("ERR".utf8)), [])
