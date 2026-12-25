@@ -4,7 +4,8 @@ TEST_SCHEME := powertoys-desktop-tests
 TEST_ARGS ?= -only-testing:powertoysTests
 DERIVED_DATA ?= $(CURDIR)/build/DerivedData
 SOURCE_COMMIT := $(shell git rev-parse HEAD)
-# The app version comes only from VERSION; the build number is X*10000 + Y*100 + Z. Both override the project.
+# The app version comes only from VERSION; the build number is X*10000 + Y*100 + Z. Both override the project,
+# which Xcode builds read instead, so version-guard keeps the two the same.
 # The helper keeps its own CFBundleVersion in NetToysHelper/Info.plist.
 VERSION := $(shell cat VERSION)
 BUILD_NUMBER := $(shell awk -F. '{print $$1 * 10000 + $$2 * 100 + $$3}' VERSION)
@@ -75,7 +76,11 @@ NO_ROOT_HELPER := EXCLUDED_SOURCE_FILE_NAMES="com.surajmandal.macpowertoys.helpe
 signing-guard:
 	@test "$(ADHOC)" = 1 || security find-identity -v -p codesigning | grep -q "Developer ID Application: .*($(DEVELOPMENT_TEAM))" || (echo "No Developer ID certificate of team $(DEVELOPMENT_TEAM) on this Mac. Run make build ADHOC=1, or pass DEVELOPMENT_TEAM=<your team>." && exit 1)
 
-build: signing-guard pro-sources
+version-guard:
+	@sh scripts/test-check-version.sh >/dev/null
+	@sh scripts/check-version.sh
+
+build: version-guard signing-guard pro-sources
 	$(if $(filter 1,$(PRO)),$(MAKE) pro-info)
 	@rm -rf "$(DERIVED_DATA)/Build/Products/Release/MacPowerToys.app" # Xcode keeps files that embed.zsh added earlier
 	$(XCODEBUILD) -scheme $(SCHEME) -configuration Release $(SIGNING) $(NO_ROOT_HELPER) $(if $(filter 1,$(PRO)),MPT_PRO_CONDITION=MPT_PRO MPT_HOST_INFO_PLIST="$(PRO_INFO_PLIST)") build
@@ -276,4 +281,4 @@ release: release-preflight build verify-app notarize-app
 		--url "https://github.com/samhqapp/macpowertoys/releases/download/v$$VERSION/MacPowerToys-$$VERSION.dmg" \
 		macpowertoys "$$VERSION" $(BUILD_NUMBER) macpowertoys
 
-.PHONY: signing-guard pro-guard pro-sources pro-info build companion build-for-testing props test demo raycast-assets raycast raycast-install install install-companion install-preflight notes agents verify-app notarize-app release release-preflight
+.PHONY: version-guard signing-guard pro-guard pro-sources pro-info build companion build-for-testing props test demo raycast-assets raycast raycast-install install install-companion install-preflight notes agents verify-app notarize-app release release-preflight
