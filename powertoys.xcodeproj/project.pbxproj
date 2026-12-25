@@ -832,8 +832,8 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/samhqapp/samhq-telemetry-swift";
 			requirement = {
-				kind = upToNextMinorVersion;
-				minimumVersion = 0.3.7;
+				kind = exactVersion;
+				version = 0.3.8;
 			};
 		};
 		B3000000000000000000001D /* XCRemoteSwiftPackageReference "sam-permissions" */ = {
