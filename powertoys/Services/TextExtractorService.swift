@@ -15,10 +15,13 @@ typealias ScreenCapturePermissionDecision = Answer
 @MainActor
 final class TextExtractorService {
     private(set) static var current: TextExtractorService?
+    /// An open page keeps the service after the tool goes off. A second one would run beside it, so it is used again.
+    private static weak var last: TextExtractorService?
     static var shared: TextExtractorService {
         if let current { return current }
-        let service = TextExtractorService()
+        let service = last ?? TextExtractorService()
         current = service
+        last = service
         return service
     }
 

@@ -7,16 +7,20 @@ import Observation
 @MainActor
 final class AwakeService {
     private(set) static var current: AwakeService?
+    /// An open page keeps the service after the tool goes off. A second one would run beside it, so it is used again.
+    private static weak var last: AwakeService?
     static var shared: AwakeService {
         if let current { return current }
-        let service = AwakeService()
+        let service = last ?? AwakeService()
         current = service
+        last = service
         return service
     }
 
     static func restoreIfNeeded() {
-        guard SettingsManager.shared.isToolEnabled("awake"),
-              let data = UserDefaults.standard.data(forKey: "awake.configuration.v1"),
+        guard SettingsManager.shared.isToolEnabled("awake") else { return }
+        if current != nil || last != nil { return shared.resume() }
+        guard let data = UserDefaults.standard.data(forKey: "awake.configuration.v1"),
               let saved = try? JSONDecoder().decode(AwakeConfiguration.self, from: data),
               restored(saved).mode != .passive else { return }
         _ = shared

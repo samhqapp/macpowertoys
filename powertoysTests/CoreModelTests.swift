@@ -165,6 +165,20 @@ final class CoreModelTests: XCTestCase {
         XCTAssertEqual(TextExtractorService.unsupportedLanguages(TextExtractorSettings(), supported: ["en-US"]), [])
     }
 
+    func testAToolTurnedOffAndOnKeepsTheServiceAnOpenPageShows() {
+        let text = TextExtractorService.shared
+        TextExtractorService.disable()
+        XCTAssertTrue(TextExtractorService.shared === text, "Two services would both answer one capture.")
+
+        let awake = AwakeService.shared
+        AwakeService.disable()
+        XCTAssertTrue(AwakeService.shared === awake, "A second service could keep the Mac awake with the tool off.")
+
+        let colors = ColorPickerService.shared
+        ColorPickerService.disable()
+        XCTAssertTrue(ColorPickerService.shared === colors)
+    }
+
     func testFastRunsOnlyWithALanguageItCanRead() {
         func level(_ speed: TextRecognitionSpeed, _ languages: [String]) -> VNRequestTextRecognitionLevel {
             TextExtractorService.recognitionLevel(TextExtractorSettings(speed: speed, preferredLanguages: languages),
