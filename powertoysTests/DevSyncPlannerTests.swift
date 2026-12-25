@@ -542,6 +542,16 @@ final class DevSyncPlannerTests: XCTestCase {
         XCTAssertTrue(output.newTombstones.isEmpty)
     }
 
+    func testAsymmetricExclusionLeavesDriveAndLocalCopiesAlone() {
+        let original = signature(1)
+        for exists in [true, false] {
+            let output = plan(mode: .devBidirectional, baselineEntries: [path: original], baselineExists: exists,
+                              internalEntries: [path: original], externalEntries: [:], externalExcluded: [path: .explicitUserExclude])
+            assertKinds(output, exists ? [.forgetBaseline] : [])
+            XCTAssertTrue(output.plan.manifestToExternal.isEmpty)
+        }
+    }
+
     func testCatalogRealInternalMissingExternalPlansMirror() {
         testScenario3InternalOnlyProjectIsMirrored()
     }

@@ -267,20 +267,24 @@ private nonisolated struct DevPlanningContext {
     }
 
     private mutating func processPolicyExclusions() {
-        guard let baseline = input.baseline, let internalSnapshot = input.internalSnapshot else { return }
-        let roots = internalSnapshot.excluded.merging(input.externalSnapshot?.excluded ?? [:]) { first, _ in first }
+        guard let internalSnapshot = input.internalSnapshot, let externalSnapshot = input.externalSnapshot else { return }
+        let roots = internalSnapshot.excluded.merging(externalSnapshot.excluded) { first, _ in first }
             .filter { path, reason in
                 reason != .managedLink
                     && reason != .cloudSyncInternalPath
                     && reason != .separateProject
                     && DevReconciliationPlanner.plannablePath(path)
             }
-            .map(\.key)
-            .sorted(by: DevReconciliationPlanner.bytewisePrecedes)
-        for path in roots where !consumedPaths.contains(path) {
-            let descendants = baseline.entries.keys.filter { $0 == path || $0.hasPrefix(path + "/") }
-            consumedPaths.formUnion(descendants)
-            guard !descendants.isEmpty else { continue }
+        guard !roots.isEmpty else { return }
+        let baseline = input.baseline?.entries ?? [:]
+        var dropped = Set<String>()
+        let paths = Set(baseline.keys).union(internalSnapshot.entries.keys).union(externalSnapshot.entries.keys)
+        for path in paths {
+            guard let root = sequence(first: path, next: DevRelativePath.parent).first(where: { roots[$0] != nil }) else { continue }
+            consumedPaths.insert(path)
+            if baseline[path] != nil { dropped.insert(root) }
+        }
+        for path in dropped.sorted(by: DevReconciliationPlanner.bytewisePrecedes) {
             appendAction(kind: .forgetBaseline, destinationSide: .external, path: path, source: nil, destination: nil, overwrites: false, bytes: 0, reason: "Stop tracking excluded path")
         }
     }

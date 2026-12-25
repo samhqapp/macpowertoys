@@ -461,9 +461,13 @@ actor DevSyncPairEngine {
     static func splitBaseline(_ baseline: DevBaseline, at path: String, for projectID: UUID) -> (parent: DevBaseline, child: DevBaseline)? {
         let prefix = path + "/"
         var parent = baseline
+        parent.excludedPaths = baseline.excludedPaths?.filter { !$0.hasPrefix(prefix) }
         parent.entries = baseline.entries.filter { $0.key != path && !$0.key.hasPrefix(prefix) }
-        guard parent.entries.count < baseline.entries.count else { return nil }
+        guard parent.entries.count < baseline.entries.count || parent.excludedPaths != baseline.excludedPaths else { return nil }
         var child = baseline
+        child.excludedPaths = baseline.excludedPaths.map { paths in
+            Set(paths.filter { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) })
+        }
         child.projectID = projectID
         child.entries = [:]
         for (key, entry) in baseline.entries where key.hasPrefix(prefix) {
@@ -728,7 +732,7 @@ actor DevSyncPairEngine {
         return policy.decide(relativePath: relativePath, kind: signature.kind, size: Int64(signature.size ?? 0), isInsideGitDirectory: relativePath == ".git" || relativePath.hasPrefix(".git/"))
     }
 
-    /// Mirrored files that `policy` would exclude, which the next sync moves from the external drive to the Safety Store.
+    /// Mirrored files that the new policy would stop tracking on both sides.
     func mirrorDropCount(policy: DevSyncConfiguration.Policy) async -> Int? {
         // At offline startup the paired roots are unset, but the Mac and saved baseline can still provide a preview.
         guard case .available(let internalRoot) = DevSyncRoots.resolve(pair.internalRoot) else { return nil }
