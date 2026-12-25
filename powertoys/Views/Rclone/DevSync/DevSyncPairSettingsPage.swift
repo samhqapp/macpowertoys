@@ -235,7 +235,6 @@ private struct DevSyncSafetySection: View {
             StepperField(label: "Keep deleted files", value: $configuration.safety.retainDeletesDays, range: 0...365, format: .number, suffix: "days")
             StepperField(label: "Keep resolved conflicts", value: $configuration.safety.retainResolvedConflictsDays, range: 0...365, format: .number, suffix: "days")
             StepperField(label: "Free space reserve", value: reserveGigabytes, range: 0...512, format: .number, suffix: "GB")
-            RSyncSwitchRow("Protect destination changes", isOn: $configuration.safety.protectDestinationDrift)
             RSyncSwitchRow("Repair missing links automatically", isOn: $configuration.safety.autoRepairMissingLinks)
         }
     }

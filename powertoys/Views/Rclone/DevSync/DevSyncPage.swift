@@ -269,6 +269,26 @@ private struct DevSyncProjectsList: View {
                     }
                 }
 
+                let recoveryRecords = manager.status(for: pair.id).recoveryRecords
+                if !recoveryRecords.isEmpty {
+                    SamLinearAppletSection("Earlier versions to review") {
+                        ForEach(recoveryRecords) { record in
+                            SamLinearAppletRow(
+                                record.originalRelativePath,
+                                detail: "\(record.side == .internal ? "Mac" : "Drive") version kept \(DevSyncFormat.relative(record.createdAt)). A sync was interrupted before it finished."
+                            ) {
+                                Button("Restore from History") { resolve(record, restore: true) }
+                                    .buttonStyle(SamLinearButtonStyle(.soft))
+                                    .help("Moves the current file to the Safety Store and puts this version back")
+                                Button("Keep Current") { resolve(record, restore: false) }
+                                    .buttonStyle(SamLinearButtonStyle(.soft))
+                                    .help("Leaves the current file in place. This version stays in the Safety Store until its retention ends")
+                            }
+                            .help(record.originalRelativePath)
+                        }
+                    }
+                }
+
                 if !projection.conflicts.isEmpty {
                     VStack(alignment: .leading, spacing: SamLinearSpace.group) {
                         Text("Conflicts")
@@ -292,6 +312,10 @@ private struct DevSyncProjectsList: View {
             projectionTask?.cancel()
             projectionTask = nil
         }
+    }
+
+    private func resolve(_ record: DevSafetyRecord, restore: Bool) {
+        Task { await manager.resolveRecovery(pairID: pair.id, recordID: record.id, restore: restore) }
     }
 
     private func rebuildProjection() {

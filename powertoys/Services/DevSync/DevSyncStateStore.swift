@@ -82,12 +82,21 @@ actor DevSyncStateStore {
         try save(pairs, at: rootURL.appendingPathComponent("pairs.json"))
     }
 
-    func removePair(_ pairID: UUID) throws {
+    func removePair(_ pairID: UUID, keepsSafetyFiles: Bool = false) throws {
         _ = try backup(pairID: pairID)
         try deleteBaselines(pairID: pairID)
         let directory = pairDirectory(pairID)
         guard isDirectory(directory) else { return }
-        try fileManager.removeItem(at: directory)
+        // The Mac side of the Safety Store lives here too, next to the settings of the pair.
+        let safety = internalSafetyHistoryDirectory(pairID).deletingLastPathComponent()
+        guard keepsSafetyFiles, isDirectory(safety) else {
+            try fileManager.removeItem(at: directory)
+            return
+        }
+        for item in try fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        where item.lastPathComponent != safety.lastPathComponent {
+            try fileManager.removeItem(at: item)
+        }
     }
 
     func loadProjects(pairID: UUID) -> [DevProject] {
@@ -207,11 +216,25 @@ actor DevSyncStateStore {
     }
 
     func loadSafetyRecords(pairID: UUID) -> [DevSafetyRecord] {
-        load([DevSafetyRecord].self, at: pairFile(pairID, "safety-records.json"), document: "safety-records.json", pairID: pairID) ?? []
+        load(
+            [DevSafetyRecord].self,
+            at: pairFile(pairID, "safety-records.json"),
+            document: "safety-records.json",
+            pairID: pairID,
+            copy: pairFile(pairID, "safety-records.copy.json")
+        ) ?? []
     }
 
     func saveSafetyRecords(_ records: [DevSafetyRecord], pairID: UUID) throws {
-        try save(records, at: pairFile(pairID, "safety-records.json"))
+        try Task.checkCancellation()
+        try writeSafetyRecords(records, pairID: pairID)
+    }
+
+    private func writeSafetyRecords(_ records: [DevSafetyRecord], pairID: UUID) throws {
+        let data = try encode(records)
+        try write(data, to: pairFile(pairID, "safety-records.json"))
+        // Without this list nobody can find the kept files again, so a second copy covers a damaged one.
+        try? write(data, to: pairFile(pairID, "safety-records.copy.json"))
     }
 
     func appendSafetyRecord(_ record: DevSafetyRecord, pairID: UUID) throws {
@@ -232,7 +255,7 @@ actor DevSyncStateStore {
                 records[index].expiresAt = expiration
             }
         }
-        try write(encode(records), to: pairFile(pairID, "safety-records.json"))
+        try writeSafetyRecords(records, pairID: pairID)
     }
 
     func saveOperation(_ operation: DevOperation) throws {
@@ -484,6 +507,7 @@ actor DevSyncStateStore {
         at url: URL,
         document: String,
         pairID: UUID? = nil,
+        copy: URL? = nil,
         preserveDatePrecision: Bool = true
     ) -> T? {
         guard !hasSymbolicLinkBelowRoot(url), fileManager.fileExists(atPath: url.path) else { return nil }
@@ -495,7 +519,12 @@ actor DevSyncStateStore {
             return try decoder(preserveDatePrecision: preserveDatePrecision).decode(type, from: data)
         } catch {
             let movedAside = moveAside(url)
-            guard let backupData = latestBackupData(document: document, pairID: pairID),
+            var backupData = latestBackupData(document: document, pairID: pairID)
+            if let copy, !hasSymbolicLinkBelowRoot(copy), let data = try? readDocument(copy),
+               (try? decoder(preserveDatePrecision: preserveDatePrecision).decode(type, from: data)) != nil {
+                backupData = data
+            }
+            guard let backupData,
                   let recovered = try? decoder(preserveDatePrecision: preserveDatePrecision).decode(type, from: backupData) else {
                 recordIssue(
                     document: document,
