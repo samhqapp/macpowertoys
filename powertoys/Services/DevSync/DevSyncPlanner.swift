@@ -451,7 +451,8 @@ private nonisolated struct DevPlanningContext {
 
         let effectiveBaseline = tombstoneFor(path: path) == nil ? storedBaseline : nil
         let internalState = state(baseline: effectiveBaseline, current: internalSignature, snapshot: input.internalSnapshot, path: path)
-        let externalState = state(baseline: effectiveBaseline, current: externalSignature, snapshot: input.externalSnapshot, path: path)
+        let externalBaseline = effectiveBaseline == nil ? nil : input.baseline?.entries[path]?.acceptedExternalSignature ?? effectiveBaseline
+        let externalState = state(baseline: externalBaseline, current: externalSignature, snapshot: input.externalSnapshot, path: path)
         if [.unreadable, .unstable].contains(internalState) || [.unreadable, .unstable].contains(externalState) {
             deferred = true
             if internalState == .unreadable || externalState == .unreadable { deletionsAllowed = false }

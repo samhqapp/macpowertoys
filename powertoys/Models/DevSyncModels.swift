@@ -712,9 +712,11 @@ nonisolated struct DevFileSignature: Codable, Equatable, Hashable, Sendable {
 nonisolated struct DevBaselineEntry: Codable, Equatable, Sendable {
     var signature: DevFileSignature
     var lastVerifiedAt: Date
+    var acceptedExternalSignature: DevFileSignature?
 }
 
 nonisolated struct DevBaseline: Codable, Equatable, Sendable {
+    var excludedPaths: Set<String>?
     var projectID: UUID
     var policySchemaVersion: Int
     var timestampToleranceNanoseconds: Int64
@@ -1054,6 +1056,7 @@ nonisolated struct DevPlanSummary: Codable, Equatable, Sendable {
 }
 
 nonisolated struct DevSyncPlan: Codable, Identifiable, Equatable, Sendable {
+    var conflictResolution: DevConflictResolution?
     var coveredDeletes: [DevSyncAction]?
 
     mutating func collapseFolderDeletes() {
