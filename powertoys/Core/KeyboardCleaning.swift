@@ -104,6 +104,7 @@ final class KeyboardCleaning {
     }
 
     private func startTap() -> Bool {
+        if DemoMode.blocks("input.keyboard-cleaning") { return false }
         let systemDefined = CGEventMask(1) << 14
         let mask = [CGEventType.keyDown, .keyUp, .flagsChanged].reduce(systemDefined) { $0 | CGEventMask(1) << $1.rawValue }
         guard let tap = CGEvent.tapCreate(

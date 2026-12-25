@@ -49,6 +49,7 @@ nonisolated final class InputButtonTap: @unchecked Sendable {
             touch.withLock { $0 = (0, InputTapDetector()) }
         }
         if source != nil { return true }
+        if DemoMode.blocks("input.button-tap") { return false }
 
         let types: [CGEventType] = [.leftMouseDown, .leftMouseUp, .leftMouseDragged,
                                     .rightMouseDown, .rightMouseUp, .rightMouseDragged,

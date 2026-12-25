@@ -127,12 +127,25 @@ struct AwakeSettingsView: View {
             expiration = service.configuration.expiresAt ?? Date().addingTimeInterval(3600)
         }
         .task {
-            for await apps in NSWorkspace.shared.publisher(for: \.runningApplications).values {
-                runningApps = apps
+            func refreshRunningApps() {
+                runningApps = NSWorkspace.shared.runningApplications
                     .filter { $0.activationPolicy == .regular && $0.processIdentifier != getpid() }
                     .map { ($0.processIdentifier, $0.localizedName ?? "PID \($0.processIdentifier)") }
                     .sorted { $0.1.localizedCaseInsensitiveCompare($1.1) == .orderedAscending }
             }
+            refreshRunningApps()
+            let center = NSWorkspace.shared.notificationCenter
+            let launched = center.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { _ in
+                Task { @MainActor in refreshRunningApps() }
+            }
+            let terminated = center.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { _ in
+                Task { @MainActor in refreshRunningApps() }
+            }
+            defer {
+                center.removeObserver(launched)
+                center.removeObserver(terminated)
+            }
+            try? await Task.sleep(for: .seconds(86_400 * 365))
         }
         .onChange(of: service.configuration.mode) { _, _ in pendingMode = nil }
         .confirmationDialog("Remove this quick time?", isPresented: Binding(

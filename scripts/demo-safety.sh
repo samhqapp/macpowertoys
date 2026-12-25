@@ -49,7 +49,9 @@ done
 # demo, or why its path is inside the demo sandbox (AppDataLocation is MacPowerToys-Demo there).
 typeset -A guards=(
   Core/GlobalShortcutManager.swift      'DemoMode.blocks("'
+  Core/InputButtonTap.swift             'DemoMode.blocks("'
   Core/InputDevicesManager.swift        'DemoMode.blocks("'
+  Core/KeyboardCleaning.swift           'DemoMode.blocks("'
   Core/DeepLinkHandler.swift            'DemoMode.blocks("deep-link")'
   Core/MarketplaceInstaller.swift       'sandbox: reached only from MarketplaceManager.installTool, which DemoMode blocks'
   Core/MarketplaceManager.swift         'DemoMode.blocks("marketplace.install")'
