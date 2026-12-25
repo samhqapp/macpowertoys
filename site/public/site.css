@@ -87,7 +87,7 @@ header.nav,.hero,.foot{zoom:var(--z,1)}
 .demo{position:relative;overflow:hidden;border-radius:18px;background:#141416;box-shadow:var(--shadow)}
 /* One real window at 1:1 on a Retina screen, centered on the ring wallpaper. */
 .hero-demo{display:grid;place-items:center;height:clamp(520px,calc(100svh - 280px),600px);padding:0 20px;background:linear-gradient(rgba(0,0,0,.3),rgba(0,0,0,.3)),url(assets/wall/ring.webp) center/cover}
-.hero-demo img{display:block;max-width:100%;height:auto;filter:drop-shadow(0 0 .5px rgba(0,0,0,.85)) drop-shadow(0 10px 18px rgba(0,0,0,.32)) drop-shadow(0 24px 48px rgba(0,0,0,.42))}
+.hero-demo img,.doc figure img{display:block;max-width:100%;height:auto;filter:drop-shadow(0 0 .5px rgba(0,0,0,.85)) drop-shadow(0 10px 18px rgba(0,0,0,.32)) drop-shadow(0 24px 48px rgba(0,0,0,.42))}
 
 
 /* Tools */
@@ -107,6 +107,16 @@ header.nav,.hero,.foot{zoom:var(--z,1)}
 .doc a:not(.dl){color:var(--ink);text-decoration:underline;text-decoration-color:rgba(255,255,255,.3);text-underline-offset:3px;transition:text-decoration-color .15s;overflow-wrap:anywhere}
 .doc a:not(.dl):hover{text-decoration-color:var(--ink)}
 .doc .get{margin-top:var(--s4)}
+/* Tool pages: breadcrumb, questions, window capture, comparison table */
+.doc nav+h1{margin-top:var(--s2)}
+.doc h3{margin-top:var(--s3);font-size:17px;line-height:1.4;letter-spacing:-.01em}
+.doc h2+h3{margin-top:var(--s2)}
+.doc figure{margin-top:var(--s4)}
+.doc table{width:100%;margin-top:var(--s2);border-collapse:collapse;font-size:15px;line-height:1.45;color:#c7c7cc}
+.doc th,.doc td{padding:12px 16px 12px 0;text-align:left;vertical-align:top;border-bottom:1px solid rgba(255,255,255,.1)}
+.doc th{color:var(--ink);font-weight:600}
+.doc table a:not(.dl){overflow-wrap:normal}
+.doc table+p{margin-top:var(--s2)}
 
 /* Footer: static large wordmark */
 .foot{max-width:1336px;margin:0 auto;padding:0 var(--g);overflow:hidden}
@@ -143,4 +153,9 @@ header.nav,.hero,.foot{zoom:var(--z,1)}
   .foot-fine .soft{margin-left:0;width:100%}
 }
 @media (max-width:760px){.cmd code{font-size:11px}.cmd code::before{content:none}}
-@media (max-width:430px){.brew code{font-size:11px}}
+@media (max-width:430px){
+  .brew code{font-size:11px}
+  .cols{grid-template-columns:repeat(3,auto)}
+  .doc table{font-size:13px}
+  .doc th,.doc td{padding-right:10px}
+}
