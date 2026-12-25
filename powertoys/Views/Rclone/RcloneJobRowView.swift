@@ -7,6 +7,7 @@ struct TransferJobRow: View {
 
     @Environment(\.rsyncIsNarrow) private var isNarrow
     @State private var showInfo = false
+    @State private var isConfirmingContinuous = false
 
     private var hasFiles: Bool { !job.stats.transferring.isEmpty }
     private var stateColor: Color {
@@ -46,6 +47,12 @@ struct TransferJobRow: View {
         .linearGroupRowHover()
         .contextMenu { contextMenu }
         .sheet(isPresented: $showInfo) { TransferInfoSheet(job: job) }
+        .confirmationDialog("Turn on continuous \(job.operation.displayName)?", isPresented: $isConfirmingContinuous) {
+            Button("Turn On", role: .destructive) { manager.setContinuousSync(true, for: job) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(RcloneJobManager.continuousSyncWarning(for: job) ?? "")
+        }
         .accessibilityIdentifier("rclone.transfer.\(job.id)")
     }
 
@@ -192,9 +199,9 @@ struct TransferJobRow: View {
                     .padding(.top, SamLinearSpace.row)
             } else {
                 ForEach(job.stats.transferring) { file in
-                    TransferFileProgressRow(file: file) { global in
+                    TransferFileProgressRow(file: file, ignore: job.kind == .file ? nil : { global in
                         manager.ignoreFile(job, path: file.name, addToGlobalList: global)
-                    }
+                    })
                 }
             }
         }
@@ -224,7 +231,11 @@ struct TransferJobRow: View {
         if job.canCancel { Button("Cancel") { manager.cancel(job) } }
         if RcloneJobManager.supportsContinuousSync(job), job.state == .completed || job.continuousSync {
             Button(job.continuousSync ? "Turn Off Continuous Sync" : "Turn On Continuous Sync") {
-                manager.setContinuousSync(!job.continuousSync, for: job)
+                if !job.continuousSync, RcloneJobManager.continuousSyncWarning(for: job) != nil {
+                    isConfirmingContinuous = true
+                } else {
+                    manager.setContinuousSync(!job.continuousSync, for: job)
+                }
             }
         }
         if job.state.isTerminal { Button("Remove", role: .destructive) { manager.remove(job) } }
@@ -233,7 +244,8 @@ struct TransferJobRow: View {
 
 private struct TransferFileProgressRow: View {
     let file: FileProgress
-    let ignore: (Bool) -> Void
+    /// Nil for a single file transfer, which takes no ignore rules.
+    let ignore: ((Bool) -> Void)?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -252,10 +264,12 @@ private struct TransferFileProgressRow: View {
                 Text("\(file.percentage)%").linearText(SamLinearMetrics.control).monospacedDigit()
                 Text(RcloneFormat.speed(file.speed))
                     .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary).monospacedDigit()
-                SamMenuButton("Ignore this file", systemImage: "nosign", variant: .borderedIcon, items: [
-                    .item(.init("Ignore This Time") { ignore(false) }),
-                    .item(.init("Ignore and Add to Ignore List") { ignore(true) })
-                ])
+                if let ignore {
+                    SamMenuButton("Ignore this file", systemImage: "nosign", variant: .borderedIcon, items: [
+                        .item(.init("Ignore This Time") { ignore(false) }),
+                        .item(.init("Ignore and Add to Ignore List") { ignore(true) })
+                    ])
+                }
             }
             .frame(minHeight: SamTable.rowHeight(.regular))
             SamLinearColor.lineSoft.frame(height: 1)

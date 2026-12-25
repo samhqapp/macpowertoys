@@ -76,7 +76,7 @@ struct RcloneTool: Tool {
 
     let manual: [ToolManualSection] = [
         ToolManualSection(title: "Connect storage", steps: [
-            Step("plus.circle", "Click + next to Remotes in the sidebar."),
+            Step("plus.circle", "Open Remotes and click Add Remote. In the RSync UI window, click + next to Remotes."),
             Step("server.rack", "Pick a storage type, fill in its settings, and click Connect."),
             Step("person.badge.key", "For Google Drive, Dropbox, and similar, sign in when the browser opens."),
         ]),
@@ -163,7 +163,7 @@ struct AwakeTool: Tool {
     let id = "awake"
     let name = "Awake"
     let summary = "Keep your Mac awake for a set time"
-    let description = "Keep your Mac awake for good, for a while, or until a set time."
+    let description = "Keep your Mac awake until you turn it off, or for a set time."
     let icon = ToolGlyph.awake.symbol
     let logoAsset = "AwakeLogo"
     let category = ToolCategory.system
@@ -174,9 +174,12 @@ struct AwakeTool: Tool {
             Step("power", "Turn on Keep awake."),
             Step("timer", "Pick how long: a set time, until a set hour, or until you turn it off."),
             Step("display", "Turn on Keep display on to keep the screen lit too."),
+            Step("app", "Under Options, pick an app or enter a process ID to stop when it ends."),
+            Step("moon", "Use Sleep timer to put the Mac to sleep after a set time."),
         ], keys: [
             Key(["⌃", "⌥", "⌘", "A"], "Turn Awake on or off"),
         ], notes: [
+            "Indefinitely turns on again each time MacPowerToys opens, until you turn it off.",
             "The Mac still sleeps when you close the lid, the battery is low, or it gets too hot.",
             "Awake never changes your Energy settings.",
         ])
@@ -205,6 +208,8 @@ struct ColorPickerTool: Tool {
             Step("clock.arrow.circlepath", "Open History to copy it again as RGB, HSL, CSS, SwiftUI, or NSColor."),
         ], keys: [
             Key(["⇧", "⌘", "3"], "Pick a color from anywhere"), Key(["esc"], "Stop picking"),
+        ], notes: [
+            "Colors are saved as sRGB, the web standard. A wide color outside sRGB is saved as the nearest sRGB color, so it can differ from Digital Color Meter.",
         ])
     ]
 
@@ -233,6 +238,7 @@ struct TextExtractorTool: Tool {
             Key(["⇧", "⌘", "2"], "Copy text from anywhere"), Key(["esc"], "Stop"),
         ], notes: [
             "The text is read on this Mac. The screen image is deleted right after.",
+            "A box stays on one display. Copy text on each display separately.",
         ])
     ]
 
@@ -260,6 +266,7 @@ struct InputDevicesTool: Tool {
         ], notes: [
             InputEventOverride.automaticHelp,
             "Input Control never records or saves keys, clicks, or where the pointer goes.",
+            "Scrolling sent by other apps, such as mouse tools or remote control, stays as it is.",
         ]),
         ToolManualSection(title: "Buttons and clicks", steps: [
             Step("cursorarrow.click", "Pick what each side button does. Add an app to change it there."),
@@ -316,8 +323,8 @@ struct PortmanTool: Tool {
 struct StageManagerTool: Tool {
     let id = "stage-manager"
     let name = "Window Control"
-    let summary = "Per-monitor window strips, sets, and shortcuts"
-    let description = "Use window strips, sets, and shortcuts on selected monitors."
+    let summary = "Switch and arrange windows on each monitor"
+    let description = "Switch windows from a strip and arrange them with shortcuts."
     let icon = ToolGlyph.stageManager.symbol
     let logoAsset = "StageManagerLogo"
     let category = ToolCategory.system
@@ -328,13 +335,13 @@ struct StageManagerTool: Tool {
         ToolManualSection(title: "Set up monitors", steps: [
             Step("display", "Pick any monitor on the display map and turn Window Control on for that display only."),
             Step("lock.shield", "Allow Accessibility so Window Control can group and switch windows on that monitor."),
-            Step("camera.viewfinder", "Allow Screen Recording for crisp live window thumbnails on the strip."),
-            Step("sidebar.left", "Choose Left or Right edge, auto-hide mode, card size, and 3D tilt angle."),
+            Step("camera.viewfinder", "Allow Screen Recording to see window previews in the strip."),
+            Step("sidebar.left", "Pick the left or right edge for the strip, and when it hides."),
         ], keys: [
-            Key(["⇧", "Click"], "Add a strip set into the active stage"),
+            Key(["⇧", "Click"], "Open windows from the strip beside the ones already open"),
         ], notes: [
-            "Unmanaged monitors keep normal macOS window behavior and are never disturbed.",
-            "Window Control pauses automatically whenever a full-screen Space or game is active.",
+            "Monitors with Window Control off work as usual.",
+            "Window Control pauses while a full-screen app or a game is open.",
         ])
     ]
 

@@ -126,10 +126,12 @@ struct MainPanelAwakeControl: View {
 
     var body: some View {
         let service = AwakeService.shared
-        MainPanelAwakeRow(isOn: Binding(get: { service.configuration.mode != .passive },
-                                        set: { service.setMode($0 ? .indefinite : .passive) }),
-                          status: service.panelStatus)
-            .samLinearRowMark(pending: $mark.pending)
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            MainPanelAwakeRow(isOn: Binding(get: { service.configuration.mode != .passive },
+                                            set: { service.setMode($0 ? .indefinite : .passive) }),
+                              status: service.panelStatus)
+        }
+        .samLinearRowMark(pending: $mark.pending)
     }
 }
 
@@ -158,18 +160,20 @@ struct AwakeTrayRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: TrayPopoverLayout.style.blockGap) {
             SamLinearList(style: .panel) {
-                SamLinearControlRow("Awake", systemImage: ToolGlyph.awake.symbol, status: service.panelStatus) {
-                    SamLinearSegmented(
-                        choices: [
-                            (AwakeQuickMode?.some(.off), "Off"),
-                            (AwakeQuickMode?.some(.thirtyMinutes), "30 min"),
-                            (AwakeQuickMode?.some(.oneHour), "1 h"),
-                            (AwakeQuickMode?.some(.indefinite), "∞"),
-                        ],
-                        selection: quickMode,
-                        accessibilityLabel: "Awake duration",
-                        sizing: .snug
-                    )
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    SamLinearControlRow("Awake", systemImage: ToolGlyph.awake.symbol, status: service.panelStatus) {
+                        SamLinearSegmented(
+                            choices: [
+                                (AwakeQuickMode?.some(.off), "Off"),
+                                (AwakeQuickMode?.some(.thirtyMinutes), "30 min"),
+                                (AwakeQuickMode?.some(.oneHour), "1 h"),
+                                (AwakeQuickMode?.some(.indefinite), "∞"),
+                            ],
+                            selection: quickMode,
+                            accessibilityLabel: "Awake duration",
+                            sizing: .snug
+                        )
+                    }
                 }
                 MainPanelSleepTimerRow()
                 SamLinearControlRow("Keep display on", systemImage: "display", titleWidth: nil) {

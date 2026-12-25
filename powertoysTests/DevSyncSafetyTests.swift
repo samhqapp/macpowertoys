@@ -217,19 +217,74 @@ final class DevSyncSafetyTests: XCTestCase {
         XCTAssertTrue(fileManager.fileExists(atPath: outsideFile.path))
     }
 
-    func testRetainBeforeDeleteRejectsSymbolicLink() async throws {
+    func testRetainMovesASymbolicLinkItselfAndRetentionRemovesOnlyTheLink() async throws {
         let pair = makePair()
-        let safety = DevSafetyStore(pair: pair, stateStore: makeStateStore())
+        let stateStore = makeStateStore()
+        let safety = DevSafetyStore(pair: pair, stateStore: stateStore)
         let target = externalRoot.appendingPathComponent("project/target.txt")
         let link = externalRoot.appendingPathComponent("project/link.txt")
         try write(Data("target".utf8), to: target)
         try fileManager.createSymbolicLink(at: link, withDestinationURL: target)
 
+        let record = try await safety.retainBeforeDelete(
+            side: .external,
+            fileURL: link,
+            relativePath: "project/link.txt",
+            projectID: nil,
+            operationID: UUID(),
+            now: Date(timeIntervalSince1970: 100),
+            retainDays: 1
+        )
+
+        XCTAssertNil(try? fileManager.destinationOfSymbolicLink(atPath: link.path))
+        XCTAssertEqual(try fileManager.destinationOfSymbolicLink(atPath: record.safetyPath), target.path)
+
+        let result = try await safety.runRetention(
+            now: Date(timeIntervalSince1970: 1_000_000),
+            safety: DevSyncConfiguration.Safety(),
+            unresolvedConflictIDs: [],
+            openOperationIDs: []
+        )
+        XCTAssertEqual(result.removedRecords, 1)
+        XCTAssertNil(try? fileManager.destinationOfSymbolicLink(atPath: record.safetyPath))
+        XCTAssertEqual(try Data(contentsOf: target), Data("target".utf8))
+    }
+
+    func testUnrecordedHistoryFoldersLeaveAfterTheLongestRetention() async throws {
+        let safety = DevSafetyStore(pair: makePair(), stateStore: makeStateStore())
+        let orphan = try await safety.backupDirectory(side: .external, operationID: UUID())
+        let openID = UUID()
+        let open = try await safety.backupDirectory(side: .external, operationID: openID)
+        try write(Data("replaced".utf8), to: orphan.appendingPathComponent("file.txt"))
+        var retention = DevSyncConfiguration.Safety()
+        retention.retainOverwritesDays = 7
+        retention.retainDeletesDays = 30
+
+        for days in [29, 31] {
+            _ = try await safety.runRetention(
+                now: Date().addingTimeInterval(TimeInterval(days) * 86_400),
+                safety: retention,
+                unresolvedConflictIDs: [],
+                openOperationIDs: [openID]
+            )
+            XCTAssertEqual(fileManager.fileExists(atPath: orphan.path), days < 30, "after \(days) days")
+        }
+        XCTAssertTrue(fileManager.fileExists(atPath: open.path))
+    }
+
+    func testRetainBeforeDeleteRejectsASymbolicLinkParent() async throws {
+        let pair = makePair()
+        let safety = DevSafetyStore(pair: pair, stateStore: makeStateStore())
+        let target = externalRoot.appendingPathComponent("elsewhere/file.txt")
+        let link = externalRoot.appendingPathComponent("project")
+        try write(Data("target".utf8), to: target)
+        try fileManager.createSymbolicLink(at: link, withDestinationURL: target.deletingLastPathComponent())
+
         do {
             _ = try await safety.retainBeforeDelete(
                 side: .external,
-                fileURL: link,
-                relativePath: "project/link.txt",
+                fileURL: link.appendingPathComponent("file.txt"),
+                relativePath: "project/file.txt",
                 projectID: nil,
                 operationID: UUID(),
                 retainDays: 30
@@ -238,7 +293,6 @@ final class DevSyncSafetyTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? DevSafetyError, .symbolicLink)
         }
-        XCTAssertTrue(fileManager.fileExists(atPath: link.path))
         XCTAssertEqual(try Data(contentsOf: target), Data("target".utf8))
     }
 

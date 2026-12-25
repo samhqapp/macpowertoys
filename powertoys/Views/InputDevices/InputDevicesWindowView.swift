@@ -116,8 +116,8 @@ struct InputDevicesWindowView: View {
                     SamStatus("Saved locally")
                 }
                 SamLinearAppletRow(
-                    "System control",
-                    detail: "Accessibility permission is required only for system-wide scrolling."
+                    "Accessibility permission",
+                    detail: "Needed only for custom scrolling."
                 ) {
                     SamStatus(manager.permissionGranted ? "Allowed" : "No access",
                                   state: manager.permissionGranted ? .online : .warning)

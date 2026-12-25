@@ -15,8 +15,8 @@ final class MainMenuBarController: NSObject {
 
     func configure(isInserted: Bool, content: @escaping () -> AnyView) {
         self.content = content
-        if !Companion.isActive { MenuPanelMetricSampling.setBackground(isInserted) }
         guard isInserted else {
+            MenuPanelMetricSampling.setBackground(false)
             panel.close()
             panel.contentViewController = nil
             hosting = nil
@@ -28,7 +28,7 @@ final class MainMenuBarController: NSObject {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.autosaveName = "MacPowerToys"
         // Only Fans uses this panel as an app of its own. With the same icon, the menu bar seemed to show MacPowerToys twice.
-        item.button?.image = Companion.isActive ? StatusItemIcon.symbol("fan") : StatusItemIcon.main
+        item.button?.image = Companion.isActive ? StatusItemIcon.glyph("MenuBarGlyphFan") :StatusItemIcon.main
         item.button?.identifier = .init("MenuBarIcon")
         item.button?.setAccessibilityIdentifier("MenuBarIcon")
         item.button?.setAccessibilityLabel(AppIdentity.displayName)

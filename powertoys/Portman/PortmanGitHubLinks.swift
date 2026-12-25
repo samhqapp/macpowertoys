@@ -66,7 +66,7 @@ actor PortmanGitHubLookup {
     }
 
     private func fetch(root: String, branch: String) async -> PortmanGitHubLinks {
-        guard let remote = try? PortmanScanner.run("/usr/bin/git", ["-C", root, "remote", "get-url", "origin"]),
+        guard let remote = try? PortmanScanner.git(["-C", root, "remote", "get-url", "origin"]),
               let repository = Self.repository(from: remote) else {
             return PortmanGitHubLinks(pullRequestNumber: nil, pullRequestURL: nil,
                                       previewURL: nil, note: "No GitHub origin for this project.")
@@ -83,7 +83,7 @@ actor PortmanGitHubLookup {
             let verifiedPullURL = pullURL?.scheme == "https" && pullURL?.host == "github.com" ? pullURL : nil
 
             var previewURL: URL?
-            if let sha = try? PortmanScanner.run("/usr/bin/git", ["-C", root, "rev-parse", "HEAD"])
+            if let sha = try? PortmanScanner.git(["-C", root, "rev-parse", "HEAD"])
                 .trimmingCharacters(in: .whitespacesAndNewlines), sha.count == 40 {
                 let deployments = try await request(base + "/deployments", query: [
                     URLQueryItem(name: "sha", value: sha),
