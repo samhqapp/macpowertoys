@@ -25,10 +25,13 @@ struct MarketplaceSettingsView: View {
             if let toolError { SamBanner(toolError, tone: .error).textSelection(.enabled) }
         }
         .task {
-            refreshing = true
             refreshPresentation()
+            SettingsSyncManager.shared.retryUnaddedSources()
+            let stale = sources.filter { manager.needsRefresh($0) }
+            guard !stale.isEmpty else { return }
+            refreshing = true
             defer { refreshing = false; refreshPresentation() }
-            for source in sources {
+            for source in stale {
                 guard !Task.isCancelled else { return }
                 await manager.refresh(source.url)
             }
@@ -295,10 +298,11 @@ private struct MarketplaceToolIcon: View {
             } else { placeholder }
         }
         .toolIconTile(size: SamCatalogMetrics.iconSize)
-        .task(id: entry.id) {
-            iconURL = await MarketplaceManager.shared.cachedIconURL(for: entry.id)
-            if iconURL == nil, let manifest = entry.manifest, !Task.isCancelled {
-                iconURL = await MarketplaceManager.shared.fetchIconIfNeeded(for: manifest)
+        .task(id: [entry.id, entry.sourceURL?.absoluteString, entry.manifest?.iconURL.absoluteString]) {
+            guard let source = entry.sourceURL ?? entry.receipt?.sourceURL else { return }
+            iconURL = await MarketplaceManager.shared.cachedIconURL(for: entry.id, source: source)
+            if let manifest = entry.manifest, !Task.isCancelled {
+                iconURL = await MarketplaceManager.shared.fetchIconIfNeeded(for: manifest, source: source)
             }
         }
         .accessibilityHidden(true)
