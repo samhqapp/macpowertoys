@@ -2,10 +2,21 @@
 
 Notable changes are documented here. The project follows semantic versioning after its first stable release.
 
-## [Unreleased]
+## [3.0.0] - 2026-12-24
 
 ### Added
 
+- Pro has new tools: Camera Control, Mic Control, Sound Control, Share
+  Control and Media Control.
+- Camera Control adds MacPowerToys Camera, which you can pick in a call app.
+  Zoom, framing, mirror, brightness, warmth and contrast then change what
+  other people see. macOS asks once to allow it.
+- Before a call, Camera Control says when your face is off center or the
+  light is too dark. Record a 10 second test of picture and microphone, or
+  read from a teleprompter next to the camera.
+- The Pro page lists every tool with its price.
+- Notes has find and replace.
+- Group windows in Window Control by dragging them to and from its cards.
 - Input Control: middle click with a three-finger click or tap, a Force Click,
   or a held key; side button actions, per app and per mouse, including your own shortcut; a
   filter for the double clicks of a worn mouse; and a keyboard cleaning lock.
@@ -16,6 +27,12 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 ### Changed
 
+- MacPowerToys now holds only everyday tools. The others are separate apps.
+  Install them in Settings, Marketplace. Their settings move with them.
+- A tool that is off shows its settings in gray, in the same place as when
+  it is on.
+- The main window can no longer get too short to read a page.
+- Camera Control hides sliders that your camera does not support.
 - Settings you rarely change now sit under Advanced at the bottom, in
   General, Awake, Ruler, Window Control, Input Control and Dev Sync.
 - Settings, empty pages and Dev Sync use plainer words. For example,
@@ -33,11 +50,15 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 ### Fixed
 
+- Window Control brings its hidden windows back when you turn it off or quit
+  MacPowerToys, and tries again when a window did not move the first time.
+- RSync UI shows transfer errors and restarts a paused queue.
+- Awake turns off at the time you set, also after a link starts it.
+- The ruler lets clicks through again.
 - Less runs in the background: the menu panel graphs sample only for 5 minutes
   after you close the panel, Awake and RSync UI are not started for menu bar
   items you do not use, saved transfers are not read while RSync UI is off, and
   the fan sensors are not read with the heat alert and menu bar temperature off.
-
 - With two displays, a menu bar panel stays open when you click its icon on
   the other display. Before, it opened and closed at once.
 - A Marketplace source that cannot load no longer disappears from your other
