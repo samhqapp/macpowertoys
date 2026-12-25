@@ -157,7 +157,7 @@ private struct MainGeneralSettings: View {
     private var privacyCard: some View {
         MainSection(title: "Privacy") {
             SamSettingRow("Share anonymous usage",
-                              help: "Once a day, sends the app version, macOS version, and chip to crumb.samhq.app. No name, email, files, or IP address.",
+                              help: "Once a day, sends the app version, macOS version, chip type, and a random ID that changes every 90 days to crumb.samhq.app. No name, email, or files, and your IP address is not stored. Crash reports are sent only when you click Send.",
                               separator: false) {
                 Toggle("Share anonymous usage", isOn: $shareDailyCounts)
                     .labelsHidden().toggleStyle(SamSwitchStyle())

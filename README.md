@@ -123,7 +123,7 @@ Change or turn off the global shortcuts in each tool's settings.
 
 <br>
 
-MacPowerToys has no accounts, no ads, and no tracking. Text recognition runs on your Mac. Anonymous daily counts (app version, macOS version, and chip) are sent once a day. They are on by default; turn off "Share anonymous usage" in Settings to stop them. rclone keeps your cloud logins in its own settings file. Text Extractor saves its last 50 texts on your Mac; turn off "Keep history" in its settings to stop that.
+MacPowerToys has no accounts, no ads, and no tracking. Text recognition runs on your Mac. Anonymous daily counts (app version, macOS version, chip type, and a random ID that changes every 90 days) are sent once a day. They are on by default, also in a build from source; turn off "Share anonymous usage" in Settings > General to stop them. Crash reports are sent only when you click Send. [PRIVACY.md](PRIVACY.md) lists what is sent. rclone keeps your cloud logins in its own settings file. Text Extractor saves its last 50 texts on your Mac; turn off "Keep history" in its settings to stop that.
 
 [Privacy Policy](https://macpowertoys.samhq.app/privacy) · [Terms and license](https://macpowertoys.samhq.app/terms) · [Security Policy](SECURITY.md)
 
@@ -154,7 +154,7 @@ make build ADHOC=1
 ```
 
 [Development guide](docs/DEVELOPMENT.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Build your own tool](docs/MARKETPLACE_TOOLS.md)
-Every window uses [Sam UI](https://github.com/samhqapp/sam-ui), a SwiftUI component package. It is private for now, and the build needs access to it.
+The build needs two private packages, so a public clone cannot build the app. The [development guide](docs/DEVELOPMENT.md#packages) lists what works without them.
 
 </details>
 
