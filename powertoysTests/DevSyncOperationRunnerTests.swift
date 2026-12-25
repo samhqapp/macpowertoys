@@ -53,7 +53,32 @@ final class DevSyncOperationRunnerTests: XCTestCase {
         XCTAssertEqual(baseline?.entries[stablePath]?.signature.contentHash, stableSignature.contentHash)
     }
 
-    func testScenario31DeletionStagesDeletesAndRecordsTombstone() async throws {
+    func testLegacyParentFirstDeleteCommitsOneCompleteHistoryTree() async throws {
+        let fixture = try await makeFixture()
+        let root = fixture.externalProject.appendingPathComponent("dir/sub")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data("saved".utf8).write(to: root.appendingPathComponent("file"))
+        var baseline = DevBaseline(projectID: fixture.project.id)
+        var plan = DevSyncPlan(pairID: fixture.pair.id, projectID: fixture.project.id)
+        for path in ["dir", "dir/sub", "dir/sub/file"] {
+            let signature = try DevSnapshotScanner.signature(of: fixture.externalProject.appendingPathComponent(path), includeHash: false)
+            baseline.entries[path] = DevBaselineEntry(signature: signature, lastVerifiedAt: Date())
+            let stage = stageAction(fixture, relativePath: path, signature: signature)
+            plan.actions.append(stage)
+            plan.actions.append(DevSyncAction(kind: .deletePath, destinationSide: .external, relativePath: path, preconditions: stage.preconditions, reason: "Delete"))
+        }
+        let outcome = await DevOperationRunner(context: fixture.context).run(plan: plan, kind: .reconcile, baseline: baseline,
+            plannerOutput: plannerOutput(plan: plan), progress: { _, _ in })
+        XCTAssertEqual(outcome.operation.state, .committed)
+        XCTAssertTrue(outcome.requeuedPaths.isEmpty)
+        XCTAssertEqual(outcome.baseline?.entries.count, 0)
+        let records = await fixture.stateStore.loadSafetyRecords(pairID: fixture.pair.id)
+        XCTAssertEqual(records.count, 1)
+        let saved = URL(fileURLWithPath: try XCTUnwrap(records.first).safetyPath).appendingPathComponent("sub/file")
+        XCTAssertEqual(try Data(contentsOf: saved), Data("saved".utf8))
+    }
+
+    func testScenario31DeletionStagesDeletesAndClearsLegacyTombstone() async throws {
         let fixture = try await makeFixture()
         let relativePath = "old.swift"
         let externalURL = fixture.externalProject.appendingPathComponent(relativePath)
@@ -94,6 +119,7 @@ final class DevSyncOperationRunnerTests: XCTestCase {
         )
         var output = plannerOutput(plan: plan)
         output.newTombstones = [tombstone]
+        try await fixture.stateStore.saveTombstones([tombstone], pairID: fixture.pair.id)
 
         let outcome = await DevOperationRunner(context: fixture.context).run(
             plan: plan,
@@ -107,7 +133,7 @@ final class DevSyncOperationRunnerTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: externalURL.path))
         XCTAssertNil(outcome.baseline?.entries[relativePath])
         let storedTombstones = await fixture.stateStore.loadTombstones(pairID: fixture.pair.id)
-        XCTAssertEqual(storedTombstones, [tombstone])
+        XCTAssertTrue(storedTombstones.isEmpty)
         let records = await fixture.stateStore.loadSafetyRecords(pairID: fixture.pair.id)
         XCTAssertEqual(records.count, 1)
         XCTAssertTrue(FileManager.default.fileExists(atPath: records[0].safetyPath))

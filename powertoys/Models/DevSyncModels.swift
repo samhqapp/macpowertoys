@@ -712,9 +712,11 @@ nonisolated struct DevFileSignature: Codable, Equatable, Hashable, Sendable {
 nonisolated struct DevBaselineEntry: Codable, Equatable, Sendable {
     var signature: DevFileSignature
     var lastVerifiedAt: Date
+    var acceptedExternalSignature: DevFileSignature?
 }
 
 nonisolated struct DevBaseline: Codable, Equatable, Sendable {
+    var excludedPaths: Set<String>?
     var projectID: UUID
     var policySchemaVersion: Int
     var timestampToleranceNanoseconds: Int64
@@ -958,6 +960,7 @@ nonisolated enum DevSyncActionKind: String, Codable, Sendable {
     case repairManagedLink
     case removeManagedLink
     case establishBaseline
+    case forgetBaseline
     case createConflict
     case noOp
 
@@ -1053,6 +1056,34 @@ nonisolated struct DevPlanSummary: Codable, Equatable, Sendable {
 }
 
 nonisolated struct DevSyncPlan: Codable, Identifiable, Equatable, Sendable {
+    var conflictResolution: DevConflictResolution?
+    var coveredDeletes: [DevSyncAction]?
+
+    mutating func collapseFolderDeletes() {
+        let folders = actions.filter { $0.kind == .deletePath && $0.preconditions.expectedDestinationSignature?.kind == .directory }
+        guard !folders.isEmpty else { return }
+        let bySide = Dictionary(grouping: folders, by: \.destinationSide).mapValues { Set($0.map(\.relativePath)) }
+        let children = actions.filter { action in
+            guard action.kind == .deletePath, let roots = bySide[action.destinationSide] else { return false }
+            var parent = DevRelativePath.parent(action.relativePath)
+            while let path = parent {
+                if roots.contains(path) { return true }
+                parent = DevRelativePath.parent(path)
+            }
+            return false
+        }
+        guard !children.isEmpty else { return }
+        // Validate every child before moving its parent, including on replay of old plans.
+        coveredDeletes = children
+        let covered = Dictionary(grouping: children, by: \.destinationSide).mapValues { Set($0.map(\.relativePath)) }
+        actions.removeAll {
+            ($0.kind == .stageExistingVersion || $0.kind == .deletePath)
+                && covered[$0.destinationSide]?.contains($0.relativePath) == true
+        }
+        summary.safetyMoveCount = actions.filter { $0.kind == .stageExistingVersion }.count
+        summary.deletionCount = actions.filter { $0.kind == .deletePath }.count
+    }
+
     var id: UUID
     var pairID: UUID
     var projectID: UUID?

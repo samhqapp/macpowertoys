@@ -102,6 +102,8 @@ actor DevOperationRunner {
         plannerOutput: DevPlannerOutput,
         progress: @escaping @Sendable (Double, String?) -> Void
     ) async -> DevOperationOutcome {
+        var plan = plan
+        plan.collapseFolderDeletes()
         var operation = DevOperation(
             pairID: context.pair.id,
             projectID: context.project?.id ?? plan.projectID,
@@ -190,6 +192,9 @@ actor DevOperationRunner {
             verified = verification.verified
             requeuedPaths.append(contentsOf: verification.requeued)
             try afterStep(.verifySourceStability)
+            if plan.conflictResolution != nil, hasPartial || !requeuedPaths.isEmpty {
+                throw DevOperationRunnerError.verificationFailed
+            }
 
             if hasPartial && !acceptsDanglingSymlinkPartial(
                 transferResults,
@@ -204,7 +209,7 @@ actor DevOperationRunner {
                     baseline: currentBaseline,
                     verified: verified,
                     deletedPaths: [],
-                    tombstones: [],
+                    resolutionPlan: nil,
                     conflicts: conflicts
                 )
                 requeuedPaths.append(contentsOf: mutationPaths(in: plan).filter { !verified.keys.contains($0) })
@@ -235,13 +240,16 @@ actor DevOperationRunner {
             verified.merge(nonTransfer.verified) { _, new in new }
             deletedPaths = nonTransfer.deleted
             requeuedPaths.append(contentsOf: nonTransfer.requeued)
+            if plan.conflictResolution != nil, !requeuedPaths.isEmpty {
+                throw DevOperationRunnerError.verificationFailed
+            }
 
             let committedTombstones = plannerOutput.newTombstones.filter { deletedPaths.contains($0.relativePath) }
             currentBaseline = try await commit(
                 baseline: currentBaseline,
                 verified: verified,
                 deletedPaths: deletedPaths,
-                tombstones: committedTombstones,
+                resolutionPlan: plan.conflictResolution == nil ? nil : plan,
                 conflicts: conflicts
             )
             // The baseline now expects the new state, so a later failure must not put the old files back.
@@ -321,7 +329,7 @@ actor DevOperationRunner {
     private func validate(plan: DevSyncPlan) async throws {
         try await Task.detached(priority: .utility) { [context] in
             let moves = plan.actions.filter { $0.kind == .movePath }
-            for action in plan.actions {
+            for action in plan.actions + (plan.coveredDeletes ?? []) {
                 try Task.checkCancellation()
                 guard DevRelativePath.isSafe(action.relativePath),
                       action.preconditions.policySchemaVersion == context.pair.configuration.policySchemaVersion,
@@ -333,8 +341,17 @@ actor DevOperationRunner {
                 let destination = destinationRoot.appendingPathComponent(
                     Self.pathBeforeMoves(action.relativePath, side: action.destinationSide, moves: moves)
                 )
-                let source = sourceRoot.appendingPathComponent(action.relativePath)
+                let sourcePath = plan.conflictResolution == .keepBoth
+                    ? Self.pathBeforeMoves(action.relativePath, side: action.destinationSide.opposite, moves: moves)
+                    : action.relativePath
+                let source = sourceRoot.appendingPathComponent(sourcePath)
                 try Self.validateParents(of: destination, below: destinationRoot)
+                if plan.conflictResolution != nil {
+                    try Self.validateParents(of: source, below: sourceRoot)
+                    if action.kind == .deletePath, Self.entryKind(at: source) != nil {
+                        throw DevOperationRunnerError.preconditionChanged(action.relativePath)
+                    }
+                }
                 if let newPath = action.destinationRelativePath {
                     let target = destinationRoot.appendingPathComponent(newPath)
                     try Self.validateParents(of: target, below: destinationRoot)
@@ -634,8 +651,15 @@ actor DevOperationRunner {
                     throw DevOperationRunnerError.invalidAction("applyNonTransferActions:607")
                 }
                 try await context.linkManager.remove(link, internalRoot: context.internalRoot, operationID: UUID())
+            case .forgetBaseline:
+                deleted.append(action.relativePath)
             case .establishBaseline:
-                if let signature = try? baselineSignature(for: action) {
+                if plan.conflictResolution == .markSame, let signature = action.preconditions.expectedSourceSignature {
+                    let source = projectRoot(for: .internal).appendingPathComponent(action.relativePath)
+                    try Self.requireSignature(signature, at: source, label: action.relativePath)
+                    try Self.requireDestination(action.preconditions, at: destination, label: action.relativePath)
+                    verified[action.relativePath] = signature
+                } else if let signature = try? baselineSignature(for: action) {
                     verified[action.relativePath] = signature
                 } else {
                     requeued.append(action.relativePath)
@@ -667,7 +691,7 @@ actor DevOperationRunner {
         baseline: DevBaseline?,
         verified: [String: DevFileSignature],
         deletedPaths: [String],
-        tombstones: [DevTombstone],
+        resolutionPlan: DevSyncPlan?,
         conflicts: [DevConflict]
     ) async throws -> DevBaseline? {
         guard let projectID = context.project?.id ?? baseline?.projectID else {
@@ -688,16 +712,24 @@ actor DevOperationRunner {
         for (path, signature) in verified {
             updated.entries[path] = DevBaselineEntry(signature: signature, lastVerifiedAt: now)
         }
+        if let action = resolutionPlan?.actions.first {
+            if resolutionPlan?.conflictResolution == .markSame {
+                updated.entries[action.relativePath]?.acceptedExternalSignature = action.preconditions.expectedDestinationSignature
+            } else if resolutionPlan?.conflictResolution == .excludePath {
+                updated.excludedPaths = (updated.excludedPaths ?? []).union([action.relativePath])
+            }
+        }
         updated.updatedAt = now
         if !verified.isEmpty || !deletedPaths.isEmpty || baseline != nil {
             try await context.stateStore.saveBaseline(updated, pairID: context.pair.id)
         }
-        if !tombstones.isEmpty {
-            var stored = await context.stateStore.loadTombstones(pairID: context.pair.id)
-            let ids = Set(tombstones.map(\.id))
-            stored.removeAll { ids.contains($0.id) }
-            stored.append(contentsOf: tombstones)
-            try await context.stateStore.saveTombstones(stored, pairID: context.pair.id)
+        let stored = await context.stateStore.loadTombstones(pairID: context.pair.id)
+        let pending = stored.filter {
+            $0.expiresAt > now && !($0.observedInternal && $0.observedExternal)
+                && ($0.projectID != projectID || (updated.entries[$0.relativePath] != nil && verified[$0.relativePath] == nil))
+        }
+        if pending.count != stored.count {
+            try await context.stateStore.saveTombstones(pending, pairID: context.pair.id)
         }
         if !conflicts.isEmpty {
             var stored = await context.stateStore.loadConflicts(pairID: context.pair.id)

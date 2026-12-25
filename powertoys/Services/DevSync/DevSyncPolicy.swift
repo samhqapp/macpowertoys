@@ -19,8 +19,9 @@ nonisolated final class DevFilePolicyEngine: Sendable {
     private let gitManifest: Set<String>?
     private let gitManifestDirectories: Set<String>?
     private let gitIgnored: Set<String>?
-    private let gitAvailable: Bool
+    let gitAvailable: Bool
     private let projectIgnoreRules: [String]
+    private let excludedPaths: Set<String>
 
     init(
         policy: DevSyncConfiguration.Policy,
@@ -30,7 +31,8 @@ nonisolated final class DevFilePolicyEngine: Sendable {
         gitManifest: Set<String>? = nil,
         gitIgnored: Set<String>?,
         gitAvailable: Bool,
-        projectIgnoreRules: [String]
+        projectIgnoreRules: [String],
+        excludedPaths: Set<String> = []
     ) {
         self.policy = policy
         self.projectKind = projectKind
@@ -52,10 +54,12 @@ nonisolated final class DevFilePolicyEngine: Sendable {
         self.gitIgnored = gitIgnored
         self.gitAvailable = gitAvailable
         self.projectIgnoreRules = projectIgnoreRules
+        self.excludedPaths = excludedPaths
     }
 
     func decide(_ input: DevPolicyInput) -> DevFilePolicyDecision {
         let path = input.relativePath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if excludedPaths.contains(path) { return .exclude(.explicitUserExclude) }
         let name = path.split(separator: "/").last.map(String.init) ?? path
         let sensitive = policy.sensitivePatterns.contains { DevRelativePath.matchesGlob($0, name: name) }
         let diskImage = DevSyncDefaults.diskImagePatterns.contains { DevRelativePath.matchesGlob($0, name: name) }
@@ -183,6 +187,9 @@ nonisolated final class DevFilePolicyEngine: Sendable {
         }
         for pattern in policy.explicitExcludes.sorted() {
             Self.updateFingerprint(&hasher, with: "exclude:\(pattern)")
+        }
+        for path in excludedPaths.sorted() {
+            Self.updateFingerprint(&hasher, with: "exact:\(path)")
         }
         for rule in projectIgnoreRules {
             Self.updateFingerprint(&hasher, with: "project:\(rule)")
