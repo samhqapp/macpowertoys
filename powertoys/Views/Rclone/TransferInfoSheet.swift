@@ -117,10 +117,10 @@ struct TransferInfoSheet: View {
             VStack(alignment: .leading, spacing: SamLinearMetrics.appletSectionGap) {
                 if let job {
                     SamLinearAppletSection("Performance") {
-                        StepperField(label: "Parallel file transfers", value: settingBinding(job, \.transfersOverride), range: 0...64, format: .number)
-                            .help("0 inherits the remote or global setting.")
-                        StepperField(label: "Checkers", value: settingBinding(job, \.checkersOverride), range: 0...128, format: .number)
-                            .help("Parallel comparisons while scanning for changes.")
+                        StepperField(label: "Files copied at once", value: settingBinding(job, \.transfersOverride), range: 0...64, format: .number)
+                            .help("0 uses the number set for the remote or in Limits.")
+                        StepperField(label: "Files compared at once", value: settingBinding(job, \.checkersOverride), range: 0...128, format: .number)
+                            .help("Used to find what changed. 0 uses the number set for the remote or in Limits.")
                         SamLinearAppletRow("Transfer order") {
                             SamLinearSelect(
                                 choices: TransferOrder.allCases.map { ($0, $0.displayName) },

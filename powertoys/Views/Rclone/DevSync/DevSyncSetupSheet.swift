@@ -302,13 +302,13 @@ private struct DevSyncSetupRootsStep: View {
                                         selection: $model.draft.mode, accessibilityLabel: "Mode",
                                         width: SamLinearControlWidth.wide)
                 }
-                rootRow(title: "Internal root", url: model.draft.internalURL) { model.draft.internalURL = $0 }
-                rootRow(title: "External root", url: model.draft.externalURL) { model.draft.externalURL = $0 }
+                rootRow(title: "Folder on this Mac", url: model.draft.internalURL) { model.draft.internalURL = $0 }
+                rootRow(title: "Folder on the drive", url: model.draft.externalURL) { model.draft.externalURL = $0 }
             }
 
             if let probe = model.probe {
-                volumeCard(title: "Internal", volume: probe.capabilities.internalVolume)
-                volumeCard(title: "External", volume: probe.capabilities.externalVolume)
+                volumeCard(title: "This Mac", volume: probe.capabilities.internalVolume)
+                volumeCard(title: "Drive", volume: probe.capabilities.externalVolume)
             }
 
             ForEach(model.rootIssues, id: \.self) { issue in
@@ -386,8 +386,8 @@ private struct DevSyncSetupCompatibilityStep: View {
 
     private var columns: some View {
         HStack(alignment: .top, spacing: 20) {
-            volumeColumn(title: "Internal", volume: capabilities.internalVolume)
-            volumeColumn(title: "External", volume: capabilities.externalVolume)
+            volumeColumn(title: "This Mac", volume: capabilities.internalVolume)
+            volumeColumn(title: "Drive", volume: capabilities.externalVolume)
         }
     }
 
@@ -402,7 +402,7 @@ private struct DevSyncSetupCompatibilityStep: View {
                 DevSyncValueRow(label: "Permissions", value: volume.supportsUnixPermissions ? "Supported" : "Not supported")
                 DevSyncValueRow(label: "Time precision", value: "\(volume.modifyWindowSeconds)s")
             } else {
-                Text("Not probed")
+                Text("Not checked")
                     .linearText(SamLinearMetrics.control, color: SamLinearColor.muted)
             }
         }
@@ -419,10 +419,10 @@ private struct DevSyncSetupProjectsStep: View {
         LazyVStack(alignment: .leading, spacing: 16) {
             Image(systemName: "info.circle")
                 .foregroundStyle(SamLinearColor.secondary)
-                .help("Everything under the internal root syncs. Repositories sync as units; other files and folders sync as one unit. The skip list excludes caches, dependencies, build outputs and tmp. Git-tracked files still sync.")
+                .help("Everything in the folder on this Mac syncs. Each repository is one project. All other files are one project together. Caches, dependencies, build outputs and tmp are skipped, unless Git tracks them.")
                 .accessibilityLabel("About project discovery")
             if model.groups.isEmpty {
-                Text(model.isWorking ? "Looking for repositories…" : "No repositories found in these roots.")
+                Text(model.isWorking ? "Looking for repositories…" : "No repositories found in these folders. Go back to choose other folders.")
                     .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
             }
             ForEach(model.groups) { group in
@@ -474,8 +474,8 @@ private struct DevSyncSetupProjectItemRow: View {
 
             if let target = item.adoptableLinkTarget {
                 HStack(spacing: SamLinearMetrics.appletRowGap) {
-                    LinearCaption("Adopt link to \(target)")
-                    Toggle("Adopt link to \(target)", isOn: Binding(
+                    LinearCaption("Keep the existing link to \(target)")
+                    Toggle("Keep the existing link to \(target)", isOn: Binding(
                         get: { model.isAdoptingLink(item) },
                         set: { model.setAdoptingLink($0, for: item) }
                     ))
@@ -521,12 +521,12 @@ private struct DevSyncSetupPreviewStep: View {
         let summary = preview.summary
         return VStack(alignment: .leading, spacing: 6) {
             DevSyncSectionHeader(title: "Planned changes")
-            DevSyncValueRow(label: "Projects to mirror", value: "\(model.previewMirrorCount)")
-            DevSyncValueRow(label: "Copy internal to external", value: "\(summary.copyToExternalCount) · \(RcloneFormat.bytes(summary.copyToExternalBytes))")
-            DevSyncValueRow(label: "Copy external to internal", value: "\(summary.copyToInternalCount) · \(RcloneFormat.bytes(summary.copyToInternalBytes))")
-            DevSyncValueRow(label: "Managed links", value: "\(summary.managedLinksToCreate)")
-            DevSyncValueRow(label: "Retained external only", value: "\(summary.retainedExternalOnlyCount)")
-            DevSyncValueRow(label: "Safety moves", value: "\(summary.safetyMoveCount)")
+            DevSyncValueRow(label: "Projects to copy", value: "\(model.previewMirrorCount)")
+            DevSyncValueRow(label: "Copy to the drive", value: "\(summary.copyToExternalCount) · \(RcloneFormat.bytes(summary.copyToExternalBytes))")
+            DevSyncValueRow(label: "Copy to this Mac", value: "\(summary.copyToInternalCount) · \(RcloneFormat.bytes(summary.copyToInternalBytes))")
+            DevSyncValueRow(label: "New links on this Mac", value: "\(summary.managedLinksToCreate)")
+            DevSyncValueRow(label: "Stay on the drive only", value: "\(summary.retainedExternalOnlyCount)")
+            DevSyncValueRow(label: "Moved to the Safety Store", value: "\(summary.safetyMoveCount)")
             DevSyncValueRow(label: "Deletions", value: "\(summary.deletionCount)")
             DevSyncValueRow(label: "Conflicts", value: "\(summary.conflictCount)")
             DevSyncValueRow(label: "Blocked paths", value: "\(summary.blockedPathCount)")

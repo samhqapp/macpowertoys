@@ -110,13 +110,13 @@ struct NewTransferSheet: View {
 
     private var excludesSection: some View {
         SamLinearAppletSection("Ignore patterns") {
-            SamLinearAppletRow("Global patterns") {
+            SamLinearAppletRow("Skipped in every transfer") {
                 LinearCaption(
-                    manager.settings.ignorePatterns.isEmpty ? "None configured" : manager.settings.ignorePatterns.joined(separator: ", "),
+                    manager.settings.ignorePatterns.isEmpty ? "None" : manager.settings.ignorePatterns.joined(separator: ", "),
                     monospaced: !manager.settings.ignorePatterns.isEmpty
                 )
             }
-            SamLinearAppletRow("Additional excludes for this transfer", detail: "One glob per line. Used as an exclude rule for this transfer.") {
+            SamLinearAppletRow("Also skip in this transfer", detail: "One pattern per line, such as *.tmp.") {
                 EmptyView()
             }
             SamTextEditor("Additional ignore patterns", text: $extraExcludesText)
@@ -220,7 +220,7 @@ private struct EndpointCard: View {
                 }
             case .remote:
                 if remotes.isEmpty {
-                    SamLinearAppletRow("Remote", value: "No remotes configured. Add one from the sidebar.")
+                    SamLinearAppletRow("Remote", value: "No remotes yet. Close this window, open Remotes, and add one.")
                 } else {
                     SamLinearAppletRow("Remote") {
                         SamLinearSelect(

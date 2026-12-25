@@ -416,9 +416,16 @@ struct OpenPortmanIntent: AppIntent {
     static let openAppWhenRun = true
 
     func perform() async throws -> some IntentResult {
-        await MainActor.run { PortmanMenuController.shared.show() }
+        try await MainActor.run {
+            guard SettingsManager.shared.isToolEnabled("portman") else { throw PortmanOffError() }
+            PortmanMenuController.shared.show()
+        }
         return .result()
     }
+}
+
+private nonisolated struct PortmanOffError: Error, CustomLocalizedStringResourceConvertible {
+    var localizedStringResource: LocalizedStringResource { "Portman is off. Turn it on in the app, then try again." }
 }
 
 struct PortmanShortcuts: AppShortcutsProvider {
