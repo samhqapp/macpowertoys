@@ -11,7 +11,9 @@ plutil -insert MPTCompanionTool -string "$tool" "$out"
 plutil -insert SamParentBundleIdentifier -string com.surajmandal.macpowertoys "$out"
 # The privacy questions name the app that asks.
 for key in NSCameraUsageDescription NSAudioCaptureUsageDescription NSLocationUsageDescription \
-           NSScreenCaptureUsageDescription NSLocalNetworkUsageDescription NSMicrophoneUsageDescription; do
+           NSScreenCaptureUsageDescription NSLocalNetworkUsageDescription NSMicrophoneUsageDescription \
+           NSDesktopFolderUsageDescription NSDocumentsFolderUsageDescription NSDownloadsFolderUsageDescription \
+           NSRemovableVolumesUsageDescription; do
   text=$(plutil -extract $key raw "$out")
   plutil -replace $key -string "${text//MacPowerToys/$name}" "$out"
 done

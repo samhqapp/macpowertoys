@@ -7,12 +7,16 @@ import Foundation
 import AppKit
 
 nonisolated enum AppDataLocation {
-    static var directory: URL {
+    private static let prepared: URL = {
         let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return prepareDirectory(
-            at: root,
-            isTest: isIsolated
-        )
+        // A test host shares the app's defaults, so it must not mark the migration as done.
+        return prepareDirectory(at: root, isTest: isIsolated, defaults: isIsolated ? nil : UserDefaults.standard)
+    }()
+
+    static var directory: URL {
+        // Someone can delete the folder while the app runs; the next save must still work.
+        try? FileManager.default.createDirectory(at: prepared, withIntermediateDirectories: true)
+        return prepared
     }
 
     // Render harnesses and other hosts link the app code; only the real app may touch the owner's data.
@@ -32,25 +36,12 @@ nonisolated enum AppDataLocation {
         directory.appendingPathComponent("local-changes.json")
     }
 
-    static func migrateLegacyStoreIfNeeded() {
-        guard !DemoMode.isActive, !Companion.isActive else { return }
-        let fm = FileManager.default
-        guard !fm.fileExists(atPath: storeURL.path) else { return }
+    private static let migrationKey = "app.dataMigratedFromPowerToys"
 
-        let legacyDirectory = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        guard fm.fileExists(atPath: legacyDirectory.appendingPathComponent("default.store").path) else { return }
-
-        for suffix in ["", "-shm", "-wal"] {
-            let source = legacyDirectory.appendingPathComponent("default.store" + suffix)
-            let destination = directory.appendingPathComponent("MacPowerToys.store" + suffix)
-            if fm.fileExists(atPath: source.path) {
-                try? fm.copyItem(at: source, to: destination)
-            }
-        }
-    }
-
+    /// Creates the data folder. The copy from the old PowerToys folder runs once per `defaults`: a later copy would bring
+    /// back data that the user deleted.
     @discardableResult
-    static func prepareDirectory(at root: URL, isTest: Bool) -> URL {
+    static func prepareDirectory(at root: URL, isTest: Bool, defaults: UserDefaults? = nil) -> URL {
         let fm = FileManager.default
         #if MPT_DEMO
         let destinationName = "MacPowerToys-Demo"
@@ -64,19 +55,32 @@ nonisolated enum AppDataLocation {
         let legacy = root.appendingPathComponent(legacyName, isDirectory: true)
 
         // A companion takes over only its own tool's files (`Companion.copyHostSettings`), never the whole old folder.
-        if !Companion.isActive, !fm.fileExists(atPath: destination.path), fm.fileExists(atPath: legacy.path) {
-            try? fm.copyItem(at: legacy, to: destination)
-        }
-        try? fm.createDirectory(at: destination, withIntermediateDirectories: true)
-
-        for suffix in ["", "-shm", "-wal"] {
-            let current = destination.appendingPathComponent("MacPowerToys.store" + suffix)
-            let old = destination.appendingPathComponent("PowerToys.store" + suffix)
-            if !fm.fileExists(atPath: current.path), fm.fileExists(atPath: old.path) {
-                try? fm.copyItem(at: old, to: current)
+        if !Companion.isActive, defaults?.bool(forKey: migrationKey) != true {
+            do {
+                if !fm.fileExists(atPath: destination.path), fm.fileExists(atPath: legacy.path) {
+                    try fm.copyItem(at: legacy, to: destination)
+                }
+                try copyStore(from: destination.appendingPathComponent("PowerToys.store"),
+                              to: destination.appendingPathComponent("MacPowerToys.store"))
+                defaults?.set(true, forKey: migrationKey)
+            } catch {
+                NSLog("Could not copy the PowerToys data: %@", error.localizedDescription)
             }
         }
+        try? fm.createDirectory(at: destination, withIntermediateDirectories: true)
         return destination
+    }
+
+    /// SQLite reads a `-wal` file as part of its database, so an old one must never land beside a newer store.
+    private static func copyStore(from old: URL, to new: URL) throws {
+        let fm = FileManager.default
+        guard !fm.fileExists(atPath: new.path), fm.fileExists(atPath: old.path) else { return }
+        // The store itself goes last, so a copy that stops halfway starts over.
+        for suffix in ["-shm", "-wal", ""] {
+            let source = old.path + suffix, target = new.path + suffix
+            if fm.fileExists(atPath: target) { try fm.removeItem(atPath: target) }
+            if fm.fileExists(atPath: source) { try fm.copyItem(atPath: source, toPath: target) }
+        }
     }
 }
 

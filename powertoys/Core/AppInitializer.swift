@@ -70,8 +70,7 @@ final class AppInitializer {
         routesReady()
         await openStorage()
         DemoDirector.playRequestedScene()
-        return
-        #endif
+        #else
         if SettingsManager.shared.isToolEnabled("awake") { _ = AwakeService.shared }
         _ = ColorPickerService.shared
         let textExtractor = TextExtractorService.shared
@@ -105,6 +104,7 @@ final class AppInitializer {
         guard ToolActionRouter.homeID == "main" else { return }
         try? await Task.sleep(for: .seconds(2))
         if !isShuttingDown { ToolActionRouter.shared.prepareMainWindow() }
+        #endif
     }
 
     private func restoreServices() async {
@@ -120,6 +120,8 @@ final class AppInitializer {
         #endif
         // Marketplace, settings sync and transfers belong to MacPowerToys.
         guard !Companion.isActive else { restorationFinished = true; return }
+        // RSync UI may never start this time, so its own check cannot be the only one.
+        await Task.detached(priority: .utility) { _ = RcloneDaemon.reapStrayDaemons() }.value
         await MarketplaceManager.shared.restore()
         guard !Task.isCancelled else { return }
         #if !MPT_EXTRAS
@@ -163,9 +165,7 @@ final class AppInitializer {
         restoration?.cancel()
         let reason = systemQuit ? "logout, restart, or shutdown" : "user quit"
         LogManager.shared.info("App shutting down (\(reason))...", source: "AppInitializer")
-        #if MPT_DEMO
-        return
-        #endif
+        #if !MPT_DEMO
         InputDevicesManager.disableScrollTap()
         do {
             #if MPT_EXTRAS
@@ -203,6 +203,7 @@ final class AppInitializer {
         #if MPT_EXTRAS
         PortmanMenuController.shared.stop()
         FanMonitor.shared.stop()
+        #endif
         #endif
     }
 
@@ -303,21 +304,17 @@ final class AppModelStore {
     }
 
     nonisolated static func createContainer() throws -> ModelContainer {
-        if !AppRuntime.isRunningTests {
-            let started = ContinuousClock.now
-            AppDataLocation.migrateLegacyStoreIfNeeded()
-            NSLog("Startup store migration completed in %@", String(describing: started.duration(to: .now)))
-        }
-        return try createContainer(at: AppRuntime.isRunningTests ? nil : AppDataLocation.storeURL)
+        try createContainer(at: AppRuntime.isRunningTests ? nil : AppDataLocation.storeURL)
     }
 
     nonisolated static func createContainer(at url: URL?) throws -> ModelContainer {
+        #if DEBUG
         let started = ContinuousClock.now
+        defer { NSLog("Startup ModelContainer created in %@", String(describing: started.duration(to: .now))) }
+        #endif
         let schema = Schema([LogEntry.self, TransferRecord.self])
         let configuration = url.map { ModelConfiguration(schema: schema, url: $0) }
             ?? ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
-        let container = try ModelContainer(for: schema, configurations: [configuration])
-        NSLog("Startup ModelContainer created in %@", String(describing: started.duration(to: .now)))
-        return container
+        return try ModelContainer(for: schema, configurations: [configuration])
     }
 }
