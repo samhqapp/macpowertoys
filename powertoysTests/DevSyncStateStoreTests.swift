@@ -170,6 +170,32 @@ final class DevSyncStateStoreTests: XCTestCase {
         XCTAssertEqual(permissions(at: corruptCopies[0]), 0o600)
     }
 
+    func testCorruptSafetyRecordsRecoverBeforeTheNextRecordIsAdded() async throws {
+        let store = DevSyncStateStore(rootURL: root.appendingPathComponent("store", isDirectory: true))
+        let pair = makePair()
+        let records = ["a.txt", "b.txt"].map { path in
+            DevSafetyRecord(
+                operationID: UUID(),
+                projectID: nil,
+                kind: .deleted,
+                side: .external,
+                originalRelativePath: path,
+                safetyPath: "/history/\(path)",
+                bytes: 1,
+                createdAt: Date(timeIntervalSince1970: 100),
+                expiresAt: nil
+            )
+        }
+        try await store.appendSafetyRecord(records[0], pairID: pair.id)
+        let recordsURL = store.pairDirectory(pair.id).appendingPathComponent("safety-records.json")
+        try Data("not-json".utf8).write(to: recordsURL, options: .atomic)
+
+        try await store.appendSafetyRecord(records[1], pairID: pair.id)
+
+        let loaded = await store.loadSafetyRecords(pairID: pair.id)
+        XCTAssertEqual(loaded, records)
+    }
+
     func testScenario81CorruptOperationIsQuarantinedOnlyOnce() async throws {
         let store = DevSyncStateStore(rootURL: root.appendingPathComponent("store", isDirectory: true))
         let pair = makePair()
@@ -413,6 +439,22 @@ final class DevSyncStateStoreTests: XCTestCase {
         let retainedBaseline = await store.loadBaseline(projectID: secondBaseline.projectID, pairID: secondPair.id)
         XCTAssertNil(removedBaseline)
         XCTAssertEqual(retainedBaseline, secondBaseline)
+    }
+
+    func testRemovingAPairKeepsTheSafetyFilesOnTheMacWhenAsked() async throws {
+        let store = DevSyncStateStore(rootURL: root.appendingPathComponent("store", isDirectory: true))
+        let pair = makePair()
+        try await store.saveProjects([], pairID: pair.id)
+        let kept = store.internalSafetyHistoryDirectory(pair.id).appendingPathComponent("kept.txt")
+        try fileManager.createDirectory(at: kept.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("kept".utf8).write(to: kept)
+
+        try await store.removePair(pair.id, keepsSafetyFiles: true)
+        XCTAssertEqual(try Data(contentsOf: kept), Data("kept".utf8))
+        XCTAssertFalse(fileManager.fileExists(atPath: store.pairDirectory(pair.id).appendingPathComponent("projects.json").path))
+
+        try await store.removePair(pair.id)
+        XCTAssertFalse(fileManager.fileExists(atPath: store.pairDirectory(pair.id).path))
     }
 
     func testStateDocumentsAndDirectoriesUseRestrictivePermissions() async throws {
