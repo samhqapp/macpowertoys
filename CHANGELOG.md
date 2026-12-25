@@ -37,6 +37,8 @@ Notable changes are documented here. The project follows semantic versioning aft
   after you close the panel, Awake and RSync UI are not started for menu bar
   items you do not use, saved transfers are not read while RSync UI is off, and
   the fan sensors are not read with the heat alert and menu bar temperature off.
+- The open Home panel uses less CPU: its rolling numbers are drawn once, not
+  again on every frame.
 
 - With two displays, a menu bar panel stays open when you click its icon on
   the other display. Before, it opened and closed at once.
