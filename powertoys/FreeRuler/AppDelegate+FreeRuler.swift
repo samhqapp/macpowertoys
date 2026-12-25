@@ -49,13 +49,6 @@ private enum HotkeyBezelLocalizationKey: String {
     }
 }
 
-final class UITestSupport {
-    static var isEnabled: Bool { AppRuntime.isUITesting }
-    static let current: UITestSupport? = nil
-
-    func writeCursorState(_ value: String) {}
-}
-
 extension AppDelegate {
     static func isFreeRulerWindowIdentifier(_ identifier: String?) -> Bool {
         guard let identifier else { return false }
@@ -88,6 +81,12 @@ extension AppDelegate {
             self,
             selector: #selector(freeRulerVisibilityDidChange(_:)),
             name: NSWindow.didChangeOcclusionStateNotification,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(freeRulerScreensDidChange(_:)),
+            name: NSApplication.didChangeScreenParametersNotification,
             object: nil
         )
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -190,6 +189,8 @@ extension AppDelegate {
         rulerManager.setApplicationActive(NSApp.isActive)
         restoreSavedRulers()
         freeRulerDidInitialize = true
+        // An app that is already in front gets no activation event, so the tick timer would never start.
+        updateMouseTickActivation(NSApp.isActive)
     }
 
     func updateFreeRulerForApplicationActivation(_ isActive: Bool) {
@@ -204,6 +205,10 @@ extension AppDelegate {
             }
         }
 
+        updateMouseTickActivation(isActive)
+    }
+
+    private func updateMouseTickActivation(_ isActive: Bool) {
         if isActive {
             mouseTickTimerPolicy.applicationDidBecomeActive()
             rulerCursorController.applicationDidBecomeActive()
@@ -217,6 +222,7 @@ extension AppDelegate {
     func prepareFreeRulerForTermination() {
         guard freeRulerDidInitialize else { return }
 
+        rulerSetSaveTask?.cancel()
         saveRulerSetState()
         prefs.save()
     }
@@ -351,6 +357,7 @@ extension AppDelegate {
 
     func showRulers(activateApp: Bool = true) {
         createRulersIfNeeded()
+        rulerManager.moveOffscreenRulers()
         rulerManager.showAll(activateApp: activateApp)
         updateMouseTickTimer()
     }
@@ -366,6 +373,16 @@ extension AppDelegate {
 
         if prefs.loadLastClosedRuler() == nil, let migratedState = migratedLegacyRulerState() {
             rulerManager.restore([migratedState], activeRulerID: migratedState.id)
+        }
+    }
+
+    /// A drag changes the state on every mouse event; one save follows the last change.
+    func scheduleRulerSetSave() {
+        rulerSetSaveTask?.cancel()
+        rulerSetSaveTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            self?.saveRulerSetState()
         }
     }
 
@@ -411,6 +428,7 @@ extension AppDelegate {
             backing: .buffered,
             defer: false
         )
+        window.isReleasedWhenClosed = false
         _ = window.setFrameUsingName(NSWindow.FrameAutosaveName(name))
         let frame = window.frame
         window.close()
@@ -438,6 +456,13 @@ extension AppDelegate {
         guard freeRulerDidInitialize else { return }
         if let window = notification.object as? NSWindow, !(window is RulerWindow) { return }
         updateMouseTickTimer()
+    }
+
+    @objc private func freeRulerScreensDidChange(_ notification: Notification) {
+        NSScreen.forgetDisplayScales()
+        guard freeRulerDidInitialize else { return }
+        rulerManager.moveOffscreenRulers()
+        redrawRulers()
     }
 
     @IBAction func setUnitPixels(_ sender: Any) {
