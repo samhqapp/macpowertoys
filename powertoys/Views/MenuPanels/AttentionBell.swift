@@ -20,8 +20,8 @@ struct AttentionItem: Identifiable {
 
     @MainActor static var current: [AttentionItem] {
         var items: [AttentionItem] = []
-        if InputDevicesManager.current?.wantsScrollTap == true, let problem = PermissionCenter.shared.accessibilityProblem {
-            items.append(AttentionItem(id: "accessibility", title: "Scrolling is off", line: problem) {
+        if InputDevicesManager.current?.wantsAccessibility == true, let problem = PermissionCenter.shared.accessibilityProblem {
+            items.append(AttentionItem(id: "accessibility", title: "Input Control is off", line: problem) {
                 InputDevicesManager.current?.fixAccessibility()
             })
         }

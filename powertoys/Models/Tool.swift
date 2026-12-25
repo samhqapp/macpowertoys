@@ -250,8 +250,8 @@ struct TextExtractorTool: Tool {
 struct InputDevicesTool: Tool {
     let id = "input-devices"
     let name = "Input Control"
-    let summary = "Separate mouse and trackpad scrolling"
-    let description = "Tune mouse and trackpad scrolling: direction, speed, and smoothing."
+    let summary = "Scrolling, buttons, and keyboard cleaning"
+    let description = "Set mouse and trackpad scrolling, side buttons, and middle click, and lock the keyboard to clean it."
     let icon = ToolGlyph.inputDevices.symbol
     let logoAsset = "InputDevicesLogoA"
     let category = ToolCategory.system
@@ -265,8 +265,21 @@ struct InputDevicesTool: Tool {
             Step("wand.and.stars", "Turn on Smoothing to make a mouse wheel scroll smoothly."),
         ], notes: [
             InputEventOverride.automaticHelp,
-            "Input Control changes only scrolling. It never records keys, clicks, or where the pointer goes.",
+            "Input Control never records or saves keys, clicks, or where the pointer goes.",
             "Scrolling sent by other apps, such as mouse tools or remote control, stays as it is.",
+        ]),
+        ToolManualSection(title: "Buttons and clicks", steps: [
+            Step("cursorarrow.click", "Pick what each side button does. Add an app to change it there."),
+            Step("hand.tap", "Turn on three-finger click or tap for a middle click on the trackpad."),
+            Step("cursorarrow.click.2", "Under Advanced, block the double clicks of a worn mouse."),
+        ], notes: [
+            "If a three-finger gesture also does something in macOS, turn that off in Trackpad settings.",
+        ]),
+        ToolManualSection(title: "Keyboard cleaning", steps: [
+            Step("lock", "Click Lock, then wipe the keyboard."),
+            Step("lock.open", "Click Unlock, or hold Esc for 3 seconds."),
+        ], notes: [
+            "The keyboard unlocks by itself after 5 minutes, at sleep, and when the screen locks.",
         ])
     ]
 
