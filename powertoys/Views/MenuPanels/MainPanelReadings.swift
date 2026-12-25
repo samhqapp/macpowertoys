@@ -60,7 +60,9 @@ struct MainPanelHomeContent<Controls: View>: View {
         .buttonStyle(SamLinearPlainRowStyle())
         .contextMenu {
             #if MPT_EXTRAS
-            Button("Quit Process…") { MainPanelProcessQuit.confirm(name: row.name, pid: row.pid, started: row.started) }
+            Button("Quit Process…") {
+                MainPanelProcessQuit.confirm(name: row.name, pid: row.pid, started: row.started, kernelName: row.kernelName)
+            }
             #endif
             if let taskManager {
                 Button(taskManager.menuTitle) {
@@ -87,11 +89,13 @@ struct MainPanelProcessDisplay {
     let memory: String
     var pid: Int32 = 0
     var started: UInt64 = 0
+    var kernelName: String?
 
     static func rows(_ model: MenuPanelTopProcesses) -> [Self] {
         model.rows.prefix(rowCount).map { row in
             Self(name: row.displayName, icon: row.appBundlePath.flatMap { model.icons.images[$0] }.map(Image.init(nsImage:)),
-                 cpu: row.cpuValueText, memory: row.memoryText, pid: row.process.pid, started: row.process.started)
+                 cpu: row.cpuValueText, memory: row.memoryText, pid: row.process.pid, started: row.process.started,
+                 kernelName: row.process.kernelName)
         }
     }
 }
@@ -189,15 +193,7 @@ nonisolated struct MainPanelHardware: Equatable, Sendable {
         }
     }
 
-    private static func probeGPU() -> Bool {
-        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOAccelerator"))
-        guard service != 0 else { return false }
-        defer { IOObjectRelease(service) }
-        let statistics = IORegistryEntryCreateCFProperty(service, "PerformanceStatistics" as CFString, kCFAllocatorDefault, 0)?
-            .takeRetainedValue() as? [String: Any]
-        return ["Device Utilization %", "GPU Core Utilization", "GPU Activity(%)", "GPU Busy"]
-            .contains { statistics?[$0] is NSNumber }
-    }
+    private static func probeGPU() -> Bool { SystemMonitorGPUReader().usage() != nil }
 
     private static func probeChip() -> String? {
         var size = 0

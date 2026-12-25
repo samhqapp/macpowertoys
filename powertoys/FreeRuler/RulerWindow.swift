@@ -1365,6 +1365,19 @@ final class RulerController: NSWindowController, NSWindowDelegate {
         captureStateFromWindow()
     }
 
+    func move(to layout: RulerLayoutState) {
+        state.layout = layout
+        applyStateToWindow(display: true)
+    }
+
+    /// Counts only the visible wings: the empty corner between them shows nothing.
+    func isOnScreen(_ screenFrames: [NSRect]) -> Bool {
+        [Orientation.horizontal, .vertical].contains { orientation in
+            rulerWindow.isRuleVisible(orientation)
+                && screenFrames.contains { $0.intersects(rulerWindow.screenFrame(for: orientation)) }
+        }
+    }
+
     func captureCurrentState() {
         captureStateFromWindow()
     }
@@ -1699,6 +1712,29 @@ final class RulerManager {
             markActive(restoredActiveController)
         }
 
+        notifyStateChanged()
+    }
+
+    /// A ruler left on an unplugged display comes back to the main screen in its own size.
+    func moveOffscreenRulers(
+        screenFrames: [NSRect] = NSScreen.screens.map(\.frame),
+        mainFrame: NSRect = defaultRulerScreenFrame()
+    ) {
+        guard !screenFrames.isEmpty else { return }
+
+        let lost = controllers.filter { !$0.isOnScreen(screenFrames) }
+        guard !lost.isEmpty else { return }
+
+        for controller in lost {
+            var state = controller.state
+            state.layout = RulerLayoutState.defaults(
+                zeroCorner: state.settings.zeroCorner,
+                screenFrame: mainFrame,
+                horizontalLength: state.layout.horizontalLength,
+                verticalLength: state.layout.verticalLength
+            )
+            controller.move(to: staggeredState(from: state).layout)
+        }
         notifyStateChanged()
     }
 
