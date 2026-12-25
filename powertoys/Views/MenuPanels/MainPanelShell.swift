@@ -282,29 +282,38 @@ struct MainPanelScrollingBody: LayoutValueKey {
 struct MainPanelBodyLayout: Layout {
     let maximumHeight: CGFloat
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
-        let width = proposal.width ?? TrayPopoverLayout.bodyWidth
-        return CGSize(width: width, height: heights(subviews, width: width).reduce(0, +) + gaps(subviews, width: width))
+    /// The region heights for one width. SwiftUI makes a new cache when a region, its size, or `maximumHeight` changes.
+    struct Cache {
+        var width: CGFloat?
+        var heights: [CGFloat] = []
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        let width = proposal.width ?? TrayPopoverLayout.bodyWidth
+        let heights = resolvedHeights(subviews, width: width, cache: &cache)
+        let gap = CGFloat(max(0, heights.filter { $0 > 0 }.count - 1)) * TrayPopoverLayout.style.blockGap
+        return CGSize(width: width, height: heights.reduce(0, +) + gap)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
         var y = bounds.minY
-        for (subview, height) in zip(subviews, heights(subviews, width: bounds.width)) where height > 0 {
+        for (subview, height) in zip(subviews, resolvedHeights(subviews, width: bounds.width, cache: &cache)) where height > 0 {
             subview.place(at: CGPoint(x: bounds.minX, y: y), proposal: ProposedViewSize(width: bounds.width, height: height))
             y += height + TrayPopoverLayout.style.blockGap
         }
     }
 
-    private func heights(_ subviews: Subviews, width: CGFloat) -> [CGFloat] {
+    private func resolvedHeights(_ subviews: Subviews, width: CGFloat, cache: inout Cache) -> [CGFloat] {
+        if cache.width == width { return cache.heights }
         let natural = subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
         let fixed = zip(subviews, natural).filter { !$0.0[MainPanelScrollingBody.self] }.map(\.1).reduce(0, +)
         let gapTotal = CGFloat(max(0, natural.filter { $0 > 0 }.count - 1)) * TrayPopoverLayout.style.blockGap
         let room = max(0, maximumHeight - fixed - gapTotal)
-        return zip(subviews, natural).map { $0.0[MainPanelScrollingBody.self] ? min($0.1, room) : $0.1 }
-    }
-
-    private func gaps(_ subviews: Subviews, width: CGFloat) -> CGFloat {
-        CGFloat(max(0, heights(subviews, width: width).filter { $0 > 0 }.count - 1)) * TrayPopoverLayout.style.blockGap
+        cache.width = width
+        cache.heights = zip(subviews, natural).map { $0.0[MainPanelScrollingBody.self] ? min($0.1, room) : $0.1 }
+        return cache.heights
     }
 }
 
