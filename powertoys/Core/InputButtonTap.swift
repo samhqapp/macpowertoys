@@ -146,12 +146,6 @@ nonisolated final class InputButtonTap: @unchecked Sendable {
             swallowRelease = nil
             return nil
         }
-        if phase == .press, autoscroll != nil {
-            stopAutoscroll()
-            swallowRelease = button
-            return nil
-        }
-
         let state = snapshot.withLockUnchecked { $0 }
         let fingers = touch.withLock { touch in
             if phase == .press { touch.detector.clicked() }
@@ -168,6 +162,12 @@ nonisolated final class InputButtonTap: @unchecked Sendable {
         let blocked = engine.filter.blocked
         if blocked != state.blocked { snapshot.withLockUnchecked { $0.blocked = blocked } }
 
+        // Any real press ends autoscroll; a ghost press the filter dropped does not.
+        if phase == .press, output != .drop, autoscroll != nil {
+            stopAutoscroll()
+            swallowRelease = button
+            return nil
+        }
         switch output {
         case .pass: return unchanged
         case .drop: return nil

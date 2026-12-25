@@ -615,7 +615,8 @@ final class InputDevicesManager {
         tapRetries += 1
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(1))
-            guard let self, eventTap == nil else { return }
+            // Either tap may be the one that failed, and applying again is safe.
+            guard let self else { return }
             permissionGranted = PermissionCenter.shared.isGranted(.accessibility)
             applyInterceptionState()
         }
