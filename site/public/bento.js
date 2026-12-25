@@ -12,8 +12,9 @@ document.addEventListener('DOMContentLoaded', function () {
   //   "in": inside the tile at the shared density, with even side margins; "fit": as wide as the tile minus even margins;
   //   {bot: y}: centered, bleeding off the bottom only at source line y, with at least 24 px of window below the edge.
   // Cut lines go through empty space or icon buttons only. Ruler: a gap between two cards of the window it measures. RSync UI:
-  // the whole width; on a phone just past the names. Color Picker: between the pin and trash icons. Text Extractor: the copy icons.
-  var CUT = { ruler: [2182, 1495, 905], input: ["fit"], rsync: ["fit", 940], color: [744, 715], text: ["in", 830] };
+  // the whole width; on a phone just past the names. Input Control: full width when room allows, else the empty gap between labels and switches.
+  // Color Picker: between the pin and trash icons. Text Extractor: the copy icons.
+  var CUT = { ruler: [2182, 1495, 905], input: ["fit", 1080, 960], rsync: ["fit", 940], color: [744, 715], text: ["in", 830] };
   // Source px per CSS px: 2 is 1:1 on a Retina screen, up to 2.8 still looks sharp for cut lines ("fit" may go higher). SHARED is the one density the
   // windows use wherever their cut lines allow. MIND allows 1 % above 1:1 so Color Picker can cut between its pin and trash icons.
   var MIND = 1.98, MAXD = 2.8, MAXCUT = 3, SHARED = 2.1036;
@@ -78,7 +79,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
   tiles.forEach(function (t) {
     var c = TOOLS[t.dataset.tool];
-    var shot = c[1] ? '<span class="shot"><img src="' + CAP + c[1] + '/still@2x.webp?v=2.1.0" alt="' + c[0] + ' window"></span>' : '';
+    var shot = c[1] ? '<span class="shot"><img src="' + CAP + c[1] + '/still@2x.webp?v=2.2.0" alt="' + c[0] + ' window"></span>' : '';
     var art = t.classList.contains('t-soon') ? '<div class="art" aria-hidden="true">' + slots() + '</div>' : '';
     t.insertAdjacentHTML('afterbegin', art);
     t.insertAdjacentHTML('beforeend', shot + '<i class="hl" aria-hidden="true"></i>');
