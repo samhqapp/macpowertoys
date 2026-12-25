@@ -253,6 +253,9 @@ nonisolated struct FanControlPresentation: Equatable, Sendable {
         return Self.canSelect(preset, canControl: canControl, canRestoreAutomatic: canRestoreAutomatic, isChanging: isChanging)
     }
 
+    /// The Fan page's curve, Hold and Fixed picks run in Curve mode only, so on Auto they change nothing.
+    var ignoresPagePicks: Bool { activePreset == .auto && !isChanging }
+
     static func reportedPreset(_ snapshot: FanSnapshot?, selectedPreset: FanPreset?) -> FanPreset? {
         if let selectedPreset { return selectedPreset }
         guard let snapshot, !snapshot.fans.isEmpty else { return nil }
@@ -382,11 +385,14 @@ final class FanControlService {
     }
 
     /// Sleep is a safety return to Auto. The saved mode stays, so wake applies it again.
-    private func pauseForSleep() {
-        guard ownsManualControl, !isRestoringOnExit else { return }
+    func pauseForSleep() {
+        guard ownsManualControl || hasPendingManualCommand, !isRestoringOnExit else { return }
         pausedForSleep = true
         ownsManualControl = false
         commandRevision &+= 1
+        // The command in flight now returns with an old revision, so it no longer clears these.
+        hasPendingManualCommand = false
+        isChanging = false
         applyPreset(.auto) { message in
             Task { @MainActor in
                 LogManager.shared.info("Fan: Auto for sleep" + (message.map { " failed: \($0)" } ?? ""), source: "Fan")
@@ -437,14 +443,25 @@ final class FanControlService {
             LogManager.shared.warning("Fan: saved \(saved.rawValue) not applied; the fan helper is not ready.", source: "Fan")
             return
         }
+        // The Mac went to sleep during the helper check; wake applies the mode.
+        guard !pausedForSleep else { return }
         if afterWake {
             await refresh()
             let onAuto = FanControlPresentation.reportedPreset(snapshot, selectedPreset: nil) == .auto
             guard FanHoldGuard.reappliesAfterWake(savedIsManual: true, pausedForSleep: paused, fansOnAuto: onAuto) else { return }
         }
         send(saved)
-        while isChanging { try? await Task.sleep(for: .milliseconds(100)) }
+        await waitForChange()
+        guard ownsManualControl else { return }
         LogManager.shared.info("Fan: saved \(saved.rawValue) applied again\(afterWake ? " after wake" : "").", source: "Fan")
+    }
+
+    /// Waits for the running change, at most 15 s, so a stuck flag never holds the caller forever.
+    private func waitForChange() async {
+        let deadline = ContinuousClock.now + .seconds(15)
+        while isChanging, ContinuousClock.now < deadline, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
     }
 
     private func manualControlLost(_ reason: String) {
@@ -475,7 +492,7 @@ final class FanControlService {
             return
         }
         select(preset)
-        while isChanging { try? await Task.sleep(for: .milliseconds(100)) }
+        await waitForChange()
         let rpm = snapshot?.fans.map { Int($0.actualRPM ?? 0) } ?? []
         if let errorMessage {
             LogManager.shared.warning("Fan link \(preset.rawValue) failed: \(errorMessage)", source: "Fan")
