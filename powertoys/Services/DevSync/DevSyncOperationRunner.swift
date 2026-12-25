@@ -420,7 +420,8 @@ actor DevOperationRunner {
                 guard let newPath = action.destinationRelativePath,
                       let record = records.last(where: { $0.side == action.destinationSide && $0.originalRelativePath == safetyPath })
                 else { throw DevOperationRunnerError.invalidAction("prepareSafety:move") }
-                try await copyRetainedRecord(record, to: root.appendingPathComponent(newPath), below: root)
+                let original = action.preconditions.expectedDestinationSignature ?? action.preconditions.expectedSourceSignature
+                try await copyRetainedRecord(record, original: original, to: root.appendingPathComponent(newPath), below: root)
                 continue
             }
             try await persist(&operation, state: .planned)
@@ -786,11 +787,16 @@ actor DevOperationRunner {
         }.value
     }
 
-    private func copyRetainedRecord(_ record: DevSafetyRecord, to destination: URL, below root: URL) async throws {
+    private func copyRetainedRecord(_ record: DevSafetyRecord, original: DevFileSignature?, to destination: URL, below root: URL) async throws {
         try await Task.detached(priority: .utility) {
             try Self.createDirectory(destination.deletingLastPathComponent(), below: root)
             guard Self.entryKind(at: destination) == nil else { throw DevOperationRunnerError.preconditionChanged(record.originalRelativePath) }
             try FileManager.default.copyItem(at: URL(fileURLWithPath: record.safetyPath), to: destination)
+            // The safety store restricts its copy to the owner. Restore the working file's access bits.
+            if original?.kind == .file, let mode = original?.mode,
+               fchmodat(AT_FDCWD, destination.path, mode & 0o777, AT_SYMLINK_NOFOLLOW) != 0 {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
         }.value
     }
 

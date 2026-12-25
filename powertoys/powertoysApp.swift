@@ -120,6 +120,7 @@ struct MacPowerToysApp: App {
         #if MPT_EXTRAS
         case "logs":
             LogsWindowView()
+                .task { await AppInitializer.shared.openStorage() }
                 .utilityMotionPolicy()
                 .samFixedCanvas(.logs.linear)
                 .onToolWindowURL("logs")
@@ -387,6 +388,7 @@ struct AppStorageContent<Content: View>: View {
                 .samLinearEditorialPage()
             } else {
                 ProgressView("Opening saved data")
+                    .task { await AppInitializer.shared.openStorage() }
             }
         }
         .modifier(AppStorageRecovery())

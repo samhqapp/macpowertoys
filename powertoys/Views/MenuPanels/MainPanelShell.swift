@@ -60,7 +60,7 @@ struct TrayPopoverView: View {
         let order = UserDefaults.standard.string(forKey: "tray.tabOrder.v2") ?? ""
         _preparedHomeTools = State(initialValue: Self.homeToolIDs())
         _preparedTabs = State(initialValue: [.home] + Self.complexTabs(order: order))
-        _cloudJobs = State(initialValue: TrayPopoverLayout.visibleTransferJobs(RcloneJobManager.shared.jobs))
+        _cloudJobs = State(initialValue: TrayPopoverLayout.visibleTransferJobs(RcloneJobManager.current?.jobs ?? []))
     }
 
     static func homeToolIDs() -> [String] {

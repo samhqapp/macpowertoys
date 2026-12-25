@@ -229,6 +229,9 @@ final class MarketplaceManagerTests: XCTestCase {
 
         let log = FetchLog()
         let restored = makeManager(responses: [:], log: log)
+        await restored.restoreInstalledTools()
+        XCTAssertEqual(restored.receipts.count, 1)
+        XCTAssertTrue(restored.catalogs.isEmpty)
         await restored.restore()
 
         XCTAssertTrue(log.calls.isEmpty)

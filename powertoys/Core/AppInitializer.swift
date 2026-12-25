@@ -46,6 +46,10 @@ final class AppInitializer {
         }
     }
 
+    static func restoreTracking(_ hooks: [AppletHooks], enabled: (String) -> Bool) {
+        for hook in hooks where enabled(hook.id) { hook.startTracking?() }
+    }
+
     func initialize(routesReady: () -> Void) async {
         guard state == .idle else { return }
 
@@ -71,23 +75,18 @@ final class AppInitializer {
         await openStorage()
         DemoDirector.playRequestedScene()
         #else
-        if SettingsManager.shared.isToolEnabled("awake") { _ = AwakeService.shared }
-        if SettingsManager.shared.isToolEnabled("color-picker") { _ = ColorPickerService.shared }
-        if SettingsManager.shared.isToolEnabled("text-extractor") { TextExtractorService.shared.prewarm() }
-        _ = PermissionCenter.shared
         _ = GlobalShortcutManager.shared
         IndividualMenuBarController.shared.start()
         #if MPT_EXTRAS
         PortmanMenuController.shared.start()
         #endif
-        InputDevicesManager.startTrackingIfNeeded()
-        if SettingsManager.shared.isToolEnabled("stage-manager") {
-            StageManagerService.shared.startIfNeeded()
-        }
         ProPackage.start()
-        for applet in AppletHooks.all where SettingsManager.shared.isToolEnabled(applet.id) {
-            applet.startTracking?()
-        }
+        let builtIns = [
+            AppletHooks(id: "awake", startTracking: { AwakeService.restoreIfNeeded() }),
+            AppletHooks(id: "input-devices", startTracking: { InputDevicesManager.startTrackingIfNeeded() }),
+            AppletHooks(id: "stage-manager", startTracking: { StageManagerService.startTrackingIfNeeded() })
+        ]
+        Self.restoreTracking(builtIns + AppletHooks.all, enabled: SettingsManager.shared.isToolEnabled)
 
         SeparateApps.shared.start()
         #if MPT_EXTRAS
@@ -99,10 +98,6 @@ final class AppInitializer {
         LogManager.shared.info("Built-in routes and status items ready in \(started.duration(to: .now))", source: "AppInitializer")
 
         restorationTask = Task { await restoreServices() }
-        await openStorage()
-        guard ToolActionRouter.homeID == "main" else { return }
-        try? await Task.sleep(for: .seconds(2))
-        if !isShuttingDown { ToolActionRouter.shared.prepareMainWindow() }
         #endif
     }
 
@@ -119,17 +114,11 @@ final class AppInitializer {
         #endif
         // Marketplace, settings sync and transfers belong to MacPowerToys.
         guard !Companion.isActive else { restorationFinished = true; return }
-        // RSync UI may never start this time, so its own check cannot be the only one.
-        await Task.detached(priority: .utility) { _ = RcloneDaemon.reapStrayDaemons() }.value
-        await MarketplaceManager.shared.restore()
+        await MarketplaceManager.shared.restoreInstalledTools()
         guard !Task.isCancelled else { return }
-        #if !MPT_EXTRAS
-        Task { await MarketplaceManager.shared.addSeparateApps() }
-        #endif
         SettingsSyncManager.shared.startIfEnabled()
         // With RSync UI off its history and saved transfers stay on disk; `LocalChangeHistory` restores before any save.
         let cloudEnabled = SettingsManager.shared.isToolEnabled("rclone")
-        if cloudEnabled { await LocalChangeHistory.shared.restore() }
         guard !Task.isCancelled else { return }
         var shouldStartRclone = false
         if cloudEnabled {
@@ -138,8 +127,7 @@ final class AppInitializer {
             shouldStartRclone = UserDefaults.standard.bool(forKey: "tool.rclone.startAtLaunch") || hasContinuousJobs
         }
         if shouldStartRclone && ProPackage.allows("rclone") {
-            await openStorage()
-            guard !Task.isCancelled, !isShuttingDown, modelStore.container != nil else { return }
+            guard !Task.isCancelled, !isShuttingDown, SettingsManager.shared.isToolEnabled("rclone") else { return }
             await RcloneJobManager.shared.start()
         }
         if !Task.isCancelled { restorationFinished = true }
@@ -158,7 +146,7 @@ final class AppInitializer {
         guard !isShuttingDown, !didConfigureStorage, let container = modelStore.container else { return }
         didConfigureStorage = true
         await LogManager.shared.configurePersistence(container: container)
-        RcloneJobManager.shared.modelContext = container.mainContext
+        RcloneJobManager.current?.modelContext = container.mainContext
         #if MPT_EXTRAS
         if Companion.toolID == "logs" {
             LogManager.shared.hostStore = AppDataLocation.directory.deletingLastPathComponent()
@@ -189,7 +177,7 @@ final class AppInitializer {
                 try await ColorPickerService.current?.flushPersistence()
             }
             try await runShutdownStep(.rsync, on: cloudShutdown, timeout: .seconds(30), systemQuit: systemQuit) {
-                try await RcloneJobManager.shared.shutdownForTermination()
+                try await RcloneJobManager.current?.shutdownForTermination()
             }
             LogManager.shared.info("Quit finished (\(reason))", source: "AppInitializer")
             // Logs are not user data: a failed or slow log save never blocks quit.

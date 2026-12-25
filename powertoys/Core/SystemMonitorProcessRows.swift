@@ -146,10 +146,13 @@ final class SystemMonitorProcessIcons {
 
     /// Loads in the given order, a few at a time. The full process list starts this again every 2 seconds, so each
     /// finished group stays: over 100 icons can take longer than that.
-    func load(bundlePaths paths: [String], retaining retained: Set<String>? = nil) async {
-        let kept = retained ?? Set(paths)
+    func retainOnly(_ kept: Set<String>) {
         for path in images.keys where !kept.contains(path) { images[path] = nil }
         loaded.formIntersection(kept)
+    }
+
+    func load(bundlePaths paths: [String], retaining retained: Set<String>? = nil) async {
+        retainOnly(retained ?? Set(paths))
         var seen = loaded
         var missing = paths.filter { seen.insert($0).inserted }[...]
         guard !missing.isEmpty else { return }
@@ -196,6 +199,12 @@ final class MenuPanelTopProcesses {
     private(set) var rows: [SystemMonitorProcessHierarchy.Row] = []
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
 
+    func releaseUnusedIcons() {
+        refreshTask?.cancel()
+        let visible = Set(rows.compactMap(\.appBundlePath))
+        icons.retainOnly(visible)
+    }
+
     /// The first sample sets the CPU baseline, so CPU readings start with the second call.
     func refresh(limit: Int = 3) async {
         if let refreshTask { await refreshTask.value; return }
@@ -209,9 +218,10 @@ final class MenuPanelTopProcesses {
                 SystemMonitorProcessRows.prepare(processes, column: .cpu, descending: true, limit: limit)
             }.value
             // Without a CPU reading yet, the order would mean nothing.
-            guard prepared.first?.process.cpuPercent != nil else { return }
+            guard !Task.isCancelled, prepared.first?.process.cpuPercent != nil else { return }
             await icons.load(for: prepared, live: processes)
-            rows = prepared
+            guard !Task.isCancelled else { return }
+            if rows != prepared { rows = prepared }
         }
         refreshTask = task
         await task.value
