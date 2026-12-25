@@ -251,7 +251,8 @@ struct InputDevicesTool: Tool {
     let id = "input-devices"
     let name = "Input Control"
     let summary = "Scrolling, buttons, and keyboard cleaning"
-    let description = "Set mouse and trackpad scrolling, side buttons, and middle click, and lock the keyboard to clean it."
+    let description = "Set scrolling and buttons, or lock the keyboard for cleaning."
+    let searchKeywords = ["mouse", "trackpad scrolling", "side buttons", "middle click"]
     let icon = ToolGlyph.inputDevices.symbol
     let logoAsset = "InputDevicesLogoA"
     let category = ToolCategory.system
