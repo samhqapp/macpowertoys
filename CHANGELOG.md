@@ -4,6 +4,12 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 ## [Unreleased]
 
+### Added
+
+- Input Control: middle click with a three-finger click or tap, or a held key;
+  side button actions, per app and per mouse, including your own shortcut; a
+  filter for the double clicks of a worn mouse; and a keyboard cleaning lock.
+
 ### Fixed
 
 - With two displays, a menu bar panel stays open when you click its icon on

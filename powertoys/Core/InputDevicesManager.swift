@@ -71,6 +71,8 @@ nonisolated struct InputDevicesSettings: Codable, Equatable, Sendable {
     var trackpad = InputScrollProfile()
     /// Mice with scrolling of their own, by `InputDeviceDescriptor.mouseKey`. Optional, so older saved settings still load.
     var mice: [String: InputScrollProfile]?
+    /// Middle click, button rules and the click filter. Optional for the same reason.
+    var buttons: InputButtonSettings?
 
     static func decoded(from data: Data?) -> InputDevicesSettings {
         guard let data, let decoded = try? JSONDecoder().decode(Self.self, from: data) else {
@@ -80,6 +82,9 @@ nonisolated struct InputDevicesSettings: Codable, Equatable, Sendable {
     }
 
     var encoded: Data? { try? JSONEncoder().encode(self) }
+
+    /// Something is set that needs an event tap, and so Accessibility.
+    var needsInterception: Bool { tracksScrolling || buttons?.isActive == true }
 
     var tracksScrolling: Bool {
         scrollControlEnabled && ([InputDeviceDescriptor.Kind.mouse, .trackpad].contains {
@@ -332,6 +337,32 @@ nonisolated struct InputDeviceDescriptor: Identifiable, Equatable, Sendable {
     }
 }
 
+/// The mouse that sent an event. Each connection is looked up once; nil falls back to the shared settings.
+nonisolated struct InputSenderCache {
+    private var senders: [Int64: String?] = [:]
+    /// The registry ID of the device that sent the event. The SDK has no name for this field.
+    private static let senderField = CGEventField(rawValue: 87)
+
+    mutating func mouse(behind event: CGEvent) -> String? {
+        guard let field = Self.senderField else { return nil }
+        let sender = event.getIntegerValueField(field)
+        guard sender > 0 else { return nil }
+        if let known = senders[sender] { return known }
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IORegistryEntryIDMatching(UInt64(sender)))
+        guard service != 0 else { return nil }
+        defer { IOObjectRelease(service) }
+        func property(_ key: String) -> Any? {
+            IORegistryEntrySearchCFProperty(service, kIOServicePlane, key as CFString, kCFAllocatorDefault,
+                                            IOOptionBits(kIORegistryIterateRecursively | kIORegistryIterateParents))
+        }
+        let key = InputDeviceDescriptor.mouseKey(vendor: property(kIOHIDVendorIDKey) as? Int ?? 0, product: property(kIOHIDProductIDKey) as? Int ?? 0,
+                                                 serial: property(kIOHIDSerialNumberKey) as? String, location: property(kIOHIDLocationIDKey) as? Int ?? 0)
+        if senders.count >= 32 { senders.removeAll() }
+        senders[sender] = .some(key)
+        return key
+    }
+}
+
 @Observable
 @MainActor
 final class InputDevicesManager {
@@ -346,7 +377,7 @@ final class InputDevicesManager {
     /// Device discovery belongs to visible lists. Only a saved scroll profile needs a tap at launch.
     static func startTrackingIfNeeded() {
         guard AppletHooks.find("input-devices") == nil, SettingsManager.shared.isToolEnabled("input-devices"),
-              InputDevicesSettings.decoded(from: UserDefaults.standard.data(forKey: settingsKey)).tracksScrolling
+              InputDevicesSettings.decoded(from: UserDefaults.standard.data(forKey: settingsKey)).needsInterception
         else { return }
         shared.applyInterceptionState()
     }
@@ -374,6 +405,9 @@ final class InputDevicesManager {
     private static let permissionWatchID = UUID()
     nonisolated private static let scrollTap = ScrollEventTap()
     private var scrollTap: ScrollEventTap { Self.scrollTap }
+    nonisolated private static let buttonTap = InputButtonTap()
+
+    var blockedClicks: Int { Self.buttonTap.blockedClicks }
 
     private init() {
         settings = .decoded(from: UserDefaults.standard.data(forKey: Self.settingsKey))
@@ -396,6 +430,7 @@ final class InputDevicesManager {
     /// Disables the scroll tap at once from any thread; `stop()` later releases it on the main actor.
     nonisolated static func disableScrollTap() {
         scrollTap.disable()
+        buttonTap.disable()
     }
 
     func refresh() {
@@ -490,6 +525,8 @@ final class InputDevicesManager {
         rescanQueued = false
         updateDeviceNotifier()
         PermissionCenter.shared.watch(Self.permissionWatchID, kind: nil)
+        Self.buttonTap.stop()
+        KeyboardCleaning.shared.unlock()
         stopInterception()
     }
 
@@ -498,13 +535,27 @@ final class InputDevicesManager {
         settings.tracksScrolling && SettingsManager.shared.isToolEnabled("input-devices")
     }
 
+    var wantsAccessibility: Bool {
+        settings.needsInterception && SettingsManager.shared.isToolEnabled("input-devices")
+    }
+
+    private func applyButtonTap() {
+        guard !DemoMode.isActive else { return }
+        let allowed = permissionGranted && SettingsManager.shared.isToolEnabled("input-devices")
+        if !Self.buttonTap.apply(allowed ? settings.buttons : nil) {
+            errorMessage = "macOS did not allow button control yet. Trying again."
+            scheduleTapRetry()
+        }
+    }
+
     private func applyInterceptionState() {
         guard Self.current === self else { return }
         let current = settings
         scrollTap.snapshot.withLockUnchecked { $0.settings = current }
         let wantsTap = wantsScrollTap
         // While scrolling waits for Accessibility, re-read it every 2 s even with no window open (only while missing).
-        PermissionCenter.shared.watch(Self.permissionWatchID, kind: wantsTap ? .accessibility : nil)
+        PermissionCenter.shared.watch(Self.permissionWatchID, kind: wantsAccessibility ? .accessibility : nil)
+        defer { applyButtonTap() }
         guard wantsTap, permissionGranted else {
             stopInterception()
             errorMessage = nil
@@ -712,9 +763,7 @@ nonisolated final class ScrollEventTap: NSObject, @unchecked Sendable {
     private var displayLinks: [(CGRect, CADisplayLink)] = []
     private weak var activeLink: CADisplayLink?
     private var syntheticFlags: CGEventFlags = []
-    private var senders: [Int64: String?] = [:]
-    /// The registry ID of the device that sent the event. The SDK has no name for this field.
-    private static let senderField = CGEventField(rawValue: 87)
+    private var senders = InputSenderCache()
 
     static let callback: CGEventTapCallBack = { _, type, event, userInfo in
         guard let userInfo else { return Unmanaged.passUnretained(event) }
@@ -755,26 +804,6 @@ nonisolated final class ScrollEventTap: NSObject, @unchecked Sendable {
         if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
     }
 
-    /// The mouse that sent the event. Each connection is looked up once; nil falls back to the shared profile.
-    private func mouse(behind event: CGEvent) -> String? {
-        guard let field = Self.senderField else { return nil }
-        let sender = event.getIntegerValueField(field)
-        guard sender > 0 else { return nil }
-        if let known = senders[sender] { return known }
-        let service = IOServiceGetMatchingService(kIOMainPortDefault, IORegistryEntryIDMatching(UInt64(sender)))
-        guard service != 0 else { return nil }
-        defer { IOObjectRelease(service) }
-        func property(_ key: String) -> Any? {
-            IORegistryEntrySearchCFProperty(service, kIOServicePlane, key as CFString, kCFAllocatorDefault,
-                                            IOOptionBits(kIORegistryIterateRecursively | kIORegistryIterateParents))
-        }
-        let key = InputDeviceDescriptor.mouseKey(vendor: property(kIOHIDVendorIDKey) as? Int ?? 0, product: property(kIOHIDProductIDKey) as? Int ?? 0,
-                                                 serial: property(kIOHIDSerialNumberKey) as? String, location: property(kIOHIDLocationIDKey) as? Int ?? 0)
-        if senders.count >= 32 { senders.removeAll() }
-        senders[sender] = .some(key)
-        return key
-    }
-
     private func processScroll(_ event: CGEvent, state: Snapshot) {
         let continuous = event.getIntegerValueField(.scrollWheelEventIsContinuous) != 0
         let phased = event.getIntegerValueField(.scrollWheelEventScrollPhase) != 0
@@ -791,7 +820,7 @@ nonisolated final class ScrollEventTap: NSObject, @unchecked Sendable {
             isContinuous: continuous,
             isPhased: phased,
             shiftHeld: event.flags.contains(.maskShift),
-            device: state.settings.mice?.isEmpty == false ? mouse(behind: event) : nil,
+            device: state.settings.mice?.isEmpty == false ? senders.mouse(behind: event) : nil,
             settings: state.settings
         ) else { return }
 
