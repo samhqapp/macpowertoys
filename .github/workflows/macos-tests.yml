@@ -13,11 +13,14 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
+      - run: uv run --script scripts/validate-marketplace-fixtures.py
       - run: make props
-      - run: python3 scripts/validate-marketplace-fixtures.py
 
   unit-tests:
     if: &manual github.event_name == 'workflow_dispatch'
