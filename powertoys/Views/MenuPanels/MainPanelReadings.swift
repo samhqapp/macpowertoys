@@ -418,8 +418,7 @@ struct MainPanelBento: View {
                     HStack(spacing: SamMetrics.spacing[0]) {
                         Image(systemName: "arrow.up").font(.system(size: SamLinearMetrics.rowStatusGlyph, weight: .medium))
                             .foregroundStyle(SamLinearColor.secondary).accessibilityHidden(true)
-                        SamLinearNumberText(readings.up, pace: .network).font(.system(size: SamLinearMetrics.caption)).monospacedDigit()
-                            .foregroundStyle(SamLinearColor.networkUp)
+                        SamLinearNumberText(readings.up, pace: .network, size: SamLinearMetrics.caption, color: SamLinearColor.networkUp)
                     }
                     .accessibilityLabel("Upload \(readings.up)")
                 }
