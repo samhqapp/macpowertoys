@@ -1818,7 +1818,6 @@ final class PortmanMenuController: NSObject {
     private func present(initialPage: PortmanPanelView.Page?, activateApp: Bool) -> Bool {
         guard let button = anchorView, button.window?.isVisible == true,
               !button.visibleRect.isEmpty, button.bounds.width > 0 else { return false }
-        if activateApp { NSApp.activate(ignoringOtherApps: true) }
         popover.appearance = NSApp.appearance
         let ceiling = (button.window?.screen?.visibleFrame.height ?? 800) * SamMenuMetrics.heightFraction
         let content = AnyView(ProPackage.gate("portman", panel: true, AnyView(PortmanPanelView(initialPage: initialPage))).utilityMotionPolicy()
@@ -1841,16 +1840,13 @@ final class PortmanMenuController: NSObject {
         hosting.view.layoutSubtreeIfNeeded()
         popover.contentViewController = hosting
         popover.contentSize = size
+        // The panel takes key without the app: activating the app switches to the Space of its other windows.
         if activateApp {
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         } else {
             popover.showInBackground(relativeTo: button.bounds, of: button)
         }
         popover.contentViewController?.view.window?.appearance = NSApp.appearance
-        if activateApp {
-            NSApp.activate(ignoringOtherApps: true)
-            popover.contentViewController?.view.window?.makeKey()
-        }
         if AppRuntime.isUITesting { NSLog("Portman popover shown: \(popover.isShown)") }
         return !activateApp || popover.isShown
     }
