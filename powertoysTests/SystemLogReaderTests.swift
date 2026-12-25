@@ -2,6 +2,10 @@ import XCTest
 import SwiftData
 @testable import powertoys
 
+extension LogPersistence {
+    func runsOnMainThread() -> Bool { Thread.isMainThread }
+}
+
 final class SystemLogReaderTests: XCTestCase {
     func testSourceSearchAndLevelFiltersCompose() {
         func matches(_ level: LogLevel = .warning, source: String = "Sync", filter: String? = nil,
@@ -126,6 +130,62 @@ final class SystemLogReaderTests: XCTestCase {
         loaded.close()
         XCTAssertTrue(loaded.entries.isEmpty)
         XCTAssertFalse(loaded.isLoading)
+    }
+
+    /// A stand-in for the app's own binary, which `readEntriesInChild` starts.
+    private func childScript(_ body: String) throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("log-child-\(UUID().uuidString).sh")
+        try "#!/bin/sh\n\(body)\n".write(to: url, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return url
+    }
+
+    func testCancelKillsTheRealChildReader() async throws {
+        let pidFile = FileManager.default.temporaryDirectory.appendingPathComponent("log-child-\(UUID().uuidString).pid")
+        defer { try? FileManager.default.removeItem(at: pidFile) }
+        let child = try childScript("echo $$ > '\(pidFile.path)'\nexec sleep 30")
+        let read = Task.detached { try SystemLogReader.readEntriesInChild(range: .oneHour, executable: child) }
+        var pid: Int32?
+        let deadline = Date().addingTimeInterval(5)
+        while pid == nil, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+            pid = (try? String(contentsOf: pidFile, encoding: .utf8))
+                .flatMap { Int32($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        }
+        let running = try XCTUnwrap(pid)
+        XCTAssertEqual(kill(running, 0), 0)
+        let cancelled = Date()
+        read.cancel()
+        do {
+            _ = try await read.value
+            XCTFail("A cancelled read returned entries")
+        } catch { XCTAssertTrue(error is CancellationError, "\(error)") }
+        XCTAssertLessThan(Date().timeIntervalSince(cancelled), 10)
+        XCTAssertNotEqual(kill(running, 0), 0, "The child outlived the cancelled read")
+    }
+
+    func testChildReaderShowsWhyItFailed() throws {
+        let explained = try childScript("echo noise >&2\nprintf 'The store is damaged.'\nexit 1")
+        XCTAssertThrowsError(try SystemLogReader.readEntriesInChild(range: .oneHour, executable: explained)) {
+            XCTAssertEqual($0.localizedDescription, "The store is damaged.")
+        }
+        let silent = try childScript("exit 1")
+        XCTAssertThrowsError(try SystemLogReader.readEntriesInChild(range: .oneHour, executable: silent)) {
+            XCTAssertEqual($0.localizedDescription, "Could not read the system log.")
+        }
+        let denied = CocoaError(.fileReadNoPermission)
+        XCTAssertEqual(SystemLogReader.failureText(denied, isAdministrator: false),
+                       "Reading the system log needs an administrator account.")
+        XCTAssertTrue(SystemLogReader.failureText(denied, isAdministrator: true).hasSuffix(denied.localizedDescription))
+    }
+
+    @MainActor func testLogStoreWorksOffTheMainThread() async throws {
+        let container = try ModelContainer(for: LogEntry.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let store = await LogPersistence.open(container)
+        let onMain = await store.runsOnMainThread()
+        XCTAssertFalse(onMain)
     }
 
     func testCappedSystemReadSaysHowFarBackItReaches() {

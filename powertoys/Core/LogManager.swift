@@ -83,8 +83,8 @@ final class LogManager {
 
     private init() {}
 
-    func configurePersistence(container: ModelContainer) {
-        persistence = LogPersistence(modelContainer: container)
+    func configurePersistence(container: ModelContainer) async {
+        persistence = await LogPersistence.open(container)
     }
 
     func log(_ message: String, level: LogLevel, source: String) {
@@ -217,7 +217,7 @@ final class LogManager {
         if host == nil, let hostStore, FileManager.default.fileExists(atPath: hostStore.path) {
             let schema = Schema([LogEntry.self, TransferRecord.self])
             do {
-                host = LogPersistence(modelContainer: try ModelContainer(for: schema, configurations:
+                host = await LogPersistence.open(try ModelContainer(for: schema, configurations:
                     ModelConfiguration(schema: schema, url: hostStore, allowsSave: false, cloudKitDatabase: .none)))
             } catch {
                 hostError = error.localizedDescription
