@@ -4,6 +4,11 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 ## [Unreleased]
 
+### Changed
+
+- The small sidebar and menu bar symbols now trace each tool's icon, and the
+  sidebar and menu bar draw the same symbol.
+
 ### Fixed
 
 - With two displays, a menu bar panel stays open when you click its icon on
