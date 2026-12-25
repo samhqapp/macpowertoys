@@ -211,6 +211,7 @@ nonisolated struct PortmanTunnel: Identifiable, Sendable {
     var state: State
 }
 
+/// `@unchecked`: `lock` guards `data`.
 nonisolated final class PortmanTunnelErrorBuffer: @unchecked Sendable {
     private let lock = NSLock()
     private let limit: Int
@@ -377,14 +378,20 @@ nonisolated enum PortmanScanner {
         return result.sorted { $0.port < $1.port }
     }
 
+    /// Without `-ww`, `ps` may cut each line at 79 columns when no terminal is attached, and the command is last.
+    static let processTableArguments = ["-A", "-ww", "-o", "pid=,ppid=,rss=,%cpu=,comm="]
+
+    static func listenerArguments(pids: Set<Int32>) -> [String] {
+        ["-ww", "-p", pids.sorted().map(String.init).joined(separator: ","), "-o", "pid=,rss=,%cpu=,etime=,command="]
+    }
+
     static func localPorts(range: ClosedRange<UInt16> = 3000...9999) throws -> [PortmanLocalPort] {
         let lsof = try run("/usr/sbin/lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpcn"],
                            emptyExitIsSuccess: true)
         let pids = Set(lsof.split(whereSeparator: \.isNewline)
             .filter { $0.first == "p" }.compactMap { Int32($0.dropFirst()) })
         guard !pids.isEmpty else { return [] }
-        let ps = (try? run("/bin/ps", ["-p", pids.sorted().map(String.init).joined(separator: ","),
-                                        "-o", "pid=,rss=,%cpu=,etime=,command="])) ?? ""
+        let ps = (try? run("/bin/ps", listenerArguments(pids: pids))) ?? ""
         var identities: [Int32: (UInt64, UInt32)] = [:]
         var executablePaths: [Int32: String] = [:]
         for pid in pids {
@@ -406,7 +413,7 @@ nonisolated enum PortmanScanner {
                                     emptyExitIsSuccess: true)) ?? ""
         let connectedPIDs = Set(established.split(whereSeparator: \.isNewline)
             .filter { $0.first == "p" }.compactMap { Int32($0.dropFirst()) })
-        let table = (try? run("/bin/ps", ["-A", "-o", "pid=,ppid=,rss=,%cpu=,comm="])) ?? ""
+        let table = (try? run("/bin/ps", processTableArguments)) ?? ""
         let processes = parseProcessTable(table)
         let parents = Dictionary(processes.map { ($0.pid, $0.parentPID) }, uniquingKeysWith: { first, _ in first })
         _ = PortmanRowIcon.fallbackImage
@@ -632,15 +639,22 @@ nonisolated enum PortmanScanner {
             && (output.contains("password") || output.contains("keyboard-interactive"))
     }
 
-    static let remoteScanCommand = "echo \"@os $(uname -s 2>/dev/null)\"; command -v ss >/dev/null 2>&1 || command -v lsof >/dev/null 2>&1 "
+    /// Hosts whose sudo gave nothing this app run. Each refused `sudo -n` writes a line to the host's auth log, so
+    /// later scans leave it out.
+    private static let hostsWithoutSudo = OSAllocatedUnfairLock(initialState: Set<String>())
+    static let noSudoMark = "@nosudo"
+
+    static func remoteScanCommand(sudo: Bool) -> String {
+        let docker = "docker ps --format '{{.Names}}|{{.Ports}}' 2>/dev/null"
+        return "echo \"@os $(uname -s 2>/dev/null)\"; command -v ss >/dev/null 2>&1 || command -v lsof >/dev/null 2>&1 "
             + "|| { printf 'Port scanning requires ss or lsof on this host.\\n' >&2; exit 2; }; "
             + "LC_ALL=C ss -ltnpH 2>/dev/null || LC_ALL=C lsof -nP -iTCP -sTCP:LISTEN -Fpcn 2>/dev/null; "
-            + "sudo -n ss -ltnpH 2>/dev/null || true; "
+            + (sudo ? "s=; sudo -n ss -ltnpH 2>/dev/null && s=1; " : "")
             + "printf '\\nMPT_DOCKER\\n'; "
-            + "docker ps --format '{{.Names}}|{{.Ports}}' 2>/dev/null "
-            + "|| sudo -n docker ps --format '{{.Names}}|{{.Ports}}' 2>/dev/null || true; "
+            + (sudo ? "\(docker) || { sudo -n \(docker) && s=1; }; [ -n \"$s\" ] || echo '\(noSudoMark)'; " : "\(docker); ")
             + "printf '\\nMPT_SYSTEMD\\n'; "
             + "LC_ALL=C systemctl list-sockets --all --no-legend --no-pager --plain 2>/dev/null || true"
+    }
 
     private static let windowsDockerCommand = "if (Get-Command docker -ErrorAction SilentlyContinue) "
         + "{ docker ps --format '{{.Names}}|{{.Ports}}' 2>$null }"
@@ -668,7 +682,7 @@ nonisolated enum PortmanScanner {
                 arguments: configArguments + authenticationArguments(password: password != nil) + portArguments(sshPort)
                     + ["-o", "ConnectTimeout=5", "-o", "StrictHostKeyChecking=accept-new", "-T", "--", host]
                     + shell.command,
-                environment: channel?.environment ?? ProcessInfo.processInfo.environment,
+                environment: channel?.environment ?? SSHProcessRunner.baseEnvironment(),
                 standardInput: Data(script(shell).utf8),
                 maximumOutputBytes: maximumOutputBytes,
                 timeout: 10 + shell.extraTime
@@ -682,10 +696,12 @@ nonisolated enum PortmanScanner {
             throw NSError(domain: "Portman", code: 1,
                           userInfo: [NSLocalizedDescriptionKey: "Enter a valid SSH host or alias."])
         }
+        let sudo = !hostsWithoutSudo.withLock { $0.contains(host) }
         let result = try await runRemote(
             host: host, password: password, configArguments: configurationFile.map { ["-F", $0.path] } ?? [],
             sshPort: sshPort, maximumOutputBytes: 1_048_576
-        ) { $0 == .windows ? windowsScanScript : remoteScanCommand + "\n" }
+        ) { $0 == .windows ? windowsScanScript : remoteScanCommand(sudo: sudo) + "\n" }
+        if result.standardOutput.contains("\n\(noSudoMark)\n") { hostsWithoutSudo.withLock { _ = $0.insert(host) } }
         guard result.status == 0 || result.status == 1 && result.standardOutput.isEmpty
                 && result.standardError.isEmpty else {
             let message = result.standardError.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -787,13 +803,19 @@ nonisolated enum PortmanScanner {
         return folder.contains("No such file or directory") ? deletedFolder : nil
     }
 
+    /// Runs the installed git. `/usr/bin/git` is a stub that shows Apple's install dialog on a Mac without developer tools.
+    static func git(_ arguments: [String], executable: URL? = DevGit.isAvailable ? DevGit.executable : nil) throws -> String {
+        guard let executable else { throw DevGitError.unavailable }
+        return try run(executable.path, arguments)
+    }
+
     static func metadata(pid: Int32) -> PortmanMetadata? {
         guard let output = try? run("/usr/sbin/lsof", ["-a", "-p", String(pid), "-d", "cwd", "-Fn"]),
               let folder = workingFolder(lsofOutput: output) else { return nil }
         if folder == deletedFolder { return PortmanMetadata(folder: folder, project: "", branch: nil, root: nil) }
-        let project = (try? run("/usr/bin/git", ["-C", folder, "rev-parse", "--show-toplevel"]))?
+        let project = (try? git(["-C", folder, "rev-parse", "--show-toplevel"]))?
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let branch = (try? run("/usr/bin/git", ["-C", folder, "branch", "--show-current"]))?
+        let branch = (try? git(["-C", folder, "branch", "--show-current"]))?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let projectFolder = project.flatMap { $0.isEmpty ? nil : $0 } ?? folder
         return PortmanMetadata(
@@ -814,6 +836,8 @@ nonisolated enum PortmanScanner {
         }
         return (configurationFile.map { ["-F", $0.path] } ?? [])
             + authenticationArguments(password: password) + portArguments(sshPort)
+            // With the user's own ControlMaster the forward would live in another ssh, which Stop cannot reach.
+            + ["-o", "ControlMaster=no", "-o", "ControlPath=none"]
             + tunnelOptions + ["127.0.0.1:\(localPort):localhost:\(remotePort)", "--", host]
     }
 
@@ -1161,7 +1185,7 @@ final class PortmanService {
         do { channel = try password.map { _ in try SSHAskpassChannel() } }
         catch { forwardingError = "Could not prepare SSH password: \(error.localizedDescription)"; return false }
         let delivery = channel.flatMap { channel in password.map { channel.startDelivery(password: $0) } }
-        if let channel { process.environment = channel.environment }
+        process.environment = channel?.environment ?? SSHProcessRunner.baseEnvironment()
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
         let errors = Pipe()

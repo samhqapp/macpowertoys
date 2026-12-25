@@ -46,7 +46,7 @@ struct RcloneSettingsView: View {
         .onChange(of: startAtLaunch) { _, enabled in
             Task { await RcloneJobManager.shared.backgroundPreferenceDidChange(enabled: enabled) }
         }
-        .onChange(of: binaryPath) { if manager.rcloneIsMissing { Task { await manager.restartDaemon() } } }
+        .onChange(of: binaryPath) { manager.binaryPathDidChange() }
     }
 
     @ViewBuilder private var syncEngineSection: some View {
@@ -68,23 +68,27 @@ struct RcloneSettingsView: View {
 
     private var transfersSection: some View {
         SamLinearAppletSection("Limits") {
-            SamLinearAppletRow("Parallel transfers", detail: "Files copied at the same time.", systemImage: "square.stack") {
-                SamStepperField("Parallel transfers", value: $transfers, in: 1...64)
-            }
-            SamLinearAppletRow("Checkers", detail: "Remote checks at the same time.", systemImage: "checkmark.circle") {
-                SamStepperField("Checkers", value: $checkers, in: 1...128)
-            }
-            SamLinearAppletRow("Bandwidth limit", detail: "Leave blank or enter off for no limit.", systemImage: "speedometer") {
+            SamLinearAppletRow("Speed limit", detail: "Leave blank or enter off for no limit.", systemImage: "speedometer") {
                 SamLinearTextField("10M, 1.5GiB, or off", text: $bandwidthLimit, error: RcloneBandwidthInput.error(for: bandwidthLimit))
                     .frame(width: SamLinearControlWidth.wide)
+                    .accessibilityLabel("Speed limit")
             }
-            SamLinearAppletRow("Default operation", systemImage: "arrow.left.arrow.right") {
+            SamLinearAppletRow("New transfers start as", systemImage: "arrow.left.arrow.right") {
                 SamLinearSelect(
                     choices: RcloneOperation.allCases.map { ($0.rawValue, $0.displayName) },
                     selection: $defaultOperation,
-                    accessibilityLabel: "Default operation",
+                    accessibilityLabel: "New transfers start as",
                     width: SamLinearControlWidth.wide
                 )
+            }
+            SamLinearAppletRow("Transfers at once", detail: "The others wait in the queue.", systemImage: "square.3.layers.3d") {
+                SamStepperField("Transfers at once", value: $maxConcurrentJobs, in: 1...16)
+            }
+            SamLinearAppletRow("Files copied at once", detail: "In each transfer.", systemImage: "square.stack") {
+                SamStepperField("Files copied at once", value: $transfers, in: 1...64)
+            }
+            SamLinearAppletRow("Files compared at once", detail: "In each transfer, to find what changed.", systemImage: "checkmark.circle") {
+                SamStepperField("Files compared at once", value: $checkers, in: 1...128)
             }
         }
     }
@@ -93,7 +97,7 @@ struct RcloneSettingsView: View {
         SamLinearAppletSection("Ignore patterns") {
             SamTextEditor("Ignore patterns", text: $ignorePatterns)
                 .frame(height: SamLinearSpace.section * 8)
-                .help("One glob per line. Used as an exclude rule.")
+                .help("One pattern per line, such as *.tmp. Matching files are skipped.")
                 .padding(SamLinearMetrics.appletRowPadding)
         }
     }
@@ -103,30 +107,27 @@ struct RcloneSettingsView: View {
             SamLinearAppletRow("Max retries", systemImage: "arrow.counterclockwise") {
                 SamStepperField("Max retries", value: $maxRetries, in: 0...20)
             }
-            SamLinearAppletRow("Retry backoff", detail: "The wait doubles after each failed try.", systemImage: "hourglass") {
+            SamLinearAppletRow("Wait before a retry", detail: "The wait doubles after each failed try.", systemImage: "hourglass") {
                 SamStepperField(
-                    "Retry backoff",
+                    "Wait before a retry",
                     value: Binding(get: { Int(retryBackoff) }, set: { retryBackoff = Double($0) }),
                     in: 0...300,
                     unit: "s"
                 )
             }
-            SamLinearAppletRow("Low-level retries", systemImage: "arrow.triangle.2.circlepath") {
-                SamStepperField("Low-level retries", value: $lowLevelRetries, in: 1...50)
-            }
-            SamLinearAppletRow("Concurrent jobs", systemImage: "square.3.layers.3d") {
-                SamStepperField("Concurrent jobs", value: $maxConcurrentJobs, in: 1...16)
+            SamLinearAppletRow("Request retries", detail: "Tries for one failed network request.", systemImage: "arrow.triangle.2.circlepath") {
+                SamStepperField("Request retries", value: $lowLevelRetries, in: 1...50)
             }
         }
     }
 
     @ViewBuilder private var binarySection: some View {
         RSyncEngineBanner()
-        SamLinearAppletSection("rclone binary") {
-            SamLinearAppletRow("rclone binary path", detail: "Leave blank to use the detected binary.", systemImage: "terminal") {
-                SamLinearTextField("Auto-detected", text: $binaryPath)
+        SamLinearAppletSection("rclone location") {
+            SamLinearAppletRow("Path to rclone", detail: "Leave blank to find it automatically.", systemImage: "terminal") {
+                SamLinearTextField("Automatic", text: $binaryPath)
                     .frame(width: SamLinearControlWidth.wide)
-                    .accessibilityLabel("rclone binary path")
+                    .accessibilityLabel("Path to rclone")
             }
         }
     }

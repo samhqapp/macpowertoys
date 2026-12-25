@@ -642,6 +642,74 @@ final class FreeRulerCoreTests: XCTestCase {
         }
     }
 
+    func testRulerFromAnUnpluggedDisplayComesBackToTheMainScreen() throws {
+        let main = NSRect(x: 0, y: 0, width: 1000, height: 800)
+        let gone = NSRect(x: 5000, y: 0, width: 1000, height: 800)
+        let manager = makeRulerManager()
+        let kept = manager.createRuler(screenFrame: main)
+        let lost = manager.createRuler(screenFrame: gone)
+        let keptLayout = kept.state.layout
+        let lostLayout = lost.state.layout
+        XCTAssertFalse(lost.isOnScreen([main]))
+
+        manager.moveOffscreenRulers(screenFrames: [main, gone], mainFrame: main)
+        XCTAssertEqual(lost.state.layout, lostLayout, "A ruler on a connected display stays.")
+
+        manager.moveOffscreenRulers(screenFrames: [main], mainFrame: main)
+        XCTAssertTrue(lost.isOnScreen([main]))
+        XCTAssertEqual(lost.state.layout.horizontalLength, lostLayout.horizontalLength)
+        XCTAssertEqual(lost.state.layout.verticalLength, lostLayout.verticalLength)
+        XCTAssertEqual(kept.state.layout, keptLayout)
+        XCTAssertNotEqual(lost.state.layout.zeroPoint, keptLayout.zeroPoint)
+    }
+
+    func testRulerUsesTheScreenThatHoldsMostOfIt() {
+        let left = NSRect(x: 0, y: 0, width: 1000, height: 800)
+        let right = NSRect(x: 1000, y: 0, width: 1000, height: 800)
+        XCTAssertEqual(RuleView.largestOverlap(of: NSRect(x: 900, y: 100, width: 500, height: 40), in: [left, right]), 1)
+        XCTAssertEqual(RuleView.largestOverlap(of: NSRect(x: 600, y: 100, width: 500, height: 40), in: [left, right]), 0)
+        XCTAssertNil(RuleView.largestOverlap(of: NSRect(x: 3000, y: 100, width: 500, height: 40), in: [left, right]))
+    }
+
+    func testDisplayWithoutAPhysicalSizeUsesTheDefaultScale() {
+        let fallback = CGSize(width: NSScreen.defaultDpmm, height: NSScreen.defaultDpmm)
+        let resolution = CGSize(width: 144, height: 144)
+        XCTAssertEqual(NSScreen.dpmm(resolution: resolution, physicalSize: .zero), fallback)
+        XCTAssertEqual(NSScreen.dpmm(resolution: resolution, physicalSize: CGSize(width: 48, height: 72)),
+                       CGSize(width: 3, height: 2))
+    }
+
+    func testRulerChangesAreSavedOnceAfterTheLastChange() async throws {
+        let previous = persistentPreferenceValue(forKey: Prefs.rulerSetStateKey)
+        defer { restorePersistentPreferenceValue(previous, forKey: Prefs.rulerSetStateKey) }
+        prefs.clearRulerSetState()
+        let delegate = makeRulerAppDelegate()
+        defer { delegate.rulerSetSaveTask?.cancel() }
+
+        let ruler = delegate.rulerManager.createRuler(screenFrame: NSRect(x: 0, y: 0, width: 1000, height: 800))
+        XCTAssertNil(prefs.loadRulerSetState(), "A drag must not write on every event.")
+
+        let save = try XCTUnwrap(delegate.rulerSetSaveTask)
+        await save.value
+        XCTAssertEqual(prefs.loadRulerSetState()?.rulers.map(\.id), [ruler.state.id])
+    }
+
+    func testMouseTicksRunWhenTheRulerOpensInAnAppAlreadyInFront() {
+        withRestoredRulerSetState {
+            prefs.clearRulerSetState()
+            let delegate = makeRulerAppDelegate()
+            defer {
+                delegate.freeRulerObservers.removeAll()
+                delegate.rulerSetSaveTask?.cancel()
+            }
+
+            delegate.initializeFreeRulerIfNeeded()
+            delegate.mouseTickTimerPolicy.updateVisibleRulers(true)
+
+            XCTAssertNotNil(delegate.mouseTickTimerPolicy.desiredInterval)
+        }
+    }
+
     func testRulerManagerCopiesUpdatedDefaultsOnlyForNewRulers() {
         withRestoredRulerPreferences {
             prefs.unit = .pixels
@@ -2936,6 +3004,8 @@ final class FreeRulerCoreTests: XCTestCase {
                 XCTAssertEqual(first.state.settings.zeroCorner, .bottomLeft)
                 XCTAssertEqual(prefs.zeroCorner, .topRight)
 
+                appDelegate.rulerSetSaveTask?.cancel()
+                appDelegate.saveRulerSetState()
                 let restoredState = prefs.loadRulerSetState()
                 let savedSecond = restoredState?.rulers.first { $0.id == second.state.id }
                 XCTAssertEqual(restoredState?.activeRulerID, second.state.id)

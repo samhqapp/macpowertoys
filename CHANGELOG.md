@@ -4,8 +4,24 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 ## [Unreleased]
 
+### Added
+
+- Text Extractor has a Keep history setting. Turn it off and new texts are
+  copied but not saved.
+- Awake can stop when an app you pick quits.
+- Text Extractor names the preferred languages that it cannot read.
+
 ### Changed
 
+- Settings you rarely change now sit under Advanced at the bottom, in
+  General, Awake, Ruler, Window Control, Input Control and Dev Sync.
+- Settings, empty pages and Dev Sync use plainer words. For example,
+  "Parallel transfers" is now "Files copied at once".
+- Empty lists say what to do next. Remotes has an Add Remote button.
+- MacPowerToys no longer keeps a log of which apps were in front when one of
+  its windows opened. The old log is deleted.
+- The iCloud sync switch is off, with a note, in builds that cannot use iCloud.
+- Dev Sync no longer shows "Protect destination changes", which had no effect.
 - The small sidebar and menu bar symbols now trace each tool's icon, and the
   sidebar and menu bar draw the same symbol.
 
@@ -13,6 +29,36 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 - With two displays, a menu bar panel stays open when you click its icon on
   the other display. Before, it opened and closed at once.
+- A Marketplace source that cannot load no longer disappears from your other
+  Macs, and a source URL with a token stays on the Mac where you added it.
+- The Marketplace opens faster: it loads a source again only after 6 hours or
+  an error. Each source shows its own icons, and new icons appear.
+- Data that you deleted no longer comes back from the old PowerToys folder.
+- RSync UI: Clean Up no longer selects folders for you, and it shows how many
+  files each selected folder holds before it deletes anything.
+- RSync UI: "Ignore this file" changes only that transfer, and pausing a
+  transfer while it starts no longer runs it twice.
+- RSync UI asks before continuous Sync or Move, which can remove files, and
+  says so when it cannot open an encrypted rclone config.
+- Dev Sync puts files back when a sync fails or is cancelled. If it cannot,
+  you choose which version to keep.
+- Dev Sync asks before it deletes many files at once, and it follows renamed
+  folders, links and folders that become their own project.
+- Dev Sync keeps replaced files for the number of days in its settings.
+  Before, it used the number for deleted files.
+- Ruler comes back to the main screen when its display is unplugged, and its
+  mouse ticks work as soon as it opens.
+- Color Picker keeps very bright colors from wide color displays. Before,
+  they could disappear at the next launch.
+- The sleep timer tells you when it missed its time or macOS refused to sleep.
+- Network totals no longer start again at 4 GB.
+- Fan control comes back after sleep in the middle of a mode change, and it
+  reacts to a chip above 110 °C.
+- Portman shows long commands in full, and hosts from Include lines in your
+  SSH config.
+- Event Viewer says why it cannot read the system log.
+- In Apps by Sam, Get opens the download page of every app. For three apps
+  it did nothing.
 
 ## [2.2.0] - 2026-11-27
 

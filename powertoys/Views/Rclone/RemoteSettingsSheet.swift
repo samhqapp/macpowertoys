@@ -21,11 +21,11 @@ struct RemoteSettingsSheet: View {
     var body: some View {
         SamLinearSheet("\(remote.displayName) Settings", width: .medium, close: { dismiss() }) {
             SamLinearAppletGroup {
-                SamLinearAppletRow("Parallel transfers", detail: helpText(transfers, global: globalTransfers)) {
-                    SamStepperField("Parallel transfers", value: $transfers, in: 0...64)
+                SamLinearAppletRow("Files copied at once", detail: helpText(transfers, global: globalTransfers)) {
+                    SamStepperField("Files copied at once", value: $transfers, in: 0...64)
                 }
-                SamLinearAppletRow("Checkers", detail: helpText(checkers, global: globalCheckers)) {
-                    SamStepperField("Checkers", value: $checkers, in: 0...128)
+                SamLinearAppletRow("Files compared at once", detail: helpText(checkers, global: globalCheckers)) {
+                    SamStepperField("Files compared at once", value: $checkers, in: 0...128)
                 }
             }
         } footer: {
@@ -46,7 +46,7 @@ struct RemoteSettingsSheet: View {
     }
 
     private func helpText(_ value: Int, global: Int) -> String {
-        (value == 0 ? "Using global (\(global))." : "0 uses global (\(global)).")
-            + " Overrides apply when the next transfer starts."
+        (value == 0 ? "0 uses the number in Limits (\(global) now)." : "Set to 0 to use the number in Limits (\(global)).")
+            + " A change applies to the next transfer."
     }
 }

@@ -53,6 +53,13 @@ nonisolated struct StageDisplayState: Equatable, Sendable {
         return sets.first { $0.id == activeSetID }
     }
 
+    /// The state without use times: every scan stamps the set in use, and no view shows that time.
+    var withoutUseTimes: StageDisplayState {
+        var copy = self
+        for index in copy.sets.indices { copy.sets[index].lastActiveAt = .distantPast }
+        return copy
+    }
+
     /// Strip order is the order of `sets`: a switch swaps the two sets in place, so no other card moves.
     var recentSets: [StageSet] {
         sets.filter { $0.id != activeSetID || isDesktopRevealed }

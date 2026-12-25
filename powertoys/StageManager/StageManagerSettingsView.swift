@@ -37,8 +37,11 @@ struct StageManagerSettingsView: View {
                     statusBanners.samLinearAppletRailIndent()
                     displaysSection
                     behaviorSection
+                    AdvancedSettings { twoDisplaysSection }
                 case .windowManager: StageWindowShortcutsSection()
-                case .appearance: stripSection
+                case .appearance:
+                    stripSection
+                    AdvancedSettings { previewsSection }
                 case .shortcuts: shortcutsSection
                 case .appRules: appRulesSection
                 }
@@ -104,8 +107,8 @@ struct StageManagerSettingsView: View {
         if service.appleStageManagerActive {
             SamLinearBanner(
                 .warning,
-                title: "macOS Stage Manager is currently on",
-                message: "Turn off Apple's global Stage Manager so it does not conflict with per-monitor staging."
+                title: "macOS Stage Manager is on",
+                message: "Turn it off, because it conflicts with Window Control."
             ) {
                 Button("Turn Off macOS Stage Manager") { service.disableAppleStageManager() }
                     .buttonStyle(SamLinearKeyButtonStyle.compact)
@@ -130,7 +133,7 @@ struct StageManagerSettingsView: View {
                 let dConfig = service.displayConfig(for: display)
                 SamLinearAppletRow(
                     "Window Control",
-                    detail: "Arranges your recent windows on \(display.name) into a single strip for less clutter and quick access.",
+                    detail: "Shows your recent windows on \(display.name) in a strip at the screen edge.",
                     systemImage: "display"
                 ) {
                     Toggle("Window Control on \(display.name)", isOn: Binding(
@@ -176,7 +179,7 @@ struct StageManagerSettingsView: View {
                     if dConfig.autoHide != .alwaysHide {
                         SamLinearAppletRow(
                             "Hide strip when a window covers it",
-                            detail: "Slides the strip away while the stage's windows cover most of it.",
+                            detail: "Hides the strip while open windows cover most of it.",
                             systemImage: "eye.slash"
                         ) {
                             Toggle("Hide strip when a window covers it", isOn: Binding(
@@ -190,11 +193,11 @@ struct StageManagerSettingsView: View {
 
                     if dConfig.autoHide == .alwaysShow {
                         SamLinearAppletRow(
-                            "Keep stage windows clear of strip",
-                            detail: "Nudges overlapping active windows clear of the strip edge.",
+                            "Keep windows off the strip",
+                            detail: "Moves open windows that overlap the strip.",
                             systemImage: "rectangle.inset.filled.and.person.filled"
                         ) {
-                            Toggle("Reserve strip space", isOn: displayBinding(for: display, keyPath: \.reserveStripSpace))
+                            Toggle("Keep windows off the strip", isOn: displayBinding(for: display, keyPath: \.reserveStripSpace))
                                 .toggleStyle(SamLinearSwitchStyle())
                                 .labelsHidden()
                         }
@@ -250,10 +253,14 @@ struct StageManagerSettingsView: View {
                 )
                 .fixedSize()
             }
+        }
+    }
 
+    private var previewsSection: some View {
+        SamLinearAppletGroup {
             toggleRow(
-                "Live strip thumbnail refresh",
-                detail: "Refreshes visible strip cards every 3 seconds. Off uses snapshots on switch for lowest battery use.",
+                "Live window previews",
+                detail: "Updates the previews in the strip every 3 seconds. When off, they update only when you switch windows, which uses less battery.",
                 systemImage: "video",
                 keyPath: \.liveThumbnails
             )
@@ -266,27 +273,31 @@ struct StageManagerSettingsView: View {
         SamLinearAppletSection("Behavior", systemImage: "gearshape") {
             toggleRow(
                 "Click wallpaper to show desktop",
-                detail: "Click empty wallpaper on a managed display to clear the active stage; click again to bring it back.",
+                detail: "Works on displays with Window Control on. Click again to bring the windows back.",
                 systemImage: "menubar.dock.rectangle",
                 keyPath: \.clickDesktopToShowDesktop
             )
 
             toggleRow(
-                "Auto-pause for full-screen and games",
-                detail: "Hides the strip and pauses work whenever a full-screen Space or game is active.",
+                "Pause in full screen and games",
+                detail: "Hides the strip while a full-screen app or a game is open.",
                 systemImage: "gamecontroller",
                 keyPath: \.autoPauseForFullScreenAndGames
             )
+        }
+    }
 
+    private var twoDisplaysSection: some View {
+        SamLinearAppletGroup {
             SamLinearAppletRow(
-                "Shared-app parking",
-                detail: "Used only when one app has windows on both a managed screen and a normal screen.",
+                "Hide one window of an app",
+                detail: "Used when the app's other windows stay open, for example on another display.",
                 systemImage: "rectangle.split.2x1"
             ) {
                 SamLinearSegmented(
                     choices: StageMultiMonitorFallback.allCases.map { ($0, $0.title) },
                     selection: configBinding(\.multiMonitorFallback),
-                    accessibilityLabel: "Shared-app parking",
+                    accessibilityLabel: "Hide one window of an app",
                     sizing: .fitted
                 )
             }
