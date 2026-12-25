@@ -19,7 +19,7 @@ nonisolated final class DevFilePolicyEngine: Sendable {
     private let gitManifest: Set<String>?
     private let gitManifestDirectories: Set<String>?
     private let gitIgnored: Set<String>?
-    private let gitAvailable: Bool
+    let gitAvailable: Bool
     private let projectIgnoreRules: [String]
 
     init(

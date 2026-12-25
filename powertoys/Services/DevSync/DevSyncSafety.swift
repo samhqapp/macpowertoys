@@ -195,7 +195,7 @@ actor DevSafetyStore {
             safetyPath: destination.path,
             bytes: bytes,
             createdAt: now,
-            expiresAt: expiry(from: now, days: retainDays)
+            expiresAt: kind == .projectRetired && side == .internal ? nil : expiry(from: now, days: retainDays)
         )
         try await record(safetyRecord)
         do {
@@ -249,7 +249,10 @@ actor DevSafetyStore {
             expirationUpdates[record.id] = expiration
         }
 
-        for record in records.sorted(by: cleanupOrder) {
+        // A filtered residency transfer can leave the only copy of excluded files here.
+        // Protect older retirements too, even if they were recorded with an expiry.
+        let disposable = records.filter { !($0.kind == .projectRetired && $0.side == .internal) }
+        for record in disposable.sorted(by: cleanupOrder) {
             try Task.checkCancellation()
             guard isExpired(record, now: now) else { continue }
             if isUnresolvedConflict(record, IDs: unresolvedConflictIDs) {
@@ -268,7 +271,7 @@ actor DevSafetyStore {
 
         if let maximum = safety.maximumSafetyStoreBytes {
             var currentUsage = usageBytes(side: .internal) + usageBytes(side: .external)
-            let candidates = records
+            let candidates = disposable
                 .filter { !removedRecordIDs.contains($0.id) }
                 .sorted(by: retentionOrder)
             for record in candidates where currentUsage > maximum {
