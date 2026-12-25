@@ -35,7 +35,7 @@ final class WindowAccessorTests: XCTestCase {
             "main": NSSize(width: 902, height: 871),
             "rclone": NSSize(width: 1240, height: 840),
             "logs": NSSize(width: 1080, height: 660),
-            "input-devices": NSSize(width: 820, height: 660),
+            "input-devices": NSSize(width: 1080, height: 660),
             "awake": NSSize(width: 560, height: 500),
             "color-picker": NSSize(width: 420, height: 250),
             "text-extractor": NSSize(width: 480, height: 270),

@@ -529,7 +529,7 @@ final class IndividualMenuBarController: NSObject {
         case .appMenu:
             popovers[tool]?.performClose(nil)
             SamPanelTimings.shared.cancel(panel: tool.id)
-            if let menu = AppDelegate.current?.statusItemContextMenu() {
+            if let menu = AppDelegate.current?.statusItemContextMenu(for: tool) {
                 StatusItemClick.showMenu(menu, for: statusItems[tool])
             }
         case .togglePanel:

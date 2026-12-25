@@ -22,6 +22,9 @@ struct InputButtonsSettings: View {
                 toggleRow("Click with three fingers", "hand.tap", detail: "Hold the click and move to middle drag.",
                           setting(\.threeFingerClick))
                 toggleRow("Tap with three fingers", "hand.point.up.braille", setting(\.threeFingerTap))
+                toggleRow("Force Click", "hand.point.down",
+                          detail: "Press harder on a Force Touch trackpad. If Look Up also opens, turn it off in Trackpad settings.",
+                          setting(\.forceClick))
             }
             appRules
             SamLinearAppletSection("Advanced") {

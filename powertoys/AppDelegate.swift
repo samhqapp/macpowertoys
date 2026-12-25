@@ -255,9 +255,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @MainActor
-    func statusItemContextMenu() -> NSMenu {
+    func statusItemContextMenu(for tool: IndividualMenuBarTool? = nil) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
+        // Input Control's icon: a right click leads with its Devices window (#144).
+        if tool == .inputDevices {
+            menu.addItem(statusItemMenuItem(
+                title: "Open Input Control",
+                symbol: TrayTab.inputDevices.symbol,
+                action: #selector(openInputControlFromStatusItem)
+            ))
+        }
         menu.addItem(statusItemMenuItem(
             title: "Open \(AppIdentity.displayName)",
             symbol: Self.openMainWindowSymbol,
@@ -294,6 +302,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor
     @objc func openMainWindowFromStatusItem() {
         ToolActionRouter.shared.open(toolID: ToolActionRouter.homeID)
+    }
+
+    @MainActor
+    @objc func openInputControlFromStatusItem() {
+        ToolActionRouter.shared.openFromPanel(toolID: TrayTab.inputDevices.rawValue)
     }
 
     @MainActor
