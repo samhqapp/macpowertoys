@@ -171,7 +171,7 @@ struct DevSyncPage: View {
 
     private var emptyState: some View {
         RSyncFixedPane {
-            SamLinearEmptyState("No Dev Sync pair yet", systemImage: "externaldrive.badge.plus", message: "Pair an internal development folder with an external drive. Review every change before files move.") {
+            SamLinearEmptyState("Dev Sync is not set up", systemImage: "externaldrive.badge.plus", message: "Dev Sync copies a folder of projects on this Mac to an external drive. You see every change before files move.") {
                 Button {
                     manager.isPresentingSetup = true
                 } label: {
@@ -340,7 +340,7 @@ private struct DevSyncPairActions: View {
             .item(.init("Preview Pending") { Task { await manager.previewPending(pairID: pair.id) } }),
             .item(.init("Verify Now") { Task { await manager.verifyNow(pairID: pair.id) } }),
             .separator(),
-            .item(.init("Open External Root") { manager.open(manager.externalRootURL(for: pair)) }),
+            .item(.init("Open Folder on Drive") { manager.open(manager.externalRootURL(for: pair)) }),
             .item(.init("Open Safety Store") { manager.reveal(manager.safetyStoreURL(for: pair)) }),
             .item(.init("Repair Links") { Task { await manager.repairLinks(pairID: pair.id) } }),
             .separator(),
@@ -396,7 +396,7 @@ private struct DevSyncStatusCard: View {
                     tint: status.state.tint
                 )
                 DevSyncValueRow(label: "Last sync", value: DevSyncFormat.relative(status.lastSuccessAt))
-                DevSyncValueRow(label: "Next checkpoint", value: DevSyncFormat.relative(status.nextCheckpointAt, fallback: "On change"))
+                DevSyncValueRow(label: "Next sync", value: DevSyncFormat.relative(status.nextCheckpointAt, fallback: "On change"))
                 DevSyncValueRow(
                     label: "Pending",
                     value: "\(DevSyncFormat.count(status.pendingProjectCount, singular: "project", plural: "projects")) · \(RcloneFormat.bytes(status.pendingBytes))"
@@ -409,7 +409,7 @@ private struct DevSyncStatusCard: View {
                     tint: status.conflictCount > 0 ? .red : .green
                 )
                 DevSyncValueRow(
-                    label: "Drift",
+                    label: "Changed on drive",
                     value: "\(status.driftCount)",
                     icon: status.driftCount > 0 ? "arrow.triangle.branch" : "checkmark.circle",
                     tint: status.driftCount > 0 ? .orange : .green
