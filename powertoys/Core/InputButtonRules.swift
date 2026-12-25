@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// The pure half of Input Control's button, click and keyboard features. Nothing here touches events.
@@ -56,6 +57,8 @@ nonisolated struct InputButtonSettings: Codable, Equatable, Sendable {
     var threeFingerClick = false
     var threeFingerTap = false
     var modifierClick = InputClickModifier.off
+    /// A harder press on a Force Touch trackpad; other pointing devices never report one.
+    var forceClick = false
     var clickFilter = false
     var clickFilterMilliseconds = 50.0
 
@@ -69,6 +72,7 @@ nonisolated struct InputButtonSettings: Codable, Equatable, Sendable {
         threeFingerClick = try values.decodeIfPresent(Bool.self, forKey: .threeFingerClick) ?? false
         threeFingerTap = try values.decodeIfPresent(Bool.self, forKey: .threeFingerTap) ?? false
         modifierClick = try values.decodeIfPresent(InputClickModifier.self, forKey: .modifierClick) ?? .off
+        forceClick = try values.decodeIfPresent(Bool.self, forKey: .forceClick) ?? false
         clickFilter = try values.decodeIfPresent(Bool.self, forKey: .clickFilter) ?? false
         clickFilterMilliseconds = try values.decodeIfPresent(Double.self, forKey: .clickFilterMilliseconds) ?? 50
     }
@@ -77,7 +81,7 @@ nonisolated struct InputButtonSettings: Codable, Equatable, Sendable {
         ([general] + Array(apps.values) + Array(mice.values)).contains { $0.values.contains { $0 != .system } }
     }
     var usesTrackpadFingers: Bool { threeFingerClick || threeFingerTap }
-    var isActive: Bool { remapsButtons || usesTrackpadFingers || modifierClick != .off || clickFilter }
+    var isActive: Bool { remapsButtons || usesTrackpadFingers || modifierClick != .off || forceClick || clickFilter }
 
     func action(button: Int, app: String?, mouse: String?) -> InputButtonAction {
         app.flatMap { apps[$0]?[button] } ?? mouse.flatMap { mice[$0]?[button] } ?? general[button] ?? .system
@@ -130,6 +134,14 @@ nonisolated struct InputButtonEngine: Sendable {
     private(set) var filter = InputClickFilter()
     private var held: [Int: InputButtonAction] = [:]
 
+    /// A force click during a held left press. True once, when that press must be taken back and become a middle press;
+    /// its drags and release then follow as middle.
+    mutating func forceClick(settings: InputButtonSettings) -> Bool {
+        guard settings.forceClick, held[0] == .system else { return false }
+        held[0] = .middleClick
+        return true
+    }
+
     mutating func handle(_ phase: Phase, button: Int, at time: Double, context: Context,
                          settings: InputButtonSettings) -> Output {
         switch phase {
@@ -168,6 +180,24 @@ nonisolated struct InputButtonEngine: Sendable {
             default: .drop
             }
         }
+    }
+}
+
+/// The geometry of turning a press the app already has into a middle press.
+nonisolated enum InputForceClick {
+    /// A press that travelled further than this is a drag, and stays one however hard it gets.
+    static let slop = 6.0
+    static let inset = 40.0
+
+    static func isStill(from start: CGPoint, to point: CGPoint) -> Bool {
+        hypot(point.x - start.x, point.y - start.y) <= slop
+    }
+
+    /// Where to release the left button so the control under the press is not clicked: macOS sends the release to the
+    /// window that got the press, wherever it happens. The farthest corner, inset so no hot corner fires.
+    static func cancelPoint(from point: CGPoint, in display: CGRect) -> CGPoint {
+        CGPoint(x: point.x < display.midX ? display.maxX - inset : display.minX + inset,
+                y: point.y < display.midY ? display.maxY - inset : display.minY + inset)
     }
 }
 

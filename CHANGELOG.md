@@ -6,8 +6,8 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 ### Added
 
-- Input Control: middle click with a three-finger click or tap, or a held key;
-  side button actions, per app and per mouse, including your own shortcut; a
+- Input Control: middle click with a three-finger click or tap, a Force Click,
+  or a held key; side button actions, per app and per mouse, including your own shortcut; a
   filter for the double clicks of a worn mouse; and a keyboard cleaning lock.
 - Text Extractor has a Keep history setting. Turn it off and new texts are
   copied but not saved.

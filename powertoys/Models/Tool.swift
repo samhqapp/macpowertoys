@@ -271,7 +271,7 @@ struct InputDevicesTool: Tool {
         ]),
         ToolManualSection(title: "Buttons and clicks", steps: [
             Step("cursorarrow.click", "Pick what each side button does. Add an app to change it there."),
-            Step("hand.tap", "Turn on three-finger click or tap for a middle click on the trackpad."),
+            Step("hand.tap", "Turn on three-finger click or tap, or Force Click, for a middle click on the trackpad."),
             Step("cursorarrow.click.2", "Under Advanced, block the double clicks of a worn mouse."),
         ], notes: [
             "If a three-finger gesture also does something in macOS, turn that off in Trackpad settings.",
