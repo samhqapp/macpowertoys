@@ -46,7 +46,7 @@ struct RcloneSettingsView: View {
         .onChange(of: startAtLaunch) { _, enabled in
             Task { await RcloneJobManager.shared.backgroundPreferenceDidChange(enabled: enabled) }
         }
-        .onChange(of: binaryPath) { if manager.rcloneIsMissing { Task { await manager.restartDaemon() } } }
+        .onChange(of: binaryPath) { manager.binaryPathDidChange() }
     }
 
     @ViewBuilder private var syncEngineSection: some View {

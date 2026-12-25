@@ -65,6 +65,7 @@ struct RcloneConfigurationStep: Sendable, Equatable {
 enum RcloneRCError: LocalizedError {
     case notReachable
     case binaryNotFound
+    case encryptedConfig
     case http(status: Int, message: String)
     case decoding(String)
 
@@ -72,15 +73,19 @@ enum RcloneRCError: LocalizedError {
         switch self {
         case .notReachable: return "The rclone daemon is not reachable."
         case .binaryNotFound: return "rclone is not installed. Install it with brew install rclone or set its path in Settings."
+        case .encryptedConfig: return "Your rclone config is encrypted, and RSync UI cannot open it. Remove its password with rclone config, then try again."
         case .http(let status, let message): return message.isEmpty ? "rclone error (HTTP \(status))" : message
         case .decoding(let detail): return "Unexpected response from rclone: \(detail)"
         }
     }
 
     /// A missing binary stays missing until rclone is installed or its path is set, so retrying only burns a login shell each time.
+    /// An encrypted config stays encrypted too.
     static func engineRetryHelps(_ error: Error) -> Bool {
-        if case RcloneRCError.binaryNotFound = error { return false }
-        return true
+        switch error as? RcloneRCError {
+        case .binaryNotFound, .encryptedConfig: return false
+        default: return true
+        }
     }
 }
 
@@ -212,10 +217,10 @@ actor RcloneRCClient {
         return try Self.parseJobId(json)
     }
 
-    func listDirectory(fs: String, remote: String, recurse: Bool = false) async throws -> [RemoteEntry] {
+    func listDirectory(fs: String, remote: String, recurse: Bool = false, filesOnly: Bool = false) async throws -> [RemoteEntry] {
         var body: [String: Any] = ["fs": fs, "remote": remote]
         if recurse {
-            body["opt"] = ["recurse": true]
+            body["opt"] = filesOnly ? ["recurse": true, "filesOnly": true] : ["recurse": true]
         }
         let json = try await post("operations/list", body: body, timeout: 120)
         guard let list = json["list"] as? [[String: Any]] else {

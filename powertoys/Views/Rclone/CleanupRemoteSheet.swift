@@ -20,6 +20,7 @@ struct CleanupRemoteSheet: View {
     @State private var phase: Phase = .scanning
     @State private var groups: [CleanupGroup] = []
     @State private var allMatches: [RemoteEntry] = []
+    @State private var fileCounts: [String: Int] = [:]
     @State private var checked: Set<String> = []
     @State private var checkedBytes: Int64 = 0
     @State private var truncatedFrom: Int?
@@ -35,12 +36,6 @@ struct CleanupRemoteSheet: View {
         case deleting(Int)
         case done(deleted: Int, failed: Int)
         case failure(String)
-    }
-
-    private struct CleanupGroup: Identifiable {
-        let id: String
-        let title: String
-        let items: [RemoteEntry]
     }
 
     private var scope: String {
@@ -82,7 +77,7 @@ struct CleanupRemoteSheet: View {
             Button("Delete Selected Items", role: .destructive, action: deleteSelected)
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This permanently deletes the selected items from \(scope). Selected folders include all their contents.")
+            Text(deletionMessage)
         }
         .onAppear(perform: startScan)
         .onDisappear { scanTask?.cancel() }
@@ -316,20 +311,19 @@ struct CleanupRemoteSheet: View {
             do {
                 let entries = try await manager.listDirectory(fs: remote.pathPrefix, path: startPath, recurse: true)
                 guard !Task.isCancelled else { return }
-                let patterns = manager.settings.ignorePatterns
-                var matches = Self.topMostMatches(entries.filter {
-                    IgnoreMatcher.matches(path: $0.path, name: $0.name, isDir: $0.isDir, patterns: patterns)
-                })
-                if matches.count > Self.displayCap {
-                    truncatedFrom = matches.count
-                    matches = Array(matches.prefix(Self.displayCap))
-                }
-                if matches.isEmpty {
+                let patterns = manager.settings.ignorePatterns, limit = Self.displayCap
+                let scan = await Task.detached(priority: .userInitiated) {
+                    CleanupScan(entries: entries, patterns: patterns, limit: limit)
+                }.value
+                guard !Task.isCancelled else { return }
+                if scan.total > limit { truncatedFrom = scan.total }
+                if scan.matches.isEmpty {
                     phase = .empty
                 } else {
-                    groups = Self.groupByParent(matches)
-                    allMatches = matches
-                    checked = Set(matches.map(\.path))
+                    groups = scan.groups
+                    allMatches = scan.matches
+                    fileCounts = scan.fileCounts
+                    checked = scan.preselected
                     refreshCheckedBytes()
                     phase = .review
                 }
@@ -351,17 +345,72 @@ struct CleanupRemoteSheet: View {
         }
     }
 
-    // MARK: Match Processing
+    private var deletionMessage: String {
+        let folders = allMatches.filter { $0.isDir && checked.contains($0.path) }
+        return CleanupScan.deletionMessage(scope: scope, folders: folders.map(\.path), fileCounts: fileCounts)
+    }
+}
 
-    private static func topMostMatches(_ matches: [RemoteEntry]) -> [RemoteEntry] {
-        var kept: [RemoteEntry] = []
-        var coveringDirs: [String] = []
-        for entry in matches.sorted(by: { $0.path < $1.path }) {
-            if coveringDirs.contains(where: { entry.path.hasPrefix($0 + "/") }) { continue }
-            if entry.isDir { coveringDirs.append(entry.path) }
-            kept.append(entry)
+// MARK: - Match Processing
+
+nonisolated struct CleanupGroup: Identifiable, Sendable {
+    let id: String
+    let title: String
+    let items: [RemoteEntry]
+}
+
+/// What Clean Up offers to delete. A large remote takes seconds to match, so build it off the main actor.
+nonisolated struct CleanupScan: Sendable {
+    let groups: [CleanupGroup]
+    let matches: [RemoteEntry]
+    /// The number of files in each matched folder.
+    let fileCounts: [String: Int]
+    /// Matches before the limit.
+    let total: Int
+
+    /// A folder goes with everything in it, so only the user selects one.
+    var preselected: Set<String> { Set(matches.lazy.filter { !$0.isDir }.map(\.path)) }
+
+    init(entries: [RemoteEntry], patterns: [String], limit: Int) {
+        // A rule that starts with "/" is about the root of a transfer, not of this remote.
+        let patterns = patterns.filter { !$0.hasPrefix("/") }
+        let found = entries.filter {
+            IgnoreMatcher.matches(path: $0.path, name: $0.name, isDir: $0.isDir, patterns: patterns)
         }
-        return kept
+        let folders = Set(found.lazy.filter(\.isDir).map(\.path))
+        let topMost = found.filter { Self.outermostFolder(of: $0.path, in: folders) == nil }.sorted { $0.path < $1.path }
+        var counts: [String: Int] = [:]
+        for entry in entries where !entry.isDir {
+            if let folder = Self.outermostFolder(of: entry.path, in: folders) { counts[folder, default: 0] += 1 }
+        }
+        total = topMost.count
+        matches = Array(topMost.prefix(limit))
+        groups = Self.groupByParent(matches)
+        fileCounts = counts
+    }
+
+    static func deletionMessage(scope: String, folders: [String], fileCounts: [String: Int], shown: Int = 5) -> String {
+        func files(_ count: Int) -> String { count == 1 ? "1 file" : "\(count.formatted()) files" }
+        var lines = ["This permanently deletes the selected items from \(scope)."]
+        lines += folders.prefix(shown).map { "\($0): \(files(fileCounts[$0] ?? 0))" }
+        let rest = folders.dropFirst(shown)
+        if !rest.isEmpty {
+            let count = rest.reduce(0) { $0 + (fileCounts[$1] ?? 0) }
+            lines.append("\(rest.count) more \(rest.count == 1 ? "folder" : "folders"): \(files(count))")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// The highest of `folders` that holds `path`.
+    private static func outermostFolder(of path: String, in folders: Set<String>) -> String? {
+        guard !folders.isEmpty else { return nil }
+        var start = path.startIndex
+        while let slash = path[start...].firstIndex(of: "/") {
+            let parent = String(path[..<slash])
+            if folders.contains(parent) { return parent }
+            start = path.index(after: slash)
+        }
+        return nil
     }
 
     private static func groupByParent(_ matches: [RemoteEntry]) -> [CleanupGroup] {

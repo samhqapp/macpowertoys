@@ -66,7 +66,7 @@ struct TransferInfoSheet: View {
                 case .overview:
                     overviewContent
                 case .files:
-                    TransferFileTreeView(sourceFs: details.sourceFs, destinationFs: details.destinationFs)
+                    TransferFileTreeView(sourceFs: details.sourceFs, destinationFs: details.destinationFs, job: job)
                         .padding(.top, 12)
                 case .changes:
                     if let job {
