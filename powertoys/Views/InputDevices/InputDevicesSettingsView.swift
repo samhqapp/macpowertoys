@@ -30,7 +30,7 @@ struct InputDevicesSettingsContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: SamMetrics.cardGap) {
-            if page != "device" { linearScrollControl }
+            if page != "device", page != "buttons", page != "cleaning" { linearScrollControl }
             if page == nil || page == "mouse" {
                 if let mouse {
                     if manager.settings.scrollControlEnabled {
@@ -41,6 +41,8 @@ struct InputDevicesSettingsContent: View {
             }
             if page == nil || (page == "trackpad" && manager.settings.scrollControlEnabled) { trackpadProfile }
             if page == nil || page == "device" { InputScrollDeviceBar() }
+            if page == nil || page == "buttons" { InputButtonsSettings() }
+            if page == nil || page == "cleaning" { InputCleaningCard() }
         }
         .inputDevicesWatch()
     }
@@ -58,7 +60,7 @@ struct InputDevicesSettingsContent: View {
                 .help("Apply these profiles in every app.")
             }
             if let problem = PermissionCenter.shared.accessibilityProblem {
-                SamLinearBanner(.warning, title: "Scrolling is off", message: problem) {
+                SamLinearBanner(.warning, title: "Input Control is off", message: problem) {
                     Button("Fix") { manager.fixAccessibility() }.buttonStyle(SamLinearButtonStyle(.soft))
                 }
                 .permissionWatch(.accessibility)

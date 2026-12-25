@@ -30,7 +30,9 @@ enum ToolPages {
         "input-devices": [
             ToolPage(id: "mouse", title: "Mouse", symbol: "computermouse", caption: "Scrolling"),
             ToolPage(id: "trackpad", title: "Trackpad", symbol: "rectangle.and.hand.point.up.left", caption: "Scrolling"),
-            ToolPage(id: "device", title: "Device selection", symbol: "keyboard", caption: "Input")
+            ToolPage(id: "device", title: "Device selection", symbol: "keyboard", caption: "Input"),
+            ToolPage(id: "buttons", title: "Buttons and clicks", symbol: "cursorarrow.click", caption: "Input"),
+            ToolPage(id: "cleaning", title: "Keyboard cleaning", symbol: "lock", caption: "Input")
         ],
         "sound-control": [
             ToolPage(id: "general", title: "General", symbol: "slider.horizontal.3", caption: "Sound"),

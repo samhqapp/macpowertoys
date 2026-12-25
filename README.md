@@ -45,7 +45,7 @@ MacPowerToys gives you small tools that macOS does not have, all in one menu bar
 | <img src="site/public/assets/tools/color-picker.webp" width="28" alt=""> | **Color Picker** | Pick any pixel, copy it in nine formats, and keep colors in projects. |
 | <img src="site/public/assets/tools/text-extractor.webp" width="28" alt=""> | **Text Extractor** | Select part of the screen and copy its text. |
 | <img src="site/public/assets/tools/rsync.webp" width="28" alt=""> | **RSync UI** | Copy files to Google Drive, S3 and other clouds with rclone. Big copies can pause and continue later. |
-| <img src="site/public/assets/tools/input-devices.webp" width="28" alt=""> | **Input Control** | Set scroll direction, speed, and smoothing for mouse and trackpad. |
+| <img src="site/public/assets/tools/input-devices.webp" width="28" alt=""> | **Input Control** | Set scrolling, side buttons, and middle click for mouse and trackpad, and lock the keyboard to clean it. |
 ## Installation
 
 <details open>
