@@ -15,8 +15,8 @@ final class MainMenuBarController: NSObject {
 
     func configure(isInserted: Bool, content: @escaping () -> AnyView) {
         self.content = content
-        if !Companion.isActive { MenuPanelMetricSampling.setBackground(isInserted) }
         guard isInserted else {
+            MenuPanelMetricSampling.setBackground(false)
             panel.close()
             panel.contentViewController = nil
             hosting = nil

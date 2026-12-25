@@ -47,6 +47,11 @@ final class FanMonitor: NSObject {
 
     private func tick() async {
         let alert = FanAlert.saved(), sensor = FanSensor.saved()
+        // With the alert and the menu bar temperature both off, nothing uses a reading, so the SMC is left alone.
+        guard alert.enabled || Self.showsMenuBar else {
+            if FanControlService.shared.isBoosting { FanControlService.shared.endBoost() }
+            return
+        }
         let reading = await Task.detached(priority: .utility) { () -> FanTemperatures? in
             let sample = UserDefaults.standard.double(forKey: CPUTemperatureSensor.diagnosticKey)
             if sample > 0 { return FanTemperatures(cpu: sample, gpu: nil, hottest: sample) }

@@ -27,6 +27,11 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 ### Fixed
 
+- Less runs in the background: the menu panel graphs sample only for 5 minutes
+  after you close the panel, Awake and RSync UI are not started for menu bar
+  items you do not use, saved transfers are not read while RSync UI is off, and
+  the fan sensors are not read with the heat alert and menu bar temperature off.
+
 - With two displays, a menu bar panel stays open when you click its icon on
   the other display. Before, it opened and closed at once.
 - A Marketplace source that cannot load no longer disappears from your other
