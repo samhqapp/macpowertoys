@@ -10,7 +10,14 @@ import SamUI
 @Observable
 @MainActor
 final class StageManagerService {
-    static let shared = StageManagerService()
+    /// Nil until something uses Stage Manager, so quitting does not create it only to shut it down.
+    private(set) static var current: StageManagerService?
+    static var shared: StageManagerService {
+        if let current { return current }
+        let service = StageManagerService()
+        current = service
+        return service
+    }
 
     private(set) var config: StageManagerConfig
     private(set) var isRunning = false
