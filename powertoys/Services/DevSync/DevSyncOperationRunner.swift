@@ -102,6 +102,8 @@ actor DevOperationRunner {
         plannerOutput: DevPlannerOutput,
         progress: @escaping @Sendable (Double, String?) -> Void
     ) async -> DevOperationOutcome {
+        var plan = plan
+        plan.collapseFolderDeletes()
         var operation = DevOperation(
             pairID: context.pair.id,
             projectID: context.project?.id ?? plan.projectID,
@@ -321,7 +323,7 @@ actor DevOperationRunner {
     private func validate(plan: DevSyncPlan) async throws {
         try await Task.detached(priority: .utility) { [context] in
             let moves = plan.actions.filter { $0.kind == .movePath }
-            for action in plan.actions {
+            for action in plan.actions + (plan.coveredDeletes ?? []) {
                 try Task.checkCancellation()
                 guard DevRelativePath.isSafe(action.relativePath),
                       action.preconditions.policySchemaVersion == context.pair.configuration.policySchemaVersion,
