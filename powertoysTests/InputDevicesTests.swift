@@ -468,6 +468,29 @@ final class InputDevicesTests: XCTestCase {
         manager.watchDevices(window, visible: false)
     }
 
+    func testSliderStepsApplyAtOnceAndAreSavedWhenTheToolStops() {
+        let key = "inputDevices.settings"
+        let previous = UserDefaults.standard.data(forKey: key)
+        let manager = InputDevicesManager.shared
+        defer {
+            manager.stop()
+            UserDefaults.standard.set(previous, forKey: key)
+        }
+        func savedSpeed() -> Double {
+            InputDevicesSettings.decoded(from: UserDefaults.standard.data(forKey: key)).mouse.speed
+        }
+        manager.update { $0.scrollControlEnabled = false; $0.mouse.speed = 1 }
+        manager.flushSettings()
+        XCTAssertEqual(savedSpeed(), 1)
+
+        manager.update { $0.mouse.speed = 1.5 }
+        XCTAssertEqual(manager.settings.mouse.speed, 1.5)
+        XCTAssertEqual(savedSpeed(), 1, "A slider step must not write at once.")
+
+        manager.stop()
+        XCTAssertEqual(savedSpeed(), 1.5)
+    }
+
     @MainActor
     private func cardHeight(_ view: some View, width: CGFloat = 340) -> CGFloat {
         let hostingView = NSHostingView(rootView: view.frame(width: width))

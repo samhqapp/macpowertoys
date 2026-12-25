@@ -13,7 +13,7 @@ final class SleepTimerTests: XCTestCase {
         let log: Log
     }
 
-    private final class Log { var sleeps = 0; var warnings = 0; var keepAwakeEnds = 0 }
+    private final class Log { var sleeps = 0; var warnings = 0; var misses = 0; var keepAwakeEnds = 0 }
 
     private func makeProbe() -> Probe {
         let clock = Clock()
@@ -22,6 +22,7 @@ final class SleepTimerTests: XCTestCase {
             now: { clock.date },
             sleepNow: { log.sleeps += 1 },
             warn: { log.warnings += 1 },
+            missed: { log.misses += 1 },
             endKeepAwake: { log.keepAwakeEnds += 1 }
         )
         return Probe(service: service, clock: clock, log: log)
@@ -88,6 +89,7 @@ final class SleepTimerTests: XCTestCase {
         probe.service.start(minutes: 15)
         probe.clock.date.addTimeInterval(15 * 60 + SleepTimerService.lateTolerance + 1)
         XCTAssertEqual(probe.service.evaluate(), .missed)
+        XCTAssertEqual(probe.log.misses, 1, "A missed timer tells the user")
         XCTAssertEqual(probe.log.sleeps, 0)
         XCTAssertNil(probe.service.deadline)
     }

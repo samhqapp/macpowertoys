@@ -15,7 +15,7 @@ final class AwakeProps: XCTestCase {
         UserDefaults.standard.removeObject(forKey: "awake.configuration.v1")
     }
 
-    /// b17e184e: the 1 s timer runs only while a deadline or an attached process needs watching.
+    /// b17e184e: a check is scheduled only while a deadline or an attached process needs watching.
     func testRequiresTimerExhaustive() {
         for mode in AwakeMode.allCases {
             for pid in [nil, Int32(42)] {

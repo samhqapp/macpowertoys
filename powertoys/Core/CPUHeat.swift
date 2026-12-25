@@ -3,7 +3,8 @@ import Foundation
 
 /// One read of the chip's die sensors: the average of the live CPU dies (`Tp*` P-cores, `Te*` E-cores), the average
 /// of the live GPU dies (`Tg*`), and the hottest single CPU die. Power-gated dies and stuck keys read -4, 0, or 40,
-/// and some keys hold constants below 20, so only other readings in 20-110 °C count.
+/// and some keys hold constants below 20, so only other readings in 20-110 °C count. A die counts up to 150 °C, so the
+/// hottest-core safety still sees a chip past 110 °C.
 /// `others` holds the summary sensors the Fan page can follow: the P-core and E-core averages, the SSD, the battery,
 /// and the Wi-Fi module (the hottest of each group's keys). `keys` holds every single temperature key that read live,
 /// named or not (`FanSensorCatalog`), such as "TB1T": 32.5.
@@ -16,25 +17,29 @@ nonisolated struct FanTemperatures: Equatable, Sendable {
 
     static let dropouts: Set<Double> = [-4, 0, 40]
 
-    static func live(_ readings: [Double]) -> [Double] {
-        readings.filter { !dropouts.contains($0) && (20..<110).contains($0) }
+    static let dieCeiling = 150.0
+
+    static func live(_ readings: [Double], below ceiling: Double = 110) -> [Double] {
+        readings.filter { !dropouts.contains($0) && (20..<ceiling).contains($0) }
     }
 
     private static func mean(_ values: [Double]) -> Double? { values.isEmpty ? nil : values.reduce(0, +) / Double(values.count) }
 
     static func reading(cpu: [Double], gpu: [Double]) -> FanTemperatures {
-        let cpu = live(cpu), gpu = live(gpu)
+        let cpu = live(cpu, below: dieCeiling), gpu = live(gpu, below: dieCeiling)
         return FanTemperatures(cpu: mean(cpu), gpu: mean(gpu), hottest: cpu.max())
     }
 
     /// Keys by SMC prefix: `Tp` P-cores, `Te` E-cores, `Tg` GPU, `TH0` SSD, `TB` battery, `TW0P` Wi-Fi.
     static func reading(_ keys: [String: Double]) -> FanTemperatures {
-        let values = { (prefix: String) in live(keys.filter { $0.key.hasPrefix(prefix) }.map(\.value)) }
-        let performance = values("Tp"), efficiency = values("Te")
-        var result = reading(cpu: performance + efficiency, gpu: values("Tg"))
+        let values = { (prefix: String, ceiling: Double) in
+            live(keys.filter { $0.key.hasPrefix(prefix) }.map(\.value), below: ceiling)
+        }
+        let performance = values("Tp", dieCeiling), efficiency = values("Te", dieCeiling)
+        var result = reading(cpu: performance + efficiency, gpu: values("Tg", dieCeiling))
         let others: [(FanSensor, Double?)] = [(.performanceCores, mean(performance)), (.efficiencyCores, mean(efficiency)),
-                                              (.ssd, values("TH0").max()), (.battery, values("TB").max()),
-                                              (.wifi, values("TW0P").max())]
+                                              (.ssd, values("TH0", 110).max()), (.battery, values("TB", 110).max()),
+                                              (.wifi, values("TW0P", 110).max())]
         for case let (sensor, celsius?) in others { result.others[sensor] = celsius }
         result.keys = keys.filter { FanSensorCatalog.isTemperatureKey($0.key) && FanSensorCatalog.isLive($0.value) }
         return result

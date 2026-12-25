@@ -396,9 +396,8 @@ struct PortmanPanelView: View {
         .task {
             let load = Task.detached(priority: .utility) {
                 let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".ssh/config")
-                let data = (try? Data(contentsOf: url)) ?? Data()
                 var hostNames: [String: String] = [:]
-                for entry in SSHConfigEditor.entries(in: data) {
+                for entry in SSHConfigEditor.entries(at: url) {
                     for alias in entry.aliases where PortmanSSHHost.isValid(alias) && hostNames[alias] == nil {
                         hostNames[alias] = entry.hostName
                     }

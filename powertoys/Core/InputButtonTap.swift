@@ -79,6 +79,7 @@ nonisolated final class InputButtonTap: @unchecked Sendable {
                 self?.snapshot.withLockUnchecked { $0.frontmost = app }
             },
             // shortcut: a trackpad plugged in later is picked up at the next wake or settings change.
+            // Observe device connections if newly attached trackpads need to work immediately.
             center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.multitouch?.restart() }
             },

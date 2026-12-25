@@ -7,20 +7,37 @@ You need macOS 26.2 or later, Xcode 26.2 or later, and
 
 ```bash
 brew install rclone
-make build                 # signed with the Apple Development identity
-make build ADHOC=1         # ad hoc signature on a Mac without that identity
+make build ADHOC=1         # ad hoc signature, works on every Mac
+make build                 # signed with the maintainer's Developer ID certificate
 make build-for-testing     # compiles the app and test bundles, launches nothing
 ```
 
 You can also open `powertoys.xcodeproj` and run the `powertoys` scheme.
 Executable tests launch the app as a test host. Run them with
-`TEST_SESSION=isolated make test` while nothing you need is in front.
-Release, signing, and installation steps are in [`.agents/rules/release.md`](../.agents/rules/release.md).
+`TEST_SESSION=isolated make test` while nothing you need is in front. Add
+`ADHOC=1` without the maintainer's Apple Development certificate.
 
-Personal-team signing works on the signing Mac. Public, warning-free
-distribution needs Developer ID signing and Apple notarization.
+## Signing, install, and release
+
+- `DEVELOPMENT_TEAM=<team>` signs `make build` with your own Developer ID.
+- `make install` and `make release` are for the maintainer. They accept only an
+  app signed by the maintainer's team, built from a clean commit.
+- `make install` also builds the Raycast extension, which needs Node.
+  `RAYCAST=0` skips it.
+- Fan control needs a root helper. The app and the helper accept each other only
+  with the maintainer's signature, so fan control does not work in a build that
+  you sign yourself or with `ADHOC=1`.
+- iCloud settings sync needs an iCloud entitlement that these builds do not have.
+  Its switch is off and says so.
+- `make release` reads the notary key from the file in `ASC_ENV`, the crash
+  symbol key from `IC_SECRET_KEY` or the file in `IC_KEYS`, and the publish
+  scripts from the folder in `SAMHQ_BACKEND`. Without the last two it prints
+  what it skipped.
 
 ## Packages
+
+Sam UI and some other `samhqapp` packages are private for now. Without access
+to them, Xcode cannot resolve the packages and nothing builds.
 
 | Package | Repository | Used for |
 | --- | --- | --- |

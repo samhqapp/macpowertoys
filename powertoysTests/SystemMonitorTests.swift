@@ -281,20 +281,56 @@ final class SystemMonitorTests: XCTestCase {
         XCTAssertNil(SystemMonitorDelta.cpuUsage(previous: (beforeWrap, beforeWrap), current: (afterWrap, afterWrap)))
     }
 
-    func testProtectedProcessInfoRefreshesOnAgeOrRestrictedSetChange() {
+    /// A new protected process does not start another `ps`: it waits for the next refresh by age.
+    func testProtectedProcessInfoRefreshesOnAgeOnly() {
         let start = Date(timeIntervalSince1970: 1_000)
-        let pids: Set<Int32> = [1, 42]
         let maximumAge = SystemMonitorProcessSampler.publicInfoMaximumAge
-        XCTAssertTrue(SystemMonitorProcessSampler.needsPublicRefresh(
-            cachedAt: nil, cachedPIDs: [], restrictedPIDs: pids, now: start))
-        XCTAssertFalse(SystemMonitorProcessSampler.needsPublicRefresh(
-            cachedAt: start, cachedPIDs: pids, restrictedPIDs: pids, now: start.addingTimeInterval(maximumAge - 1)))
-        XCTAssertTrue(SystemMonitorProcessSampler.needsPublicRefresh(
-            cachedAt: start, cachedPIDs: pids, restrictedPIDs: pids, now: start.addingTimeInterval(maximumAge)))
-        XCTAssertTrue(SystemMonitorProcessSampler.needsPublicRefresh(
-            cachedAt: start, cachedPIDs: pids, restrictedPIDs: [1, 43], now: start.addingTimeInterval(1)))
-        XCTAssertFalse(SystemMonitorProcessSampler.needsPublicRefresh(
-            cachedAt: start, cachedPIDs: pids, restrictedPIDs: [1], now: start.addingTimeInterval(1)))
+        XCTAssertTrue(SystemMonitorProcessSampler.needsPublicRefresh(cachedAt: nil, now: start))
+        XCTAssertFalse(SystemMonitorProcessSampler.needsPublicRefresh(cachedAt: start, now: start.addingTimeInterval(maximumAge - 1)))
+        XCTAssertTrue(SystemMonitorProcessSampler.needsPublicRefresh(cachedAt: start, now: start.addingTimeInterval(maximumAge)))
+    }
+
+    func testProtectedCPUIsMarkedAsApproximate() {
+        func row(started: UInt64, cpu: Double?) -> SystemMonitorProcessHierarchy.Row {
+            SystemMonitorProcessHierarchy.Row(process: SystemMonitorProcess(
+                pid: 1, started: started, name: "worker", cpuPercent: cpu, residentBytes: 1, virtualBytes: 0, threads: 1,
+                parentPID: 1, userID: 0, executablePath: "/bin/worker"))
+        }
+        XCTAssertEqual(row(started: 0, cpu: 12).cpuText, "~12.0%")
+        XCTAssertEqual(row(started: 1, cpu: 12).cpuText, "12.0%")
+        XCTAssertEqual(row(started: 0, cpu: nil).cpuText, "—")
+    }
+
+    func testNetworkTotalsPassFourGiBAndSkipLoopbackAndTunnels() {
+        func message(index: UInt16, flags: Int32, received: UInt64, sent: UInt64) -> [UInt8] {
+            var message = if_msghdr2()
+            message.ifm_msglen = UInt16(MemoryLayout<if_msghdr2>.size)
+            message.ifm_type = UInt8(RTM_IFINFO2)
+            message.ifm_index = index
+            message.ifm_flags = flags
+            message.ifm_data.ifi_ibytes = received
+            message.ifm_data.ifi_obytes = sent
+            return withUnsafeBytes(of: message) { Array($0) }
+        }
+        let large: UInt64 = 5 * 1_024 * 1_024 * 1_024
+        // An address message is shorter and holds no counters.
+        let address: [UInt8] = [8, 0, 5, UInt8(RTM_NEWADDR), 0, 0, 0, 0]
+        let reply = message(index: 1, flags: IFF_LOOPBACK, received: 7, sent: 7) + address
+            + message(index: 2, flags: IFF_UP, received: large, sent: large + 1)
+            + message(index: 3, flags: IFF_UP, received: 9, sent: 9)
+            + message(index: 4, flags: IFF_UP, received: 10, sent: 20)
+        let totals = SystemMonitorNetworkCounters.totals(reply) { $0 == 3 }
+        XCTAssertEqual(totals.received, large + 10)
+        XCTAssertEqual(totals.sent, large + 21)
+        let cut = SystemMonitorNetworkCounters.totals(Array(reply.dropLast(5))) { $0 == 3 }
+        XCTAssertEqual(cut.received, large, "A cut last message is left out")
+        XCTAssertNotNil(SystemMonitorNetworkCounters.current())
+    }
+
+    func testTwoGPUsShowTheBusierOne() {
+        XCTAssertEqual(SystemMonitorGPUReader.busiest([["Device Utilization %": 3], ["GPU Core Utilization": 0.71]]), 71)
+        XCTAssertEqual(SystemMonitorGPUReader.busiest([["Other": 9], ["Device Utilization %": 1]]), 1)
+        XCTAssertNil(SystemMonitorGPUReader.busiest([]))
     }
 
     func testDetailedHistoryHasABoundedCeiling() {

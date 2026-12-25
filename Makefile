@@ -21,9 +21,11 @@ endif
 
 # Every build signs the app and helper with Developer ID, the hardened runtime, and no get-task-allow, so the
 # signature (and every privacy grant macOS keeps for it) never changes between installs.
-# Tests keep the Apple Development identity. ADHOC=1 is the fallback for Macs without these identities.
-SIGNING := CODE_SIGNING_ALLOWED=YES CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Developer ID Application" DEVELOPMENT_TEAM=GF57JXJF5A CODE_SIGN_ENTITLEMENTS=$(LOCAL_ENTITLEMENTS) PROVISIONING_PROFILE_SPECIFIER= ENABLE_HARDENED_RUNTIME=YES OTHER_CODE_SIGN_FLAGS=--timestamp CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO
-TEST_SIGNING := CODE_SIGNING_ALLOWED=YES CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Development" DEVELOPMENT_TEAM=GF57JXJF5A CODE_SIGN_ENTITLEMENTS=$(LOCAL_ENTITLEMENTS) PROVISIONING_PROFILE_SPECIFIER=
+# Tests keep the Apple Development identity. ADHOC=1 is for Macs without these identities. Another team can build with
+# DEVELOPMENT_TEAM=<team>, but make install, the root helper and releases accept only the default team.
+DEVELOPMENT_TEAM := GF57JXJF5A
+SIGNING := CODE_SIGNING_ALLOWED=YES CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Developer ID Application" DEVELOPMENT_TEAM=$(DEVELOPMENT_TEAM) CODE_SIGN_ENTITLEMENTS=$(LOCAL_ENTITLEMENTS) PROVISIONING_PROFILE_SPECIFIER= ENABLE_HARDENED_RUNTIME=YES OTHER_CODE_SIGN_FLAGS=--timestamp CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO
+TEST_SIGNING := CODE_SIGNING_ALLOWED=YES CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Development" DEVELOPMENT_TEAM=$(DEVELOPMENT_TEAM) CODE_SIGN_ENTITLEMENTS=$(LOCAL_ENTITLEMENTS) PROVISIONING_PROFILE_SPECIFIER=
 ifeq ($(ADHOC),1)
 SIGNING := CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_ENTITLEMENTS=$(LOCAL_ENTITLEMENTS)
 TEST_SIGNING := $(SIGNING)
@@ -69,7 +71,11 @@ pro-info:
 # The root helper and its launch daemon belong to Fans and Agent Control only.
 NO_ROOT_HELPER := EXCLUDED_SOURCE_FILE_NAMES="com.surajmandal.macpowertoys.helper com.surajmandal.macpowertoys.nettoys-neighbor.plist"
 
-build: pro-sources
+# Without this, a Mac without the certificate fails late with an Xcode message that names no fix.
+signing-guard:
+	@test "$(ADHOC)" = 1 || security find-identity -v -p codesigning | grep -q "Developer ID Application: .*($(DEVELOPMENT_TEAM))" || (echo "No Developer ID certificate of team $(DEVELOPMENT_TEAM) on this Mac. Run make build ADHOC=1, or pass DEVELOPMENT_TEAM=<your team>." && exit 1)
+
+build: signing-guard pro-sources
 	$(if $(filter 1,$(PRO)),$(MAKE) pro-info)
 	@rm -rf "$(DERIVED_DATA)/Build/Products/Release/MacPowerToys.app" # Xcode keeps files that embed.zsh added earlier
 	$(XCODEBUILD) -scheme $(SCHEME) -configuration Release $(SIGNING) $(NO_ROOT_HELPER) $(if $(filter 1,$(PRO)),MPT_PRO_CONDITION=MPT_PRO MPT_HOST_INFO_PLIST="$(PRO_INFO_PLIST)") build
@@ -133,6 +139,7 @@ raycast-assets:
 	sh raycast/sync-icons.sh
 
 raycast: raycast-assets
+	@command -v npm >/dev/null || (echo "The Raycast extension needs Node. Install it, or pass RAYCAST=0 to install only the app." && exit 1)
 	npm --prefix raycast ci
 	npm --prefix raycast run lint
 	npm --prefix raycast run build
@@ -157,7 +164,7 @@ install-preflight: pro-guard check-pro-source pro-sources
 	@zsh scripts/check-relaunch-pitfalls.sh
 	@out=$$(zsh scripts/demo-safety.sh 2>&1) || (echo "$$out" | grep -v '^ok ' && exit 1)
 ifeq ($(NOTARIZE),1)
-	@($(NOTARY) history $(NOTARY_KEY)) >/dev/null 2>&1 || (echo "Notarization needs a working App Store Connect key in $(ASC_ENV)." && exit 1)
+	@($(NOTARY) history $(NOTARY_KEY)) >/dev/null 2>&1 || (echo "Notarization needs a working App Store Connect key in ASC_ENV ($(ASC_ENV))." && exit 1)
 endif
 
 verify-app:
@@ -188,7 +195,10 @@ notarize-app:
 	xcrun stapler validate "$(INSTALL_APP)"
 	rm -f "$(NOTARY_ZIP)" "$(NOTARY_ZIP).log"
 
-install: raycast-assets install-preflight raycast-install $(INSTALL_BUILD) verify-app $(if $(filter 1,$(NOTARIZE)),notarize-app)
+# RAYCAST=0 leaves the Raycast extension alone.
+RAYCAST ?= 1
+
+install: $(if $(filter 0,$(RAYCAST)),,raycast-assets) install-preflight $(if $(filter 0,$(RAYCAST)),,raycast-install) $(INSTALL_BUILD) verify-app $(if $(filter 1,$(NOTARIZE)),notarize-app)
 	@zsh scripts/stop-installed-app.sh
 	@! pgrep -f '^/Applications/MacPowerToys.app/Contents/MacOS/MacPowerToys( .*)?$$' >/dev/null || (echo "Refusing to replace the running installed MacPowerToys app." && exit 1)
 	@zsh scripts/swap-installed-app.sh "$(INSTALL_APP)"
@@ -217,13 +227,16 @@ agents:
 # make release: a notarized, stapled MacPowerToys-<version>.dmg and its .sha256 in RELEASE_DIR, built from a clean HEAD.
 # hdiutil create sometimes fails with "Resource busy" right after the copy, so it gets three tries.
 RELEASE_DIR ?= $(CURDIR)/release
+# Without these two, the release still builds its DMG but uploads no crash symbols and publishes nothing; it says so.
+IC_KEYS ?= $(HOME)/Desktop/dev/cloud/own/samhq/ic-import-keys.json
+SAMHQ_BACKEND ?= $(CURDIR)/../samhq_backend
 
 release-preflight:
 	@test "$(ADHOC)" != "1" || (echo "A release needs the Developer ID signature, not ADHOC=1." && exit 1)
 	@test -z "$(PREBUILT_APP)" || (echo "A release builds its own app; drop PREBUILT_APP." && exit 1)
 	@test -z "$$(git status --porcelain)" || (echo "Refusing to release from a dirty worktree. Commit the complete source state first." && exit 1)
 	@git tag --points-at HEAD | grep -qx "v$(VERSION)" || (echo "Release only from the tag v$(VERSION)." && exit 1)
-	@($(NOTARY) history $(NOTARY_KEY)) >/dev/null 2>&1 || (echo "Notarization needs a working App Store Connect key in $(ASC_ENV)." && exit 1)
+	@($(NOTARY) history $(NOTARY_KEY)) >/dev/null 2>&1 || (echo "Notarization needs a working App Store Connect key in ASC_ENV ($(ASC_ENV))." && exit 1)
 
 release: release-preflight build verify-app notarize-app
 	@set -e; \
@@ -247,20 +260,20 @@ release: release-preflight build verify-app notarize-app
 	xcrun stapler staple "$$DMG"; \
 	xcrun stapler validate "$$DMG"; \
 	spctl -a -vv -t open --context context:primary-signature "$$DMG"; \
-	DSYM="$(INSTALL_APP).dSYM"; KEYS="$$HOME/Desktop/dev/cloud/own/samhq/ic-import-keys.json"; \
+	DSYM="$(INSTALL_APP).dSYM"; KEYS="$(IC_KEYS)"; \
 	if [ -d "$$DSYM" ] && { [ -n "$${IC_SECRET_KEY:-}" ] || [ -r "$$KEYS" ]; }; then \
 		KEY="$${IC_SECRET_KEY:-$$(jq -er '.macpowertoys // empty' "$$KEYS" 2>/dev/null)}" && \
 			[ -n "$$KEY" ] && \
-			INDIECRUMB_SECRET_KEY="$$KEY" timeout -k 5s 60s zsh "$(CURDIR)/../samhq_backend/scripts/upload-symbols.zsh" "$$DSYM" 2>/dev/null || \
+			INDIECRUMB_SECRET_KEY="$$KEY" timeout -k 5s 60s zsh "$(SAMHQ_BACKEND)/scripts/upload-symbols.zsh" "$$DSYM" 2>/dev/null || \
 			echo "warning: symbol upload failed (continuing release)"; \
-	fi; \
+	else echo "warning: no crash symbols uploaded. Set IC_SECRET_KEY, or IC_KEYS to the key file ($$KEYS)."; fi; \
 	cd "$(RELEASE_DIR)" && shasum -a 256 "MacPowerToys-$$VERSION.dmg" | tee "MacPowerToys-$$VERSION.dmg.sha256"; \
 	printf '{"version":"%s","notarized":true}\n' "$$VERSION" > release.json; \
-	BACKEND="$(CURDIR)/../samhq_backend"; test -f "$$BACKEND/releases.json" || exit 0; \
+	BACKEND="$(SAMHQ_BACKEND)"; test -f "$$BACKEND/releases.json" || { echo "Not published: SAMHQ_BACKEND ($$BACKEND) has no releases.json."; exit 0; }; \
 	gh release view -R samhqapp/macpowertoys "v$$VERSION" >/dev/null 2>&1 || gh release create -R samhqapp/macpowertoys "v$$VERSION" --title "MacPowerToys $$VERSION" --generate-notes; \
 	gh release upload -R samhqapp/macpowertoys "v$$VERSION" --clobber "MacPowerToys-$$VERSION.dmg" "MacPowerToys-$$VERSION.dmg.sha256" release.json; \
 	zsh "$$BACKEND/scripts/publish-release.zsh" --no-upload --sha256 "$$(shasum -a 256 "MacPowerToys-$$VERSION.dmg" | cut -d' ' -f1)" \
 		--url "https://github.com/samhqapp/macpowertoys/releases/download/v$$VERSION/MacPowerToys-$$VERSION.dmg" \
 		macpowertoys "$$VERSION" $(BUILD_NUMBER) macpowertoys
 
-.PHONY: pro-guard pro-sources pro-info build companion build-for-testing props test demo raycast-assets raycast raycast-install install install-companion install-preflight notes agents verify-app notarize-app release release-preflight
+.PHONY: signing-guard pro-guard pro-sources pro-info build companion build-for-testing props test demo raycast-assets raycast raycast-install install install-companion install-preflight notes agents verify-app notarize-app release release-preflight

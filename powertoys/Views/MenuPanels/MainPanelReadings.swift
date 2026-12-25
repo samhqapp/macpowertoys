@@ -60,7 +60,9 @@ struct MainPanelHomeContent<Controls: View>: View {
         .buttonStyle(SamLinearPlainRowStyle())
         .contextMenu {
             #if MPT_EXTRAS
-            Button("Quit Process…") { MainPanelProcessQuit.confirm(name: row.name, pid: row.pid, started: row.started) }
+            Button("Quit Process…") {
+                MainPanelProcessQuit.confirm(name: row.name, pid: row.pid, started: row.started, kernelName: row.kernelName)
+            }
             #endif
             if let taskManager {
                 Button(taskManager.menuTitle) {
@@ -87,17 +89,19 @@ struct MainPanelProcessDisplay {
     let memory: String
     var pid: Int32 = 0
     var started: UInt64 = 0
+    var kernelName: String?
 
     static func rows(_ model: MenuPanelTopProcesses) -> [Self] {
         model.rows.prefix(rowCount).map { row in
             Self(name: row.displayName, icon: row.appBundlePath.flatMap { model.icons.images[$0] }.map(Image.init(nsImage:)),
-                 cpu: row.cpuValueText, memory: row.memoryText, pid: row.process.pid, started: row.process.started)
+                 cpu: row.cpuValueText, memory: row.memoryText, pid: row.process.pid, started: row.process.started,
+                 kernelName: row.process.kernelName)
         }
     }
 }
 
-/// Home samples every second while visible. While the panel exists but Home is hidden, a background owner
-/// samples every 5 seconds, so the charts open with up to 5 minutes of history. Free disk space has no chart, and macOS
+/// Home samples every second while visible. For 5 minutes after it hides, a background owner samples every
+/// 5 seconds, so a reopen shows the recent history; before the first open and after that, nothing samples. Free disk space has no chart, and macOS
 /// counts its caches for each reading, so it is read only while Home is visible.
 struct MenuPanelMetricSampling: ViewModifier {
     static let metrics: Set<SystemMonitorMetric> = {
@@ -109,7 +113,24 @@ struct MenuPanelMetricSampling: ViewModifier {
     static let backgroundOwner = "main-panel-background"
     static let backgroundInterval: TimeInterval = 5
 
+    static let backgroundLinger: Duration = .seconds(300)
+    private(set) static var isSamplingInBackground = false
+    private static var backgroundStop: Task<Void, Never>?
+
+    /// Stops the background owner once Home has stayed hidden for `delay`.
+    static func stopBackground(after delay: Duration = backgroundLinger) {
+        backgroundStop?.cancel()
+        backgroundStop = Task {
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            setBackground(false)
+        }
+    }
+
     static func setBackground(_ enabled: Bool) {
+        backgroundStop?.cancel()
+        backgroundStop = nil
+        isSamplingInBackground = enabled
         if enabled {
             SystemMonitorService.shared.startDetailed(owner: backgroundOwner, metrics: backgroundMetrics, interval: backgroundInterval)
         } else {
@@ -125,11 +146,17 @@ struct MenuPanelMetricSampling: ViewModifier {
             .onChange(of: isVisible, initial: true) {
                 if isVisible {
                     SystemMonitorService.shared.startDetailed(owner: owner, metrics: Self.metrics)
+                    if !Companion.isActive { Self.setBackground(true) }
                 } else {
-                    SystemMonitorService.shared.stopDetailed(owner: owner)
+                    hide()
                 }
             }
-            .onDisappear { SystemMonitorService.shared.stopDetailed(owner: owner) }
+            .onDisappear { hide() }
+    }
+
+    private func hide() {
+        SystemMonitorService.shared.stopDetailed(owner: owner)
+        if Self.isSamplingInBackground { Self.stopBackground() }
     }
 }
 
@@ -189,15 +216,7 @@ nonisolated struct MainPanelHardware: Equatable, Sendable {
         }
     }
 
-    private static func probeGPU() -> Bool {
-        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOAccelerator"))
-        guard service != 0 else { return false }
-        defer { IOObjectRelease(service) }
-        let statistics = IORegistryEntryCreateCFProperty(service, "PerformanceStatistics" as CFString, kCFAllocatorDefault, 0)?
-            .takeRetainedValue() as? [String: Any]
-        return ["Device Utilization %", "GPU Core Utilization", "GPU Activity(%)", "GPU Busy"]
-            .contains { statistics?[$0] is NSNumber }
-    }
+    private static func probeGPU() -> Bool { SystemMonitorGPUReader().usage() != nil }
 
     private static func probeChip() -> String? {
         var size = 0

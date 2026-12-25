@@ -86,6 +86,7 @@ nonisolated struct InputButtonSettings: Codable, Equatable, Sendable {
 
 /// Drops the extra click a worn switch sends right after a release.
 /// shortcut: a bounce during a held drag still ends the drag; delaying every release would be needed to catch it.
+/// Revisit release timing if users report interrupted drags with the filter on.
 nonisolated struct InputClickFilter: Sendable {
     private(set) var blocked = 0
     private var released: [Int: Double] = [:]

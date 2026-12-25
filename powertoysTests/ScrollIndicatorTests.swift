@@ -32,10 +32,11 @@ final class ScrollIndicatorTests: XCTestCase {
             object: scrollView.contentView
         )
         XCTAssertEqual(verticalScroller.alphaValue, 1)
-        let hidden = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "alphaValue <= 0.01"), object: verticalScroller
-        )
-        await fulfillment(of: [hidden], timeout: 3)
+        // The scroller hides after about 2.3 s. A predicate expectation looks only once per second.
+        let deadline = ContinuousClock.now + .seconds(10)
+        while verticalScroller.alphaValue > 0.01, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
         XCTAssertEqual(verticalScroller.alphaValue, 0, accuracy: 0.01)
     }
 

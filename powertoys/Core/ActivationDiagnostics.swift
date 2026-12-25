@@ -1,8 +1,10 @@
 import AppKit
 
-// Records the event and ordering context of unexpected activation.
+// Records the event and ordering context of unexpected activation. The log names the apps in front, so it is off until
+// someone turns it on: defaults write com.surajmandal.macpowertoys diagnostics.recordActivations -bool YES
 @MainActor
 enum ActivationDiagnostics {
+    private static let isOn = UserDefaults.standard.bool(forKey: "diagnostics.recordActivations")
     nonisolated private static let maximumBytes = 256 * 1024
     nonisolated private static let maximumAge: TimeInterval = 14 * 24 * 60 * 60
     private static var lastURL = ""
@@ -22,6 +24,12 @@ enum ActivationDiagnostics {
     }
 
     static func install() {
+        guard isOn else {
+            // Older versions always wrote this log.
+            let url = fileURL
+            writer.async { try? FileManager.default.removeItem(at: url) }
+            return
+        }
         guard observers.isEmpty else { return }
         noteFrontmost()
         observers.append(NSWorkspace.shared.notificationCenter.addObserver(
@@ -49,6 +57,7 @@ enum ActivationDiagnostics {
     }
 
     static func noteURL(_ url: URL) {
+        guard isOn else { return }
         lastURL = redacted(url)
         lastURLTime = Date()
         routeWasActive = NSApp.isActive
@@ -57,6 +66,7 @@ enum ActivationDiagnostics {
     }
 
     static func noteOrdering(_ method: String, window: NSWindow) {
+        guard isOn else { return }
         let now = ProcessInfo.processInfo.systemUptime
         orderings.removeAll { now - $0.time > 3 }
         orderings.append((now, method, window.identifier?.rawValue ?? "#\(window.windowNumber)",

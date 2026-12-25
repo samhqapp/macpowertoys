@@ -46,6 +46,7 @@ struct RemoteBrowserView: View {
     @State private var previewURL: URL?
     @State private var selection: Set<String> = []
     @State private var fetchingPreviewName: String?
+    @State private var previewTask: Task<Void, Never>?
     @State private var isDropTargeted = false
     @State private var isChoosingUpload = false
     @State private var queuedUploadCount = 0
@@ -106,6 +107,8 @@ struct RemoteBrowserView: View {
             sortTask = nil
             dropToastTask?.cancel()
             dropToastTask = nil
+            previewTask?.cancel()
+            previewTask = nil
         }
     }
 
@@ -383,9 +386,10 @@ struct RemoteBrowserView: View {
     private func quickLook(_ entry: RemoteEntry) {
         guard !entry.isDir, fetchingPreviewName == nil else { return }
         fetchingPreviewName = entry.name
-        Task {
+        previewTask = Task {
             do {
                 previewURL = try await manager.downloadForPreview(remote: remote, entry: entry)
+            } catch is CancellationError {
             } catch {
                 errorMessage = (error as? LocalizedError)?.errorDescription ?? "Could not fetch preview."
             }

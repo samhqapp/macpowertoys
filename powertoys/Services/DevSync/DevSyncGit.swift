@@ -6,6 +6,17 @@ nonisolated enum DevGitError: Error, Equatable {
     case failed(exitCode: Int32, stderr: String)
 }
 
+/// Waiting for a process on the Swift thread pool stops every other task once each core waits.
+nonisolated enum DevBlockingWork {
+    static func run<Value: Sendable>(_ work: @escaping @Sendable () throws -> Value) async throws -> Value {
+        try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                continuation.resume(with: Result(catching: work))
+            }
+        }
+    }
+}
+
 private nonisolated final class DevGitProcessHandle: @unchecked Sendable {
     private let lock = NSLock()
     private var process: Process?
@@ -118,18 +129,22 @@ nonisolated enum DevGit {
             defer { processHandle.clear() }
 
             let outputReader = Task.detached(priority: .utility) {
-                readBounded(
-                    outputPipe.fileHandleForReading,
-                    maximumBytes: maximumOutputBytes,
-                    process: process
-                )
+                try await DevBlockingWork.run {
+                    readBounded(
+                        outputPipe.fileHandleForReading,
+                        maximumBytes: maximumOutputBytes,
+                        process: process
+                    )
+                }
             }
             let errorReader = Task.detached(priority: .utility) {
-                readBounded(
-                    errorPipe.fileHandleForReading,
-                    maximumBytes: maximumOutputBytes,
-                    process: process
-                )
+                try await DevBlockingWork.run {
+                    readBounded(
+                        errorPipe.fileHandleForReading,
+                        maximumBytes: maximumOutputBytes,
+                        process: process
+                    )
+                }
             }
 
             do {
@@ -137,27 +152,29 @@ nonisolated enum DevGit {
                 if Task.isCancelled {
                     process.terminate()
                 }
-                if let input, let inputPipe {
-                    // EPIPE instead of SIGPIPE when git exits before reading its input.
-                    _ = fcntl(inputPipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
-                    try inputPipe.fileHandleForWriting.write(contentsOf: input)
-                    try inputPipe.fileHandleForWriting.close()
+                try await DevBlockingWork.run {
+                    if let input, let inputPipe {
+                        // EPIPE instead of SIGPIPE when git exits before reading its input.
+                        _ = fcntl(inputPipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+                        try inputPipe.fileHandleForWriting.write(contentsOf: input)
+                        try inputPipe.fileHandleForWriting.close()
+                    }
+                    process.waitUntilExit()
                 }
-                process.waitUntilExit()
             } catch {
                 if process.isRunning {
                     process.terminate()
-                    process.waitUntilExit()
+                    try? await DevBlockingWork.run { process.waitUntilExit() }
                 }
                 try? outputPipe.fileHandleForWriting.close()
                 try? errorPipe.fileHandleForWriting.close()
-                _ = await outputReader.value
-                _ = await errorReader.value
+                _ = try? await outputReader.value
+                _ = try? await errorReader.value
                 throw DevGitError.failed(exitCode: -1, stderr: error.localizedDescription)
             }
 
-            let output = await outputReader.value
-            let error = await errorReader.value
+            let output = try await outputReader.value
+            let error = try await errorReader.value
             try Task.checkCancellation()
             guard !output.exceeded, !error.exceeded else {
                 throw DevGitError.failed(

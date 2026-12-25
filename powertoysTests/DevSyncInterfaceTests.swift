@@ -117,6 +117,8 @@ final class DevSyncInterfaceTests: XCTestCase {
         await manager.decideMissingProject(pairID: pairID, projectID: projectID, decision: .keepExternalOnly)
         await manager.resolveDrift(pairID: pairID, projectID: projectID, relativePath: "build/output.bin", resolution: .overwriteExternal)
         await manager.resolveConflict(pairID: pairID, conflictID: seed.conflicts[0].id, resolution: .keepInternal)
+        await manager.approveDeletions(pairID: pairID, projectID: projectID)
+        await manager.resolveRecovery(pairID: pairID, recordID: UUID(), restore: true)
 
         XCTAssertEqual(
             engine.receivedIntents,
@@ -124,7 +126,7 @@ final class DevSyncInterfaceTests: XCTestCase {
                 "syncProject", "previewProject", "moveToExternal", "bringInternal",
                 "setProjectExcluded:true", "includeCandidate", "repairLink",
                 "decideMissingProject:keepExternalOnly", "resolveDrift:overwriteExternal",
-                "resolveConflict:keepInternal"
+                "resolveConflict:keepInternal", "approveDeletions", "resolveRecovery:true"
             ]
         )
     }
