@@ -54,6 +54,9 @@ Notable changes are documented here. The project follows semantic versioning aft
   folders, links and folders that become their own project.
 - Dev Sync keeps replaced files for the number of days in its settings.
   Before, it used the number for deleted files.
+- Text Extractor keeps accents and umlauts, such as é and ü, when no language
+  is set. Accurate is now the default, and Fast is used only with a language
+  that it can read, such as en-US.
 - Ruler comes back to the main screen when its display is unplugged, and its
   mouse ticks work as soon as it opens.
 - Color Picker keeps very bright colors from wide color displays. Before,
