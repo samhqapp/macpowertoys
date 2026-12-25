@@ -79,7 +79,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
   tiles.forEach(function (t) {
     var c = TOOLS[t.dataset.tool];
-    var shot = c[1] ? '<span class="shot"><img src="' + CAP + c[1] + '/still@2x.webp?v=2.2.0" alt="' + c[0] + ' window"></span>' : '';
+    // %40, not @: the live host answers "@" with a redirect. Lazy, so the captures never compete with the hero.
+    var shot = c[1] ? '<span class="shot"><img loading="lazy" src="' + CAP + c[1] + '/still%402x.webp?v=2.2.0" alt="' + c[0] + ' window"></span>' : '';
     var art = t.classList.contains('t-soon') ? '<div class="art" aria-hidden="true">' + slots() + '</div>' : '';
     t.insertAdjacentHTML('afterbegin', art);
     t.insertAdjacentHTML('beforeend', shot + '<i class="hl" aria-hidden="true"></i>');
