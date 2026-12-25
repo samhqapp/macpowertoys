@@ -147,6 +147,13 @@ final class DevSyncServiceTests: XCTestCase {
         )
     }
 
+    func testAPairWithoutRsyncSaysWhyItDoesNotRun() {
+        let status = DevSyncService.idleStatus(pairID: UUID(), hasRsync: false)
+        XCTAssertEqual(status?.state, .blocked)
+        XCTAssertTrue(status?.lastError?.contains("brew install rsync") == true)
+        XCTAssertNil(DevSyncService.idleStatus(pairID: UUID(), hasRsync: true))
+    }
+
     private func makeService() -> DevSyncService {
         let store = DevSyncStateStore(rootURL: temporaryRoot.appendingPathComponent("state-\(UUID().uuidString)", isDirectory: true))
         let service = DevSyncService(stateStore: store, rsyncPreferredPath: "/usr/bin/rsync")

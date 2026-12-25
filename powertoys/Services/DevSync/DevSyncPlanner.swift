@@ -97,6 +97,14 @@ nonisolated enum DevReconciliationPlanner {
         return matches
     }
 
+    /// How many file deletions the user must confirm first, or nil when the number is ordinary.
+    static func deletionsToApprove(_ output: DevPlannerOutput, baseline: DevBaseline?) -> Int? {
+        let deleted = output.newTombstones.filter { $0.baselineSignature.kind != .directory }.count
+        let known = (baseline?.entries ?? [:]).values.filter { $0.signature.kind != .directory }.count
+        let isLarge = deleted >= 500 || (deleted >= 20 && deleted * 4 > known) || (deleted > 1 && deleted == known)
+        return isLarge ? deleted : nil
+    }
+
     fileprivate static func plannablePath(_ path: String) -> Bool {
         DevRelativePath.isSafe(path) && !DevRelativePath.isCloudSyncSystemPath(path)
     }
@@ -122,6 +130,16 @@ private nonisolated struct DevPlanningContext {
     var deferred = false
     var blockedState: DevProjectState?
     var consumedPaths: Set<String> = []
+    var folderDeletions: [FolderDeletion] = []
+
+    struct FolderDeletion {
+        var path: String
+        var deletedFrom: DevSyncSide
+        var destination: DevSyncSide
+        var signature: DevFileSignature
+        var baseline: DevFileSignature
+        var createTombstone: Bool
+    }
 
     init(input: DevPlannerInput) {
         self.input = input
@@ -137,8 +155,7 @@ private nonisolated struct DevPlanningContext {
             && input.externalSnapshot != nil
             && projectAllowsDeletion
             && noUnreadablePaths
-            && input.unstablePaths.isEmpty
-        warnings = input.project.warnings
+        warnings = input.project.warnings.filter { $0 != .largeFiles }
         if !scanComplete || !noUnreadablePaths { addWarning(.incompleteScan) }
         if input.capabilities.fidelity == .portable { addWarning(.portableFidelity) }
     }
@@ -160,7 +177,44 @@ private nonisolated struct DevPlanningContext {
         where DevReconciliationPlanner.plannablePath(path) && !consumedPaths.contains(path) && !isManagedOrSystemExcluded(path) {
             process(path: path)
         }
+        appendFolderDeletions()
         return output()
+    }
+
+    /// Deletes folders after their files, deepest first. A folder that still holds something else on that side stays.
+    private mutating func appendFolderDeletions() {
+        var stillUsed: [DevSyncSide: Set<String>] = [:]
+        for side in Set(folderDeletions.map(\.destination)) {
+            let snapshot = side == .internal ? input.internalSnapshot : input.externalSnapshot
+            let moves = actions.filter { $0.kind == .movePath && $0.destinationSide == side }
+            var removed = Set(actions.filter { $0.kind == .deletePath && $0.destinationSide == side }.map(\.relativePath))
+            removed.formUnion(folderDeletions.filter { $0.destination == side }.map(\.path))
+            var used = Set<String>()
+            for entry in (snapshot?.entries ?? [:]).keys {
+                var path = entry
+                for move in moves {
+                    guard let newPath = move.destinationRelativePath,
+                          entry == move.relativePath || entry.hasPrefix(move.relativePath + "/") else { continue }
+                    path = newPath + entry.dropFirst(move.relativePath.count)
+                }
+                guard !removed.contains(path) else { continue }
+                var folder = DevRelativePath.parent(path)
+                while let current = folder, used.insert(current).inserted { folder = DevRelativePath.parent(current) }
+            }
+            stillUsed[side] = used
+        }
+        for deletion in folderDeletions.sorted(by: { DevReconciliationPlanner.bytewisePrecedes($1.path, $0.path) })
+        where stillUsed[deletion.destination]?.contains(deletion.path) != true {
+            appendDeletion(
+                path: deletion.path,
+                deletedFrom: deletion.deletedFrom,
+                destination: deletion.destination,
+                signature: deletion.signature,
+                baseline: deletion.baseline,
+                reason: "Propagate verified deletion",
+                createTombstone: deletion.createTombstone
+            )
+        }
     }
 
     private mutating func blockForExistingConflicts() -> Bool {
@@ -218,6 +272,7 @@ private nonisolated struct DevPlanningContext {
                 baseline.entries[path] != nil
                     && reason != .managedLink
                     && reason != .cloudSyncInternalPath
+                    && reason != .separateProject
                     && DevReconciliationPlanner.plannablePath(path)
             }
             .map(\.key)
@@ -245,10 +300,17 @@ private nonisolated struct DevPlanningContext {
             : [:]
         let oldPaths = Set(internalRenames.keys).union(externalRenames.keys)
         let tombstonePaths = Set(input.tombstones.filter { $0.projectID == input.project.id }.map(\.relativePath))
+        let excludedPaths = consumedPaths
+        var renamedFolders: [String] = []
 
         for oldPath in oldPaths.sorted(by: DevReconciliationPlanner.bytewisePrecedes) where !tombstonePaths.contains(oldPath) {
+            // The folder above already leaves its place, so this file is planned as a delete and a new copy.
+            guard !excludedPaths.contains(oldPath), !renamedFolders.contains(where: { oldPath.hasPrefix($0 + "/") }) else { continue }
             let internalNewPath = internalRenames[oldPath]
             let externalNewPath = externalRenames[oldPath]
+            // Nothing can move onto a path the other side already uses, so both paths are compared on their own.
+            if externalNewPath == nil, let internalNewPath, input.externalSnapshot?.entries[internalNewPath] != nil { continue }
+            if internalNewPath == nil, let externalNewPath, input.internalSnapshot?.entries[externalNewPath] != nil { continue }
             consumedPaths.insert(oldPath)
             if let internalNewPath { consumedPaths.insert(internalNewPath) }
             if let externalNewPath { consumedPaths.insert(externalNewPath) }
@@ -273,6 +335,7 @@ private nonisolated struct DevPlanningContext {
                 appendMove(from: oldPath, to: internalNewPath, side: .external, signature: externalSignature)
                 if let renamedSignature = input.internalSnapshot?.entries[internalNewPath],
                    renamedSignature.kind == .directory {
+                    renamedFolders.append(oldPath)
                     processRenamedDirectory(from: oldPath, to: internalNewPath, renamedSide: .internal)
                 } else if let baselineSignature, let renamedSignature = input.internalSnapshot?.entries[internalNewPath],
                           !signatureMatches(renamedSignature, baselineSignature) {
@@ -295,6 +358,7 @@ private nonisolated struct DevPlanningContext {
             appendMove(from: oldPath, to: externalNewPath, side: .internal, signature: internalSignature)
             if let renamedSignature = input.externalSnapshot?.entries[externalNewPath],
                renamedSignature.kind == .directory {
+                renamedFolders.append(oldPath)
                 processRenamedDirectory(from: oldPath, to: externalNewPath, renamedSide: .external)
             } else if let baselineSignature, let renamedSignature = input.externalSnapshot?.entries[externalNewPath],
                       !signatureMatches(renamedSignature, baselineSignature) {
@@ -345,7 +409,8 @@ private nonisolated struct DevPlanningContext {
             let externalState = state(baseline: storedBaseline, current: externalSignature, snapshot: input.externalSnapshot, path: externalPath)
             if [.unreadable, .unstable].contains(internalState) || [.unreadable, .unstable].contains(externalState) {
                 deferred = true
-                deletionsAllowed = false
+                // An unstable file only waits itself; an unreadable one hides what is really gone.
+                if internalState == .unreadable || externalState == .unreadable { deletionsAllowed = false }
             } else if let storedBaseline {
                 processBaselinePath(
                     path: newPath,
@@ -394,7 +459,7 @@ private nonisolated struct DevPlanningContext {
         let externalState = state(baseline: effectiveBaseline, current: externalSignature, snapshot: input.externalSnapshot, path: path)
         if [.unreadable, .unstable].contains(internalState) || [.unreadable, .unstable].contains(externalState) {
             deferred = true
-            deletionsAllowed = false
+            if internalState == .unreadable || externalState == .unreadable { deletionsAllowed = false }
             return
         }
         if effectiveBaseline == nil {
@@ -589,6 +654,7 @@ private nonisolated struct DevPlanningContext {
             appendStage(path: path, side: destinationSide, signature: destination, reason: "Retain destination before overwrite")
         }
         let bytes = signedSize(source.size)
+        if bytes >= input.pair.configuration.performance.largeFileWarningBytes { addWarning(.largeFiles) }
         appendAction(
             kind: .copyPath,
             destinationSide: destinationSide,
@@ -612,6 +678,10 @@ private nonisolated struct DevPlanningContext {
     ) {
         guard deletionsAllowed else {
             deferred = true
+            return
+        }
+        if signature.kind == .directory {
+            folderDeletions.append(FolderDeletion(path: path, deletedFrom: deletedFrom, destination: destination, signature: signature, baseline: baseline, createTombstone: createTombstone))
             return
         }
         appendDeletion(path: path, deletedFrom: deletedFrom, destination: destination, signature: signature, baseline: baseline, reason: "Propagate verified deletion", createTombstone: createTombstone)
@@ -725,7 +795,7 @@ private nonisolated struct DevPlanningContext {
     private func isManagedOrSystemExcluded(_ path: String) -> Bool {
         [input.internalSnapshot, input.externalSnapshot].contains { snapshot in
             snapshot?.excluded.contains { excludedPath, reason in
-                (reason == .managedLink || reason == .cloudSyncInternalPath)
+                (reason == .managedLink || reason == .cloudSyncInternalPath || reason == .separateProject)
                     && (path == excludedPath || path.hasPrefix(excludedPath + "/"))
             } == true
         }

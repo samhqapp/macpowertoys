@@ -145,6 +145,12 @@ struct TextExtractorSettingsView: View {
             VStack(alignment: .leading, spacing: SamLinearMetrics.appletSectionGap) {
                 shortcutSettings
                 recognitionSettings
+                SamLinearAppletSection("History") {
+                    SamLinearAppletRow("Keep history", detail: "Saves the last 50 texts on this Mac.", systemImage: "clock") {
+                        Toggle("Keep history", isOn: $service.settings.keepHistory)
+                            .toggleStyle(SamLinearSwitchStyle())
+                    }
+                }
             }
             Button("Clear History", role: .destructive) { confirmingClear = true }
                 .buttonStyle(SamLinearButtonStyle(.resetBlock))

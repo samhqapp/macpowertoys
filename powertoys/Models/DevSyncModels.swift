@@ -393,7 +393,6 @@ nonisolated struct DevSyncConfiguration: Codable, Equatable, Sendable {
         var retainOverwritesDays = 7
         var retainDeletesDays = 30
         var retainResolvedConflictsDays = 30
-        var protectDestinationDrift = true
         var wholeProjectDeleteRequiresConfirmation = true
         var maximumSafetyStoreBytes: Int64?
         var minimumFreeSpaceReserveBytes: Int64 = 2 * 1_024 * 1_024 * 1_024
@@ -406,7 +405,6 @@ nonisolated struct DevSyncConfiguration: Codable, Equatable, Sendable {
             retainOverwritesDays = try c.decodeIfPresent(Int.self, forKey: .retainOverwritesDays) ?? 7
             retainDeletesDays = try c.decodeIfPresent(Int.self, forKey: .retainDeletesDays) ?? 30
             retainResolvedConflictsDays = try c.decodeIfPresent(Int.self, forKey: .retainResolvedConflictsDays) ?? 30
-            protectDestinationDrift = try c.decodeIfPresent(Bool.self, forKey: .protectDestinationDrift) ?? true
             wholeProjectDeleteRequiresConfirmation = try c.decodeIfPresent(Bool.self, forKey: .wholeProjectDeleteRequiresConfirmation) ?? true
             maximumSafetyStoreBytes = try c.decodeIfPresent(Int64.self, forKey: .maximumSafetyStoreBytes)
             minimumFreeSpaceReserveBytes = try c.decodeIfPresent(Int64.self, forKey: .minimumFreeSpaceReserveBytes) ?? 2 * 1_024 * 1_024 * 1_024
@@ -415,7 +413,6 @@ nonisolated struct DevSyncConfiguration: Codable, Equatable, Sendable {
     }
 
     struct Performance: Codable, Equatable, Sendable {
-        var maxConcurrentTransfersPerVolume = 1
         var largeFileWarningBytes: Int64 = 1_073_741_824
         var eventStormThreshold = 1_000
         var eventStormWindowSeconds: Double = 10
@@ -425,7 +422,6 @@ nonisolated struct DevSyncConfiguration: Codable, Equatable, Sendable {
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
-            maxConcurrentTransfersPerVolume = try c.decodeIfPresent(Int.self, forKey: .maxConcurrentTransfersPerVolume) ?? 1
             largeFileWarningBytes = try c.decodeIfPresent(Int64.self, forKey: .largeFileWarningBytes) ?? 1_073_741_824
             eventStormThreshold = try c.decodeIfPresent(Int.self, forKey: .eventStormThreshold) ?? 1_000
             eventStormWindowSeconds = try c.decodeIfPresent(Double.self, forKey: .eventStormWindowSeconds) ?? 10
@@ -576,6 +572,8 @@ nonisolated struct DevProject: Codable, Identifiable, Equatable, Sendable {
     var excludedBytes: Int64
     var includedCount: Int
     var excludedCount: Int
+    /// File deletions that wait until the user confirms them.
+    var pendingDeletionCount: Int?
 
     init(
         id: UUID = UUID(),
@@ -1455,7 +1453,8 @@ nonisolated enum DevRelativePath {
     }
 
     static func isCloudSyncSystemPath(_ path: String) -> Bool {
-        components(path).contains { DevSyncDefaults.systemDirectoryNames.contains($0) }
+        // Most drives ignore case, so another spelling is the same folder.
+        components(path).contains { DevSyncDefaults.systemDirectoryNames.contains($0.lowercased()) }
     }
 
     static func parent(_ path: String) -> String? {

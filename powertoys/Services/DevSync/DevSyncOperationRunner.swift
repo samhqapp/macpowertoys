@@ -63,9 +63,11 @@ nonisolated enum DevOperationRunnerError: LocalizedError, Sendable {
     case readOnlyVolume
     case transferFailed(DevRsyncExitClass)
     case verificationFailed
+    case keptVersionMissing
 
     var errorDescription: String? {
         switch self {
+        case .keptVersionMissing: "The kept version could not be put back."
         case .rootUnavailable: "A Dev Sync root is unavailable."
         case .identityMismatch: "Wrong drive."
         case .invalidAction(let reason): "The plan contains an unsafe action (\(reason))."
@@ -194,6 +196,9 @@ actor DevOperationRunner {
                 plan: plan,
                 verified: verified
             ) {
+                // The rollback below undoes renames, so nothing under a new name counts as copied.
+                let renamed = plan.actions.compactMap { $0.kind == .movePath ? $0.destinationRelativePath : nil }
+                verified = verified.filter { path, _ in !renamed.contains { path == $0 || path.hasPrefix($0 + "/") } }
                 let committedPaths = sortedPaths(verified.keys)
                 currentBaseline = try await commit(
                     baseline: currentBaseline,
@@ -239,19 +244,22 @@ actor DevOperationRunner {
                 tombstones: committedTombstones,
                 conflicts: conflicts
             )
+            // The baseline now expects the new state, so a later failure must not put the old files back.
+            operation.safetyRecords = []
             try afterStep(.commitBaseline)
             let committedPaths = sortedPaths(Array(verified.keys) + deletedPaths)
             bytesWritten = bytes(for: Array(verified.keys), plan: plan)
             operation.bytesTransferred = bytesWritten
             operation.filesTransferred = verified.count
-            operation.safetyRecords = safetyRecords
-            try await persist(&operation, state: .committed, terminal: true)
+            var committed = operation
+            committed.safetyRecords = safetyRecords
+            try await persist(&committed, state: .committed, terminal: true)
             try afterStep(.markCommitted)
             progress(1, nil)
             try afterStep(.clearDirtyGeneration)
             try afterStep(.retentionCleanup)
             return DevOperationOutcome(
-                operation: operation,
+                operation: committed,
                 committedPaths: committedPaths,
                 requeuedPaths: sortedPaths(requeuedPaths),
                 deferredPaths: sortedPaths(deferredPaths),
@@ -312,6 +320,7 @@ actor DevOperationRunner {
 
     private func validate(plan: DevSyncPlan) async throws {
         try await Task.detached(priority: .utility) { [context] in
+            let moves = plan.actions.filter { $0.kind == .movePath }
             for action in plan.actions {
                 try Task.checkCancellation()
                 guard DevRelativePath.isSafe(action.relativePath),
@@ -321,9 +330,19 @@ actor DevOperationRunner {
 
                 let destinationRoot = Self.projectRoot(context: context, side: action.destinationSide)
                 let sourceRoot = Self.projectRoot(context: context, side: action.destinationSide.opposite)
-                let destination = destinationRoot.appendingPathComponent(action.relativePath)
+                let destination = destinationRoot.appendingPathComponent(
+                    Self.pathBeforeMoves(action.relativePath, side: action.destinationSide, moves: moves)
+                )
                 let source = sourceRoot.appendingPathComponent(action.relativePath)
                 try Self.validateParents(of: destination, below: destinationRoot)
+                if let newPath = action.destinationRelativePath {
+                    let target = destinationRoot.appendingPathComponent(newPath)
+                    try Self.validateParents(of: target, below: destinationRoot)
+                    // A rename that only changes case finds itself on a case-insensitive drive.
+                    guard Self.entryKind(at: target) == nil || Self.isSameEntry(target, destination) else {
+                        throw DevOperationRunnerError.preconditionChanged(newPath)
+                    }
+                }
 
                 switch action.kind {
                 case .copyPath:
@@ -373,18 +392,30 @@ actor DevOperationRunner {
         records: inout [DevSafetyRecord],
         conflicts: inout [DevConflict]
     ) async throws {
-        for action in plan.actions where action.kind == .stageExistingVersion {
+        let safety = context.pair.configuration.safety
+        let overwritten = Set(plan.actions.filter { $0.kind == .copyPath }.map { recordKey($0.destinationSide, $0.relativePath) })
+        for action in plan.actions where action.kind == .stageExistingVersion || action.kind == .movePath {
             try Task.checkCancellation()
-            try await persist(&operation, state: .planned)
             let root = projectRoot(for: action.destinationSide)
             let safetyPath = safetyRelativePath(action.relativePath)
+            if action.kind == .movePath {
+                // Later actions work on files below the new path, so the move cannot wait until after the transfer.
+                guard let newPath = action.destinationRelativePath,
+                      let record = records.last(where: { $0.side == action.destinationSide && $0.originalRelativePath == safetyPath })
+                else { throw DevOperationRunnerError.invalidAction("prepareSafety:move") }
+                try await copyRetainedRecord(record, to: root.appendingPathComponent(newPath), below: root)
+                continue
+            }
+            try await persist(&operation, state: .planned)
+            let isOverwrite = overwritten.contains(recordKey(action.destinationSide, action.relativePath))
             let record = try await context.safetyStore.retainBeforeDelete(
                 side: action.destinationSide,
                 fileURL: root.appendingPathComponent(action.relativePath),
                 relativePath: safetyPath,
                 projectID: context.project?.id,
                 operationID: operation.id,
-                retainDays: context.pair.configuration.safety.retainDeletesDays
+                kind: isOverwrite ? .overwritten : .deleted,
+                retainDays: isOverwrite ? safety.retainOverwritesDays : safety.retainDeletesDays
             )
             records.append(record)
             operation.safetyRecords = records
@@ -450,7 +481,8 @@ actor DevOperationRunner {
                 if let signature = action.preconditions.expectedSourceSignature {
                     await context.ledger.expect(
                         side: destinationSide,
-                        relativePath: action.relativePath,
+                        // File events name paths below the drive root, not below the project.
+                        relativePath: safetyRelativePath(action.relativePath),
                         signature: signature,
                         operationID: operation.id,
                         until: Date().addingTimeInterval(120)
@@ -464,6 +496,8 @@ actor DevOperationRunner {
                 capabilities: rsyncCapabilities
             )
             activeTransfer = transfer
+            // cancel() may have come before there was a transfer to stop.
+            guard !cancellationRequested else { throw CancellationError() }
             try afterStep(.startTransfer)
             try afterStep(.monitorEvents)
             let result = try await transfer.run { update in
@@ -548,7 +582,7 @@ actor DevOperationRunner {
         var verified = initialVerified
         var deleted: [String] = []
         var requeued: [String] = []
-        let staged = Dictionary(grouping: safetyRecords, by: { "\($0.side.rawValue)\0\($0.originalRelativePath)" })
+        let staged = Set(safetyRecords.filter { $0.kind != .conflictCopy }.map { recordKey($0.side, $0.originalRelativePath) })
 
         for action in plan.actions {
             try Task.checkCancellation()
@@ -561,23 +595,20 @@ actor DevOperationRunner {
                     verified[action.relativePath] = signature
                 }
             case .deletePath:
-                let key = "\(action.destinationSide.rawValue)\0\(safetyRelativePath(action.relativePath))"
-                guard staged[key]?.isEmpty == false, Self.entryKind(at: destinationRoot.appendingPathComponent(action.relativePath)) == nil else {
+                guard staged.contains(recordKey(action.destinationSide, safetyRelativePath(action.relativePath))), Self.entryKind(at: destinationRoot.appendingPathComponent(action.relativePath)) == nil else {
                     requeued.append(action.relativePath)
                     continue
                 }
                 deleted.append(action.relativePath)
             case .movePath:
-                let key = "\(action.destinationSide.rawValue)\0\(safetyRelativePath(action.relativePath))"
-                guard let record = staged[key]?.last else {
+                let newPath = action.destinationRelativePath ?? action.relativePath
+                guard let signature = try? DevSnapshotScanner.signature(of: destination, includeHash: false) else {
                     requeued.append(action.relativePath)
                     continue
                 }
-                try await copyRetainedRecord(record, to: destination, below: destinationRoot)
-                if let signature = try? DevSnapshotScanner.signature(of: destination, includeHash: false) {
-                    deleted.append(action.relativePath)
-                    verified[action.destinationRelativePath ?? action.relativePath] = signature
-                }
+                deleted.append(action.relativePath)
+                // A file that was renamed and changed was already verified against its source.
+                if verified[newPath] == nil { verified[newPath] = signature }
             case .createManagedLink:
                 guard let project = context.project else { throw DevOperationRunnerError.invalidAction("applyNonTransferActions:586") }
                 _ = try await context.linkManager.create(
@@ -691,6 +722,10 @@ actor DevOperationRunner {
         error: String
     ) async -> DevOperationOutcome {
         operation.errorSummary = error
+        // A new task, because a cancelled one must still put the staged files back.
+        operation.safetyRecords = await Task { [context, operation] in
+            await DevRecovery.restoreStaged(operation.safetyRecords, of: operation, context: context)
+        }.value
         try? await persist(&operation, state: state, terminal: state == .failed || state == .cancelled)
         return DevOperationOutcome(
             operation: operation,
@@ -732,8 +767,32 @@ actor DevOperationRunner {
     }
 
     private func safetyRelativePath(_ path: String) -> String {
+        Self.safetyRelativePath(path, context: context)
+    }
+
+    fileprivate nonisolated static func safetyRelativePath(_ path: String, context: DevOperationContext) -> String {
         guard let project = context.project else { return path }
         return project.relativePath.isEmpty ? path : "\(project.relativePath)/\(path)"
+    }
+
+    private nonisolated func recordKey(_ side: DevSyncSide, _ path: String) -> String {
+        "\(side.rawValue)\0\(path)"
+    }
+
+    /// Where the entry at `path` lies until the planned renames have run.
+    private nonisolated static func pathBeforeMoves(_ path: String, side: DevSyncSide, moves: [DevSyncAction]) -> String {
+        for move in moves where move.destinationSide == side {
+            guard let newPath = move.destinationRelativePath, path == newPath || path.hasPrefix(newPath + "/") else { continue }
+            return move.relativePath + path.dropFirst(newPath.count)
+        }
+        return path
+    }
+
+    private nonisolated static func isSameEntry(_ lhs: URL, _ rhs: URL) -> Bool {
+        var left = stat()
+        var right = stat()
+        return lstat(lhs.path, &left) == 0 && lstat(rhs.path, &right) == 0
+            && left.st_dev == right.st_dev && left.st_ino == right.st_ino
     }
 
     private var compareMode: Bool {
@@ -816,7 +875,7 @@ actor DevOperationRunner {
         }
     }
 
-    fileprivate nonisolated static func createDirectory(_ directory: URL, below root: URL) throws {
+    nonisolated static func createDirectory(_ directory: URL, below root: URL) throws {
         guard directory.path == root.path || directory.path.hasPrefix(root.path + "/"), entryKind(at: root) == .directory else {
             throw DevOperationRunnerError.invalidAction("createDirectory:828")
         }
@@ -898,32 +957,114 @@ nonisolated enum DevRecovery {
             }
         }
 
-        let safetyRecords = operation.safetyRecords.isEmpty
-            ? await context.stateStore.loadSafetyRecords(pairID: context.pair.id).filter { $0.operationID == operation.id }
-            : operation.safetyRecords
+        var safetyRecords = operation.safetyRecords
+        if operation.state != .recoveryRequired {
+            // A crash can come after a file was moved but before the operation was saved.
+            let known = Set(safetyRecords.map(\.id))
+            safetyRecords += await context.stateStore.loadSafetyRecords(pairID: context.pair.id)
+                .filter { $0.operationID == operation.id && !known.contains($0.id) }
+        }
+        safetyRecords.removeAll { $0.kind == .conflictCopy }
         guard !safetyRecords.isEmpty else { return .replan }
-        let canRollback = safetyRecords.allSatisfy { record in
+        // Where both copies already agree, the new version arrived and there is nothing to decide.
+        let remaining = await restoreStaged(safetyRecords, of: operation, context: context)
+            .filter { !copiesMatch($0.originalRelativePath, context: context) }
+        guard !remaining.isEmpty else { return .rollbackSafety }
+        var open = operation
+        open.state = .recoveryRequired
+        open.safetyRecords = remaining
+        try? await context.stateStore.saveOperation(open)
+        return .leaveForUser("Some earlier versions could not be put back automatically.")
+    }
+
+    /// Moves staged entries back where their place is still free. Returns the records whose files stay in the Safety Store.
+    static func restoreStaged(
+        _ records: [DevSafetyRecord],
+        of operation: DevOperation,
+        context: DevOperationContext
+    ) async -> [DevSafetyRecord] {
+        var restored = Set<UUID>()
+        var remaining: [DevSafetyRecord] = []
+        // Newest first: a file staged below a renamed folder goes back before the rename is undone.
+        for record in records.reversed() where record.kind != .conflictCopy {
             let root = record.side == .internal ? context.internalRoot : context.externalRoot
+            let saved = URL(fileURLWithPath: record.safetyPath)
             let destination = root.appendingPathComponent(record.originalRelativePath)
-            return DevOperationRunner.entryKind(at: URL(fileURLWithPath: record.safetyPath)) != nil
-                && DevOperationRunner.entryKind(at: destination) == nil
-        }
-        guard canRollback else {
-            return .leaveForUser("Recovery data and the active destination both exist.")
-        }
-        do {
-            try await Task.detached(priority: .utility) {
-                for record in safetyRecords {
-                    let root = record.side == .internal ? context.internalRoot : context.externalRoot
-                    let destination = root.appendingPathComponent(record.originalRelativePath)
-                    try DevOperationRunner.createDirectory(destination.deletingLastPathComponent(), below: root)
-                    try FileManager.default.moveItem(at: URL(fileURLWithPath: record.safetyPath), to: destination)
+            let actions = operation.plan.actions.filter {
+                $0.destinationSide == record.side
+                    && DevOperationRunner.safetyRelativePath($0.relativePath, context: context) == record.originalRelativePath
+            }
+            guard DevOperationRunner.entryKind(at: saved) != nil else {
+                // On an unplugged drive the copy is only out of reach.
+                if DevOperationRunner.entryKind(at: root) == nil { remaining.append(record) }
+                continue
+            }
+            do {
+                if let newPath = actions.first(where: { $0.kind == .movePath })?.destinationRelativePath {
+                    let moved = DevOperationRunner.safetyRelativePath(newPath, context: context)
+                    let movedURL = root.appendingPathComponent(moved)
+                    if DevOperationRunner.entryKind(at: movedURL) != nil {
+                        _ = try await context.safetyStore.retainBeforeDelete(
+                            side: record.side,
+                            fileURL: movedURL,
+                            relativePath: moved,
+                            projectID: record.projectID,
+                            operationID: UUID(),
+                            retainDays: context.pair.configuration.safety.retainDeletesDays
+                        )
+                    }
+                    // The old folder below still holds its own copy of these files.
+                    remaining.removeAll { $0.side == record.side && $0.originalRelativePath.hasPrefix(moved + "/") }
                 }
-            }.value
-            return .rollbackSafety
-        } catch {
-            return .leaveForUser("Safety data could not be restored automatically.")
+                guard DevOperationRunner.entryKind(at: destination) == nil else {
+                    remaining.append(record)
+                    continue
+                }
+                try DevOperationRunner.createDirectory(destination.deletingLastPathComponent(), below: root)
+                try FileManager.default.moveItem(at: saved, to: destination)
+                restored.insert(record.id)
+            } catch {
+                remaining.append(record)
+                continue
+            }
+            if DevOperationRunner.entryKind(at: destination) != .symlink,
+               let mode = actions.lazy.compactMap({ $0.preconditions.expectedDestinationSignature?.mode }).first {
+                try? FileManager.default.setAttributes([.posixPermissions: Int(mode)], ofItemAtPath: destination.path)
+            }
         }
+        if !restored.isEmpty {
+            try? await context.stateStore.applySafetyRecordChanges(pairID: context.pair.id, removing: restored, expirations: [:])
+        }
+        return remaining.reversed()
+    }
+
+    /// Puts one kept version back because the user asked for it. The file it replaces goes to the Safety Store first.
+    static func restore(_ record: DevSafetyRecord, of operation: DevOperation, context: DevOperationContext) async throws {
+        guard DevOperationRunner.entryKind(at: URL(fileURLWithPath: record.safetyPath)) != nil else { throw DevOperationRunnerError.keptVersionMissing }
+        let root = record.side == .internal ? context.internalRoot : context.externalRoot
+        let current = root.appendingPathComponent(record.originalRelativePath)
+        var replaced: DevSafetyRecord?
+        if DevOperationRunner.entryKind(at: current) != nil {
+            replaced = try await context.safetyStore.retainBeforeDelete(
+                side: record.side,
+                fileURL: current,
+                relativePath: record.originalRelativePath,
+                projectID: record.projectID,
+                operationID: UUID(),
+                kind: .overwritten,
+                retainDays: context.pair.configuration.safety.retainOverwritesDays
+            )
+        }
+        guard await !restoreStaged([record], of: operation, context: context).isEmpty else { return }
+        if let replaced { _ = await restoreStaged([replaced], of: operation, context: context) }
+        throw DevOperationRunnerError.keptVersionMissing
+    }
+
+    private static func copiesMatch(_ relativePath: String, context: DevOperationContext) -> Bool {
+        guard let mine = try? DevSnapshotScanner.signature(of: context.internalRoot.appendingPathComponent(relativePath), includeHash: true),
+              let theirs = try? DevSnapshotScanner.signature(of: context.externalRoot.appendingPathComponent(relativePath), includeHash: true)
+        else { return false }
+        return DevOperationRunner.signaturesMatch(mine, theirs, tolerance: timestampTolerance(context), compareMode: true)
     }
 
     private static func timestampTolerance(_ context: DevOperationContext) -> Int64 { context.capabilities.timestampToleranceNanoseconds }

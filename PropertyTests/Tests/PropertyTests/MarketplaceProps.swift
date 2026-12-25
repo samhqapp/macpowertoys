@@ -60,6 +60,8 @@ final class MarketplaceProps: XCTestCase {
         ("id starts with dash", { t in t["id"] = "-tool" }),
         ("id 65 chars", { t in t["id"] = String(repeating: "a", count: 65) }),
         ("empty name", { t in t["name"] = "" }),
+        ("name 101 chars", { t in t["name"] = String(repeating: "n", count: 101) }),
+        ("summary 71 chars", { t in t["summary"] = String(repeating: "s", count: 71) }),
         ("empty manual point", { t in t["manual"] = [["title": "Use", "points": [""]]] }),
         ("no settings keys", { t in t["settingsSync"] = ["keys": [String]()] }),
         ("settings key with space", { t in t["settingsSync"] = ["keys": ["a b"]] }),
