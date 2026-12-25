@@ -572,6 +572,8 @@ final class PortmanTests: XCTestCase {
         XCTAssertTrue(arguments.contains("ConnectTimeout=5"))
         XCTAssertTrue(arguments.contains("StrictHostKeyChecking=accept-new"))
         XCTAssertEqual(arguments.suffix(2), ["--", "my-server"])
+        XCTAssertTrue(arguments.contains("ControlMaster=no"))
+        XCTAssertTrue(arguments.contains("ControlPath=none"))
         XCTAssertFalse(arguments.contains("-p"))
         let portArguments = try PortmanScanner.tunnelArguments(
             host: "my-server", remotePort: 3000, localPort: 4200, sshPort: 2222
@@ -606,7 +608,7 @@ final class PortmanTests: XCTestCase {
         let process = Process()
         let error = Pipe()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", PortmanScanner.remoteScanCommand]
+        process.arguments = ["-c", PortmanScanner.remoteScanCommand(sudo: true)]
         process.environment = ["PATH": "/missing/portman-listener-tools"]
         process.standardError = error
         process.standardOutput = FileHandle.nullDevice
@@ -615,6 +617,94 @@ final class PortmanTests: XCTestCase {
         XCTAssertEqual(process.terminationStatus, 2)
         XCTAssertTrue(String(decoding: error.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
             .contains("Port scanning requires ss or lsof on this host."))
+    }
+
+    func testRemoteScanLeavesSudoOutOnceAHostRefusedIt() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("portman-sudo-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func tool(_ name: String, _ body: String) throws {
+            let url = folder.appendingPathComponent(name)
+            try "#!/bin/sh\n\(body)\n".write(to: url, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        }
+        func scan(sudo: Bool) async throws -> String {
+            try await SSHProcessRunner.run(
+                executableURL: URL(fileURLWithPath: "/bin/sh"), arguments: ["-s"], environment: ["PATH": folder.path],
+                standardInput: Data((PortmanScanner.remoteScanCommand(sudo: sudo) + "\n").utf8), timeout: 10
+            ).standardOutput
+        }
+        let mark = "\n\(PortmanScanner.noSudoMark)\n"
+        try tool("ss", "echo 'LISTEN 0 4096 127.0.0.1:3000 0.0.0.0:*'")
+        try tool("sudo", "exit 1")
+        let refused = try await scan(sudo: true)
+        XCTAssertTrue(refused.contains(mark))
+        XCTAssertEqual(PortmanScanner.parseRemoteDiscovery(refused).map(\.port), [3000])
+        try tool("sudo", "shift; exec \"$@\"")
+        let allowed = try await scan(sudo: true)
+        XCTAssertFalse(allowed.contains(mark))
+        try tool("sudo", "echo asked")
+        let skipped = try await scan(sudo: false)
+        XCTAssertFalse(skipped.contains("asked"))
+        XCTAssertEqual(PortmanScanner.parseRemoteDiscovery(skipped).map(\.port), [3000])
+    }
+
+    func testProcessListsAreNeverCutAtTheTerminalWidth() throws {
+        XCTAssertTrue(PortmanScanner.processTableArguments.contains("-ww"))
+        XCTAssertTrue(PortmanScanner.listenerArguments(pids: [1]).contains("-ww"))
+        let path = "/opt/homebrew/Cellar/postgresql@17/" + String(repeating: "long-folder/", count: 12) + "bin/postgres"
+        XCTAssertEqual(PortmanScanner.parseProcessTable("  701   700  2048   0.5 \(path)").first?.command, path)
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", "sleep 5; :", path]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        defer { process.terminate() }
+        XCTAssertTrue(try PortmanScanner.run("/bin/ps", PortmanScanner.listenerArguments(pids: [process.processIdentifier]))
+            .contains(path))
+    }
+
+    func testGitIsSkippedWithoutDeveloperTools() {
+        XCTAssertThrowsError(try PortmanScanner.git(["--version"], executable: nil)) {
+            XCTAssertEqual($0 as? DevGitError, .unavailable)
+        }
+    }
+
+    func testEverySSHCallGetsTheAppEnvironmentAndHomebrew() {
+        let environment = SSHProcessRunner.baseEnvironment()
+        XCTAssertTrue(Set(ProcessInfo.processInfo.environment.keys).isSubset(of: environment.keys))
+        XCTAssertEqual(environment["LC_ALL"], "C")
+        XCTAssertTrue(environment["PATH"]?.hasSuffix(":/opt/homebrew/bin:/usr/local/bin") == true)
+    }
+
+    func testASecondPasswordPromptFailsInsteadOfWaiting() async throws {
+        let channel = try SSHAskpassChannel()
+        defer { channel.cleanup() }
+        let delivery = channel.startDelivery(password: "one time")
+        let first = try await SSHProcessRunner.run(executableURL: channel.scriptURL, arguments: [],
+                                                   environment: channel.environment, timeout: 10)
+        XCTAssertEqual(first.standardOutput, "one time\n")
+        await delivery.value
+        let second = try await SSHProcessRunner.run(executableURL: channel.scriptURL, arguments: [],
+                                                    environment: channel.environment, timeout: 5)
+        XCTAssertNotEqual(second.status, 0)
+    }
+
+    func testSSHConfigFollowsIncludedFiles() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ssh-config-\(UUID().uuidString)")
+        let included = folder.appendingPathComponent("conf.d")
+        try FileManager.default.createDirectory(at: included, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let config = folder.appendingPathComponent("config")
+        try "Include conf.d/*.conf missing\nInclude \"\(folder.path)/with space\"\nInclude config\nHost web\n  HostName 192.0.2.1\n"
+            .write(to: config, atomically: true, encoding: .utf8)
+        try "Host lab\n  HostName 192.0.2.2\n".write(to: included.appendingPathComponent("a.conf"), atomically: true, encoding: .utf8)
+        try "Host web\n  HostName 192.0.2.3\n".write(to: included.appendingPathComponent("b.conf"), atomically: true, encoding: .utf8)
+        try "Host spaced\n  HostName 192.0.2.4\n"
+            .write(to: folder.appendingPathComponent("with space"), atomically: true, encoding: .utf8)
+        XCTAssertEqual(SSHConfigEditor.entries(at: config).map { $0.aliases[0] + " " + $0.hostName },
+                       ["lab 192.0.2.2", "web 192.0.2.3", "spaced 192.0.2.4", "web 192.0.2.1"])
     }
 
     func testRemotePortSelectionExtendsAndClearsShiftRange() {

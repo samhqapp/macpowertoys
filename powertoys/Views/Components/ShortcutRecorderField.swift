@@ -164,6 +164,8 @@ struct ShortcutPermissionNotice: View {
             .permissionWatch(.accessibility)
         } else if case .failed(let message) = shortcuts.registrationStatus[action] {
             Text(message).samText(.caption, color: SamColor.warn)
+        } else if shortcuts.isEnabled(action), shortcuts.shortcut(for: action).overridesSystemScreenshotShortcut {
+            Text("Replaces the macOS screenshot shortcut.").samText(.caption, color: SamColor.secondary)
         }
     }
 }

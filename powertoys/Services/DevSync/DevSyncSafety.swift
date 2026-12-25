@@ -94,6 +94,7 @@ actor DevSafetyStore {
         relativePath: String,
         projectID: UUID?,
         operationID: UUID,
+        kind: DevSafetyRecordKind = .deleted,
         now: Date = Date(),
         retainDays: Int
     ) async throws -> DevSafetyRecord {
@@ -104,7 +105,7 @@ actor DevSafetyStore {
             relativePath: relativePath,
             projectID: projectID,
             operationID: operationID,
-            kind: .deleted,
+            kind: kind,
             now: now,
             retainDays: retainDays
         )
@@ -295,6 +296,11 @@ actor DevSafetyStore {
                 expirations: expirationUpdates
             )
         }
+        removedBytes += try removeUnrecordedHistory(
+            now: now,
+            retainDays: max(safety.retainOverwritesDays, safety.retainDeletesDays),
+            keeping: openOperationIDs.union(records.map(\.operationID))
+        )
 
         return DevRetentionResult(
             removedRecords: removedRecordIDs.count,
@@ -302,6 +308,27 @@ actor DevSafetyStore {
             skippedUnresolved: skippedUnresolvedIDs.count,
             skippedOpenOperations: skippedOpenOperationIDs.count
         )
+    }
+
+    /// rsync backs up replaced files into `history/<operation>` without a record, so their age decides.
+    private func removeUnrecordedHistory(now: Date, retainDays: Int, keeping operationIDs: Set<UUID>) throws -> Int64 {
+        var removedBytes: Int64 = 0
+        for side in DevSyncSide.allCases {
+            let root = systemRoot(for: side)
+            let history = root.appendingPathComponent(DevSafetyDirectory.history.rawValue, isDirectory: true)
+            guard isDirectory(history), !hasSymbolicLinkBelowRoot(history, root: root) else { continue }
+            for entry in try fileManager.contentsOfDirectory(at: history, includingPropertiesForKeys: nil) {
+                try Task.checkCancellation()
+                guard let operationID = UUID(uuidString: entry.lastPathComponent), !operationIDs.contains(operationID),
+                      let info = fileInfo(entry), isDirectory(info.st_mode),
+                      expiry(from: Date(timeIntervalSince1970: TimeInterval(info.st_ctimespec.tv_sec)), days: retainDays) <= now
+                else { continue }
+                let bytes = byteCountIfPresent(entry)
+                try fileManager.removeItem(at: entry)
+                removedBytes += bytes
+            }
+        }
+        return removedBytes
     }
 
     func cleanStalePartials(openOperationIDs: Set<UUID>) async throws -> Int {
@@ -340,7 +367,6 @@ actor DevSafetyStore {
         guard !hasSymbolicLinkBelowRoot(source.deletingLastPathComponent(), root: root) else {
             throw DevSafetyError.symbolicLink
         }
-        guard !isSymbolicLink(source) else { throw DevSafetyError.symbolicLink }
         guard pathExists(source) else { throw DevSafetyError.sourceMissing }
         return source
     }
@@ -434,7 +460,8 @@ actor DevSafetyStore {
     private func restrictPermissions(_ url: URL) throws {
         try Task.checkCancellation()
         guard let info = fileInfo(url), !isSymbolicLink(url) else { return }
-        let permissions: Int = isDirectory(info.st_mode) ? 0o700 : 0o600
+        // The owner's execute bit stays, so a restored script still matches its saved signature.
+        let permissions = isDirectory(info.st_mode) ? 0o700 : 0o600 | Int(info.st_mode & 0o100)
         try fileManager.setAttributes([.posixPermissions: permissions], ofItemAtPath: url.path)
         if isDirectory(info.st_mode), let children = try? fileManager.contentsOfDirectory(at: url, includingPropertiesForKeys: nil) {
             for child in children {
@@ -475,7 +502,8 @@ actor DevSafetyStore {
         guard isWithin(candidate, root: recordRoot),
               record.kind == .staging || candidate != recordRoot,
               record.kind == .staging || matchesRecordedPath(candidate, record: record, root: recordRoot),
-              !hasSymbolicLinkBelowRoot(candidate, root: root) else { return nil }
+              // The kept item may itself be a link; removing it never follows the target.
+              !hasSymbolicLinkBelowRoot(candidate.deletingLastPathComponent(), root: root) else { return nil }
         return candidate
     }
 

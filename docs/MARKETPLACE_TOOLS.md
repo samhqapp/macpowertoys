@@ -16,7 +16,8 @@ bundle. MacPowerToys does not load tool code or metric plugins.
    build, minimum versions, archive URL, SHA-256, bundle ID, signing Team ID,
    and architectures. The [schema](../marketplace.schema.json) defines every
    field and the supported categories. Increase `build` for each update.
-4. Publish the catalog JSON at a raw GitHub HTTPS URL. In MacPowerToys, open
+4. Publish the catalog JSON at any https URL, such as a raw GitHub URL. A URL
+   with a query (`?token=`) works, but never syncs to iCloud. In MacPowerToys, open
    Settings > Marketplace, paste that URL into Add Source, then install the
    tool. Share the catalog URL with other users so they can add the same source.
 

@@ -54,11 +54,10 @@ class VerticalRule: RuleView {
 
         let labelWidth: CGFloat = 50
         let labelHeight: CGFloat = 20
-        // TODO: refactor this to use measured label sizes.
 
         // substract two so ticks don't overlap with border
         // substract from this range so we can use the height var for position calculations
-        for i in 1...Int((height - 2) / tickLayout.tickScale) {
+        for i in stride(from: 1, through: Int((height - 2) / tickLayout.tickScale), by: 1) {
             let offset = CGFloat(i) * tickLayout.tickScale
             let pos = tickY(
                 forOffset: offset,

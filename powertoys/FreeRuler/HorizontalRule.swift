@@ -48,11 +48,10 @@ class HorizontalRule: RuleView {
 
         let labelWidth: CGFloat = 50
         let labelHeight: CGFloat = 20
-        // TODO: refactor this to use measured label sizes.
 
         // substract two so ticks don't overlap with border
         // subtract from this range so width var is accurate
-        for i in 1...Int((width - 2) / tickLayout.tickScale) {
+        for i in stride(from: 1, through: Int((width - 2) / tickLayout.tickScale), by: 1) {
             let offset = CGFloat(i) * tickLayout.tickScale
             let pos = tickX(
                 forOffset: offset,

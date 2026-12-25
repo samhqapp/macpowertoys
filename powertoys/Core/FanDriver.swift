@@ -9,7 +9,7 @@ import Foundation
 /// (Balanced: Mn at a 58 °C average or less, Mx at 80 °C or more); the higher request wins, and 10 s with the hottest
 /// core at 90 °C or more forces full speed. `FanLevel` adds 3 °C of hysteresis and a 20 s hold before a drop. It
 /// rises at most 100 RPM (1500 RPM toward full speed) and falls at most 50 RPM a second (`FanSteps.swift`). A picked
-/// `FanSensor` replaces the two averages. When a Hold target is saved (`FanHold`), it holds that average with a PI
+/// `FanSensor` replaces the two averages below the locked 80 °C end. When a Hold target is saved (`FanHold`), it holds that average with a PI
 /// loop instead of the curve.
 /// A saved `FanFixed` speed wins over both: each fan moves to its own RPM at Max's rate, still full speed at the safety.
 ///
@@ -247,7 +247,7 @@ nonisolated enum FanDriver {
         if let note = FanInput.fullSpeedNote(from: input, to: next) { log(note) }
         input = next
         guard let driving = next.driving else { throw FanError("No CPU temperature sensor was found.") }
-        return (driving.celsius, next.forcesFull, level.next(next, curve: FanCurve.load(), elapsed: tick))
+        return (driving.celsius, next.forcesFull || next.reachesLockedEnd(), level.next(next, curve: FanCurve.load(), elapsed: tick))
     }
 
     private static func helperKeys() -> HelperFanKeys {

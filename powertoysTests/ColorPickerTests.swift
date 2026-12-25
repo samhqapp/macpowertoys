@@ -183,6 +183,47 @@ final class ColorPickerTests: XCTestCase {
         XCTAssertEqual(service.currentWorkspaceID, client.id)
     }
 
+    func testWidePickIsClampedBeforeItIsSaved() async throws {
+        let sampler = ColorSamplerStub()
+        let (service, defaults, suite) = makeService(sampler: sampler)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let extended = try XCTUnwrap(CGColorSpace(name: CGColorSpace.extendedSRGB).flatMap(NSColorSpace.init(cgColorSpace:)))
+
+        service.pick()
+        sampler.complete(with: NSColor(colorSpace: extended, components: [1.2, -0.1, 0.5, 1], count: 4))
+        for _ in 0..<100 where service.history.isEmpty { await Task.yield() }
+
+        let saved = try XCTUnwrap(service.history.first)
+        XCTAssertTrue([saved.red, saved.green, saved.blue, saved.alpha].allSatisfy { (0...1).contains($0) })
+        XCTAssertEqual(saved.string(.hex).count, 7)
+    }
+
+    func testSliderStepsWaitForOneSaveAndQuitStillWritesThem() async throws {
+        let (service, defaults, suite) = makeService()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        service.add(ColorSample(red: 0, green: 0, blue: 0, alpha: 1))
+        let start = service.history[0]
+
+        let heard = expectation(forNotification: ColorPickerService.libraryChanged, object: service)
+        service.setColor(start.id, red: 0.5, green: 0, blue: 0, alpha: 1)
+        XCTAssertEqual(service.history[0].red, 0.5)
+        XCTAssertEqual(ColorPickerService(defaults: defaults).history[0].red, 0, "A slider step must not write at once.")
+        // Shorter than the save delay: Pro sync must hear of the step itself, not of the later write.
+        await fulfillment(of: [heard], timeout: 0.1)
+
+        try await service.flushPersistence()
+        XCTAssertEqual(ColorPickerService(defaults: defaults).history[0].red, 0.5)
+
+        service.setColor(start.id, red: 0.7, green: 0, blue: 0, alpha: 1, undoFrom: start, undoManager: UndoManager())
+        XCTAssertEqual(ColorPickerService(defaults: defaults).history[0].red, 0.7, "The end of a drag saves at once.")
+    }
+
+    func testHistoryRefreshesWhenAColorChangesInPlace() {
+        let old = ColorSample(red: 1, green: 0, blue: 0, alpha: 1)
+        let edited = ColorSample(id: old.id, red: 0, green: 0, blue: 1, alpha: 1, createdAt: old.createdAt)
+        XCTAssertNotEqual(ColorPickerHistoryRequest.Revision(old), ColorPickerHistoryRequest.Revision(edited))
+    }
+
     func testLegacyColorSampleDecodesWithoutProject() throws {
         let data = Data(#"{"id":"00000000-0000-0000-0000-000000000001","red":1,"green":0.5,"blue":0,"alpha":1,"createdAt":0,"isPinned":false}"#.utf8)
 

@@ -136,6 +136,9 @@ nonisolated enum MarketplaceCatalogError: Error, Equatable {
 
 nonisolated extension MarketplaceCatalog {
     static let supportedFormatVersion = 1
+    /// The same caps as marketplace.schema.json.
+    static let maxNameLength = 100
+    static let maxSummaryLength = 70
 
     private static let identifierPattern = /[a-z0-9][a-z0-9-]{0,63}/
     private static let sha256Pattern = /[a-f0-9]{64}/
@@ -163,7 +166,7 @@ nonisolated extension MarketplaceCatalog {
         guard Self.isIdentifier(source.id) else {
             throw MarketplaceCatalogError.invalidValue("source.id")
         }
-        guard !source.name.isEmpty else {
+        guard (1...Self.maxNameLength).contains(source.name.count) else {
             throw MarketplaceCatalogError.invalidValue("source.name")
         }
         var seen = Set<String>()
@@ -212,8 +215,8 @@ nonisolated extension MarketplaceToolManifest {
         }
 
         try require(MarketplaceCatalog.isIdentifier(id), "id")
-        try require(!name.isEmpty, "name")
-        try require(!summary.isEmpty, "summary")
+        try require((1...MarketplaceCatalog.maxNameLength).contains(name.count), "name")
+        try require((1...MarketplaceCatalog.maxSummaryLength).contains(summary.count), "summary")
         try require(MarketplaceCatalog.isHTTPS(iconURL), "iconURL")
         try require(AppVersion(version) != nil, "version")
         try require(build >= 1, "build")

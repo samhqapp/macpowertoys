@@ -128,8 +128,19 @@ final class TextExtractorService {
         fastWarmupTask = fast
         accurateWarmupTask = Task.detached(priority: .userInitiated) {
             await fast?.value
+            guard !Task.isCancelled else { return }
             Self.prewarmRecognition(level: .accurate, settings: settings)
         }
+    }
+
+    /// The tool was turned off: an open selection closes, and the next turn on warms up again.
+    func stop() {
+        selector?.cancel()
+        fastWarmupTask?.cancel()
+        accurateWarmupTask?.cancel()
+        fastWarmupTask = nil
+        accurateWarmupTask = nil
+        didPrewarm = false
     }
 
     func dismissFailure() {
@@ -137,6 +148,7 @@ final class TextExtractorService {
     }
 
     func record(_ text: String, createdAt: Date = Date()) {
+        guard settings.keepHistory else { return }
         let extraction = TextExtraction(text: text, createdAt: createdAt)
         history.insert(extraction, at: 0)
         history = Array(history.prefix(maximumHistoryCount))
@@ -332,6 +344,12 @@ final class TextExtractorService {
 
     private nonisolated static func supportedRecognitionLanguages(level: VNRequestTextRecognitionLevel) -> [String] {
         level == .fast ? fastRecognitionLanguages : accurateRecognitionLanguages
+    }
+
+    /// Preferred languages that recognition skips at the chosen quality. The first call asks Vision, so keep it off main.
+    nonisolated static func unsupportedLanguages(_ settings: TextExtractorSettings, supported: [String]? = nil) -> [String] {
+        let supported = supported ?? supportedRecognitionLanguages(level: settings.speed == .accurate ? .accurate : .fast)
+        return settings.preferredLanguages.filter { !supported.contains($0) }
     }
 
     private nonisolated static func textRecognitionRequest(

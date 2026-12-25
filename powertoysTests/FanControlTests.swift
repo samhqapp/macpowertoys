@@ -65,7 +65,8 @@ final class FanControlTests: XCTestCase {
         XCTAssertEqual(helper["CFBundleIdentifier"] as? String, contract.label)
         XCTAssertEqual(helper["SMAuthorizedClients"] as? [String], [contract.clientRequirement])
         // The helper that MacPowerToys installed refuses the separate apps, so they must offer the update.
-        XCTAssertEqual((helper["CFBundleVersion"] as? String).flatMap(Int.init), FanHelperService.separateAppsVersion)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap((helper["CFBundleVersion"] as? String).flatMap(Int.init)),
+                                    FanHelperService.separateAppsVersion)
         XCTAssertEqual(FanHelperService.status(silent: 4), .outdated)
         XCTAssertEqual(FanHelperService.status(silent: 5), .notResponding)
         XCTAssertEqual(FanHelperService.status(silent: nil), .notResponding)
@@ -146,6 +147,13 @@ final class FanControlTests: XCTestCase {
         lease.expireIfIdle()
         XCTAssertFalse(lease.hasOwner, "A silent client loses manual control")
         XCTAssertEqual(store.values["Ftst"], 0)
+
+        store.values["Ftst"] = nil
+        for key in ["F0Md", "F1Md"] { XCTAssertEqual(lease.write(key, value: 1, client: app), "") }
+        XCTAssertEqual(lease.write("F0Md", value: 0, client: app), "")
+        XCTAssertTrue(lease.hasOwner, "Fan 1 is still manual")
+        XCTAssertEqual(lease.write("F1Md", value: 0, client: app), "")
+        XCTAssertFalse(lease.hasOwner, "Without Ftst, Auto ends with the last mode key")
     }
 
     /// A Mac without fans knows it before the first frame, never reads fans, and never writes or prompts.
@@ -216,6 +224,53 @@ final class FanControlTests: XCTestCase {
         queued[1].1(nil)
         try await exit.value
         XCTAssertEqual(service.selectedPreset, .auto)
+    }
+
+    /// Sleep in the middle of a preset change unlocks the controls, wake applies the saved mode again, and a quit that
+    /// was refused does the same.
+    @MainActor
+    func testSavedPresetComesBackAfterSleepDuringAChangeAndAfterARefusedQuit() async throws {
+        let key = FanControlService.savedPresetKey
+        let previous = UserDefaults.standard.object(forKey: key)
+        UserDefaults.standard.set(FanPreset.curve.rawValue, forKey: key)
+        defer {
+            if let previous { UserDefaults.standard.set(previous, forKey: key) }
+            else { UserDefaults.standard.removeObject(forKey: key) }
+        }
+        let helper = FanHelperService(refreshOnInit: false) { _ in .ready }
+        await helper.refresh()
+        let applied = Mutex<[FanPreset]>([])
+        let held = Mutex<(@Sendable (String?) -> Void)?>(nil)
+        let service = FanControlService(readSnapshot: {
+            FanSnapshot(fans: [FanReading(index: 0, actualRPM: 3000, maximumRPM: 5000, mode: "auto")],
+                        profile: "auto", canControl: true)
+        }, applyPreset: { preset, completion in
+            applied.withLock { $0.append(preset) }
+            if preset == .max { held.withLock { $0 = completion } } else { completion(nil) }
+        }, helper: helper)
+        service.start(owner: "sleep-test")
+        defer { service.stop(owner: "sleep-test") }
+        await service.refresh()
+
+        service.select(.max)
+        XCTAssertTrue(service.isChanging)
+        service.pauseForSleep()
+        XCTAssertFalse(service.isChanging, "Sleep must not leave the picker locked")
+        XCTAssertEqual(applied.withLock { $0 }, [.max, .auto])
+        let late = held.withLock { $0 }
+        late?(nil)
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertNotEqual(service.selectedPreset, .max, "The change that sleep replaced no longer counts")
+
+        await service.restoreSavedPreset(afterWake: true)
+        XCTAssertEqual(service.selectedPreset, .curve)
+        XCTAssertFalse(service.isChanging)
+
+        try await service.restoreAutomaticOnExit()
+        XCTAssertEqual(service.selectedPreset, .auto)
+        await service.restoreSavedPreset()
+        XCTAssertEqual(service.selectedPreset, .curve)
+        XCTAssertEqual(applied.withLock { $0 }, [.max, .auto, .curve, .auto, .curve])
     }
 
     @MainActor
@@ -412,6 +467,10 @@ final class FanControlTests: XCTestCase {
         }
         XCTAssertEqual(FanControlView.reportedPreset(snapshot(["manual"]), selectedPreset: .curve), .curve)
         XCTAssertNil(FanControlView.reportedPreset(nil, selectedPreset: nil))
+
+        XCTAssertTrue(FanControlPresentation(snapshot: snapshot(["auto"])).ignoresPagePicks, "On Auto the page's picks do nothing")
+        XCTAssertFalse(FanControlPresentation(snapshot: snapshot(["manual"]), selectedPreset: .curve).ignoresPagePicks)
+        XCTAssertFalse(FanControlPresentation().ignoresPagePicks, "Unknown before the first read")
     }
 
     func testNativeSMCFanDecodingAndKernelLayout() {
@@ -577,8 +636,12 @@ final class FanControlTests: XCTestCase {
     }
 
     func testFanInputFiltersDropoutsTakesTheHigherRequestAndForcesFullOnlyAfterTenHotSeconds() {
-        let reading = FanTemperatures.reading(cpu: [60, 70, -4, 0, 40, 4, 120], gpu: [50, 40, 0])
+        let reading = FanTemperatures.reading(cpu: [60, 70, -4, 0, 40, 4, 150], gpu: [50, 40, 0])
         XCTAssertEqual(reading, FanTemperatures(cpu: 65, gpu: 50, hottest: 70), "Dropout readings never count")
+        let burning = FanTemperatures.reading(["Tp01": 112, "Te01": 111, "TH0a": 129])
+        XCTAssertEqual(burning.hottest, 112, "The safety still sees a chip past 110 °C")
+        XCTAssertEqual(burning.cpu, 111.5)
+        XCTAssertNil(burning.celsius(.ssd), "Only the dies count past 110 °C")
 
         let curve = FanCurvePreset.quiet.curve ?? .standard
         var input = FanInput()
@@ -655,6 +718,14 @@ final class FanControlTests: XCTestCase {
         for _ in 0..<10 { input.update(FanTemperatures(cpu: 50, gpu: nil, hottest: 95, others: [.ssd: 35]), sensor: .ssd) }
         XCTAssertTrue(input.forcesFull)
         XCTAssertEqual(input.speed(curve), 1, "The hottest-core safety wins over a cool SSD")
+
+        var warm = FanInput()
+        warm.update(FanTemperatures(cpu: 79, gpu: nil, hottest: 89, others: [.ssd: 35]), sensor: .ssd)
+        XCTAssertEqual(warm.speed(curve), curve.speed(at: 35), "Under the locked end the picked sensor decides")
+        var hot = FanInput()
+        hot.update(FanTemperatures(cpu: 80, gpu: nil, hottest: 89, others: [.ssd: 35]), sensor: .ssd)
+        XCTAssertFalse(hot.forcesFull)
+        XCTAssertEqual(hot.speed(curve), 1, "The locked 80 °C end holds whatever is picked")
     }
 
     func testSavedCurveAndHoldMoveToTheAverageScaleOnce() throws {
