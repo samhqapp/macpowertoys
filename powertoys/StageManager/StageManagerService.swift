@@ -12,10 +12,13 @@ import SamUI
 final class StageManagerService {
     /// Nil until something uses Stage Manager, so quitting does not create it only to shut it down.
     private(set) static var current: StageManagerService?
+    /// An open page keeps the service after the tool goes off. A second one would run beside it, so it is used again.
+    private static weak var last: StageManagerService?
     static var shared: StageManagerService {
         if let current { return current }
-        let service = StageManagerService()
+        let service = last ?? StageManagerService()
         current = service
+        last = service
         return service
     }
 

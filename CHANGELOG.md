@@ -57,6 +57,9 @@ Notable changes are documented here. The project follows semantic versioning aft
 - Text Extractor keeps accents and umlauts, such as é and ü, when no language
   is set. Accurate is now the default, and Fast is used only with a language
   that it can read, such as en-US.
+- Turning Awake, Text Extractor, Color Picker, Window Control or RSync UI off
+  and on with its page open no longer leaves an old copy running. Awake could
+  keep the Mac awake after it was turned off.
 - Ruler comes back to the main screen when its display is unplugged, and its
   mouse ticks work as soon as it opens.
 - Color Picker keeps very bright colors from wide color displays. Before,
