@@ -468,6 +468,155 @@ final class PortmanServerFailureTests: XCTestCase {
         XCTAssertTrue(script.hasSuffix("echo @end"))
     }
 
+    // MARK: Windows hosts and other login shells
+
+    /// One run on Windows 11 Pro through Windows PowerShell 5.1, with its CRLF lines.
+    private static func windows(clock: UInt64 = 134_426_347_864_674_496, idle: UInt64 = 728_433_984_375) -> String {
+        """
+        @os Windows
+        @wincpu
+        \(clock) \(idle)
+        @winmem
+        67017016 40951044
+        @uptime
+        152356
+        @windisk
+        361774444544 16782696448
+        @winnet
+        2072511190 1505897816
+        @end
+
+        """.replacingOccurrences(of: "\n", with: "\r\n")
+    }
+
+    private static let cmdHasNoShell = SSHProcessResult(
+        status: 1, standardOutput: "",
+        standardError: "'sh' is not recognized as an internal or external command,\r\noperable program or batch file.\r\n")
+
+    private static func answer(_ output: String) -> SSHProcessResult {
+        SSHProcessResult(status: 0, standardOutput: output, standardError: "")
+    }
+
+    func testWindowsReadings() throws {
+        let first = try PortmanServerProtocol.parse(Self.windows())
+        XCTAssertEqual(first.os, .windows)
+        XCTAssertEqual(first.memoryTotal, 67_017_016 * 1_024)
+        XCTAssertEqual(first.memoryUsed, (67_017_016 - 40_951_044) * 1_024)
+        XCTAssertEqual(first.diskTotal, 361_774_444_544)
+        XCTAssertEqual(first.diskUsed, 361_774_444_544 - 16_782_696_448)
+        XCTAssertEqual(first.uptime, 152_356)
+        XCTAssertEqual(first.received, 2_072_511_190)
+        XCTAssertEqual(first.sent, 1_505_897_816)
+        // 10 s later, 7.5 s of them idle.
+        let second = try PortmanServerProtocol.parse(Self.windows(clock: 134_426_347_964_674_496, idle: 728_508_984_375))
+        let start = Date(timeIntervalSince1970: 1_000)
+        let sample = PortmanServerProtocol.sample(previous: (first, start), current: second, at: start.addingTimeInterval(10))
+        XCTAssertEqual(try XCTUnwrap(sample.cpuPercent), 25, accuracy: 0.001)
+        let blocked = try PortmanServerProtocol.parse("@os Windows\r\n@wincpu\r\n \r\n@winmem\r\n100 40\r\n@windisk\r\n \r\n@end\r\n")
+        XCTAssertNil(blocked.cpuTotal, "a counter that PowerShell could not read stays empty")
+        XCTAssertNil(blocked.diskTotal)
+        XCTAssertEqual(blocked.memoryUsed, 60 * 1_024)
+    }
+
+    /// PowerShell reads the script from stdin and runs a line as soon as it is complete.
+    func testEveryWindowsScriptLineIsAWholeStatement() {
+        for script in [PortmanServerProtocol.windowsScript, PortmanScanner.windowsScanScript] {
+            for line in script.split(separator: "\n") {
+                XCTAssertEqual(line.filter { $0 == "{" }.count, line.filter { $0 == "}" }.count, String(line))
+                XCTAssertEqual(line.filter { $0 == "(" }.count, line.filter { $0 == ")" }.count, String(line))
+            }
+            XCTAssertTrue(script.contains("'@os Windows'"))
+            XCTAssertTrue(script.hasSuffix("\n"), "the last line needs its Return")
+        }
+    }
+
+    func testShellIsPickedByWhatTheHostAnswers() async throws {
+        let linux = Self.answer(ServerFixture.linux())
+        let windows = Self.answer(Self.windows())
+        let noShell = Self.cmdHasNoShell
+        // The first answer is to `sh`, the second to PowerShell.
+        let cases: [(String, SSHProcessResult, SSHProcessResult, PortmanRemoteShell, Int)] = [
+            ("Linux, macOS, WSL, or fish as the login shell", linux, noShell, .posix, 1),
+            ("Windows with cmd or PowerShell", noShell, windows, .windows, 2),
+            ("Windows with Git's sh on the PATH", Self.answer("@os MINGW64_NT-10.0-26100\n@end\n"), windows, .windows, 2),
+            ("no shell for this login", noShell, noShell, .posix, 2),
+            ("ssh could not connect", SSHProcessResult(status: 255, standardOutput: "", standardError: "timed out"),
+             windows, .posix, 1),
+            ("sh ran and the script failed", SSHProcessResult(status: 2, standardOutput: "@os Linux\n", standardError: "no ss"),
+             windows, .posix, 1),
+        ]
+        for (name, toPosix, toWindows, expected, runs) in cases {
+            var asked: [PortmanRemoteShell] = []
+            let outcome = try await PortmanRemoteShell.run { shell in
+                asked.append(shell)
+                return shell == .windows ? toWindows : toPosix
+            }
+            XCTAssertEqual(outcome.shell, expected, name)
+            XCTAssertEqual(asked.count, runs, name)
+            XCTAssertEqual(outcome.result.standardOutput, (expected == .windows ? toWindows : toPosix).standardOutput, name)
+        }
+        XCTAssertEqual(Array(PortmanSSHServerTransport.arguments(PortmanServerTarget(destination: "pc"), shell: .windows,
+                                                                 controlPath: nil).suffix(7)),
+                       ["--", "pc", "powershell", "-NoProfile", "-NonInteractive", "-Command", "-"])
+    }
+
+    func testSamplerRemembersAWindowsHost() async {
+        let transport = FakeServerTransport()
+        let target = PortmanServerTarget(destination: "pc")
+        await transport.enqueue("pc", .success(Self.cmdHasNoShell))
+        for _ in 0..<2 { await transport.enqueue("pc", .success(Self.answer(Self.windows()))) }
+        let sampler = PortmanServerSampler()
+        for _ in 0..<2 {
+            guard case .success? = await sampler.sample(target, transport: transport, at: Date()) else {
+                return XCTFail("a Windows host gives a sample")
+            }
+        }
+        let shells = await transport.shells
+        XCTAssertEqual(shells, [.posix, .windows, .windows], "only the first sample asks for sh")
+    }
+
+    func testWindowsPorts() {
+        let scan = PortmanScanner.parseRemoteDiscovery("""
+        @os Windows
+        @tcp 445 4 System
+        @tcp 8432 4132 node
+        @tcp 8432 4132 node
+        @tcp 9000 77 My Server
+        @tcp 9001 78
+
+        MPT_DOCKER
+        web|0.0.0.0:9001->80/tcp
+
+        """.replacingOccurrences(of: "\n", with: "\r\n"))
+        XCTAssertEqual(scan.map(\.port), [445, 8432, 9000, 9001])
+        XCTAssertEqual(scan.map(\.displayName), ["System", "node", "My Server", "Docker: web"])
+        XCTAssertEqual(scan[1].pid, 4_132)
+        // The older netstat and tasklist, in German: the state word is translated.
+        let old = PortmanScanner.parseRemoteDetails("""
+        @os Windows
+          Proto  Lokale Adresse         Remoteadresse          Status           PID
+          TCP    0.0.0.0:135            0.0.0.0:0              ABHÖREN         1220
+          TCP    [::]:8432              [::]:0                 ABHÖREN         4132
+          TCP    192.0.2.5:22           192.0.2.9:51000        HERGESTELLT     4664
+          UDP    0.0.0.0:5353           *:*                                    2596
+        "svchost.exe","1220","Services","0","12.345 K"
+        "node.exe","4132","Console","1","51.200 K"
+        """)
+        XCTAssertEqual(old.map(\.port), [135, 8_432])
+        XCTAssertEqual(old.map(\.processName), ["svchost", "node"])
+        XCTAssertEqual(old.map(\.pid), [1_220, 4_132])
+    }
+
+    func testWindowsProcessDetails() {
+        let details = PortmanScanner.parseRemoteProcessDetails(
+            "@os Windows\r\n\"C:\\Program Files\\nodejs\\node.exe\" C:\\web\\server.js\r\n\r\nMPT_CONTAINER\r\n", port: 8_432)
+        XCTAssertEqual(details.command, "\"C:\\Program Files\\nodejs\\node.exe\" C:\\web\\server.js")
+        XCTAssertNil(details.container)
+        let port = PortmanRemotePort(port: 8_432, processName: "node", pid: 1, command: details.command)
+        XCTAssertEqual(port.displayName, "node: server.js")
+        XCTAssertNil(PortmanScanner.parseRemoteProcessDetails("@os Linux\n\nMPT_CONTAINER\n", port: 1).command)
+    }
+
     func testStatusText() {
         let now = Date(timeIntervalSince1970: 10_000)
         var state = PortmanServerState()
@@ -500,6 +649,7 @@ private actor FakeServerTransport: PortmanServerTransport {
     private var held: [CheckedContinuation<Void, Never>] = []
     private var holding = false
     private(set) var calls: [String] = []
+    private(set) var shells: [PortmanRemoteShell] = []
     nonisolated let closed = CloseLog()
 
     nonisolated func close(_ target: PortmanServerTarget) { closed.append(target.destination) }
@@ -516,8 +666,9 @@ private actor FakeServerTransport: PortmanServerTransport {
         held = []
     }
 
-    func run(_ target: PortmanServerTarget, script: String) async throws -> SSHProcessResult {
+    func run(_ target: PortmanServerTarget, shell: PortmanRemoteShell, script: String) async throws -> SSHProcessResult {
         calls.append(target.destination)
+        shells.append(shell)
         if holding { await withCheckedContinuation { held.append($0) } }
         try Task.checkCancellation()
         guard var queue = responses[target.destination], !queue.isEmpty else {
