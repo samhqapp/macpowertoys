@@ -14,7 +14,7 @@ nonisolated struct SamApp: Identifiable, Sendable {
 
     static let pro = Self(name: "Task Manager Pro", bundleID: MainPanelTaskManager.pro.rawValue,
                           summary: "See every process, its graphs, and startup items, laid out like Windows 11.",
-                          icon: "AppBySamTaskManagerPro", price: "Paid")
+                          icon: "AppBySamTaskManagerPro", price: "Paid", download: URL(string: "https://taskmanager.samhq.app/"))
     static let covered: [(app: Self, cover: String)] = [
         (Self(name: "Hushpen", bundleID: "io.github.surajmandalcell.hushpen",
               summary: "Free dictation with no account and no word limit", icon: "AppBySamHushpen",
@@ -23,12 +23,13 @@ nonisolated struct SamApp: Identifiable, Sendable {
               summary: "Coding accounts and usage in your menu bar", icon: "AppBySamSwitch",
               download: URL(string: "https://github.com/samhqapp/switch/releases/latest")), "AppBySamSwitchCover"),
     ]
-    // shortcut: only Hushpen and Switch have a public download page; add each app's link when it ships one.
     static let listed: [Self] = [
         Self(name: "Task Manager Classic", bundleID: MainPanelTaskManager.classic.rawValue,
-             summary: "A small task manager in the Windows 7 layout", icon: "AppBySamTaskManagerClassic"),
-        Self(name: "Sam's Partition Manager", bundleID: "com.surajmandal.samspartitionmanager",
-             summary: "Format and check external drives and SD cards", icon: "AppBySamPartitionManager"),
+             summary: "A small task manager in the Windows 7 layout", icon: "AppBySamTaskManagerClassic",
+             download: URL(string: "https://taskmanagerclassic.samhq.app/")),
+        Self(name: "Sam's Partition Master", bundleID: "com.surajmandal.samspartitionmaster",
+             summary: "Format and check external drives and SD cards", icon: "AppBySamPartitionManager",
+             download: URL(string: "https://partitionmaster.samhq.app/")),
     ]
     static let all: [Self] = [pro] + covered.map(\.app) + listed
 
