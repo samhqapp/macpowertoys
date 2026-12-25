@@ -79,10 +79,13 @@ struct RemoteConfigurationPrompt: Equatable {
 @Observable
 final class RcloneJobManager {
     private static var instance: RcloneJobManager?
+    /// An open page keeps the service after the tool goes off. A second one would run beside it, so it is used again.
+    private static weak var last: RcloneJobManager?
     static var shared: RcloneJobManager {
         if let instance { return instance }
-        let manager = RcloneJobManager()
+        let manager = last ?? RcloneJobManager()
         instance = manager
+        last = manager
         return manager
     }
 

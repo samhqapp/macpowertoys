@@ -3,19 +3,22 @@ import Foundation
 final class MouseTickTimerPolicy {
     let foregroundInterval: TimeInterval
     let backgroundInterval: TimeInterval
+    /// The demo draws its own ticks; a timer would overwrite them with the real pointer.
+    private let isDemo: Bool
 
     private var hasApplicationState = false
     private var appIsActive = false
     private var hasVisibleRulers = false
     private let suspendedOwners = NSHashTable<AnyObject>.weakObjects()
 
-    init(foregroundInterval: TimeInterval, backgroundInterval: TimeInterval) {
+    init(foregroundInterval: TimeInterval, backgroundInterval: TimeInterval, isDemo: Bool = DemoMode.isActive) {
         self.foregroundInterval = foregroundInterval
         self.backgroundInterval = backgroundInterval
+        self.isDemo = isDemo
     }
 
     var desiredInterval: TimeInterval? {
-        guard hasApplicationState, hasVisibleRulers, !hasSuspendedOwners else { return nil }
+        guard !isDemo, hasApplicationState, hasVisibleRulers, !hasSuspendedOwners else { return nil }
         return appIsActive ? foregroundInterval : backgroundInterval
     }
 

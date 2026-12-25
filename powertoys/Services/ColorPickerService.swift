@@ -13,10 +13,13 @@ extension NSColorSampler: ColorSampling {}
 @MainActor
 final class ColorPickerService {
     private static var instance: ColorPickerService?
+    /// An open page keeps the service after the tool goes off. A second one would run beside it, so it is used again.
+    private static weak var last: ColorPickerService?
     static var shared: ColorPickerService {
         if let instance { return instance }
-        let service = ColorPickerService()
+        let service = last ?? ColorPickerService()
         instance = service
+        last = service
         return service
     }
 

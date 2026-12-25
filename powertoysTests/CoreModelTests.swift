@@ -1,6 +1,7 @@
 import XCTest
 import CoreImage
 import SamPermissions
+import Vision
 @testable import powertoys
 
 @MainActor
@@ -32,7 +33,7 @@ final class CoreModelTests: XCTestCase {
     func testTextExtractorSettingsAndRecognitionTitles() {
         XCTAssertEqual(TextRecognitionSpeed.allCases.map(\.title), ["Accurate", "Fast"])
         let settings = TextExtractorSettings()
-        XCTAssertEqual(settings.speed, .fast)
+        XCTAssertEqual(settings.speed, .accurate)
         XCTAssertTrue(settings.languageCorrection)
         XCTAssertTrue(settings.preferredLanguages.isEmpty)
         XCTAssertTrue(settings.detectCodes)
@@ -162,6 +163,75 @@ final class CoreModelTests: XCTestCase {
         let settings = TextExtractorSettings(preferredLanguages: ["en", "fr-FR", "xx-XX"])
         XCTAssertEqual(TextExtractorService.unsupportedLanguages(settings, supported: ["en-US", "fr-FR"]), ["en", "xx-XX"])
         XCTAssertEqual(TextExtractorService.unsupportedLanguages(TextExtractorSettings(), supported: ["en-US"]), [])
+    }
+
+    func testAToolTurnedOffAndOnKeepsTheServiceAnOpenPageShows() {
+        let text = TextExtractorService.shared
+        TextExtractorService.disable()
+        XCTAssertTrue(TextExtractorService.shared === text, "Two services would both answer one capture.")
+
+        let awake = AwakeService.shared
+        AwakeService.disable()
+        XCTAssertTrue(AwakeService.shared === awake, "A second service could keep the Mac awake with the tool off.")
+
+        let colors = ColorPickerService.shared
+        ColorPickerService.disable()
+        XCTAssertTrue(ColorPickerService.shared === colors)
+    }
+
+    func testFastRunsOnlyWithALanguageItCanRead() {
+        func level(_ speed: TextRecognitionSpeed, _ languages: [String]) -> VNRequestTextRecognitionLevel {
+            TextExtractorService.recognitionLevel(TextExtractorSettings(speed: speed, preferredLanguages: languages),
+                                                  fastLanguages: ["en-US", "fr-FR"])
+        }
+        XCTAssertEqual(level(.fast, []), .accurate, "Fast cannot detect the language and drops accents.")
+        XCTAssertEqual(level(.fast, ["ja-JP"]), .accurate)
+        XCTAssertEqual(level(.fast, ["fr-FR"]), .fast)
+        XCTAssertEqual(level(.fast, ["ja-JP", "en-US"]), .fast)
+        XCTAssertEqual(level(.accurate, []), .accurate)
+        XCTAssertEqual(level(.accurate, ["fr-FR"]), .accurate)
+    }
+
+    func testRecognitionRequestDetectsTheLanguageOnlyWhenNoneIsUsable() {
+        func request(_ languages: [String]) -> VNRecognizeTextRequest {
+            TextExtractorService.textRecognitionRequest(
+                level: .accurate, settings: TextExtractorSettings(preferredLanguages: languages), lowDensity: false)
+        }
+        for languages in [[], ["xx-XX"]] {
+            XCTAssertEqual(request(languages).recognitionLevel, .accurate)
+            XCTAssertTrue(request(languages).automaticallyDetectsLanguage)
+        }
+        XCTAssertFalse(request(["xx-XX", "fr-FR"]).automaticallyDetectsLanguage)
+        XCTAssertEqual(request(["xx-XX", "fr-FR"]).recognitionLanguages, ["fr-FR"])
+    }
+
+    func testTextRecognitionKeepsAccentsWithNoLanguageSet() async throws {
+        let suiteName = "TextExtractorAccentTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let service = TextExtractorService(defaults: defaults)
+        let samples = [("Le garçon a mangé une crêpe à la fenêtre", ["garçon", "mangé", "crêpe", "fenêtre"]),
+                       ("Die Straße führt über schöne Hügel", ["Straße", "führt", "über", "schöne", "Hügel"])]
+
+        for speed in TextRecognitionSpeed.allCases {
+            service.settings.speed = speed
+            for (sample, words) in samples {
+                let size = NSSize(width: 1000, height: 80)
+                let image = NSImage(size: size)
+                image.lockFocus()
+                NSColor.white.setFill()
+                NSRect(origin: .zero, size: size).fill()
+                (sample as NSString).draw(at: NSPoint(x: 20, y: 20), withAttributes: [
+                    .font: NSFont.systemFont(ofSize: 32), .foregroundColor: NSColor.black,
+                ])
+                image.unlockFocus()
+                let text = try await service.recognize(
+                    XCTUnwrap(image.cgImage(forProposedRect: nil, context: nil, hints: nil)))
+                for word in words {
+                    XCTAssertTrue(text.precomposedStringWithCanonicalMapping.contains(word), "\(speed): \(word) in \(text)")
+                }
+            }
+        }
     }
 
     func testRecognitionCopiesOnlyText() {
