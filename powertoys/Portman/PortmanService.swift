@@ -867,7 +867,13 @@ nonisolated enum PortmanScanner {
 @Observable
 @MainActor
 final class PortmanService {
-    static let shared = PortmanService()
+    private(set) static var current: PortmanService?
+    static var shared: PortmanService {
+        if let current { return current }
+        let service = PortmanService()
+        current = service
+        return service
+    }
 
     private(set) var localPorts: [PortmanLocalPort] = []
     private(set) var remotePorts: [UInt16] = []
@@ -904,9 +910,12 @@ final class PortmanService {
     /// notice a connection that died during sleep or a network change.
     static let reconnectPasses = 6
 
-    func beginMonitoring() {
+    var isScanningPeriodically: Bool { monitoringTask != nil }
+
+    // The status item retains the last snapshot and allows manual refresh, but never polls.
+    func beginMonitoring(statusItemOnly: Bool = false) {
         monitoringCount += 1
-        if DemoMode.isActive { return }
+        if DemoMode.isActive || statusItemOnly { return }
         if monitoringCount == 2 {
             monitoringTask?.cancel()
             monitoringTask = nil
@@ -932,6 +941,10 @@ final class PortmanService {
 
     func endMonitoring() {
         monitoringCount = max(0, monitoringCount - 1)
+        if monitoringCount == 1 {
+            monitoringTask?.cancel()
+            monitoringTask = nil
+        }
         guard monitoringCount == 0, !DemoMode.isActive else { return }
         monitoringTask?.cancel()
         monitoringTask = nil

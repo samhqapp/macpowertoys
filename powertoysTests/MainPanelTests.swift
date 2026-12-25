@@ -6,6 +6,18 @@ import XCTest
 
 final class MainPanelTests: XCTestCase {
     @MainActor
+    func testLaunchSkipsEveryDisabledTracker() {
+        var started: [String] = []
+        let hooks = ["awake", "input-devices", "stage-manager", "extension"].map { id in
+            AppletHooks(id: id, startTracking: { started.append(id) })
+        }
+        AppInitializer.restoreTracking(hooks, enabled: { _ in false })
+        XCTAssertTrue(started.isEmpty)
+        AppInitializer.restoreTracking(hooks, enabled: { $0 == "input-devices" })
+        XCTAssertEqual(started, ["input-devices"])
+    }
+
+    @MainActor
     func testRegisteredAppletPanelWidth() {
         let applet = AppletHooks(id: "test-applet", panelWidth: SamLinearMetrics.widePanelWidth)
         let defaultApplet = AppletHooks(id: "default-applet")
@@ -120,7 +132,14 @@ final class MainPanelTests: XCTestCase {
     }
 
     @MainActor
-    func testHomeSamplesEverySecondWhileVisibleAndEveryFiveSecondsInTheBackground() async throws {
+    func testFanMonitoringRequiresAnActiveConsumer() {
+        XCTAssertFalse(FanMonitor.needsMonitoring(alert: false, menuBar: false))
+        XCTAssertTrue(FanMonitor.needsMonitoring(alert: true, menuBar: false))
+        XCTAssertTrue(FanMonitor.needsMonitoring(alert: false, menuBar: true))
+    }
+
+    @MainActor
+    func testHomeStopsOnCloseAndRespectsOtherSamplingOwners() async throws {
         let service = SystemMonitorService.shared
         let host = NSHostingView(rootView: AnyView(home(visible: false)))
         let window = offscreenWindow(host, height: 700)
@@ -128,13 +147,16 @@ final class MainPanelTests: XCTestCase {
         let steps: [(String, AnyView, TimeInterval?)] = [
             ("hidden, no panel", AnyView(home(visible: false)), nil),
             ("visible", AnyView(home(visible: true)), 1),
-            ("closed, history kept warm", AnyView(home(visible: false)), 5),
+            ("closed", AnyView(home(visible: false)), nil),
+            ("reopened", AnyView(home(visible: true)), 1),
+            ("other tab", AnyView(Color.clear), nil),
         ]
         for (name, root, interval) in steps {
             host.rootView = root
             host.layoutSubtreeIfNeeded()
             try await Task.sleep(for: .milliseconds(50))
             XCTAssertEqual(service.sampleInterval, interval, name)
+            XCTAssertEqual(service.timerOwnerCount, interval == nil ? 0 : 1, name)
         }
         MenuPanelMetricSampling.setBackground(true)
         defer { MenuPanelMetricSampling.setBackground(false) }

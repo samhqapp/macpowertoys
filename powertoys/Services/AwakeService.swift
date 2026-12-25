@@ -6,8 +6,26 @@ import Observation
 @Observable
 @MainActor
 final class AwakeService {
-    static let shared = AwakeService()
-    static weak var current: AwakeService?
+    private(set) static var current: AwakeService?
+    static var shared: AwakeService {
+        if let current { return current }
+        let service = AwakeService()
+        current = service
+        return service
+    }
+
+    static func restoreIfNeeded() {
+        guard SettingsManager.shared.isToolEnabled("awake"),
+              let data = UserDefaults.standard.data(forKey: "awake.configuration.v1"),
+              let saved = try? JSONDecoder().decode(AwakeConfiguration.self, from: data),
+              restored(saved).mode != .passive else { return }
+        _ = shared
+    }
+
+    static func disable() {
+        current?.shutdown()
+        current = nil
+    }
 
     private(set) var configuration: AwakeConfiguration
     private(set) var assertionError: String?
@@ -36,24 +54,26 @@ final class AwakeService {
         return String(format: "%d:%02d:%02d left", seconds / 3_600, seconds / 60 % 60, seconds % 60)
     }
 
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    isolated deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+
     private init() {
         configuration = Self.restored(UserDefaults.standard.data(forKey: key)
             .flatMap { try? JSONDecoder().decode(AwakeConfiguration.self, from: $0) }
             ?? AwakeConfiguration())
-        Self.current = self
         if configuration.mode == .timed, let expiry = configuration.expiresAt {
             timedDeadline = .now.advanced(by: .seconds(max(0, expiry.timeIntervalSinceNow)))
         }
-        NotificationCenter.default.addObserver(forName: .toolActionRequested, object: nil, queue: .main) { [weak self] note in
+        observers.append(NotificationCenter.default.addObserver(forName: .toolActionRequested, object: nil, queue: .main) { [weak self] note in
             guard let self, let action = note.object as? ToolActionID else { return }
             let parameters = AwakeService.stringParameters(note.userInfo)
             Task { @MainActor [self, action, parameters] in
                 self.handle(action, parameters: parameters)
             }
-        }
-        NotificationCenter.default.addObserver(forName: .NSSystemClockDidChange, object: nil, queue: .main) { [weak self] _ in
+        })
+        observers.append(NotificationCenter.default.addObserver(forName: .NSSystemClockDidChange, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.checkDeadline() }
-        }
+        })
         if SettingsManager.shared.isToolEnabled("awake") {
             applyConfiguration()
         }

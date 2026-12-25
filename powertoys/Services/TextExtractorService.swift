@@ -14,7 +14,18 @@ typealias ScreenCapturePermissionDecision = Answer
 @Observable
 @MainActor
 final class TextExtractorService {
-    static let shared = TextExtractorService()
+    private(set) static var current: TextExtractorService?
+    static var shared: TextExtractorService {
+        if let current { return current }
+        let service = TextExtractorService()
+        current = service
+        return service
+    }
+
+    static func disable() {
+        current?.stop()
+        current = nil
+    }
 
     private(set) var state: TextExtractorState = .idle
     private(set) var history: [TextExtraction]
@@ -33,6 +44,9 @@ final class TextExtractorService {
     private var accurateWarmupTask: Task<Void, Never>?
     private var didPrewarm = false
     private let toast = TextExtractorToast()
+
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    isolated deinit { observers.forEach(NotificationCenter.default.removeObserver) }
 
     init(
         defaults: UserDefaults = .standard,
@@ -55,13 +69,13 @@ final class TextExtractorService {
             .flatMap { try? JSONDecoder().decode([TextExtraction].self, from: $0) }
             ?? []
         history = decodedHistory
-        NotificationCenter.default.addObserver(forName: .toolActionRequested, object: nil, queue: .main) { [weak self] note in
+        observers.append(NotificationCenter.default.addObserver(forName: .toolActionRequested, object: nil, queue: .main) { [weak self] note in
             guard let self, let action = note.object as? ToolActionID, action == .textExtractorCapture else { return }
             Task { @MainActor [self] in self.begin() }
-        }
-        NotificationCenter.default.addObserver(forName: .permissionsChanged, object: nil, queue: .main) { [weak self] _ in
+        })
+        observers.append(NotificationCenter.default.addObserver(forName: .permissionsChanged, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.clearPermissionDeniedIfGranted() }
-        }
+        })
     }
 
     static func deniedMessage(_ reason: Reason?) -> String {
@@ -87,7 +101,7 @@ final class TextExtractorService {
         guard state != .recognizing else { return }
         switch screenCapturePermission() {
         case .granted:
-            break
+            prewarm()
         case .cancelled:
             state = .idle
             return

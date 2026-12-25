@@ -1077,6 +1077,18 @@ final class PortmanTests: XCTestCase {
         XCTAssertEqual(PortmanServerSort.cpu.sorted(ports).map(\.port), [3000, 5000, 8000])
     }
 
+    @MainActor
+    func testPortmanStatusItemDoesNotPoll() {
+        let service = PortmanService()
+        service.beginMonitoring(statusItemOnly: true)
+        defer { service.endMonitoring() }
+        XCTAssertFalse(service.isScanningPeriodically)
+        service.beginMonitoring()
+        XCTAssertTrue(service.isScanningPeriodically)
+        service.endMonitoring()
+        XCTAssertFalse(service.isScanningPeriodically)
+    }
+
     func testClosedPortmanUsesLowDutyScanInterval() {
         let now = Date(timeIntervalSince1970: 100)
         func shouldScan(_ owners: Int, _ secondsAgo: TimeInterval, interval: TimeInterval = 2) -> Bool {

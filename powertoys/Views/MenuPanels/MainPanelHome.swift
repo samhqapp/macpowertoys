@@ -47,8 +47,8 @@ struct TrayHomeView: View {
     }
 
     private var metrics: some View {
-        MainPanelHomeContent(readings: MainPanelReadingsModel.shared.readings,
-                             processes: MainPanelProcessDisplay.rows(MenuPanelTopProcesses.shared),
+        MainPanelHomeContent(readings: nil,
+                             processes: showsProcesses ? MainPanelProcessDisplay.rows(MenuPanelTopProcesses.shared) : [],
                              actions: actions, taskManager: taskManager,
                              allowProcesses: showsProcesses ? nil : { showsProcesses = true },
                              hideProcesses: { showsProcesses = false }) {
@@ -83,11 +83,12 @@ struct TrayHomeView: View {
 
 /// A running sleep timer, so the panel never shows Awake on while the Mac is about to sleep.
 struct MainPanelSleepTimerRow: View {
+    @Environment(\.samIsVisible) private var visible
     var service = SleepTimerService.shared
 
     var body: some View {
         if service.deadline != nil {
-            TimelineView(.periodic(from: .now, by: 1)) { context in
+            TimelineView(.animation(minimumInterval: 1, paused: !visible)) { context in
                 SamLinearControlRow("Sleep timer", systemImage: "timer",
                                     status: "Sleeps in \(AwakeService.duration(service.remaining(at: context.date) ?? 0))",
                                     titleWidth: nil) {
@@ -122,11 +123,12 @@ final class MainPanelAwakeMark {
 }
 
 struct MainPanelAwakeControl: View {
+    @Environment(\.samIsVisible) private var visible
     @Bindable private var mark = MainPanelAwakeMark.shared
 
     var body: some View {
         let service = AwakeService.shared
-        TimelineView(.periodic(from: .now, by: 1)) { _ in
+        TimelineView(.animation(minimumInterval: 1, paused: !visible || service.configuration.expiresAt == nil)) { _ in
             MainPanelAwakeRow(isOn: Binding(get: { service.configuration.mode != .passive },
                                             set: { service.setMode($0 ? .indefinite : .passive) }),
                               status: service.panelStatus)
@@ -136,6 +138,7 @@ struct MainPanelAwakeControl: View {
 }
 
 struct AwakeTrayRow: View {
+    @Environment(\.samIsVisible) private var visible
     @State private var service = AwakeService.shared
 
     private var quickMode: Binding<AwakeQuickMode?> {
@@ -160,7 +163,7 @@ struct AwakeTrayRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: TrayPopoverLayout.style.blockGap) {
             SamLinearList(style: .panel) {
-                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                TimelineView(.animation(minimumInterval: 1, paused: !visible || service.configuration.expiresAt == nil)) { _ in
                     SamLinearControlRow("Awake", systemImage: ToolGlyph.awake.symbol, status: service.panelStatus) {
                         SamLinearSegmented(
                             choices: [

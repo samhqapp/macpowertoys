@@ -12,7 +12,15 @@ extension NSColorSampler: ColorSampling {}
 @Observable
 @MainActor
 final class ColorPickerService {
-    static let shared = ColorPickerService()
+    private static var instance: ColorPickerService?
+    static var shared: ColorPickerService {
+        if let instance { return instance }
+        let service = ColorPickerService()
+        instance = service
+        return service
+    }
+
+    static func disable() { instance = nil }
     /// The running service; quit reads this, so a tool that is off never loads its library just to save it.
     private(set) static weak var current: ColorPickerService?
 
@@ -51,6 +59,11 @@ final class ColorPickerService {
     private let maximumHistory = 100
     @ObservationIgnored private var saveTask: Task<Void, Never>?
 
+    @ObservationIgnored private var actionObserver: NSObjectProtocol?
+    isolated deinit {
+        if let actionObserver { NotificationCenter.default.removeObserver(actionObserver) }
+    }
+
     init(defaults: UserDefaults = .standard, sampler: any ColorSampling = NSColorSampler(),
          pasteboard: NSPasteboard = .general) {
         self.defaults = defaults
@@ -77,7 +90,7 @@ final class ColorPickerService {
             .flatMap(UUID.init(uuidString:))
             .flatMap { id in projects.contains(where: { $0.id == id }) ? id : nil }
         Self.current = self
-        NotificationCenter.default.addObserver(forName: .toolActionRequested, object: nil, queue: .main) { [weak self] note in
+        actionObserver = NotificationCenter.default.addObserver(forName: .toolActionRequested, object: nil, queue: .main) { [weak self] note in
             guard let self, let action = note.object as? ToolActionID else { return }
             Task { @MainActor [self, action] in
                 switch action {

@@ -101,6 +101,19 @@ extension AppDelegate {
         )
     }
 
+    private func removeFreeRulerRouting() {
+        guard freeRulerRoutingDidInstall else { return }
+        freeRulerRoutingDidInstall = false
+        if let freeRulerKeyMonitor { NSEvent.removeMonitor(freeRulerKeyMonitor) }
+        freeRulerKeyMonitor = nil
+        for name in [Notification.Name.toolActionRequested, .commandOpenSettings,
+                     NSWindow.didResignKeyNotification, NSWindow.didChangeOcclusionStateNotification,
+                     NSApplication.didChangeScreenParametersNotification] {
+            NotificationCenter.default.removeObserver(self, name: name, object: nil)
+        }
+        NSWorkspace.shared.notificationCenter.removeObserver(self, name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+    }
+
     func makeFreeRulerKeyMonitorHandler(
         keyWindowProvider: @escaping () -> NSWindow? = { NSApp.keyWindow }
     ) -> (NSEvent) -> NSEvent? {
@@ -283,6 +296,8 @@ extension AppDelegate {
     }
 
     func updateDisplay() {
+        if rulerManager.hasRulers { installFreeRulerRouting() }
+        else { removeFreeRulerRouting() }
         let activeController = rulerManager.activeController
         let settings = activeRulerSettings
         FreeRulerCommandContext.shared.update(.init(
