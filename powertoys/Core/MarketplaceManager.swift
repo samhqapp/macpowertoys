@@ -250,7 +250,7 @@ final class MarketplaceManager {
 
     // MARK: Restoration
 
-    func restore() async {
+    func restoreInstalledTools() async {
         guard !isRestored else { return }
         if let restoration { await restoration.value; return }
         let task = Task { await restoreSnapshot() }
@@ -266,13 +266,24 @@ final class MarketplaceManager {
         for receipt in loadedReceipts {
             loadedIconURLs[receipt.toolID] = await store.cachedIconURL(toolID: receipt.toolID, source: receipt.sourceURL)
         }
-        var loadedCatalogs: [String: MarketplaceCatalog] = [:]
-        for source in loadedSources {
+        sources = loadedSources
+        receipts = loadedReceipts
+        installedIconURLs = loadedIconURLs
+        isRestored = true
+    }
+
+    private var didLoadCatalogs = false
+
+    func restore() async {
+        await restoreInstalledTools()
+        guard !didLoadCatalogs else { return }
+        for source in sources where catalogs[source.id] == nil {
             guard let data = await store.loadCatalogData(cacheKey: MarketplaceStore.cacheKey(for: source.url)) else {
                 continue
             }
             do {
-                loadedCatalogs[source.id] = try MarketplaceCatalog.decode(data, reservedToolIDs: reservedToolIDs)
+                guard sources.contains(source), catalogs[source.id] == nil else { continue }
+                catalogs[source.id] = try MarketplaceCatalog.decode(data, reservedToolIDs: reservedToolIDs)
             } catch {
                 LogManager.shared.warning(
                     "Dropping invalid cached catalog for \(source.url): \(error)",
@@ -280,11 +291,7 @@ final class MarketplaceManager {
                 )
             }
         }
-        sources = loadedSources
-        receipts = loadedReceipts
-        installedIconURLs = loadedIconURLs
-        catalogs = loadedCatalogs
-        isRestored = true
+        didLoadCatalogs = true
     }
 
     // MARK: Sources

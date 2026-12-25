@@ -6,11 +6,16 @@
 import Foundation
 import SwiftData
 
-@ModelActor
 actor LogPersistence {
-    /// A model actor made on the main thread runs its saves there, so make it on another one.
+    private let modelContainer: ModelContainer
+    private lazy var modelContext = ModelContext(modelContainer)
+
+    init(modelContainer: ModelContainer) {
+        self.modelContainer = modelContainer
+    }
+
     nonisolated static func open(_ container: ModelContainer) async -> LogPersistence {
-        await Task.detached { LogPersistence(modelContainer: container) }.value
+        LogPersistence(modelContainer: container)
     }
 
     func persist(_ entries: [LogEntryData]) throws {

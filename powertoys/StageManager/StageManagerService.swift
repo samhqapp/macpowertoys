@@ -123,6 +123,17 @@ final class StageManagerService {
 
     // MARK: - Lifecycle
 
+    static func startTrackingIfNeeded() {
+        guard SettingsManager.shared.isToolEnabled("stage-manager"),
+              !StageManagerPersistence.load().enabledDisplayIDs.isEmpty || StageParkingEngine.needsRecovery else { return }
+        shared.startIfNeeded()
+    }
+
+    static func disable() {
+        current?.stop()
+        current = nil
+    }
+
     func startIfNeeded() {
         guard !AppRuntime.isRunningTests, !DemoMode.blocks("stage-manager.start") else { return }
         appleStageManagerActive = StageAXBridge.isAppleStageManagerEnabled

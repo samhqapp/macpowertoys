@@ -78,7 +78,23 @@ struct RemoteConfigurationPrompt: Equatable {
 
 @Observable
 final class RcloneJobManager {
-    static let shared = RcloneJobManager()
+    private static var instance: RcloneJobManager?
+    static var shared: RcloneJobManager {
+        if let instance { return instance }
+        let manager = RcloneJobManager()
+        instance = manager
+        return manager
+    }
+
+    static func disable() async {
+        guard let manager = instance else { return }
+        do {
+            try await manager.saveAndStop()
+            if !SettingsManager.shared.isToolEnabled("rclone") { instance = nil }
+        } catch {
+            LogManager.shared.error("RSync UI shutdown failed: \(error.localizedDescription)", source: "RcloneJobManager")
+        }
+    }
     static weak var current: RcloneJobManager?
 
     private(set) var remotes: [RcloneRemote] = []
@@ -283,6 +299,13 @@ final class RcloneJobManager {
         startupID = id
         var startupFinished = false
         defer { if !startupFinished, startupID == id { startupID = nil } }
+        if self === Self.instance {
+            await AppInitializer.shared.openStorage()
+            await LocalChangeHistory.shared.restore()
+            guard startupID == id, !isShuttingDown, !Task.isCancelled,
+                  SettingsManager.shared.isToolEnabled("rclone") else { return }
+            modelContext = AppInitializer.shared.modelStore.container?.mainContext
+        }
         await DevSyncService.shared.start()
         guard startupID == id, !isShuttingDown, !Task.isCancelled else { return }
         await loadPersistedJobs()

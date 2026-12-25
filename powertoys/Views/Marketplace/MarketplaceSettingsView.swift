@@ -25,6 +25,10 @@ struct MarketplaceSettingsView: View {
             sourceEntry
         }
         .task {
+            await manager.restore()
+            #if !MPT_EXTRAS
+            await manager.addSeparateApps()
+            #endif
             refreshPresentation()
             SettingsSyncManager.shared.retryUnaddedSources()
             let stale = sources.filter { manager.needsRefresh($0) }

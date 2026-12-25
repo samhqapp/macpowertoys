@@ -1770,6 +1770,7 @@ final class PortmanMenuController: NSObject {
         observers.removeAll()
         popover.close()
         cachedHosting = nil
+        guard item != nil else { return }
         if let item { NSStatusBar.system.removeStatusItem(item) }
         item = nil
         PortmanService.shared.endMonitoring()
@@ -1912,7 +1913,7 @@ final class PortmanMenuController: NSObject {
             newItem.button?.action = #selector(toggle)
             newItem.button?.setAccessibilityIdentifier("portman.statusItem")
             newItem.button?.sendAction(on: StatusItemClick.actionMask)
-            PortmanService.shared.beginMonitoring()
+            PortmanService.shared.beginMonitoring(statusItemOnly: true)
             if !AppRuntime.isRunningTests {
                 PortmanServerMonitor.shared.start()
                 PortmanService.shared.startSavedForwards()
