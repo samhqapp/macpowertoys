@@ -16,7 +16,10 @@ final class MainMenuBarController: NSObject {
     func configure(isInserted: Bool, content: @escaping () -> AnyView) {
         self.content = content
         guard isInserted else {
-            MenuPanelMetricSampling.setBackground(false)
+            if MenuPanelMetricSampling.isSamplingInBackground {
+                MenuPanelMetricSampling.setBackground(false)
+            }
+            guard item != nil || hosting != nil || panel.contentViewController != nil else { return }
             panel.close()
             panel.contentViewController = nil
             hosting = nil

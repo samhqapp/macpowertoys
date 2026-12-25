@@ -130,11 +130,15 @@ struct MenuPanelMetricSampling: ViewModifier {
     static func setBackground(_ enabled: Bool) {
         backgroundStop?.cancel()
         backgroundStop = nil
+        if !enabled && !isSamplingInBackground {
+            SystemMonitorService.current?.stopDetailed(owner: backgroundOwner)
+            return
+        }
         isSamplingInBackground = enabled
         if enabled {
             SystemMonitorService.shared.startDetailed(owner: backgroundOwner, metrics: backgroundMetrics, interval: backgroundInterval)
         } else {
-            SystemMonitorService.shared.stopDetailed(owner: backgroundOwner)
+            SystemMonitorService.current?.stopDetailed(owner: backgroundOwner)
         }
     }
 
