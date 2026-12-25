@@ -1,7 +1,7 @@
 #if MPT_EXTRAS
 import Foundation
 
-nonisolated enum PortmanServerOS: String, Sendable { case linux = "Linux", macOS = "Darwin" }
+nonisolated enum PortmanServerOS: String, Sendable { case linux = "Linux", macOS = "Darwin", windows = "Windows" }
 
 /// Raw readings from one SSH run. Counters are cumulative; rates and CPU need two runs.
 nonisolated struct PortmanServerCounters: Equatable, Sendable {
@@ -85,6 +85,19 @@ nonisolated enum PortmanServerProtocol {
     echo @end
     """
 
+    /// Sent on stdin to Windows PowerShell, which runs it line by line: every line is one whole statement.
+    /// The processor counter is idle time beside its own clock, both in 100 ns, so it needs two runs like /proc/stat.
+    static let windowsScript = """
+    $ProgressPreference='SilentlyContinue'; '@os Windows'
+    $c=Get-CimInstance Win32_PerfRawData_PerfOS_Processor -Filter "Name='_Total'"; '@wincpu'; "$($c.Timestamp_Sys100NS) $($c.PercentProcessorTime)"
+    $o=Get-CimInstance Win32_OperatingSystem; '@winmem'; "$($o.TotalVisibleMemorySize) $($o.FreePhysicalMemory)"
+    '@uptime'; [int64]($o.LocalDateTime-$o.LastBootUpTime).TotalSeconds
+    $d=New-Object IO.DriveInfo $env:SystemDrive; '@windisk'; "$($d.TotalSize) $($d.TotalFreeSpace)"
+    $r=[long]0; $s=[long]0; foreach ($a in [Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()) { if ($a.NetworkInterfaceType -ne 'Loopback' -and $a.NetworkInterfaceType -ne 'Tunnel') { $t=$a.GetIPStatistics(); $r+=$t.BytesReceived; $s+=$t.BytesSent } }; '@winnet'; "$r $s"
+    '@end'
+
+    """
+
     static let maximumOutputBytes = 65_536
 
     static func parse(_ output: String) throws(PortmanServerFailure) -> PortmanServerCounters {
@@ -122,6 +135,20 @@ nonisolated enum PortmanServerProtocol {
             case "memsize": memsize = lines.first.flatMap { UInt64($0.trimmingCharacters(in: .whitespaces)) }
             case "vm": vm = lines
             case "boot": counters.uptime = parseBoot(lines)
+            case "wincpu":
+                if let (total, idle) = pair(lines), idle <= total { (counters.cpuTotal, counters.cpuIdle) = (total, idle) }
+            case "winmem":
+                if let (total, free) = pair(lines), total > 0, total <= UInt64.max / 1_024 {
+                    counters.memoryTotal = total * 1_024
+                    counters.memoryUsed = (total - min(free, total)) * 1_024
+                }
+            case "windisk":
+                if let (total, free) = pair(lines), total > 0 {
+                    counters.diskTotal = total
+                    counters.diskUsed = total - min(free, total)
+                }
+            case "winnet":
+                if let (received, sent) = pair(lines) { (counters.received, counters.sent) = (received, sent) }
             default: break
             }
         }
@@ -131,6 +158,13 @@ nonisolated enum PortmanServerProtocol {
         }
         guard !counters.isEmpty else { throw .invalidOutput }
         return counters
+    }
+
+    /// The two numbers of a Windows section; nil when PowerShell could not read one and left it empty.
+    private static func pair(_ lines: [Substring]) -> (UInt64, UInt64)? {
+        let values = lines.first?.split(whereSeparator: \.isWhitespace).map { UInt64($0) } ?? []
+        guard values.count == 2, let first = values[0], let second = values[1] else { return nil }
+        return (first, second)
     }
 
     /// Reads "1.5" and the decimal comma "1,5" that some locales print even when LC_ALL is set.
