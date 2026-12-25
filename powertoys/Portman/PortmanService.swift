@@ -250,7 +250,7 @@ nonisolated struct PortmanRemotePort: Sendable {
            let script = command.split(whereSeparator: \.isWhitespace).first(where: { token in
                [".js", ".mjs", ".cjs", ".ts", ".py"].contains(where: { suffix in token.hasSuffix(suffix) })
            }) {
-            return "\(processName): \(URL(fileURLWithPath: String(script)).lastPathComponent)"
+            return "\(processName): \(script.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last ?? script)"
         }
         return processName ?? "Unknown service"
     }
@@ -563,6 +563,7 @@ nonisolated enum PortmanScanner {
         var ports: [UInt16: PortmanRemotePort] = [:]
         var lsofPID: Int32?
         var lsofCommand: String?
+        let windowsNames = windowsProcessNames(output)
         for line in output.split(whereSeparator: \.isNewline) {
             let fields = line.split(whereSeparator: \.isWhitespace)
             let endpoint: Substring?
@@ -583,6 +584,15 @@ nonisolated enum PortmanScanner {
                         pid = Int32(tail[pidStart.upperBound...].prefix(while: \.isNumber))
                     }
                 }
+            } else if fields.count >= 3, fields[0] == "@tcp" {
+                endpoint = fields[1]
+                pid = Int32(fields[2])
+                if fields.count > 3 { processName = fields[3...].joined(separator: " ") }
+            } else if fields.count >= 4, fields[0] == "TCP", fields[2] == "0.0.0.0:0" || fields[2] == "[::]:0" {
+                // Windows netstat translates the state word; only a listener has port 0 on the far side.
+                endpoint = fields[1]
+                pid = fields.last.flatMap { Int32($0) }
+                processName = pid.flatMap { windowsNames[$0] }
             } else { continue }
             if let endpoint, let port = UInt16(endpoint.split(separator: ":").last ?? ""), port > 0 {
                 let detail = PortmanRemotePort(port: port, processName: processName, pid: pid)
@@ -590,6 +600,17 @@ nonisolated enum PortmanScanner {
             }
         }
         return ports.values.sorted { $0.port < $1.port }
+    }
+
+    /// `tasklist /fo csv /nh` rows: "node.exe","4132","Console","1","51,200 K".
+    private static func windowsProcessNames(_ output: String) -> [Int32: String] {
+        var names: [Int32: String] = [:]
+        for line in output.split(whereSeparator: \.isNewline) where line.first == "\"" {
+            let columns = line.dropFirst().components(separatedBy: "\",\"")
+            guard columns.count >= 2, let pid = Int32(columns[1]) else { continue }
+            names[pid] = columns[0].lowercased().hasSuffix(".exe") ? String(columns[0].dropLast(4)) : columns[0]
+        }
+        return names
     }
 
     static func authenticationArguments(password: Bool) -> [String] {
@@ -611,7 +632,7 @@ nonisolated enum PortmanScanner {
             && (output.contains("password") || output.contains("keyboard-interactive"))
     }
 
-    static let remoteScanCommand = "command -v ss >/dev/null 2>&1 || command -v lsof >/dev/null 2>&1 "
+    static let remoteScanCommand = "echo \"@os $(uname -s 2>/dev/null)\"; command -v ss >/dev/null 2>&1 || command -v lsof >/dev/null 2>&1 "
             + "|| { printf 'Port scanning requires ss or lsof on this host.\\n' >&2; exit 2; }; "
             + "LC_ALL=C ss -ltnpH 2>/dev/null || LC_ALL=C lsof -nP -iTCP -sTCP:LISTEN -Fpcn 2>/dev/null; "
             + "sudo -n ss -ltnpH 2>/dev/null || true; "
@@ -621,26 +642,50 @@ nonisolated enum PortmanScanner {
             + "printf '\\nMPT_SYSTEMD\\n'; "
             + "LC_ALL=C systemctl list-sockets --all --no-legend --no-pager --plain 2>/dev/null || true"
 
+    private static let windowsDockerCommand = "if (Get-Command docker -ErrorAction SilentlyContinue) "
+        + "{ docker ps --format '{{.Names}}|{{.Ports}}' 2>$null }"
+
+    /// Windows before 8 has no Get-NetTCPConnection, so netstat and tasklist answer there.
+    static let windowsScanScript = """
+    $ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=New-Object Text.UTF8Encoding $false; '@os Windows'
+    $n=@{}; foreach ($p in Get-Process) { $n[[int]$p.Id]=$p.ProcessName }
+    try { foreach ($c in Get-NetTCPConnection -State Listen -ErrorAction Stop) { '@tcp {0} {1} {2}' -f $c.LocalPort,$c.OwningProcess,$n[[int]$c.OwningProcess] } } catch { netstat -ano; tasklist /fo csv /nh }
+    ''; 'MPT_DOCKER'; \(windowsDockerCommand)
+    exit 0
+
+    """
+
+    /// Runs the script of the shell that the host has. A password goes in once per connection.
+    private static func runRemote(host: String, password: String?, configArguments: [String] = [], sshPort: UInt16?,
+                                  maximumOutputBytes: Int, script: (PortmanRemoteShell) -> String)
+        async throws -> SSHProcessResult {
+        try await PortmanRemoteShell.run { shell in
+            let channel = try password.map { _ in try SSHAskpassChannel() }
+            let delivery = channel.flatMap { channel in password.map { channel.startDelivery(password: $0) } }
+            defer { delivery?.cancel(); channel?.cleanup() }
+            return try await SSHProcessRunner.run(
+                executableURL: URL(fileURLWithPath: "/usr/bin/ssh"),
+                arguments: configArguments + authenticationArguments(password: password != nil) + portArguments(sshPort)
+                    + ["-o", "ConnectTimeout=5", "-o", "StrictHostKeyChecking=accept-new", "-T", "--", host]
+                    + shell.command,
+                environment: channel?.environment ?? ProcessInfo.processInfo.environment,
+                standardInput: Data(script(shell).utf8),
+                maximumOutputBytes: maximumOutputBytes,
+                timeout: 10 + shell.extraTime
+            )
+        }.result
+    }
+
     static func remotePorts(host: String, password: String? = nil, configurationFile: URL? = nil,
                             sshPort: UInt16? = nil) async throws -> [PortmanRemotePort] {
         guard PortmanSSHHost.isValid(host) else {
             throw NSError(domain: "Portman", code: 1,
                           userInfo: [NSLocalizedDescriptionKey: "Enter a valid SSH host or alias."])
         }
-        let configArguments = configurationFile.map { ["-F", $0.path] } ?? []
-        let channel = try password.map { _ in try SSHAskpassChannel() }
-        let delivery = channel.flatMap { channel in password.map { channel.startDelivery(password: $0) } }
-        defer { delivery?.cancel(); channel?.cleanup() }
-        let result = try await SSHProcessRunner.run(
-            executableURL: URL(fileURLWithPath: "/usr/bin/ssh"),
-            arguments: configArguments + authenticationArguments(password: password != nil) + portArguments(sshPort)
-                + ["-o", "ConnectTimeout=5",
-                        "-o", "StrictHostKeyChecking=accept-new", "-T", "--", host, remoteScanCommand],
-            environment: channel?.environment ?? ProcessInfo.processInfo.environment,
-            standardInput: Data(),
-            maximumOutputBytes: 1_048_576,
-            timeout: 10
-        )
+        let result = try await runRemote(
+            host: host, password: password, configArguments: configurationFile.map { ["-F", $0.path] } ?? [],
+            sshPort: sshPort, maximumOutputBytes: 1_048_576
+        ) { $0 == .windows ? windowsScanScript : remoteScanCommand + "\n" }
         guard result.status == 0 || result.status == 1 && result.standardOutput.isEmpty
                 && result.standardError.isEmpty else {
             let message = result.standardError.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -656,6 +701,7 @@ nonisolated enum PortmanScanner {
     }
 
     static func parseRemoteDiscovery(_ output: String) -> [PortmanRemotePort] {
+        let output = output.replacingOccurrences(of: "\r\n", with: "\n")
         let dockerSplit = output.components(separatedBy: "\nMPT_DOCKER\n")
         var ports = parseRemoteDetails(dockerSplit[0])
         guard dockerSplit.count > 1 else { return ports }
@@ -690,28 +736,26 @@ nonisolated enum PortmanScanner {
                                      sshPort: UInt16? = nil) async throws -> (command: String?, container: String?) {
         guard PortmanSSHHost.isValid(host) else { return (nil, nil) }
         let processCommand = pid.map { "LC_ALL=C ps -p \($0) -o args= 2>/dev/null" } ?? ":"
-        let command = processCommand
-            + "; printf '\\nMPT_CONTAINER\\n'; docker ps --format '{{.Names}}|{{.Ports}}' 2>/dev/null || true"
-        let channel = try password.map { _ in try SSHAskpassChannel() }
-        let delivery = channel.flatMap { channel in password.map { channel.startDelivery(password: $0) } }
-        defer { delivery?.cancel(); channel?.cleanup() }
-        let result = try await SSHProcessRunner.run(
-            executableURL: URL(fileURLWithPath: "/usr/bin/ssh"),
-            arguments: authenticationArguments(password: password != nil) + portArguments(sshPort)
-                + ["-o", "ConnectTimeout=5",
-                        "-o", "StrictHostKeyChecking=accept-new", "-T", "--", host,
-                        command],
-            environment: channel?.environment ?? ProcessInfo.processInfo.environment,
-            standardInput: Data(), maximumOutputBytes: 16_384, timeout: 10
-        )
+        let command = "echo \"@os $(uname -s 2>/dev/null)\"; " + processCommand
+            + "; printf '\\nMPT_CONTAINER\\n'; docker ps --format '{{.Names}}|{{.Ports}}' 2>/dev/null || true\n"
+        let windowsCommand = """
+        $ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=New-Object Text.UTF8Encoding $false; '@os Windows'
+        (Get-CimInstance Win32_Process -Filter 'ProcessId=\(pid ?? -1)').CommandLine
+        ''; 'MPT_CONTAINER'; \(windowsDockerCommand)
+        exit 0
+
+        """
+        let result = try await runRemote(host: host, password: password, sshPort: sshPort,
+                                         maximumOutputBytes: 16_384) { $0 == .windows ? windowsCommand : command }
         return parseRemoteProcessDetails(result.standardOutput, port: port)
     }
 
     static func parseRemoteProcessDetails(
         _ output: String, port: UInt16
     ) -> (command: String?, container: String?) {
-        let parts = output.components(separatedBy: "\nMPT_CONTAINER\n")
-        let process = parts.first?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = output.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\nMPT_CONTAINER\n")
+        let process = parts.first?.split(separator: "\n").filter { !$0.hasPrefix("@os ") }.joined(separator: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         let container = parts.dropFirst().joined(separator: "\n")
             .split(whereSeparator: \.isNewline)
             .first { line in
