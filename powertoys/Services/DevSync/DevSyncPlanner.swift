@@ -190,7 +190,8 @@ private nonisolated struct DevPlanningContext {
             var removed = Set(actions.filter { $0.kind == .deletePath && $0.destinationSide == side }.map(\.relativePath))
             removed.formUnion(folderDeletions.filter { $0.destination == side }.map(\.path))
             var used = Set<String>()
-            for entry in (snapshot?.entries ?? [:]).keys {
+            let entries = Set((snapshot?.entries ?? [:]).keys).union((snapshot?.excluded ?? [:]).keys)
+            for entry in entries {
                 var path = entry
                 for move in moves {
                     guard let newPath = move.destinationRelativePath,
@@ -804,7 +805,7 @@ private nonisolated struct DevPlanningContext {
         if !externalOnlyPaths.isEmpty { addWarning(.externalOnlyPaths) }
         let sortedActions = actions
         let summary = summary(for: sortedActions)
-        let plan = DevSyncPlan(
+        var plan = DevSyncPlan(
             id: stableUUID(["plan", input.pair.id.uuidString, input.project.id.uuidString, String(input.now.timeIntervalSinceReferenceDate)]),
             pairID: input.pair.id,
             projectID: input.project.id,
@@ -816,6 +817,7 @@ private nonisolated struct DevPlanningContext {
             scanComplete: scanComplete,
             deletionsAllowed: deletionsAllowed
         )
+        plan.collapseFolderDeletes()
         return DevPlannerOutput(
             plan: plan,
             newConflicts: conflicts,

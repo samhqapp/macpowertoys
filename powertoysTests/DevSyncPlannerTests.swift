@@ -168,14 +168,22 @@ final class DevSyncPlannerTests: XCTestCase {
         XCTAssertEqual(output.plan.actions.map(\.relativePath), ["gone.txt", "gone.txt"])
     }
 
-    func testDeletedFolderFollowsItsFilesAndStaysWhileItHoldsOthers() {
+    func testDeletedFolderStagesOnceAndStaysWhileItHoldsOthers() {
         let folder = signature(1, kind: .directory)
         let entries = ["docs": folder, "docs/a.txt": signature(2), "docs/sub": folder]
         let whole = plan(mode: .devOneWay, baselineEntries: entries, internalEntries: [:], externalEntries: entries)
         XCTAssertEqual(
             whole.plan.actions.filter { $0.kind == .stageExistingVersion }.map(\.relativePath),
-            ["docs/a.txt", "docs/sub", "docs"]
+            ["docs"]
         )
+        XCTAssertEqual(whole.plan.coveredDeletes?.count, 2)
+        XCTAssertEqual(whole.plan.summary.deletionCount, 1)
+        let reverse = plan(mode: .devBidirectional, baselineEntries: entries, internalEntries: entries, externalEntries: [:])
+        XCTAssertEqual(reverse.plan.actions.map(\.relativePath), ["docs", "docs"])
+        XCTAssertTrue(reverse.plan.actions.allSatisfy { $0.destinationSide == .internal })
+        let excluded = plan(mode: .devOneWay, baselineEntries: entries, internalEntries: [:], externalEntries: entries,
+                            externalExcluded: ["docs/private": .explicitUserExclude])
+        XCTAssertFalse(excluded.plan.actions.contains { $0.relativePath == "docs" })
 
         let withOwnFile = entries.merging(["docs/notes.txt": signature(9)]) { old, _ in old }
         for mode in [DevSyncMode.devOneWay, .devBidirectional] {

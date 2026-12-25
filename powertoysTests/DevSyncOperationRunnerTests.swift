@@ -53,6 +53,31 @@ final class DevSyncOperationRunnerTests: XCTestCase {
         XCTAssertEqual(baseline?.entries[stablePath]?.signature.contentHash, stableSignature.contentHash)
     }
 
+    func testLegacyParentFirstDeleteCommitsOneCompleteHistoryTree() async throws {
+        let fixture = try await makeFixture()
+        let root = fixture.externalProject.appendingPathComponent("dir/sub")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data("saved".utf8).write(to: root.appendingPathComponent("file"))
+        var baseline = DevBaseline(projectID: fixture.project.id)
+        var plan = DevSyncPlan(pairID: fixture.pair.id, projectID: fixture.project.id)
+        for path in ["dir", "dir/sub", "dir/sub/file"] {
+            let signature = try DevSnapshotScanner.signature(of: fixture.externalProject.appendingPathComponent(path), includeHash: false)
+            baseline.entries[path] = DevBaselineEntry(signature: signature, lastVerifiedAt: Date())
+            let stage = stageAction(fixture, relativePath: path, signature: signature)
+            plan.actions.append(stage)
+            plan.actions.append(DevSyncAction(kind: .deletePath, destinationSide: .external, relativePath: path, preconditions: stage.preconditions, reason: "Delete"))
+        }
+        let outcome = await DevOperationRunner(context: fixture.context).run(plan: plan, kind: .reconcile, baseline: baseline,
+            plannerOutput: plannerOutput(plan: plan), progress: { _, _ in })
+        XCTAssertEqual(outcome.operation.state, .committed)
+        XCTAssertTrue(outcome.requeuedPaths.isEmpty)
+        XCTAssertEqual(outcome.baseline?.entries.count, 0)
+        let records = await fixture.stateStore.loadSafetyRecords(pairID: fixture.pair.id)
+        XCTAssertEqual(records.count, 1)
+        let saved = URL(fileURLWithPath: try XCTUnwrap(records.first).safetyPath).appendingPathComponent("sub/file")
+        XCTAssertEqual(try Data(contentsOf: saved), Data("saved".utf8))
+    }
+
     func testScenario31DeletionStagesDeletesAndClearsLegacyTombstone() async throws {
         let fixture = try await makeFixture()
         let relativePath = "old.swift"
