@@ -50,7 +50,7 @@ actor SystemMonitorProcessSampler {
     }
 
     nonisolated static func kernelName(of pid: Int32) -> String? {
-        var name = [CChar](repeating: 0, count: Int(MAXCOMLEN) + 1)
+        var name = [CChar](repeating: 0, count: Int(MAXCOMLEN) * 2 + 1)
         return proc_name(pid, &name, UInt32(name.count)) > 0 ? String(cString: name) : nil
     }
 
