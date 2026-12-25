@@ -15,10 +15,13 @@ typealias ScreenCapturePermissionDecision = Answer
 @MainActor
 final class TextExtractorService {
     private(set) static var current: TextExtractorService?
+    /// An open page keeps the service after the tool goes off. A second one would run beside it, so it is used again.
+    private static weak var last: TextExtractorService?
     static var shared: TextExtractorService {
         if let current { return current }
-        let service = TextExtractorService()
+        let service = last ?? TextExtractorService()
         current = service
+        last = service
         return service
     }
 
@@ -140,7 +143,10 @@ final class TextExtractorService {
         let settings = settings
         // One task per level, so a Fast capture never waits for the much slower Accurate warmup.
         let fast: Task<Void, Never>? = settings.speed == .fast
-            ? Task.detached(priority: .userInitiated) { Self.prewarmRecognition(level: .fast, settings: settings) }
+            ? Task.detached(priority: .userInitiated) {
+                guard Self.recognitionLevel(settings) == .fast else { return }
+                Self.prewarmRecognition(level: .fast, settings: settings)
+            }
             : nil
         fastWarmupTask = fast
         accurateWarmupTask = Task.detached(priority: .userInitiated) {
@@ -281,9 +287,11 @@ final class TextExtractorService {
 
     func recognize(_ image: CGImage, sourceScale: CGFloat = 2) async throws -> String {
         let settings = settings
+        let fastWarmup = fastWarmupTask
         let accurateWarmup = accurateWarmupTask
-        await (settings.speed == .accurate ? accurateWarmup : fastWarmupTask)?.value
         return try await Task.detached(priority: .userInitiated) {
+            let level = Self.recognitionLevel(settings)
+            await (level == .accurate ? accurateWarmup : fastWarmup)?.value
             let lowDensity = sourceScale < 2
             let recognitionImage = lowDensity
                 ? Self.enhancedImageForRecognition(image, sourceScale: sourceScale) ?? image
@@ -304,7 +312,6 @@ final class TextExtractorService {
                 return Self.extractedText(text, codePayload: codes.first?.payloadStringValue)
             }
 
-            let level: VNRequestTextRecognitionLevel = settings.speed == .accurate ? .accurate : .fast
             do {
                 let result = try recognize(level: level)
                 guard result.isEmpty, level == .fast else { return result }
@@ -369,7 +376,17 @@ final class TextExtractorService {
         return settings.preferredLanguages.filter { !supported.contains($0) }
     }
 
-    private nonisolated static func textRecognitionRequest(
+    /// Fast cannot detect the language and drops accents without one it can read, so only Accurate runs then.
+    /// The first call with languages asks Vision, so keep it off main.
+    nonisolated static func recognitionLevel(
+        _ settings: TextExtractorSettings, fastLanguages: [String]? = nil
+    ) -> VNRequestTextRecognitionLevel {
+        guard settings.speed == .fast, !settings.preferredLanguages.isEmpty else { return .accurate }
+        let supported = fastLanguages ?? supportedRecognitionLanguages(level: .fast)
+        return settings.preferredLanguages.contains(where: supported.contains) ? .fast : .accurate
+    }
+
+    nonisolated static func textRecognitionRequest(
         level: VNRequestTextRecognitionLevel,
         settings: TextExtractorSettings,
         lowDensity: Bool
@@ -393,9 +410,8 @@ final class TextExtractorService {
     private nonisolated static func prewarmRecognition(level: VNRequestTextRecognitionLevel, settings: TextExtractorSettings) {
         _ = supportedRecognitionLanguages(level: level)
         guard let image = prewarmImage() else { return }
-        let configuredLevel: VNRequestTextRecognitionLevel = settings.speed == .accurate ? .accurate : .fast
         let text = textRecognitionRequest(level: level, settings: settings, lowDensity: false)
-        let barcode = settings.detectCodes && level == configuredLevel ? VNDetectBarcodesRequest() : nil
+        let barcode = settings.detectCodes && level == recognitionLevel(settings) ? VNDetectBarcodesRequest() : nil
         let requests: [VNRequest] = [text] + (barcode.map { [$0] } ?? [])
         try? VNImageRequestHandler(cgImage: image).perform(requests)
     }

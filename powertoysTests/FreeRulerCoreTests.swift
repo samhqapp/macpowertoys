@@ -2078,6 +2078,17 @@ final class FreeRulerCoreTests: XCTestCase {
         XCTAssertNil(policy.desiredInterval)
     }
 
+    func testMouseTickTimerPolicyNeverRunsInTheDemo() {
+        let policy = MouseTickTimerPolicy(foregroundInterval: 1 / 60, backgroundInterval: 1 / 30, isDemo: true)
+
+        policy.updateVisibleRulers(true)
+        policy.applicationDidResignActive()
+        XCTAssertNil(policy.desiredInterval)
+
+        policy.applicationDidBecomeActive()
+        XCTAssertNil(policy.desiredInterval)
+    }
+
     func testMouseTickTimerPolicySuspendsUntilAllOwnersResume() {
         let policy = MouseTickTimerPolicy(foregroundInterval: 1 / 60, backgroundInterval: 1 / 30)
         let firstOwner = NSObject()

@@ -10,6 +10,7 @@ enum ToolCategory { case dev, text, files, system }
 
 /// Always blocks, so the linked AwakeService never takes a real power assertion during props.
 enum DemoMode {
+    static let isActive = false
     static func blocks(_ feature: String) -> Bool { true }
 }
 

@@ -183,7 +183,11 @@ struct TextExtractorSettingsView: View {
     }
 
     private var languagesDetail: String {
-        guard !ignoredLanguages.isEmpty else { return "Leave blank to detect the language." }
+        guard !ignoredLanguages.isEmpty else {
+            return service.settings.speed == .fast && service.settings.preferredLanguages.isEmpty
+                ? "Fast needs a code, like en-US. Blank uses Accurate."
+                : "Leave blank to detect the language."
+        }
         let codes = ignoredLanguages.joined(separator: ", ")
         return service.settings.speed == .fast
             ? "Not supported in Fast: \(codes). Try Accurate, or a code like en-US."
