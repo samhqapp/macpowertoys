@@ -181,7 +181,7 @@ nonisolated struct GlobalShortcutAction: RegisteredID, Identifiable, Sendable {
         case .colorPicker: "Pick Color"
         case .textExtractor: "Extract Text"
         case .portman: "Portman"
-        case .mainPanel: "Quick Access"
+        case .mainPanel: "Open the menu"
         case .colorPickerQuick: "Color Quick Panel"
         case .colorPickerCopyLast: "Copy Last Color"
         case .colorPickerWindow: "Color Picker Window"
@@ -618,7 +618,7 @@ final class GlobalShortcutManager {
         if id == GlobalShortcutAction.mainPanel.rawValue {
             guard isEnabled(.mainPanel) else { return }
             guard let button = DiagnosticsPanel.main.statusButton else {
-                registrationStatus[.mainPanel] = .failed("Show the menu bar icon in General to use Quick Access.")
+                registrationStatus[.mainPanel] = .failed("Turn on Show the menu bar icon in General to use this shortcut.")
                 return
             }
             registrationStatus[.mainPanel] = .registered
