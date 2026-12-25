@@ -97,10 +97,17 @@ struct InputDevicesWindowView: View {
 
     private var devicesPage: some View {
         SamLinearPaneBody {
-            ForEach(manager.devices) { device in deviceCard(device) }
-            if !manager.devices.contains(where: { $0.kind == .mouse }) { missingDeviceCard(.mouse) }
-            if !manager.devices.contains(where: { $0.kind == .trackpad }) { missingDeviceCard(.trackpad) }
-            InputKeyboardCard()
+            HStack(alignment: .top, spacing: SamMetrics.cardGap) {
+                VStack(alignment: .leading, spacing: SamLinearMetrics.sectionGap) {
+                    ForEach(manager.devices) { device in deviceCard(device) }
+                    if !manager.devices.contains(where: { $0.kind == .mouse }) { missingDeviceCard(.mouse) }
+                    if !manager.devices.contains(where: { $0.kind == .trackpad }) { missingDeviceCard(.trackpad) }
+                    InputKeyboardCard()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                // The site's tall demo tile is too narrow for a second column.
+                if DemoMode.inputDevicesSize == nil { InputButtonsSettings().frame(width: 360) }
+            }
         }
     }
 
@@ -117,7 +124,7 @@ struct InputDevicesWindowView: View {
                 }
                 SamLinearAppletRow(
                     "Accessibility permission",
-                    detail: "Needed only for custom scrolling."
+                    detail: "Needed for custom scrolling, button actions, middle click, and keyboard cleaning."
                 ) {
                     SamStatus(manager.permissionGranted ? "Allowed" : "No access",
                                   state: manager.permissionGranted ? .online : .warning)

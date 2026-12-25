@@ -2,9 +2,9 @@ import Foundation
 import SamUI
 
 extension SamWindowCanvas {
-    // ponytail: input-devices takes SamUI's `macTweaks` size here because DESIGN.md says 820 x 660 and SamUI 2.4.7 `inputDevices` is 1080 x 660; call tool(_:) again once SamUI matches DESIGN.md
+    /// SamUI's wide size: the device drawings and the button rules sit side by side.
     static var inputDevicesWindow: Self {
-        let size = DemoMode.inputDevicesSize ?? macTweaks.size
+        let size = DemoMode.inputDevicesSize ?? inputDevices.size
         return Self(width: size.width, height: size.height).linear
     }
 

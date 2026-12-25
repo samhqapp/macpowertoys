@@ -21,6 +21,13 @@ nonisolated final class InputButtonTap: @unchecked Sendable {
     private var senders = InputSenderCache()
     private var autoscroll: (anchor: CGPoint, timer: CFRunLoopTimer)?
     private var swallowRelease: Int?
+    /// Where the left button went down, while that press can still become a force click.
+    private var leftPress: CGPoint?
+    /// The held press became a middle press, so its pressure events stay away from the app (no Look Up).
+    private var forced = false
+
+    /// AppKit's pressure event; `CGEventType` has no case for it.
+    private static let pressure = NSEvent.EventType.pressure.rawValue
 
     // Main-actor state.
     @MainActor private var source: CFRunLoopSource?
@@ -54,7 +61,7 @@ nonisolated final class InputButtonTap: @unchecked Sendable {
         let types: [CGEventType] = [.leftMouseDown, .leftMouseUp, .leftMouseDragged,
                                     .rightMouseDown, .rightMouseUp, .rightMouseDragged,
                                     .otherMouseDown, .otherMouseUp, .otherMouseDragged]
-        let mask = types.reduce(CGEventMask(0)) { $0 | CGEventMask(1) << $1.rawValue }
+        let mask = types.reduce(CGEventMask(1) << Self.pressure) { $0 | CGEventMask(1) << $1.rawValue }
         guard let tap = CGEvent.tapCreate(
             tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap, eventsOfInterest: mask,
             callback: { _, type, event, info in
@@ -107,6 +114,8 @@ nonisolated final class InputButtonTap: @unchecked Sendable {
             stopAutoscroll()
             engine = InputButtonEngine()
             swallowRelease = nil
+            leftPress = nil
+            forced = false
         }
     }
 
@@ -129,6 +138,16 @@ nonisolated final class InputButtonTap: @unchecked Sendable {
         }
         guard !ScrollPoster.isSynthetic(event.getIntegerValueField(.eventSourceUserData)),
               event.getIntegerValueField(.eventSourceUnixProcessID) == 0 else { return unchanged }
+
+        if UInt(type.rawValue) == Self.pressure {
+            if let start = leftPress, NSEvent(cgEvent: event)?.stage == 2,
+               engine.forceClick(settings: snapshot.withLockUnchecked({ $0.settings })) {
+                leftPress = nil
+                forced = true
+                Self.turnIntoMiddlePress(at: start, flags: event.flags)
+            }
+            return forced ? nil : unchanged
+        }
 
         let phase: InputButtonEngine.Phase
         switch type {
@@ -170,6 +189,18 @@ nonisolated final class InputButtonTap: @unchecked Sendable {
             swallowRelease = button
             return nil
         }
+        if button == 0 {
+            switch phase {
+            case .press:
+                leftPress = output == .pass ? event.location : nil
+                forced = false
+            case .drag:
+                if let start = leftPress, !InputForceClick.isStill(from: start, to: event.location) { leftPress = nil }
+            case .release:
+                leftPress = nil
+                forced = false
+            }
+        }
         switch output {
         case .pass: return unchanged
         case .drop: return nil
@@ -208,6 +239,19 @@ nonisolated final class InputButtonTap: @unchecked Sendable {
             }
         case .autoscroll: startAutoscroll(at: point)
         case .system, .middleClick, .off: break
+        }
+    }
+
+    /// The app already has the left press, so release it somewhere harmless, then press the middle button where it was.
+    private static func turnIntoMiddlePress(at point: CGPoint, flags: CGEventFlags) {
+        let away = InputForceClick.cancelPoint(from: point, in: CGDisplayBounds(CGMainDisplayID()))
+        for (type, location, button) in [(CGEventType.leftMouseUp, away, CGMouseButton.left),
+                                         (.otherMouseDown, point, .center)] {
+            guard let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: location,
+                                      mouseButton: button) else { return }
+            event.flags = flags
+            event.setIntegerValueField(.eventSourceUserData, value: ScrollEventTap.syntheticEventTag)
+            event.post(tap: .cgSessionEventTap)
         }
     }
 
