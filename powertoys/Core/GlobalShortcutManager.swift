@@ -186,7 +186,7 @@ nonisolated struct GlobalShortcutAction: RegisteredID, Identifiable, Sendable {
         case .colorPickerCopyLast: "Copy Last Color"
         case .colorPickerWindow: "Color Picker Window"
         case .stageManagerToggle: "Toggle Window Control"
-        case .stageManagerNext: "Next Stage Set"
+        case .stageManagerNext: "Next Windows in the Strip"
         default: appletAction?.action.shortcutTitle ?? windowAction?.title ?? ""
         }
     }
