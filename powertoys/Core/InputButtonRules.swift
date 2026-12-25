@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// The pure half of Input Control's button, click and keyboard features. Nothing here touches events.
