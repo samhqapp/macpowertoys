@@ -41,6 +41,24 @@ final class TrayPopoverLayoutTests: XCTestCase {
         )
     }
 
+    /// The panel body keeps its region heights between layout passes; every kind of change must still reach them.
+    func testPanelBodyHeightFollowsItsRegions() {
+        let regions = PanelRegions()
+        let host = NSHostingView(rootView: PanelRegionsView(regions: regions))
+        let gap = TrayPopoverLayout.style.blockGap
+        func height() -> CGFloat { host.layoutSubtreeIfNeeded(); return host.fittingSize.height }
+
+        XCTAssertEqual(height(), 50 + gap + 200)
+        regions.rowHeight = 80
+        XCTAssertEqual(height(), 80 + gap + 200)
+        regions.rows = 3
+        XCTAssertEqual(height(), 240 + gap + 200)
+        regions.showsExtra = true
+        XCTAssertEqual(height(), 240 + gap + 30 + gap + 200)
+        regions.ceiling = 400
+        XCTAssertEqual(height(), 400)
+    }
+
     func testDiagnosticsTabIDsMapToStoredTabs() {
         XCTAssertEqual(
             ["home", "cloud-sync", "input-devices", "system-care", "nettoys"]
@@ -240,5 +258,32 @@ final class TrayPopoverLayoutTests: XCTestCase {
         let image = NSImage(size: size)
         image.addRepresentation(representation)
         return image
+    }
+}
+
+@MainActor @Observable
+private final class PanelRegions {
+    var rowHeight: CGFloat = 50
+    var rows = 1
+    var showsExtra = false
+    var ceiling: CGFloat = 1000
+}
+
+private struct PanelRegionRows: View {
+    let regions: PanelRegions
+    var body: some View {
+        VStack(spacing: 0) { ForEach(0..<regions.rows, id: \.self) { _ in Color.clear.frame(height: regions.rowHeight) } }
+    }
+}
+
+private struct PanelRegionsView: View {
+    let regions: PanelRegions
+    var body: some View {
+        MainPanelBodyLayout(maximumHeight: regions.ceiling) {
+            PanelRegionRows(regions: regions)
+            if regions.showsExtra { Color.clear.frame(height: 30) }
+            MainPanelScrollBody { Color.clear.frame(height: 200) }
+        }
+        .frame(width: 320).fixedSize(horizontal: false, vertical: true)
     }
 }
