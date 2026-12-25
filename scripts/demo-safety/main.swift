@@ -51,9 +51,9 @@ for (index, entry) in replaced.enumerated() {
     check(implementation(entry.0, entry.1, entry.2) != before[index], "stubbed \(entry.1)")
 }
 
-let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("mpt-demo-safety-\(getpid())")
+// A new name each run: process IDs come back, and a file left by an older run would fail the Process check.
+let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("mpt-demo-safety-\(UUID().uuidString)")
 try? FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
-defer { try? FileManager.default.removeItem(at: scratch) }
 
 // Process: rclone, git, defaults, killall all start through NSTask.
 let marker = scratch.appendingPathComponent("touched")
@@ -126,4 +126,5 @@ check(!NSRunningApplication.current.terminate() && DemoSafety.count("app.termina
 check(DemoMode.blocks("probe") && DemoSafety.count("probe") == 1, "DemoMode.blocks records and blocks")
 
 print(failures == 0 ? "demo safety: all checks passed" : "demo safety: \(failures) check(s) failed")
+try? FileManager.default.removeItem(at: scratch) // exit() skips defer
 exit(failures == 0 ? 0 : 1)
