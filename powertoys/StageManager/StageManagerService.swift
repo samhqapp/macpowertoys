@@ -23,7 +23,21 @@ final class StageManagerService {
     private(set) var isRunning = false
     private(set) var isPaused = false
     private(set) var appleStageManagerActive = false
-    private(set) var displayStates: [StageDisplayID: StageDisplayState] = [:]
+    /// Every rescan writes this; views hear of it only when more than a use time changed.
+    private(set) var displayStates: [StageDisplayID: StageDisplayState] {
+        get {
+            access(keyPath: \.displayStates)
+            return storedDisplayStates
+        }
+        set {
+            if newValue.mapValues(\.withoutUseTimes) == storedDisplayStates.mapValues(\.withoutUseTimes) {
+                storedDisplayStates = newValue
+            } else {
+                withMutation(keyPath: \.displayStates) { storedDisplayStates = newValue }
+            }
+        }
+    }
+    @ObservationIgnored private var storedDisplayStates: [StageDisplayID: StageDisplayState] = [:]
     private(set) var dropHighlightedDisplayID: StageDisplayID?
     private(set) var dropHighlightedSetID: UUID?
     private(set) var pausedByFullScreenDisplayIDs: Set<StageDisplayID> = []
@@ -1120,7 +1134,7 @@ final class StageManagerService {
             }
         }
 
-        pausedByFullScreenDisplayIDs = newPausedDisplays
+        if pausedByFullScreenDisplayIDs != newPausedDisplays { pausedByFullScreenDisplayIDs = newPausedDisplays }
         rememberGroups()
         updateAllStripPanels()
 

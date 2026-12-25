@@ -1,3 +1,5 @@
+import AppKit
+import Combine
 import SwiftUI
 import SamUI
 
@@ -99,6 +101,7 @@ struct AwakeSettingsView: View {
     @State private var expiration = Date().addingTimeInterval(3600)
     @State private var processID = ""
     @State private var processError: String?
+    @State private var runningApps: [(Int32, String)] = []
     @State private var presetToRemove: TimeInterval?
     @State private var presetMinutes = 30
     @State private var pendingMode: AwakeMode?
@@ -112,7 +115,8 @@ struct AwakeSettingsView: View {
         VStack(alignment: .leading, spacing: SamLinearMetrics.appletSectionGap) {
             session
             SleepTimerCard()
-            more
+            options
+            AdvancedSettings(startsOpen: service.configuration.attachedProcessID != nil) { processSection }
         }
         .buttonStyle(SamLinearButtonStyle(.soft))
         .transformEnvironment(\.samLinearControlLook) { if $0 == nil { $0 = .quietRaised } }
@@ -121,6 +125,14 @@ struct AwakeSettingsView: View {
             hours = min(168, seconds / 3600)
             minutes = (seconds / 60) % 60
             expiration = service.configuration.expiresAt ?? Date().addingTimeInterval(3600)
+        }
+        .task {
+            for await apps in NSWorkspace.shared.publisher(for: \.runningApplications).values {
+                runningApps = apps
+                    .filter { $0.activationPolicy == .regular && $0.processIdentifier != getpid() }
+                    .map { ($0.processIdentifier, $0.localizedName ?? "PID \($0.processIdentifier)") }
+                    .sorted { $0.1.localizedCaseInsensitiveCompare($1.1) == .orderedAscending }
+            }
         }
         .onChange(of: service.configuration.mode) { _, _ in pendingMode = nil }
         .confirmationDialog("Remove this quick time?", isPresented: Binding(
@@ -139,9 +151,11 @@ struct AwakeSettingsView: View {
             SamLinearAppletSection("Keep awake") {
                 // shortcut: SamLinearAppletRow (SamUI 2.4.7) has a String label only; use it once it takes a status dot.
                 HStack(spacing: SamLinearMetrics.appletRowGap) {
-                    SamStatus(service.statusText, state: service.isActive ? .online : .offline, textRole: .row)
-                        .monospacedDigit()
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    TimelineView(.periodic(from: .now, by: 1)) { _ in
+                        SamStatus(service.statusText, state: service.isActive ? .online : .offline, textRole: .row)
+                            .monospacedDigit()
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     SamLinearSelect(choices: [(AwakeMode.passive, "Off"), (.indefinite, "Indefinitely"),
                                                   (.timed, "For a duration"), (.until, "Until a time")],
                                         selection: Binding(get: { shownMode }, set: pickMode),
@@ -176,6 +190,9 @@ struct AwakeSettingsView: View {
                 }
             }
             if let error = service.assertionError { SamBanner(error, tone: .error) }
+            if service.isActive, service.configuration.mode == .indefinite, service.configuration.attachedProcessID == nil {
+                SamLinearBanner(.info, title: "Stays on until you turn it off. It turns on again each time MacPowerToys opens.")
+            }
         }
     }
 
@@ -196,36 +213,47 @@ struct AwakeSettingsView: View {
         .samScrollIndicators()
     }
 
-    /// What is set once: the icon, the quick times, and the process Awake waits for.
-    private var more: some View {
-        VStack(alignment: .leading, spacing: SamLinearMetrics.appletCaptionBelow) {
-            SamLinearAppletSection("Options") {
-                SamLinearAppletRow("Menu bar symbol", systemImage: "eye") {
-                    SamLinearSegmented(choices: AwakeMenuBarStyle.allCases.map { ($0, $0.title) },
-                                           selection: $menuBarStyle, accessibilityLabel: "Menu bar symbol", sizing: .fitted)
-                        .accessibilityIdentifier("awake.menu-bar-symbol")
-                }
-                SamLinearAppletRow("Animate menu bar icon", systemImage: "sparkles") {
-                    Toggle("Animate menu bar icon", isOn: $animatedIcon).toggleStyle(SamLinearSwitchStyle())
-                        .accessibilityIdentifier("awake.animated-menu-bar-icon")
-                }
-                SamLinearAppletRow("Add a quick time", detail: "Up to eight. Right-click one to remove it.", systemImage: "plus.circle") {
-                    HStack(spacing: SamLinearMetrics.appletActionGap) {
-                        SamStepperField("Preset minutes", value: $presetMinutes, in: 1...10_080, unit: "min")
-                        Button("Add") {
-                            service.setPresets(service.configuration.presets + [TimeInterval(presetMinutes * 60)])
-                        }
-                        .disabled(service.configuration.presets.count >= 8
-                                  || service.configuration.presets.contains(TimeInterval(presetMinutes * 60)))
+    /// What is set once: the quick times and the icon.
+    private var options: some View {
+        SamLinearAppletSection("Options") {
+            SamLinearAppletRow("Add a quick time", detail: "Up to eight. Right-click one to remove it.", systemImage: "plus.circle") {
+                HStack(spacing: SamLinearMetrics.appletActionGap) {
+                    SamStepperField("Preset minutes", value: $presetMinutes, in: 1...10_080, unit: "min")
+                    Button("Add") {
+                        service.setPresets(service.configuration.presets + [TimeInterval(presetMinutes * 60)])
                     }
+                    .disabled(service.configuration.presets.count >= 8
+                              || service.configuration.presets.contains(TimeInterval(presetMinutes * 60)))
                 }
-                SamLinearAppletRow("Stop with a process", detail: processHelp, systemImage: "number") {
+            }
+            SamLinearAppletRow("Menu bar symbol", systemImage: "eye") {
+                SamLinearSegmented(choices: AwakeMenuBarStyle.allCases.map { ($0, $0.title) },
+                                       selection: $menuBarStyle, accessibilityLabel: "Menu bar symbol", sizing: .fitted)
+                    .accessibilityIdentifier("awake.menu-bar-symbol")
+            }
+            SamLinearAppletRow("Animate menu bar icon", systemImage: "sparkles") {
+                Toggle("Animate menu bar icon", isOn: $animatedIcon).toggleStyle(SamLinearSwitchStyle())
+                    .accessibilityIdentifier("awake.animated-menu-bar-icon")
+            }
+        }
+    }
+
+    private var processSection: some View {
+        VStack(alignment: .leading, spacing: SamLinearMetrics.appletCaptionBelow) {
+            SamLinearAppletGroup {
+                SamLinearAppletRow("Stop when an app quits", detail: "Pick one of the open apps.", systemImage: "app") {
+                    SamLinearSelect(choices: runningApps,
+                                    selection: Binding(get: { service.configuration.attachedProcessID ?? 0 }, set: attach(to:)),
+                                    accessibilityLabel: "Stop when an app quits", width: AwakeLayout.selectWidth, placeholder: "Choose app")
+                        .accessibilityIdentifier("awake.stop-with-app")
+                }
+                SamLinearAppletRow("Stop when a process quits", detail: processHelp, systemImage: "number") {
                     HStack(spacing: SamLinearMetrics.appletActionGap) {
                         SamLinearTextField("Process ID", text: $processID, onSubmit: attach)
                             .frame(width: AwakeLayout.processFieldWidth)
-                        Button("Attach", action: attach).fixedSize()
+                        Button("Set", action: attach).fixedSize()
                         if service.configuration.attachedProcessID != nil {
-                            Button("Detach") { service.attach(to: nil) }.fixedSize()
+                            Button("Clear") { service.attach(to: nil) }.fixedSize()
                         }
                     }
                 }
@@ -235,8 +263,8 @@ struct AwakeSettingsView: View {
     }
 
     private var processHelp: String {
-        service.configuration.attachedProcessID.map { "Stops when PID \(String($0)) exits." }
-            ?? "Stops when this process exits."
+        service.configuration.attachedProcessID.map { "Awake turns off when process \(String($0)) quits." }
+            ?? "Activity Monitor shows each process ID."
     }
 
     /// Duration and end time are hidden until their mode is picked, so those modes wait for Start.
@@ -269,6 +297,10 @@ struct AwakeSettingsView: View {
             processError = "Enter a positive process ID."
             return
         }
+        attach(to: id)
+    }
+
+    private func attach(to id: Int32) {
         guard service.attach(to: id) else {
             processError = "Enter the ID of a running process."
             return

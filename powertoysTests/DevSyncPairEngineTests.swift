@@ -401,7 +401,9 @@ final class DevSyncPairEngineTests: XCTestCase {
     }
 
     func testScenario53UnmountDuringTransferRecoversAfterMount() async throws {
-        let executable = try makeRsyncWrapper(delay: 1)
+        // The transfer waits for this file, so it can never finish before the disconnect.
+        let release = temporaryRoot.appendingPathComponent("release-rsync")
+        let executable = try makeRsyncWrapper(waitingFor: release)
         let fixture = try await makeFixture(executable: executable)
         await fixture.engine.start()
         try Data("change before disconnect".utf8).write(to: fixture.internalProject.appendingPathComponent("source.swift"))
@@ -417,9 +419,12 @@ final class DevSyncPairEngineTests: XCTestCase {
         XCTAssertEqual(offlineStatus.state, .volumeOffline)
         let baseline = await fixture.store.loadBaseline(projectID: fixture.project.id, pairID: fixture.pair.id)
         XCTAssertEqual(baseline?.entries["source.swift"]?.signature.size, UInt64(Data("source".utf8).count))
+        try Data().write(to: release)
         await fixture.engine.volumeDidMount(fixture.externalRoot)
         try await waitUntil(timeout: 5) {
-            (try? Data(contentsOf: fixture.externalProject.appendingPathComponent("source.swift"))) == Data("change before disconnect".utf8)
+            let copied = (try? Data(contentsOf: fixture.externalProject.appendingPathComponent("source.swift"))) == Data("change before disconnect".utf8)
+            let state = await fixture.engine.status().state
+            return copied && state == .idle
         }
         let recoveredStatus = await fixture.engine.status()
         let recoveredOperations = await fixture.store.loadOperations(pairID: fixture.pair.id, limit: 20)
@@ -600,6 +605,208 @@ final class DevSyncPairEngineTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: fixture.externalProject.appendingPathComponent("source.swift")), Data("source".utf8))
     }
 
+    func testPlanWithOnlyAConflictShowsAConflictCard() async throws {
+        let fixture = try await makeFixture(mode: .devBidirectional)
+        await fixture.engine.start()
+        try Data("changed on the Mac".utf8).write(to: fixture.internalProject.appendingPathComponent("source.swift"))
+        try Data("changed on the external drive".utf8).write(to: fixture.externalProject.appendingPathComponent("source.swift"))
+
+        await fixture.engine.syncProject(fixture.project.id)
+        try await waitUntil { await fixture.engine.conflicts().contains { $0.relativePath == "source.swift" && !$0.isResolved } }
+        try await waitUntil { await fixture.engine.status().conflictCount == 1 }
+
+        let stored = await fixture.store.loadConflicts(pairID: fixture.pair.id)
+        XCTAssertEqual(stored.map(\.relativePath), ["source.swift"])
+    }
+
+    func testManyDeletedFilesWaitUntilTheUserConfirms() async throws {
+        let fixture = try await makeFixture(mode: .devBidirectional)
+        await fixture.engine.start()
+        let names = ["Package.swift", "source.swift"]
+        for name in names { try FileManager.default.removeItem(at: fixture.internalProject.appendingPathComponent(name)) }
+
+        await fixture.engine.syncProject(fixture.project.id)
+        try await waitUntil { await fixture.engine.projects().first { $0.relativePath == "app" }?.pendingDeletionCount == 2 }
+        // A second run must keep waiting and not lose the question.
+        await fixture.engine.syncProject(fixture.project.id)
+        try await waitUntil { await fixture.engine.status().pendingProjectCount == 0 }
+        try await waitUntil { await fixture.engine.status().state == .idle }
+        let waiting = await fixture.engine.projects().first { $0.relativePath == "app" }
+        XCTAssertEqual(waiting?.pendingDeletionCount, 2)
+        for name in names {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.externalProject.appendingPathComponent(name).path))
+        }
+
+        await fixture.engine.approveDeletions(fixture.project.id)
+        try await waitUntil {
+            let project = await fixture.engine.projects().first { $0.relativePath == "app" }
+            return project?.pendingDeletionCount == nil
+                && !names.contains { FileManager.default.fileExists(atPath: fixture.externalProject.appendingPathComponent($0).path) }
+        }
+    }
+
+    func testTwoSyncRequestsRunOneAfterTheOther() async throws {
+        let states = StateRecorder()
+        let fixture = try await makeFixture(executable: makeRsyncWrapper(delay: 0.2), emit: { update in
+            if case .status(let status) = update { states.append(status.state) }
+        })
+        await fixture.engine.start()
+        try Data("changed content".utf8).write(to: fixture.internalProject.appendingPathComponent("source.swift"))
+        try Data("notes".utf8).write(to: fixture.internalRoot.appendingPathComponent("notes.md"))
+
+        await fixture.engine.syncNow()
+        await fixture.engine.syncNow()
+        try await waitUntil(timeout: 8) {
+            let status = await fixture.engine.status()
+            return status.state == .idle && status.pendingProjectCount == 0
+                && FileManager.default.fileExists(atPath: fixture.externalRoot.appendingPathComponent("notes.md").path)
+                && (try? Data(contentsOf: fixture.externalProject.appendingPathComponent("source.swift"))) == Data("changed content".utf8)
+        }
+
+        // With two runs at once, the second transfer follows the end of the first instead of its own planning.
+        let seen = states.changes()
+        let transfers = seen.indices.filter { seen[$0] == .transferring }
+        XCTAssertGreaterThanOrEqual(transfers.count, 2)
+        XCTAssertTrue(transfers.allSatisfy { $0 > 0 && seen[$0 - 1] == .planning }, "\(seen)")
+    }
+
+    func testFolderThatBecomesAProjectKeepsItsDriveCopy() async throws {
+        let fixture = try await makeFixture()
+        let tools = fixture.internalRoot.appendingPathComponent("tools", isDirectory: true)
+        let driveCopy = fixture.externalRoot.appendingPathComponent("tools/run.sh")
+        try writeFixture("run", to: tools.appendingPathComponent("run.sh"))
+        await fixture.engine.start()
+        await fixture.engine.syncNow()
+        try await waitUntil(timeout: 5) { FileManager.default.fileExists(atPath: driveCopy.path) }
+        try await waitUntil { await fixture.engine.status().state == .idle }
+
+        try runGit(["init", "-q"], at: tools)
+        await fixture.engine.noteEvents(side: .internal, relativePaths: ["tools/.git/HEAD"])
+        try await waitUntil(timeout: 8) {
+            await fixture.engine.projects().contains { $0.relativePath == "tools" && $0.state == .clean }
+                && FileManager.default.fileExists(atPath: fixture.externalRoot.appendingPathComponent("tools/.git/HEAD").path)
+        }
+
+        XCTAssertEqual(try Data(contentsOf: driveCopy), Data("run".utf8))
+        let retained = await fixture.store.loadSafetyRecords(pairID: fixture.pair.id).filter { $0.originalRelativePath.hasPrefix("tools") }
+        XCTAssertEqual(retained, [])
+    }
+
+    func testBaselineSplitsAtTheNewProject() throws {
+        let entry = DevBaselineEntry(signature: DevFileSignature(kind: .file, size: 1), lastVerifiedAt: Date(timeIntervalSince1970: 1))
+        let baseline = DevBaseline(projectID: UUID(), entries: ["notes.md": entry, "tools": entry, "tools/run.sh": entry, "tools-old/run.sh": entry])
+        let childID = UUID()
+
+        let split = try XCTUnwrap(DevSyncPairEngine.splitBaseline(baseline, at: "tools", for: childID))
+        XCTAssertEqual(split.parent.projectID, baseline.projectID)
+        XCTAssertEqual(Set(split.parent.entries.keys), ["notes.md", "tools-old/run.sh"])
+        XCTAssertEqual(split.child.projectID, childID)
+        XCTAssertEqual(Set(split.child.entries.keys), ["run.sh"])
+        XCTAssertNil(DevSyncPairEngine.splitBaseline(baseline, at: "elsewhere", for: childID))
+    }
+
+    func testProjectFoundAfterSetupGetsADriveFolder() async throws {
+        let fixture = try await makeFixture()
+        let fresh = fixture.internalRoot.appendingPathComponent("fresh", isDirectory: true)
+        try writeFixture("fresh", to: fresh.appendingPathComponent("main.swift"))
+        try runGit(["init", "-q"], at: fresh)
+
+        await fixture.engine.start()
+        let found = await fixture.engine.projects().first { $0.relativePath == "fresh" }
+        await fixture.engine.syncProject(try XCTUnwrap(found).id)
+
+        try await waitUntil(timeout: 5) {
+            (try? Data(contentsOf: fixture.externalRoot.appendingPathComponent("fresh/main.swift"))) == Data("fresh".utf8)
+        }
+    }
+
+    func testKeptVersionCanBeRestoredAfterAnInterruptedRun() async throws {
+        let fixture = try await makeFixture(configure: Self.ignoreFileEvents)
+        let destination = fixture.externalProject.appendingPathComponent("source.swift")
+        let safety = DevSafetyStore(pair: fixture.pair, stateStore: fixture.store)
+        var operation = DevOperation(
+            pairID: fixture.pair.id,
+            projectID: fixture.project.id,
+            kind: .reconcile,
+            state: .recoveryRequired,
+            plan: DevSyncPlan(pairID: fixture.pair.id, projectID: fixture.project.id)
+        )
+        operation.safetyRecords = [try await safety.retainBeforeDelete(
+            side: .external,
+            fileURL: destination,
+            relativePath: "app/source.swift",
+            projectID: fixture.project.id,
+            operationID: operation.id,
+            retainDays: 30
+        )]
+        try await fixture.store.saveOperation(operation)
+        try Data("half finished run".utf8).write(to: destination)
+
+        await fixture.engine.start()
+        let waiting = await fixture.engine.status().recoveryRecords
+        XCTAssertEqual(waiting.map(\.originalRelativePath), ["app/source.swift"])
+
+        try await waitUntil { await fixture.engine.status().state == .idle }
+        try await fixture.engine.resolveRecovery(recordID: try XCTUnwrap(waiting.first).id, restore: true)
+
+        XCTAssertEqual(try Data(contentsOf: destination), Data("source".utf8))
+        let left = await fixture.engine.status().recoveryRecords
+        XCTAssertEqual(left, [])
+        let stored = await fixture.store.loadOperation(id: operation.id, pairID: fixture.pair.id)
+        XCTAssertEqual(stored?.state, .failed)
+        let replaced = await fixture.store.loadSafetyRecords(pairID: fixture.pair.id).first { $0.kind == .overwritten }
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: try XCTUnwrap(replaced).safetyPath)), Data("half finished run".utf8))
+    }
+
+    func testUnchangedDatabaseFileIsNotWaitedForAndAPreviewKeepsThePairState() async throws {
+        let fixture = try await makeFixture(configure: {
+            Self.ignoreFileEvents(&$0)
+            $0.timing.largeFileQuietSeconds = 5
+        })
+        let database = fixture.internalProject.appendingPathComponent("data.sqlite")
+        try Data("rows".utf8).write(to: database)
+        try FileManager.default.copyItem(at: database, to: fixture.externalProject.appendingPathComponent("data.sqlite"))
+        let loaded = await fixture.store.loadBaseline(projectID: fixture.project.id, pairID: fixture.pair.id)
+        var baseline = try XCTUnwrap(loaded)
+        baseline.entries["data.sqlite"] = DevBaselineEntry(signature: try DevSnapshotScanner.signature(of: database, includeHash: true), lastVerifiedAt: Date())
+        try await fixture.store.saveBaseline(baseline, pairID: fixture.pair.id)
+        await fixture.engine.start()
+
+        let started = Date()
+        let preview = await fixture.engine.previewProject(fixture.project.id)
+
+        XCTAssertNotNil(preview)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 4)
+        let state = await fixture.engine.status().state
+        XCTAssertEqual(state, .idle)
+    }
+
+    func testLargeTransferWaitsForPower() async throws {
+        let fixture = try await makeFixture(onBattery: { true }, configure: {
+            $0.power.largeTransfersRequirePower = true
+            $0.performance.largeFileWarningBytes = 4
+        })
+        await fixture.engine.start()
+        try Data("a large change".utf8).write(to: fixture.internalProject.appendingPathComponent("source.swift"))
+
+        await fixture.engine.noteEvents(side: .internal, relativePaths: ["app/source.swift"])
+        try await waitUntil { await fixture.engine.status().phaseDetail == "Waiting for power" }
+
+        let operations = await fixture.store.loadOperations(pairID: fixture.pair.id, limit: 20)
+        XCTAssertTrue(operations.isEmpty)
+    }
+
+    func testProgressIsThinnedOutOnlyDuringTheCopy() {
+        let throttle = DevProgressThrottle()
+        let start = Date(timeIntervalSince1970: 100)
+        XCTAssertTrue(throttle.passes(0.05, now: start))
+        XCTAssertFalse(throttle.passes(0.3, now: start.addingTimeInterval(0.05)))
+        XCTAssertTrue(throttle.passes(0.4, now: start.addingTimeInterval(0.2)))
+        XCTAssertFalse(throttle.passes(0.5, now: start.addingTimeInterval(0.25)))
+        XCTAssertTrue(throttle.passes(0.8, now: start.addingTimeInterval(0.26)))
+        XCTAssertTrue(throttle.passes(1, now: start.addingTimeInterval(0.27)))
+    }
+
     private func makeFixture(
         fixtureRoot: URL? = nil,
         name: String = UUID().uuidString,
@@ -607,7 +814,10 @@ final class DevSyncPairEngineTests: XCTestCase {
         gitRepository: Bool = false,
         externalVolumeIdentifier: String? = nil,
         availableCapacity: Int64? = nil,
+        mode: DevSyncMode = .devOneWay,
+        emit: @escaping @Sendable (DevSyncUpdate) -> Void = { _ in },
         lowPowerModeEnabled: @escaping @Sendable () -> Bool = { false },
+        onBattery: @escaping @Sendable () -> Bool = { false },
         withMutationActivity: DevMutationActivity = .live,
         configure: (inout DevSyncConfiguration) -> Void = { _ in }
     ) async throws -> PairFixture {
@@ -633,7 +843,7 @@ final class DevSyncPairEngineTests: XCTestCase {
         configure(&configuration)
         let pair = DevSyncPair(
             displayName: name,
-            mode: .devOneWay,
+            mode: mode,
             internalRoot: DevSyncRoot(bookmark: nil, path: internalRoot.path, volumeIdentifier: identifier, volumeName: "Test", fileSystemType: "apfs"),
             externalRoot: DevSyncRoot(bookmark: nil, path: externalRoot.path, volumeIdentifier: externalVolumeIdentifier ?? identifier, volumeName: "Test", fileSystemType: "apfs"),
             configuration: configuration,
@@ -667,12 +877,19 @@ final class DevSyncPairEngineTests: XCTestCase {
             pair: pair,
             stateStore: store,
             rsyncExecutable: executable,
-            emit: { _ in },
+            emit: emit,
             lowPowerModeEnabled: lowPowerModeEnabled,
+            onBattery: onBattery,
             withMutationActivity: withMutationActivity
         )
         engines.append(engine)
         return PairFixture(pair: pair, project: project, internalRoot: internalRoot, externalRoot: externalRoot, internalProject: internalProject, externalProject: externalProject, store: store, engine: engine)
+    }
+
+    /// Real file events stay pending, so only what the test asks for runs.
+    private static func ignoreFileEvents(_ configuration: inout DevSyncConfiguration) {
+        configuration.timing.quietPeriodSeconds = 600
+        configuration.timing.continuousCheckpointSeconds = 600
     }
 
     private func waitUntil(
@@ -688,8 +905,16 @@ final class DevSyncPairEngineTests: XCTestCase {
     }
 
     private func makeRsyncWrapper(delay: Double) throws -> URL {
+        try makeRsyncWrapper(before: "sleep \(delay)")
+    }
+
+    private func makeRsyncWrapper(waitingFor file: URL) throws -> URL {
+        try makeRsyncWrapper(before: "while [[ ! -e '\(file.path)' ]]; do sleep 0.02; done")
+    }
+
+    private func makeRsyncWrapper(before command: String) throws -> URL {
         let url = temporaryRoot.appendingPathComponent("rsync-\(UUID().uuidString)")
-        try Data("#!/bin/zsh\nsleep \(delay)\nexec /usr/bin/rsync \"$@\"\n".utf8).write(to: url)
+        try Data("#!/bin/zsh\n\(command)\nexec /usr/bin/rsync \"$@\"\n".utf8).write(to: url)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: url.path)
         return url
     }
@@ -769,6 +994,17 @@ private struct PairFixture {
     var externalProject: URL
     var store: DevSyncStateStore
     var engine: DevSyncPairEngine
+}
+
+private final class StateRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [DevSyncPairState] = []
+
+    func append(_ state: DevSyncPairState) {
+        lock.withLock { if values.last != state { values.append(state) } }
+    }
+
+    func changes() -> [DevSyncPairState] { lock.withLock { values } }
 }
 
 private actor ConcurrencyMeter {

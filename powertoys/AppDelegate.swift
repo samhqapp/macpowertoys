@@ -71,10 +71,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         manager.onActiveControllerChanged = { [weak self] _ in self?.updateDisplay() }
         manager.onStateChanged = { [weak self] _ in
             self?.updateDisplay()
-            self?.saveRulerSetState()
+            self?.scheduleRulerSetSave()
         }
         return manager
     }()
+    var rulerSetSaveTask: Task<Void, Never>?
     var timer: Timer?
     var timerInterval: TimeInterval?
     let mouseTickDrawingSuppressedOwners = NSHashTable<AnyObject>.weakObjects()
@@ -247,6 +248,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if let statusItemTimingMonitor { NSEvent.removeMonitor(statusItemTimingMonitor) }
         statusItemTimingMonitor = nil
         SamFocusPolicy.shared.stop()
+        RcloneJobManager.current?.terminateNow()
         #if MPT_EXTRAS
         PortmanService.shared.stopAll()
         PortmanServerMonitor.shared.stop()
