@@ -503,7 +503,23 @@ final class DevSyncPlannerTests: XCTestCase {
         XCTAssertEqual(output.projectState, .dirtyBoth)
     }
 
-    func testScenario49NewIgnoreRuleStagesAndDeletesMirroredPath() {
+    func testIdenticalRestoreAfterCommittedDeletionIsNewOnEitherSide() {
+        let original = signature(1)
+        var record = makeTombstone(signature: original)
+        for expiry in [now.addingTimeInterval(-1), now.addingTimeInterval(1)] {
+            record.expiresAt = expiry
+            for side in DevSyncSide.allCases {
+                let output = plan(mode: .devBidirectional, baseline: nil, internalEntry: side == .internal ? original : nil,
+                                  externalEntry: side == .external ? original : nil, tombstones: [record])
+                assertKinds(output, [.copyPath])
+                XCTAssertEqual(output.plan.actions.first?.destinationSide, side.opposite)
+            }
+            let oneWay = plan(mode: .devOneWay, baseline: nil, internalEntry: nil, externalEntry: original, tombstones: [record])
+            XCTAssertTrue(oneWay.plan.actions.isEmpty)
+        }
+    }
+
+    func testScenario49NewIgnoreRuleOnlyForgetsMirroredPath() {
         let baseline = signature(1, kind: .directory)
         let output = plan(
             mode: .devOneWay,
@@ -513,7 +529,7 @@ final class DevSyncPlannerTests: XCTestCase {
             internalExcluded: ["build": .gitIgnored],
             externalExcluded: ["build": .gitIgnored]
         )
-        assertKinds(output, [.stageExistingVersion, .deletePath])
+        assertKinds(output, [.forgetBaseline])
         XCTAssertEqual(output.plan.actions.last?.relativePath, "build")
         XCTAssertTrue(output.newTombstones.isEmpty)
     }

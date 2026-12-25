@@ -634,6 +634,8 @@ actor DevOperationRunner {
                     throw DevOperationRunnerError.invalidAction("applyNonTransferActions:607")
                 }
                 try await context.linkManager.remove(link, internalRoot: context.internalRoot, operationID: UUID())
+            case .forgetBaseline:
+                deleted.append(action.relativePath)
             case .establishBaseline:
                 if let signature = try? baselineSignature(for: action) {
                     verified[action.relativePath] = signature
@@ -692,12 +694,13 @@ actor DevOperationRunner {
         if !verified.isEmpty || !deletedPaths.isEmpty || baseline != nil {
             try await context.stateStore.saveBaseline(updated, pairID: context.pair.id)
         }
-        if !tombstones.isEmpty {
-            var stored = await context.stateStore.loadTombstones(pairID: context.pair.id)
-            let ids = Set(tombstones.map(\.id))
-            stored.removeAll { ids.contains($0.id) }
-            stored.append(contentsOf: tombstones)
-            try await context.stateStore.saveTombstones(stored, pairID: context.pair.id)
+        let stored = await context.stateStore.loadTombstones(pairID: context.pair.id)
+        let pending = stored.filter {
+            $0.expiresAt > now && !($0.observedInternal && $0.observedExternal)
+                && ($0.projectID != projectID || (updated.entries[$0.relativePath] != nil && verified[$0.relativePath] == nil))
+        }
+        if pending.count != stored.count {
+            try await context.stateStore.saveTombstones(pending, pairID: context.pair.id)
         }
         if !conflicts.isEmpty {
             var stored = await context.stateStore.loadConflicts(pairID: context.pair.id)

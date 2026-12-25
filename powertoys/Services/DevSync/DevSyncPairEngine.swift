@@ -1115,6 +1115,9 @@ actor DevSyncPairEngine {
         }
         let hasExecutablePlan = output.plan.hasMutations || output.plan.actions.contains(where: { $0.kind == .establishBaseline })
         if [.waitingForGit, .waitingForQuiet].contains(output.projectState), !hasExecutablePlan {
+            if output.warnings.contains(.gitUnavailable) {
+                updateProject(project.id, state: .waitingForGit, output: output, error: DevProjectWarning.gitUnavailable.displayName)
+            }
             await scheduler.requeue(generation)
             activeGeneration = nil
             return
@@ -1163,6 +1166,12 @@ actor DevSyncPairEngine {
         let baseline = await stateStore.loadBaseline(projectID: project.id, pairID: pair.id)
         let limited = fullScan ? nil : projectPaths(paths, project: project)
         let policy = await makePolicy(project: project, projectURL: internalProject)
+        if [.gitRepository, .gitLinkedWorktree].contains(project.kind) && !policy.gitAvailable {
+            let plan = DevSyncPlan(pairID: pair.id, projectID: project.id, scanComplete: false, deletionsAllowed: false)
+            var output = emptyOutput(plan: plan, state: .waitingForGit)
+            output.warnings = [.gitUnavailable]
+            return output
+        }
         async let internalScan = scan(projectURL: internalProject, project: project, policy: policy, baseline: baseline, limit: limited, hashPaths: [])
         async let externalScan = scan(projectURL: externalProject, project: project, policy: policy, baseline: baseline, limit: limited, hashPaths: [])
         var internalSnapshot = await internalScan
@@ -1327,7 +1336,7 @@ actor DevSyncPairEngine {
             gitTracked: tracked ?? manifest,
             gitManifest: manifest,
             gitIgnored: nil,
-            gitAvailable: manifest != nil,
+            gitAvailable: manifest != nil && tracked != nil,
             projectIgnoreRules: []
         )
     }

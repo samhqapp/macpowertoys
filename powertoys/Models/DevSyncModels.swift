@@ -958,6 +958,7 @@ nonisolated enum DevSyncActionKind: String, Codable, Sendable {
     case repairManagedLink
     case removeManagedLink
     case establishBaseline
+    case forgetBaseline
     case createConflict
     case noOp
 

@@ -605,6 +605,23 @@ final class DevSyncPairEngineTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: fixture.externalProject.appendingPathComponent("source.swift")), Data("source".utf8))
     }
 
+    func testGitFailureBlocksDeletionOfTrackedVendor() async throws {
+        let fixture = try await makeFixture(gitRepository: true, configure: Self.ignoreFileEvents)
+        let vendor = fixture.internalProject.appendingPathComponent("vendor")
+        try FileManager.default.createDirectory(at: vendor, withIntermediateDirectories: true)
+        try Data("tracked".utf8).write(to: vendor.appendingPathComponent("file"))
+        try runGit(["add", "vendor/file"], at: fixture.internalProject)
+        await fixture.engine.start()
+        await fixture.engine.syncProject(fixture.project.id)
+        let copy = fixture.externalProject.appendingPathComponent("vendor/file")
+        try await waitUntil { FileManager.default.fileExists(atPath: copy.path) }
+        try Data("broken".utf8).write(to: fixture.internalProject.appendingPathComponent(".git/index"))
+        let preview = await fixture.engine.previewProject(fixture.project.id)
+        XCTAssertEqual(preview?.deletionsAllowed, false)
+        XCTAssertEqual(preview?.actions.count, 0)
+        XCTAssertEqual(try Data(contentsOf: copy), Data("tracked".utf8))
+    }
+
     func testPlanWithOnlyAConflictShowsAConflictCard() async throws {
         let fixture = try await makeFixture(mode: .devBidirectional)
         await fixture.engine.start()
