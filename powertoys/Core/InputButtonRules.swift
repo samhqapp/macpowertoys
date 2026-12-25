@@ -180,7 +180,8 @@ nonisolated struct InputTapDetector: Sendable {
     private var fingers = 0
     private var spoiled = false
 
-    mutating func clicked() { spoiled = true }
+    /// A click from a mouse, with no finger on the trackpad, does not spoil the next tap.
+    mutating func clicked() { if fingers > 0 { spoiled = true } }
 
     /// Feed every touch frame; true once, when the last finger of a tap lifts.
     mutating func frame(fingers count: Int, x: Double, y: Double, at time: Double) -> Bool {
@@ -228,10 +229,10 @@ nonisolated struct InputCleaningLock: Sendable {
     mutating func unlock() { self = Self() }
 
     /// True when the key event must be swallowed. A key that was down before the lock still gets its release.
-    mutating func swallows(key: Int, isDown: Bool, at time: Double) -> Bool {
+    mutating func swallows(key: Int, isDown: Bool, isRepeat: Bool = false, at time: Double) -> Bool {
         guard isLocked else { return false }
         if isDown {
-            pressed.insert(key)
+            if !isRepeat { pressed.insert(key) }
             if key == Self.escapeKey, escapeSince == nil { escapeSince = time }
             return true
         }

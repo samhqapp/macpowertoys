@@ -30,7 +30,10 @@ final class KeyboardCleaning {
             switch type {
             case .keyDown, .keyUp:
                 let key = Int(event.getIntegerValueField(.keyboardEventKeycode))
-                swallow = state.withLockUnchecked { $0.lock.swallows(key: key, isDown: type == .keyDown, at: now) }
+                let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+                swallow = state.withLockUnchecked {
+                    $0.lock.swallows(key: key, isDown: type == .keyDown, isRepeat: isRepeat, at: now)
+                }
             case .flagsChanged:
                 swallow = state.withLockUnchecked { $0.lock.isLocked }
             default:

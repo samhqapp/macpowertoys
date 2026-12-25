@@ -89,7 +89,10 @@ struct InputButtonsSettings: View {
             .help("Give this mouse its own button actions.")
             if buttons.mice[mouse.key] != nil {
                 ForEach(InputButtonSettings.buttons, id: \.0) { button, name in
-                    actionRows(name, fallback: "Default", rule: setting(\.mice[mouse.key, default: [:]][button]))
+                    actionRows(name, fallback: "Default", rule: Binding(
+                        get: { buttons.mice[mouse.key]?[button] },
+                        set: { value in change { $0.mice[mouse.key, default: [:]][button] = value } }
+                    ))
                 }
             }
         }
