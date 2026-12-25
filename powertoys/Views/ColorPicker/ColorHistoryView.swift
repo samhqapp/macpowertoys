@@ -104,8 +104,8 @@ struct ColorHistoryView: View {
     @State private var projectCounts: [UUID: Int] = [:]
     @State private var unfiledCount = 0
 
-    init(service: ColorPickerService = .shared, page: ColorPickerPage = .history) {
-        _service = State(initialValue: service)
+    init(service: ColorPickerService? = nil, page: ColorPickerPage = .history) {
+        _service = State(initialValue: service ?? .shared)
         _page = State(initialValue: page)
     }
 
