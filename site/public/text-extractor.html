@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Copy text from any part of a Mac screen (OCR) · MacPowerToys</title>
+<meta name="description" content="Text Extractor is a free OCR tool for Mac. Select part of the screen and copy its text, from images, videos, and apps. The text is read on your Mac.">
+<link rel="icon" href="/assets/icons/appicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/site.css">
+<script src="/site.js" defer></script>
+<meta name="theme-color" content="#050507">
+<link rel="canonical" href="https://macpowertoys.samhq.app/text-extractor">
+<link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MacPowerToys">
+<meta property="og:title" content="Copy text from any part of a Mac screen (OCR) · MacPowerToys">
+<meta property="og:description" content="Text Extractor is a free OCR tool for Mac. Select part of the screen and copy its text, from images, videos, and apps. The text is read on your Mac.">
+<meta property="og:url" content="https://macpowertoys.samhq.app/text-extractor">
+<meta property="og:image" content="https://macpowertoys.samhq.app/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[
+{"@type":"SoftwareApplication","name":"MacPowerToys","operatingSystem":"macOS 26.2 or later","applicationCategory":"UtilitiesApplication","offers":{"@type":"Offer","price":"0","priceCurrency":"USD","url":"https://macpowertoys.samhq.app/#pricing"},"url":"https://macpowertoys.samhq.app/","image":"https://macpowertoys.samhq.app/og.png","screenshot":"https://macpowertoys.samhq.app/assets/captures/text-extractor/still@2x.webp","featureList":"Text Extractor: select part of the screen and copy its text, read on your Mac"},
+{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MacPowerToys","item":"https://macpowertoys.samhq.app/"},{"@type":"ListItem","position":2,"name":"Text Extractor","item":"https://macpowertoys.samhq.app/text-extractor"}]},
+{"@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"Does Text Extractor send my screen anywhere?","acceptedAnswer":{"@type":"Answer","text":"No. It reads the text with Vision, the text recognition that Apple builds into macOS. The picture and the text stay on your Mac, and it works without an internet connection."}},
+{"@type":"Question","name":"Why does Text Extractor need Screen Recording access?","acceptedAnswer":{"@type":"Answer","text":"macOS asks for Screen Recording access before any app can read what is on your screen. Text Extractor uses it only for the area you select."}},
+{"@type":"Question","name":"How is it different from Live Text?","acceptedAnswer":{"@type":"Answer","text":"Live Text is built into macOS and works on pictures in apps that support it, such as Photos and Preview. Text Extractor works on any part of the screen, in any app."}},
+{"@type":"Question","name":"Is Text Extractor free?","acceptedAnswer":{"@type":"Answer","text":"Yes. Text Extractor is one of the free tools in MacPowerToys, with no limit on how often you use it."}}
+]}
+]}</script>
+<script>addEventListener("load",function(){var n=navigator,h=location.hostname;if(!h||h=="localhost"||h=="127.0.0.1"||/\.local$/.test(h)||n.doNotTrack=="1"||window.doNotTrack=="1"||n.globalPrivacyControl)return;(window.requestIdleCallback||function(f){setTimeout(f,1500)})(function(){var s=document.createElement("script");s.src="/ga.js";s.async=true;document.head.appendChild(s)})})</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-copy" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="7" y="7" width="10" height="10" rx="2.2"/><path d="M13 4.5V4.2A1.7 1.7 0 0 0 11.3 2.5H4.7A1.7 1.7 0 0 0 3 4.2v6.6a1.7 1.7 0 0 0 1.7 1.7H5"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 10.5l3.5 3.5 7.5-8"/></symbol>
+  <symbol id="i-gh" viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></symbol>
+  <symbol id="i-star" viewBox="0 0 16 16"><path d="M8 1.6l1.95 3.95 4.36.64-3.16 3.07.75 4.34L8 11.55l-3.9 2.05.75-4.34L1.69 6.19l4.36-.64z"/></symbol>
+</svg>
+<div class="bg" aria-hidden="true"></div>
+<canvas class="grain" aria-hidden="true"></canvas>
+
+<header class="nav wrap">
+  <a class="mark" href="/"><img src="/assets/icons/appicon.svg" alt="" width="28" height="28">MacPowerToys</a>
+  <nav aria-label="Main"><a href="/#tools">Tools</a><a class="gh-cta" href="https://github.com/samhqapp/macpowertoys" aria-label="MacPowerToys on GitHub"><svg class="gh"><use href="#i-gh"/></svg><span class="long">GitHub</span><span class="sep" aria-hidden="true"></span><span class="stars" aria-hidden="true"><svg class="line"><use href="#i-star"/></svg><svg class="full"><use href="#i-star"/></svg></span><span class="n" data-stars>Star</span></a></nav>
+</header>
+
+<main class="wrap">
+<article class="doc">
+  <nav class="fine" aria-label="Breadcrumb"><a href="/">MacPowerToys</a> / Text Extractor</nav>
+  <h1>Copy text from any part of your Mac screen</h1>
+  <p class="lead">Text Extractor is an OCR tool, which means it turns text in a picture into text you can paste. Select part of the screen, and its text is on your clipboard.</p>
+  <figure><img src="/assets/captures/text-extractor/still@2x.webp" width="960" height="892" style="width:480px" alt="Text Extractor window with a history of copied text, links, and commands"></figure>
+
+  <h2>What it does</h2>
+  <ul>
+    <li><b>Works in any app.</b> Press Command-Shift-2 and drag over the text, in a video, a picture, or a window that does not let you select it.</li>
+    <li><b>Reads codes too.</b> It can read QR codes and barcodes in the area you select.</li>
+    <li><b>Finds the language itself.</b> Or type the languages you prefer.</li>
+    <li><b>Fast or Accurate.</b> Choose Accurate for small or unclear text.</li>
+    <li><b>History.</b> The last 50 texts stay on your Mac. Copy one again, open a link, or clear the list.</li>
+  </ul>
+
+  <h2>Compared with other Mac OCR tools</h2>
+  <p>Live Text is already on your Mac and is enough for text in your photos. <a href="https://textsniper.app/">TextSniper</a> is a paid app made only for this job, and it also runs on older versions of macOS. Text Extractor is free and comes with the other MacPowerToys tools.</p>
+
+  <h2>Questions</h2>
+  <h3>Does Text Extractor send my screen anywhere?</h3>
+  <p>No. It reads the text with Vision, the text recognition that Apple builds into macOS. The picture and the text stay on your Mac, and it works without an internet connection.</p>
+  <h3>Why does Text Extractor need Screen Recording access?</h3>
+  <p>macOS asks for Screen Recording access before any app can read what is on your screen. Text Extractor uses it only for the area you select.</p>
+  <h3>How is it different from Live Text?</h3>
+  <p>Live Text is built into macOS and works on pictures in apps that support it, such as Photos and <a href="https://support.apple.com/guide/preview/interact-with-text-in-a-photo-prvw625a5b2c/mac">Preview</a>. Text Extractor works on any part of the screen, in any app.</p>
+  <h3>Is Text Extractor free?</h3>
+  <p>Yes. Text Extractor is one of the free tools in MacPowerToys, with no limit on how often you use it.</p>
+
+  <h2>Get Text Extractor</h2>
+  <p>Text Extractor comes with MacPowerToys, a free app for macOS 26.2 or later. The same app has <a href="/ruler">Ruler</a>, <a href="/awake">Awake</a>, <a href="/color-picker">Color Picker</a>, <a href="/rsync-ui">RSync UI</a>, and <a href="/input-control">Input Control</a>.</p>
+  <div class="get"><a class="dl" data-download href="https://github.com/samhqapp/macpowertoys/releases/download/v2.2.0/MacPowerToys-2.2.0.dmg"><i class="apple" aria-hidden="true"></i>Download for Mac</a></div>
+</article>
+</main>
+
+<footer class="foot">
+  <div class="foot-top">
+    <div class="brand">
+      <div class="id"><img src="/assets/icons/appicon.svg" alt="" width="32" height="32">MacPowerToys</div>
+      <div class="cmd"><code>brew install --cask samhqapp/tap/macpowertoys</code><button type="button" aria-label="Copy the install command" data-copy="brew install --cask samhqapp/tap/macpowertoys"><svg class="cp"><use href="#i-copy"/></svg><svg class="ok"><use href="#i-ok"/></svg></button></div>
+    </div>
+    <div class="cols">
+      <ul><li><h4>Product</h4></li><li><a class="ln" href="/#tools">Tools</a></li><li><a class="ln" href="/powertoys-for-mac">PowerToys for Mac</a></li><li><a class="ln" data-download href="https://github.com/samhqapp/macpowertoys/releases/download/v2.2.0/MacPowerToys-2.2.0.dmg">Download</a></li></ul>
+      <ul><li><h4>Project</h4></li><li><a class="ln" href="https://github.com/samhqapp/macpowertoys">GitHub</a></li><li><a class="ln" href="https://github.com/samhqapp/macpowertoys/releases">Release notes</a></li><li><a class="ln" href="https://forum.samhq.app">Forum</a></li></ul>
+      <ul><li><h4>Legal</h4></li><li><a class="ln" href="/privacy">Privacy</a></li><li><a class="ln" href="/terms">Terms</a></li><li><a class="ln" href="mailto:support@samhq.app">Contact</a></li></ul>
+    </div>
+  </div>
+  <p class="foot-fine"><span>MacPowerToys by Sam · Version <span data-version>2.2.0</span> · <a href="/terms">MIT license</a></span><span class="soft">Screens show sample data.</span></p>
+  <div class="word" aria-hidden="true">MacPowerToys</div>
+</footer>
+
+</body>
+</html>

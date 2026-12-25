@@ -23,7 +23,16 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"MacPowerToys","operatingSystem":"macOS","applicationCategory":"UtilitiesApplication","offers":{"@type":"Offer","price":"0","priceCurrency":"USD","url":"https://macpowertoys.samhq.app/#pricing"},"url":"https://macpowertoys.samhq.app/","image":"https://macpowertoys.samhq.app/og.png"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"MacPowerToys","description":"A free Mac menu bar app with small everyday tools.","operatingSystem":"macOS 26.2 or later","processorRequirements":"Apple silicon or Intel","applicationCategory":"UtilitiesApplication","offers":{"@type":"Offer","price":"0","priceCurrency":"USD","url":"https://macpowertoys.samhq.app/#pricing"},"url":"https://macpowertoys.samhq.app/","image":"https://macpowertoys.samhq.app/og.png","installUrl":"https://github.com/samhqapp/homebrew-tap","releaseNotes":"https://github.com/samhqapp/macpowertoys/releases","license":"https://github.com/samhqapp/macpowertoys/blob/main/LICENSE","sameAs":"https://github.com/samhqapp/macpowertoys","featureList":["Ruler: measure anything on screen in pixels, millimeters, or inches","Awake: keep your Mac awake for a set time, until a set time, or while an app runs","Color Picker: pick any pixel on screen, copy it in nine formats, and keep colors in projects","Text Extractor: select part of the screen and copy its text, read on your Mac","RSync UI: copy, sync, or move files to Google Drive, Amazon S3, and other clouds with rclone","Input Control: set scroll direction, speed, and smoothing for your mouse and trackpad"],"screenshot":["https://macpowertoys.samhq.app/assets/captures/color-picker/still@2x.webp","https://macpowertoys.samhq.app/assets/captures/rsync/still@2x.webp","https://macpowertoys.samhq.app/assets/captures/text-extractor/still@2x.webp","https://macpowertoys.samhq.app/assets/captures/input-devices/still@2x.webp","https://macpowertoys.samhq.app/assets/captures/ruler/still@2x.webp"]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"Is there a Microsoft PowerToys for Mac?","acceptedAnswer":{"@type":"Answer","text":"No. Microsoft makes PowerToys only for Windows. MacPowerToys is a free alternative for Mac with similar tools: a color picker, a screen ruler, a text extractor, and a tool that keeps the Mac awake. It is not made by Microsoft. See how the tools compare."}},
+{"@type":"Question","name":"Is MacPowerToys really free?","acceptedAnswer":{"@type":"Answer","text":"Yes. Every tool is free today, with no ads and no account. The Pro tools are free to use for now too, and they are not on sale yet."}},
+{"@type":"Question","name":"Which Macs does it run on?","acceptedAnswer":{"@type":"Answer","text":"Any Mac that runs macOS 26.2 or later, with Apple silicon or an Intel chip. The app is native on both."}},
+{"@type":"Question","name":"Is it safe to install?","acceptedAnswer":{"@type":"Answer","text":"Each release is signed and notarized. Notarized means that Apple scanned the app for known malware before release, so macOS opens it without a warning about an unknown developer. You can also read the code of the free tools on GitHub."}},
+{"@type":"Question","name":"Do the tools work offline?","acceptedAnswer":{"@type":"Answer","text":"Yes, all but RSync UI, which needs a connection to reach your cloud storage. The colors you pick and the text you copy stay on your Mac."}},
+{"@type":"Question","name":"Why does it ask for Screen Recording or Accessibility access?","acceptedAnswer":{"@type":"Answer","text":"macOS puts some actions behind these permissions. Text Extractor needs Screen Recording to read the part of the screen you select. Input Control needs Accessibility to change how scrolling works, and Color Picker needs it for its keyboard shortcut. Allow each one only if you use the tool that asks for it."}},
+{"@type":"Question","name":"How do I remove it?","acceptedAnswer":{"@type":"Answer","text":"If you used Homebrew, run brew uninstall --cask macpowertoys in Terminal. If you used the DMG, quit the app and drag it from Applications to the Trash."}}
+]}</script>
 <script>addEventListener("load",function(){var n=navigator,h=location.hostname;if(!h||h=="localhost"||h=="127.0.0.1"||/\.local$/.test(h)||n.doNotTrack=="1"||window.doNotTrack=="1"||n.globalPrivacyControl)return;(window.requestIdleCallback||function(f){setTimeout(f,1500)})(function(){var s=document.createElement("script");s.src="/ga.js";s.async=true;document.head.appendChild(s)})})</script>
 </head>
 <body>
@@ -75,12 +84,12 @@
     <p>You choose what to keep. Turn each tool on or off, show it in the main panel or as its own menu bar icon, or hide it. A tool loads only when you use it.</p>
     <h2>The tools</h2>
     <ul>
-      <li><b>Ruler.</b> Measure anything on screen in pixels, millimeters, or inches.</li>
-      <li><b>Awake.</b> Keep your Mac awake for a set time, until a set time, or while an app runs.</li>
-      <li><b>Color Picker.</b> Pick any pixel on screen, copy it in nine formats, and keep your colors in projects.</li>
-      <li><b>Text Extractor.</b> Select part of the screen and copy its text. The text is read on your Mac.</li>
-      <li><b>RSync UI.</b> Copy files to Google Drive, Amazon S3, and other clouds with rclone. Big copies can pause and continue later.</li>
-      <li><b>Input Control.</b> Set scroll direction, speed, and smoothing for your mouse and trackpad.</li>
+      <li><b><a href="/ruler">Ruler</a>.</b> Measure anything on screen in pixels, millimeters, or inches.</li>
+      <li><b><a href="/awake">Awake</a>.</b> Keep your Mac awake for a set time, until a set time, or while an app runs.</li>
+      <li><b><a href="/color-picker">Color Picker</a>.</b> Pick any pixel on screen, copy it in nine formats, and keep your colors in projects.</li>
+      <li><b><a href="/text-extractor">Text Extractor</a>.</b> Select part of the screen and copy its text. The text is read on your Mac.</li>
+      <li><b><a href="/rsync-ui">RSync UI</a>.</b> Copy files to Google Drive, Amazon S3, and other clouds with rclone. Big copies can pause and continue later.</li>
+      <li><b><a href="/input-control">Input Control</a>.</b> Set scroll direction, speed, and smoothing for your mouse and trackpad.</li>
       <li><b>Window Control.</b> Keep your windows in groups and switch between them from the edge of the screen.</li>
     </ul>
     <h2>Install</h2>
@@ -89,6 +98,21 @@
     <p>MacPowerToys needs macOS 26.2 or later. Text Extractor needs Screen Recording access. Input Control, Window Control and the color shortcut need Accessibility access. RSync UI needs <a href="https://rclone.org/install/">rclone</a>, a free tool for cloud copies.</p>
     <h2>Price and source code</h2>
     <p>MacPowerToys is free, with no ads and no account. The code of its free tools is on <a href="https://github.com/samhqapp/macpowertoys">GitHub</a> under the MIT license. The app also has Pro tools for notes, opening links and files, media, camera, microphone, sound, and sharing. They are free to use for now and not on sale yet. See what changed in each version in the <a href="https://github.com/samhqapp/macpowertoys/releases">release notes</a>. Ask a question or report a problem on the <a href="https://forum.samhq.app/">forum</a>, or <a href="mailto:support@samhq.app">email support</a>. Read how the app handles your data in the <a href="/privacy">privacy policy</a>.</p>
+    <h2>Questions</h2>
+    <h3>Is there a Microsoft PowerToys for Mac?</h3>
+    <p>No. Microsoft makes PowerToys only for Windows. MacPowerToys is a free alternative for Mac with similar tools: a color picker, a screen ruler, a text extractor, and a tool that keeps the Mac awake. It is not made by Microsoft. <a href="/powertoys-for-mac">See how the tools compare</a>.</p>
+    <h3>Is MacPowerToys really free?</h3>
+    <p>Yes. Every tool is free today, with no ads and no account. The Pro tools are free to use for now too, and they are not on sale yet.</p>
+    <h3>Which Macs does it run on?</h3>
+    <p>Any Mac that runs macOS 26.2 or later, with Apple silicon or an Intel chip. The app is native on both.</p>
+    <h3>Is it safe to install?</h3>
+    <p>Each release is signed and notarized. Notarized means that Apple scanned the app for known malware before release, so macOS opens it without a warning about an unknown developer. You can also read the code of the free tools on <a href="https://github.com/samhqapp/macpowertoys">GitHub</a>.</p>
+    <h3>Do the tools work offline?</h3>
+    <p>Yes, all but RSync UI, which needs a connection to reach your cloud storage. The colors you pick and the text you copy stay on your Mac.</p>
+    <h3>Why does it ask for Screen Recording or Accessibility access?</h3>
+    <p>macOS puts some actions behind these permissions. Text Extractor needs Screen Recording to read the part of the screen you select. Input Control needs Accessibility to change how scrolling works, and Color Picker needs it for its keyboard shortcut. Allow each one only if you use the tool that asks for it.</p>
+    <h3>How do I remove it?</h3>
+    <p>If you used Homebrew, run <code>brew uninstall --cask macpowertoys</code> in Terminal. If you used the DMG, quit the app and drag it from Applications to the Trash.</p>
   </div>
 </section>
 </main>
@@ -100,7 +124,7 @@
       <div class="cmd"><code>brew install --cask samhqapp/tap/macpowertoys</code><button type="button" aria-label="Copy the install command" data-copy="brew install --cask samhqapp/tap/macpowertoys"><svg class="cp"><use href="#i-copy"/></svg><svg class="ok"><use href="#i-ok"/></svg></button></div>
     </div>
     <div class="cols">
-      <ul><li><h4>Product</h4></li><li><a class="ln" href="#tools">Tools</a></li><li><a class="ln" data-download href="https://github.com/samhqapp/macpowertoys/releases/download/v2.2.0/MacPowerToys-2.2.0.dmg">Download</a></li></ul>
+      <ul><li><h4>Product</h4></li><li><a class="ln" href="#tools">Tools</a></li><li><a class="ln" href="/powertoys-for-mac">PowerToys for Mac</a></li><li><a class="ln" data-download href="https://github.com/samhqapp/macpowertoys/releases/download/v2.2.0/MacPowerToys-2.2.0.dmg">Download</a></li></ul>
       <ul><li><h4>Project</h4></li><li><a class="ln" href="https://github.com/samhqapp/macpowertoys">GitHub</a></li><li><a class="ln" href="https://github.com/samhqapp/macpowertoys/releases">Release notes</a></li><li><a class="ln" href="https://forum.samhq.app">Forum</a></li></ul>
       <ul><li><h4>Legal</h4></li><li><a class="ln" href="/privacy">Privacy</a></li><li><a class="ln" href="/terms">Terms</a></li><li><a class="ln" href="mailto:support@samhq.app">Contact</a></li></ul>
     </div>
