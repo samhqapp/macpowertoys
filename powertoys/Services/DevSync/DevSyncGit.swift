@@ -22,12 +22,12 @@ private nonisolated final class DevGitProcessHandle: @unchecked Sendable {
     private var process: Process?
     private var cancelled = false
 
-    func install(_ process: Process) -> Bool {
+    func start(_ process: Process) throws {
         lock.lock()
         defer { lock.unlock() }
-        guard !cancelled else { return false }
+        guard !cancelled else { throw CancellationError() }
+        try process.run()
         self.process = process
-        return true
     }
 
     func clear() {
@@ -125,7 +125,6 @@ nonisolated enum DevGit {
             process.standardError = errorPipe
             process.standardInput = inputPipe ?? FileHandle.nullDevice
 
-            guard processHandle.install(process) else { throw CancellationError() }
             defer { processHandle.clear() }
 
             let outputReader = Task.detached(priority: .utility) {
@@ -148,28 +147,28 @@ nonisolated enum DevGit {
             }
 
             do {
-                try process.run()
-                if Task.isCancelled {
-                    process.terminate()
-                }
                 try await DevBlockingWork.run {
+                    // Keep Foundation's launch and exit wait on the same thread.
+                    try processHandle.start(process)
+                    defer { process.waitUntilExit() }
                     if let input, let inputPipe {
                         // EPIPE instead of SIGPIPE when git exits before reading its input.
                         _ = fcntl(inputPipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
-                        try inputPipe.fileHandleForWriting.write(contentsOf: input)
-                        try inputPipe.fileHandleForWriting.close()
+                        do {
+                            try inputPipe.fileHandleForWriting.write(contentsOf: input)
+                            try inputPipe.fileHandleForWriting.close()
+                        } catch {
+                            if process.isRunning { process.terminate() }
+                            throw error
+                        }
                     }
-                    process.waitUntilExit()
                 }
             } catch {
-                if process.isRunning {
-                    process.terminate()
-                    try? await DevBlockingWork.run { process.waitUntilExit() }
-                }
                 try? outputPipe.fileHandleForWriting.close()
                 try? errorPipe.fileHandleForWriting.close()
                 _ = try? await outputReader.value
                 _ = try? await errorReader.value
+                try Task.checkCancellation()
                 throw DevGitError.failed(exitCode: -1, stderr: error.localizedDescription)
             }
 
