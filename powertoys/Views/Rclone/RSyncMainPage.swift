@@ -71,7 +71,11 @@ private struct RSyncRemotesPage: View {
             RSyncEngineBanner()
             if manager.remotes.isEmpty {
                 SamLinearEmptyState("No remotes yet", systemImage: "externaldrive.connected.to.line.below",
-                                    message: "A remote is a place to copy files to or from, such as Google Drive, S3, or an SSH server.")
+                                    message: "A remote is a place to copy files to or from, such as Google Drive, S3, or an SSH server.") {
+                    Button("Add Remote") { showAddRemote = true }
+                        .buttonStyle(SamLinearButtonStyle(.soft))
+                        .disabled(!manager.daemonIsHealthy)
+                }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {

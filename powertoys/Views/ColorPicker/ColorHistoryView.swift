@@ -219,8 +219,9 @@ struct ColorHistoryView: View {
                     .accessibilityIdentifier("color-picker.format")
             }
             if sampleRows.isEmpty {
-                SamLinearEmptyState(search.isEmpty ? "Pick a color for \(selectedProjectName)" : "No matching colors",
-                                        systemImage: search.isEmpty ? "eyedropper" : "magnifyingglass")
+                SamLinearEmptyState(search.isEmpty ? "No colors in \(selectedProjectName)" : "No matching colors",
+                                        systemImage: search.isEmpty ? "eyedropper" : "magnifyingglass",
+                                        message: search.isEmpty ? "Click Pick Color, then click any pixel on the screen." : "Try another name or value.")
                     .frame(maxHeight: .infinity)
             } else {
                 ScrollView {

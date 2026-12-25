@@ -115,7 +115,8 @@ struct AwakeSettingsView: View {
         VStack(alignment: .leading, spacing: SamLinearMetrics.appletSectionGap) {
             session
             SleepTimerCard()
-            more
+            options
+            AdvancedSettings(startsOpen: service.configuration.attachedProcessID != nil) { processSection }
         }
         .buttonStyle(SamLinearButtonStyle(.soft))
         .transformEnvironment(\.samLinearControlLook) { if $0 == nil { $0 = .quietRaised } }
@@ -212,42 +213,47 @@ struct AwakeSettingsView: View {
         .samScrollIndicators()
     }
 
-    /// What is set once: the icon, the quick times, and the process Awake waits for.
-    private var more: some View {
-        VStack(alignment: .leading, spacing: SamLinearMetrics.appletCaptionBelow) {
-            SamLinearAppletSection("Options") {
-                SamLinearAppletRow("Menu bar symbol", systemImage: "eye") {
-                    SamLinearSegmented(choices: AwakeMenuBarStyle.allCases.map { ($0, $0.title) },
-                                           selection: $menuBarStyle, accessibilityLabel: "Menu bar symbol", sizing: .fitted)
-                        .accessibilityIdentifier("awake.menu-bar-symbol")
-                }
-                SamLinearAppletRow("Animate menu bar icon", systemImage: "sparkles") {
-                    Toggle("Animate menu bar icon", isOn: $animatedIcon).toggleStyle(SamLinearSwitchStyle())
-                        .accessibilityIdentifier("awake.animated-menu-bar-icon")
-                }
-                SamLinearAppletRow("Add a quick time", detail: "Up to eight. Right-click one to remove it.", systemImage: "plus.circle") {
-                    HStack(spacing: SamLinearMetrics.appletActionGap) {
-                        SamStepperField("Preset minutes", value: $presetMinutes, in: 1...10_080, unit: "min")
-                        Button("Add") {
-                            service.setPresets(service.configuration.presets + [TimeInterval(presetMinutes * 60)])
-                        }
-                        .disabled(service.configuration.presets.count >= 8
-                                  || service.configuration.presets.contains(TimeInterval(presetMinutes * 60)))
+    /// What is set once: the quick times and the icon.
+    private var options: some View {
+        SamLinearAppletSection("Options") {
+            SamLinearAppletRow("Add a quick time", detail: "Up to eight. Right-click one to remove it.", systemImage: "plus.circle") {
+                HStack(spacing: SamLinearMetrics.appletActionGap) {
+                    SamStepperField("Preset minutes", value: $presetMinutes, in: 1...10_080, unit: "min")
+                    Button("Add") {
+                        service.setPresets(service.configuration.presets + [TimeInterval(presetMinutes * 60)])
                     }
+                    .disabled(service.configuration.presets.count >= 8
+                              || service.configuration.presets.contains(TimeInterval(presetMinutes * 60)))
                 }
-                SamLinearAppletRow("Stop with an app", detail: "Stops when the app quits.", systemImage: "app") {
+            }
+            SamLinearAppletRow("Menu bar symbol", systemImage: "eye") {
+                SamLinearSegmented(choices: AwakeMenuBarStyle.allCases.map { ($0, $0.title) },
+                                       selection: $menuBarStyle, accessibilityLabel: "Menu bar symbol", sizing: .fitted)
+                    .accessibilityIdentifier("awake.menu-bar-symbol")
+            }
+            SamLinearAppletRow("Animate menu bar icon", systemImage: "sparkles") {
+                Toggle("Animate menu bar icon", isOn: $animatedIcon).toggleStyle(SamLinearSwitchStyle())
+                    .accessibilityIdentifier("awake.animated-menu-bar-icon")
+            }
+        }
+    }
+
+    private var processSection: some View {
+        VStack(alignment: .leading, spacing: SamLinearMetrics.appletCaptionBelow) {
+            SamLinearAppletGroup {
+                SamLinearAppletRow("Stop when an app quits", detail: "Pick one of the open apps.", systemImage: "app") {
                     SamLinearSelect(choices: runningApps,
                                     selection: Binding(get: { service.configuration.attachedProcessID ?? 0 }, set: attach(to:)),
-                                    accessibilityLabel: "Stop with an app", width: AwakeLayout.selectWidth, placeholder: "Choose app")
+                                    accessibilityLabel: "Stop when an app quits", width: AwakeLayout.selectWidth, placeholder: "Choose app")
                         .accessibilityIdentifier("awake.stop-with-app")
                 }
-                SamLinearAppletRow("Stop with a process", detail: processHelp, systemImage: "number") {
+                SamLinearAppletRow("Stop when a process quits", detail: processHelp, systemImage: "number") {
                     HStack(spacing: SamLinearMetrics.appletActionGap) {
                         SamLinearTextField("Process ID", text: $processID, onSubmit: attach)
                             .frame(width: AwakeLayout.processFieldWidth)
-                        Button("Attach", action: attach).fixedSize()
+                        Button("Set", action: attach).fixedSize()
                         if service.configuration.attachedProcessID != nil {
-                            Button("Detach") { service.attach(to: nil) }.fixedSize()
+                            Button("Clear") { service.attach(to: nil) }.fixedSize()
                         }
                     }
                 }
@@ -257,8 +263,8 @@ struct AwakeSettingsView: View {
     }
 
     private var processHelp: String {
-        service.configuration.attachedProcessID.map { "Stops when PID \(String($0)) exits." }
-            ?? "Stops when this process exits."
+        service.configuration.attachedProcessID.map { "Awake turns off when process \(String($0)) quits." }
+            ?? "Activity Monitor shows each process ID."
     }
 
     /// Duration and end time are hidden until their mode is picked, so those modes wait for Start.

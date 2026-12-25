@@ -9,6 +9,14 @@ Notable changes are documented here. The project follows semantic versioning aft
 - Awake can stop when an app you pick quits.
 - Text Extractor names the preferred languages that it cannot read.
 
+### Changed
+
+- Settings you rarely change now sit under Advanced at the bottom, in
+  General, Awake, Ruler, Window Control, Input Control and Dev Sync.
+- Settings, empty pages and Dev Sync use plainer words. For example,
+  "Parallel transfers" is now "Files copied at once".
+- Empty lists say what to do next. Remotes has an Add Remote button.
+
 ### Fixed
 
 - With two displays, a menu bar panel stays open when you click its icon on
@@ -24,6 +32,8 @@ Notable changes are documented here. The project follows semantic versioning aft
 - Portman shows long commands in full, and hosts from Include lines in your
   SSH config.
 - Event Viewer says why it cannot read the system log.
+- In Apps by Sam, Get opens the download page of every app. For three apps
+  it did nothing.
 
 ## [2.2.0] - 2026-11-27
 
