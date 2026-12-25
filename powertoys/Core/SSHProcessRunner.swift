@@ -143,6 +143,7 @@ nonisolated enum SSHProcessRunner {
     }
 }
 
+/// `@unchecked`: `lock` guards `cancelled`.
 private final nonisolated class ProcessCancellation: @unchecked Sendable {
     private let lock = NSLock()
     private var cancelled = false
@@ -180,6 +181,7 @@ final nonisolated class PipeCapture: @unchecked Sendable {
 }
 
 /// Hands one password to OpenSSH through SSH_ASKPASS and a private FIFO, never through arguments.
+/// `@unchecked`: every property is a constant.
 nonisolated final class SSHAskpassChannel: @unchecked Sendable {
     let directoryURL: URL
     let scriptURL: URL

@@ -211,6 +211,7 @@ nonisolated struct PortmanTunnel: Identifiable, Sendable {
     var state: State
 }
 
+/// `@unchecked`: `lock` guards `data`.
 nonisolated final class PortmanTunnelErrorBuffer: @unchecked Sendable {
     private let lock = NSLock()
     private let limit: Int

@@ -124,12 +124,13 @@ private struct MainGeneralSettings: View {
                     SamBanner(loginError, tone: .error).padding(SamMetrics.cardPadding)
                 }
                 SamSettingRow("Sync settings via iCloud",
-                                  help: "Syncs safe preferences and marketplace sources. Credentials, histories, file paths, and installed apps stay on this Mac.",
+                                  caption: sync.isAvailable ? nil : "iCloud sync is not available in this build.",
+                                  help: "Syncs safe preferences and marketplace sources. Credentials, histories, file paths, installed apps, and catalog URLs with a query such as ?token= stay on this Mac.",
                                   separator: false) {
-                    Toggle("Sync settings via iCloud", isOn: Binding(get: { sync.isEnabled }, set: { enabled in
+                    Toggle("Sync settings via iCloud", isOn: Binding(get: { sync.isAvailable && sync.isEnabled }, set: { enabled in
                         if enabled { showSyncConflict = sync.enable() == .conflict }
                         else { sync.disable() }
-                    })).labelsHidden().toggleStyle(SamSwitchStyle())
+                    })).labelsHidden().toggleStyle(SamSwitchStyle()).disabled(!sync.isAvailable)
                 }
             }
         }

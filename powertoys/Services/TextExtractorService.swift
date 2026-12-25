@@ -148,6 +148,7 @@ final class TextExtractorService {
     }
 
     func record(_ text: String, createdAt: Date = Date()) {
+        guard settings.keepHistory else { return }
         let extraction = TextExtraction(text: text, createdAt: createdAt)
         history.insert(extraction, at: 0)
         history = Array(history.prefix(maximumHistoryCount))

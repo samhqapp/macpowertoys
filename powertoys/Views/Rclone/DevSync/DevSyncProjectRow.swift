@@ -14,6 +14,7 @@ struct DevSyncProjectRow: View {
     @State private var isShowingDrift = false
     @State private var pendingDrift: (path: String, resolution: DevDriftResolution)?
     @State private var isConfirmingExternalDelete = false
+    @State private var isConfirmingDeletions = false
 
     private var driftPaths: [String] { manager.driftPaths[project.id] ?? [] }
 
@@ -21,9 +22,8 @@ struct DevSyncProjectRow: View {
         resolution == .adoptExternal ? "Mac" : "drive"
     }
 
-    private func safetyRetentionText(_ copy: String) -> String {
-        let days = pair.configuration.safety.retainDeletesDays
-        return days > 0
+    private func safetyRetentionText(_ copy: String, days: Int) -> String {
+        days > 0
             ? "The \(copy) copy stays in the Safety Store for \(DevSyncFormat.count(days, singular: "day", plural: "days"))."
             : "Safety Store retention is 0 days, so nothing is kept to recover."
     }
@@ -32,7 +32,7 @@ struct DevSyncProjectRow: View {
         let replacement = resolution == .adoptExternal
             ? "\(path) on this Mac is replaced with the drive version."
             : "\(path) on the drive is replaced with the Mac version."
-        return "\(replacement) \(safetyRetentionText(replacedCopy(resolution)))"
+        return "\(replacement) \(safetyRetentionText(replacedCopy(resolution), days: pair.configuration.safety.retainOverwritesDays))"
     }
 
     private var linkNeedsRepair: Bool {
@@ -52,6 +52,9 @@ struct DevSyncProjectRow: View {
             if project.state == .missing {
                 missingDecisions
             }
+            if let count = project.pendingDeletionCount {
+                deletionDecision(count)
+            }
         }
         .padding(.horizontal, SamLinearSpace.section)
         .padding(.vertical, SamLinearSpace.row)
@@ -70,8 +73,15 @@ struct DevSyncProjectRow: View {
             Button("Delete from Drive", role: .destructive) { decideMissingProject(.deleteExternalToHistory) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("The project is already gone from the Mac. \(safetyRetentionText("drive"))")
+            Text("The project is already gone from the Mac. \(safetyRetentionText("drive", days: pair.configuration.safety.retainDeletesDays))")
         }
+        .confirmationDialog("Delete the other copies in \"\(project.displayName)\"?", isPresented: $isConfirmingDeletions) {
+            Button("Delete Files", role: .destructive) {
+                Task { await manager.approveDeletions(pairID: pair.id, projectID: project.id) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(safetyRetentionText("remaining", days: pair.configuration.safety.retainDeletesDays))        }
     }
 
     private func resolveDrift(_ path: String, _ resolution: DevDriftResolution) {
@@ -235,6 +245,17 @@ struct DevSyncProjectRow: View {
             ? .external
             : .internal
         return pair.root(for: side).url.appendingPathComponent(project.relativePath, isDirectory: true)
+    }
+
+    // MARK: Many deleted files
+
+    private func deletionDecision(_ count: Int) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("\(DevSyncFormat.count(count, singular: "file is", plural: "files are")) gone from one side. This project waits until you delete the other copies or put the files back.")
+                .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
+            Button("Delete the Other Copies") { isConfirmingDeletions = true }
+                .controlSize(.small)
+        }
     }
 
     // MARK: Missing project
