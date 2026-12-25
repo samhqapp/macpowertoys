@@ -102,6 +102,20 @@ final class MainPanelTests: XCTestCase {
     }
 
     @MainActor
+    func testBackgroundSamplingStopsAfterTheLingerUnlessHomeReopens() async throws {
+        defer { MenuPanelMetricSampling.setBackground(false) }
+        MenuPanelMetricSampling.setBackground(true)
+        MenuPanelMetricSampling.stopBackground(after: .milliseconds(20))
+        MenuPanelMetricSampling.setBackground(true)
+        try await Task.sleep(for: .milliseconds(60))
+        XCTAssertTrue(MenuPanelMetricSampling.isSamplingInBackground, "A reopen cancels the pending stop")
+        MenuPanelMetricSampling.stopBackground(after: .milliseconds(20))
+        try await Task.sleep(for: .milliseconds(60))
+        XCTAssertFalse(MenuPanelMetricSampling.isSamplingInBackground)
+        XCTAssertNil(SystemMonitorService.shared.sampleInterval)
+    }
+
+    @MainActor
     func testHomeSamplesEverySecondWhileVisibleAndEveryFiveSecondsInTheBackground() async throws {
         let service = SystemMonitorService.shared
         let host = NSHostingView(rootView: AnyView(home(visible: false)))
@@ -110,7 +124,7 @@ final class MainPanelTests: XCTestCase {
         let steps: [(String, AnyView, TimeInterval?)] = [
             ("hidden, no panel", AnyView(home(visible: false)), nil),
             ("visible", AnyView(home(visible: true)), 1),
-            ("panel closed", AnyView(home(visible: false)), nil),
+            ("closed, history kept warm", AnyView(home(visible: false)), 5),
         ]
         for (name, root, interval) in steps {
             host.rootView = root

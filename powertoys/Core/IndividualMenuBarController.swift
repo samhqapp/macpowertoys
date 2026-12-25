@@ -167,6 +167,8 @@ final class IndividualMenuBarController: NSObject {
     private var cloudDraw: NSImageView?
     private var cloudTimer: Timer?
     private var screensAsleep = false
+    private(set) var tracksAwake = false
+    private(set) var tracksCloud = false
     static let animatedIconsKey = "menuBar.animatedIcons"
 
     var statusItemOwnerCount: Int { statusItems.count }
@@ -220,8 +222,6 @@ final class IndividualMenuBarController: NSObject {
                 }
             })
         }
-        trackAwake()
-        trackCloud()
         refresh()
     }
 
@@ -259,14 +259,20 @@ final class IndividualMenuBarController: NSObject {
                 NSStatusBar.system.removeStatusItem(item)
             }
         }
+        // Awake and RSync UI are read, and so created, only for a menu bar item that exists.
+        if statusItems[.awake] != nil, !tracksAwake { trackAwake() }
+        if statusItems[.cloudSync] != nil, !tracksCloud { trackCloud() }
         updateAwakeIcon()
         updateCloudIcon()
     }
 
     private func trackCloud() {
+        tracksCloud = true
         withObservationTracking { _ = RcloneJobManager.shared.jobs.map(\.state) } onChange: { [weak self] in
             Task { @MainActor in
-                guard let self, !self.observers.isEmpty else { return }
+                guard let self else { return }
+                self.tracksCloud = false
+                guard !self.observers.isEmpty, self.statusItems[.cloudSync] != nil else { return }
                 self.updateCloudIcon()
                 self.trackCloud()
             }
@@ -285,9 +291,9 @@ final class IndividualMenuBarController: NSObject {
     private func updateCloudIcon() {
         cloudTimer?.invalidate()
         cloudTimer = nil
+        guard let button = statusItems[.cloudSync]?.button else { return stopCloudDraw() }
         let motion = animates(.cloudSync) && !screensAsleep && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let glyph = cloudBudget.update(cloudActivity(), now: Date(), motionAllowed: motion)
-        guard let button = statusItems[.cloudSync]?.button else { return stopCloudDraw() }
         switch glyph {
         case .idle, .working:
             stopCloudDraw()
@@ -380,9 +386,12 @@ final class IndividualMenuBarController: NSObject {
     }
 
     private func trackAwake() {
+        tracksAwake = true
         withObservationTracking { _ = AwakeService.shared.isActive } onChange: { [weak self] in
             Task { @MainActor in
-                guard let self, !self.observers.isEmpty else { return }
+                guard let self else { return }
+                self.tracksAwake = false
+                guard !self.observers.isEmpty, self.statusItems[.awake] != nil else { return }
                 self.updateAwakeIcon()
                 self.trackAwake()
             }
@@ -400,12 +409,11 @@ final class IndividualMenuBarController: NSObject {
     private func updateAwakeIcon() {
         awakeTimer?.invalidate()
         awakeTimer = nil
-        let button = statusItems[.awake]?.button
+        guard let button = statusItems[.awake]?.button else { return stopPulse() }
         let active = AwakeService.shared.isActive
-        let visible = !screensAsleep && button?.window?.occlusionState.contains(.visible) ?? false
+        let visible = !screensAsleep && button.window?.occlusionState.contains(.visible) ?? false
         let motion = animates(.awake) && visible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let glyph = awakeBudget.update(active ? .running(eta: nil) : .idle, now: Date(), motionAllowed: motion)
-        guard let button else { return stopPulse() }
         let style = AwakeMenuBarStyle(rawValue: defaults.string(forKey: AwakeMenuBarStyle.key) ?? "") ?? .eye
         guard glyph == .animating else {
             stopPulse()
