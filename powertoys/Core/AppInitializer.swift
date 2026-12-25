@@ -73,9 +73,8 @@ final class AppInitializer {
         return
         #endif
         if SettingsManager.shared.isToolEnabled("awake") { _ = AwakeService.shared }
-        _ = ColorPickerService.shared
-        let textExtractor = TextExtractorService.shared
-        if SettingsManager.shared.isToolEnabled("text-extractor") { textExtractor.prewarm() }
+        if SettingsManager.shared.isToolEnabled("color-picker") { _ = ColorPickerService.shared }
+        if SettingsManager.shared.isToolEnabled("text-extractor") { TextExtractorService.shared.prewarm() }
         _ = PermissionCenter.shared
         _ = GlobalShortcutManager.shared
         IndividualMenuBarController.shared.start()
@@ -114,7 +113,7 @@ final class AppInitializer {
         if FanPageView.isAvailable {
             await FanHelperService.retireLegacyRegistrations()
             guard !Task.isCancelled else { return }
-            if ProPackage.allows(FanPageView.pageID) { Task { await FanControlService.shared.restoreSavedPreset() } }
+            restoreFanPreset()
             FanMonitor.shared.start()
         }
         #endif
@@ -139,12 +138,19 @@ final class AppInitializer {
         if !Task.isCancelled { restorationFinished = true }
     }
 
+    #if MPT_EXTRAS
+    private func restoreFanPreset() {
+        guard FanPageView.isAvailable, ProPackage.allows(FanPageView.pageID) else { return }
+        Task { await FanControlService.shared.restoreSavedPreset() }
+    }
+    #endif
+
     func openStorage() async {
         guard !isShuttingDown else { return }
         await modelStore.open()
         guard !isShuttingDown, !didConfigureStorage, let container = modelStore.container else { return }
         didConfigureStorage = true
-        LogManager.shared.configurePersistence(container: container)
+        await LogManager.shared.configurePersistence(container: container)
         RcloneJobManager.shared.modelContext = container.mainContext
         #if MPT_EXTRAS
         if Companion.toolID == "logs" {
@@ -167,6 +173,7 @@ final class AppInitializer {
         return
         #endif
         InputDevicesManager.disableScrollTap()
+        InputDevicesManager.current?.flushSettings()
         do {
             #if MPT_EXTRAS
             try await runShutdownStep(.fan, on: fanShutdown, timeout: .seconds(20), systemQuit: systemQuit) {
@@ -174,7 +181,7 @@ final class AppInitializer {
             }
             #endif
             try await runShutdownStep(.colorPicker, on: colorShutdown, timeout: .seconds(10), systemQuit: systemQuit) {
-                try await ColorPickerService.shared.flushPersistence()
+                try await ColorPickerService.current?.flushPersistence()
             }
             try await runShutdownStep(.rsync, on: cloudShutdown, timeout: .seconds(30), systemQuit: systemQuit) {
                 try await RcloneJobManager.shared.shutdownForTermination()
@@ -193,6 +200,10 @@ final class AppInitializer {
             restorationTask = Task {
                 await restoration?.value
                 guard state == .ready, !isShuttingDown else { return }
+                #if MPT_EXTRAS
+                // The fan stage put the fans on Auto, and `restoreServices` does nothing once it has finished.
+                if restorationFinished { restoreFanPreset() }
+                #endif
                 await openStorage()
                 await restoreServices()
             }

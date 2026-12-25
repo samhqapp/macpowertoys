@@ -76,7 +76,11 @@ final class SettingsManager {
         case "stage-manager":
             enabled ? StageManagerService.shared.startIfNeeded() : StageManagerService.shared.stop()
         case "text-extractor":
-            if enabled { TextExtractorService.shared.prewarm() }
+            enabled ? TextExtractorService.shared.prewarm() : TextExtractorService.shared.stop()
+        case "color-picker":
+            // Launch skips the service while the tool is off, and the shortcut needs it listening.
+            if enabled { _ = ColorPickerService.shared }
+            ProPackage.setEnabled(enabled, toolID: toolID)
         case "rclone":
             transitioningToolIDs.insert(toolID)
             Task {
