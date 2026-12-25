@@ -126,7 +126,7 @@ final class PermissionCenter {
         permissions.onLoop = { _, report in
             let alert = NSAlert()
             alert.messageText = "Permission fix is not working"
-            alert.informativeText = "macOS keeps refusing the permission. Send a short report? It holds the macOS and app version only."
+            alert.informativeText = "macOS keeps refusing the permission. Send a short report? It holds the permission, what failed, the app and macOS versions, and your Mac model."
             alert.addButton(withTitle: "Send Report")
             alert.addButton(withTitle: "Not Now")
             if alert.runModal() == .alertFirstButtonReturn { DailyCounts.sendReport(report) }

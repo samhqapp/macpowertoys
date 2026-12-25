@@ -5,7 +5,8 @@ import IndieCrumbCrashUI
 import IndieCrumbFeedback
 import IndieCrumbUsage
 
-/// The daily count to IndieCrumb: Settings "Share anonymous usage", on by default. The update check never reads it.
+/// The daily count to IndieCrumb: Settings "Share anonymous usage", on by default in every build. The update check
+/// never reads it. PRIVACY.md lists what is sent: change it, the help text and the site policy with any new field.
 enum DailyCounts {
     static let storageKey = "app.shareDailyCounts"
 
@@ -21,13 +22,7 @@ enum DailyCounts {
     /// Pings when due and checks every hour; sends nothing while the switch is off.
     static func start() {
         guard runsInThisProcess else { return }
-        usage.countActivations()
-        #if MPT_PRO && MPT_PRO_LICENSE && canImport(AppLicense)
-        // Usage calls this from its utility queue. The license check is main-actor isolated.
-        usage.start(pro: { DispatchQueue.main.sync { ProLicense.bought } })
-        #else
         usage.start()
-        #endif
     }
 
     /// After a crash, the next launch asks; a report is sent only when the person presses Send.
