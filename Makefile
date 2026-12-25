@@ -49,6 +49,8 @@ PRO_AGENT := $(abspath $(PRO_ROOT)/Agent)
 # "MacPowerToys Pro" (Notes) is its own app in Contents/Helpers.
 PRO_HELPERS := Pro
 PRO ?= $(if $(wildcard $(PRO_SOURCES)),1,0)
+# release.json names the edition of the published app.
+EDITION = $(if $(filter 1,$(PRO)),pro,free)
 PRO_COMMIT := $(if $(filter 1,$(PRO)),$(shell git -C "$(PRO_ROOT)" rev-parse HEAD))
 XCODEBUILD += MPT_PRO_SOURCE_COMMIT=$(PRO_COMMIT) $(SCM_FLAGS)
 
@@ -125,6 +127,8 @@ build-for-testing: pro-sources
 props:
 	swift test --package-path PropertyTests
 
+# A routine PR runs only the tests of the tools it touches, such as TEST_ARGS=-only-testing:powertoysTests/PortmanTests.
+# The full suite runs for a release.
 test: pro-sources
 	@test "$(TEST_SESSION)" = "isolated" || (echo "Xcode tests launch MacPowerToys on the desktop. Use make build-for-testing here; run TEST_SESSION=isolated make test in a separate macOS account or VM." && exit 1)
 	$(XCODEBUILD) -scheme $(TEST_SCHEME) test -destination 'platform=macOS' -parallel-testing-enabled NO $(TEST_ARGS) -skip-testing:powertoysUITests $(TEST_SIGNING) $(TEST_PRO)
@@ -273,7 +277,7 @@ release: release-preflight build verify-app notarize-app
 			echo "warning: symbol upload failed (continuing release)"; \
 	else echo "warning: no crash symbols uploaded. Set IC_SECRET_KEY, or IC_KEYS to the key file ($$KEYS)."; fi; \
 	cd "$(RELEASE_DIR)" && shasum -a 256 "MacPowerToys-$$VERSION.dmg" | tee "MacPowerToys-$$VERSION.dmg.sha256"; \
-	printf '{"version":"%s","notarized":true}\n' "$$VERSION" > release.json; \
+	printf '{"version":"%s","edition":"%s","notarized":true}\n' "$$VERSION" $(EDITION) > release.json; \
 	BACKEND="$(SAMHQ_BACKEND)"; test -f "$$BACKEND/releases.json" || { echo "Not published: SAMHQ_BACKEND ($$BACKEND) has no releases.json."; exit 0; }; \
 	gh release view -R samhqapp/macpowertoys "v$$VERSION" >/dev/null 2>&1 || gh release create -R samhqapp/macpowertoys "v$$VERSION" --title "MacPowerToys $$VERSION" --generate-notes; \
 	gh release upload -R samhqapp/macpowertoys "v$$VERSION" --clobber "MacPowerToys-$$VERSION.dmg" "MacPowerToys-$$VERSION.dmg.sha256" release.json; \

@@ -144,10 +144,6 @@ enum FreeRulerCommand: CaseIterable {
         .resetPosition,
     ]
 
-    static func localizedTitle(id: String, fallback: String) -> String {
-        Bundle.main.localizedString(forKey: "\(id).title", value: fallback, table: "MainMenu")
-    }
-
     var action: Selector {
         switch self {
         case .newRuler: #selector(AppDelegate.newRuler(_:))
@@ -184,31 +180,23 @@ enum FreeRulerCommand: CaseIterable {
     }
 
     func title(in context: FreeRulerCommandContext) -> String {
-        let title: (id: String, fallback: String)
         switch self {
-        case .newRuler: title = ("rWt-KM-qSf", "New Ruler")
-        case .horizontalWing where context.horizontalVisible:
-            title = ("fLB-gk-0Jy", "Hide Horizontal Ruler")
-        case .horizontalWing:
-            return NSLocalizedString("Show Horizontal Ruler", comment: "Menu item title to show the horizontal ruler")
-        case .verticalWing where context.verticalVisible:
-            title = ("NgD-7h-fjO", "Hide Vertical Ruler")
-        case .verticalWing:
-            return NSLocalizedString("Show Vertical Ruler", comment: "Menu item title to show the vertical ruler")
-        case .rulerSettings: title = ("rSt-Tg-232", "Ruler Settings…")
-        case .pixels: title = ("pYR-Ba-kKi", "Pixels")
-        case .millimeters: title = ("B6Y-Hi-AkN", "Millimeters")
-        case .inches: title = ("lt1-Hj-2TR", "Inches")
-        case .cycleUnits: title = ("2nm-aL-kZd", "Cycle Units")
-        case .flipHorizontal: title = ("GZl-Zd-Ad4", "Flip Horizontal")
-        case .flipVertical: title = ("IQD-xF-keq", "Flip Vertical")
-        case .floatRuler: title = ("GDK-AC-uC8", "Float Ruler")
-        case .rulerShadow: title = ("a8D-hN-A59", "Show Ruler Shadow")
-        case .groupRulers: title = ("7Ga-Fb-LLc", "Group Rulers")
-        case .alignAtMouse: title = ("iKV-uW-hwy", "Align Ruler at Mouse Location")
-        case .resetPosition: title = ("6ph-5N-O9R", "Reset Ruler Position")
+        case .newRuler: "New Ruler"
+        case .horizontalWing: context.horizontalVisible ? "Hide Horizontal Ruler" : "Show Horizontal Ruler"
+        case .verticalWing: context.verticalVisible ? "Hide Vertical Ruler" : "Show Vertical Ruler"
+        case .rulerSettings: "Ruler Settings…"
+        case .pixels: "Pixels"
+        case .millimeters: "Millimeters"
+        case .inches: "Inches"
+        case .cycleUnits: "Cycle Units"
+        case .flipHorizontal: "Flip Horizontal"
+        case .flipVertical: "Flip Vertical"
+        case .floatRuler: "Float Ruler"
+        case .rulerShadow: "Show Ruler Shadow"
+        case .groupRulers: "Group Rulers"
+        case .alignAtMouse: "Align Ruler at Mouse Location"
+        case .resetPosition: "Reset Ruler Position"
         }
-        return Self.localizedTitle(id: title.id, fallback: title.fallback)
     }
 
     func isEnabled(in context: FreeRulerCommandContext) -> Bool {
@@ -402,7 +390,7 @@ struct FreeRulerCommands: Commands {
 
     var body: some Commands {
         if ruler.isActive {
-            CommandMenu(FreeRulerCommand.localizedTitle(id: "dMs-cI-mzQ", fallback: "Ruler")) {
+            CommandMenu("Ruler") {
                 commandButton(.newRuler)
                 Divider()
                 commandButton(.horizontalWing)
@@ -411,7 +399,7 @@ struct FreeRulerCommands: Commands {
                 commandButton(.rulerSettings)
             }
 
-            CommandMenu(FreeRulerCommand.localizedTitle(id: "iDP-2z-irv", fallback: "Unit")) {
+            CommandMenu("Unit") {
                 commandToggle(.pixels)
                 commandToggle(.millimeters)
                 commandToggle(.inches)
@@ -419,8 +407,8 @@ struct FreeRulerCommands: Commands {
                 commandButton(.cycleUnits)
             }
 
-            CommandMenu(FreeRulerCommand.localizedTitle(id: "H8h-7b-M4v", fallback: "Options")) {
-                Menu(FreeRulerCommand.localizedTitle(id: "TkR-03-X6l", fallback: "Flip")) {
+            CommandMenu("Options") {
+                Menu("Flip") {
                     commandButton(.flipHorizontal)
                     commandButton(.flipVertical)
                 }
