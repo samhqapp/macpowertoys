@@ -75,6 +75,34 @@ final class InputButtonRulesTests: XCTestCase {
         XCTAssertFalse(tap(fingers: 4))
     }
 
+    func testForceClickTurnsTheHeldLeftPressIntoAMiddlePressOnce() throws {
+        var engine = InputButtonEngine()
+        var settings = InputButtonSettings()
+        let context = InputButtonEngine.Context()
+        XCTAssertFalse(settings.forceClick, "Off by default")
+        _ = engine.handle(.press, button: 0, at: 1, context: context, settings: settings)
+        XCTAssertFalse(engine.forceClick(settings: settings))
+        settings.forceClick = true
+        XCTAssertTrue(settings.isActive, "The tap must exist for Force Click alone")
+        XCTAssertTrue(engine.forceClick(settings: settings))
+        XCTAssertFalse(engine.forceClick(settings: settings), "Pressure events repeat")
+        XCTAssertEqual(engine.handle(.drag, button: 0, at: 1.1, context: context, settings: settings), .asMiddle)
+        XCTAssertEqual(engine.handle(.release, button: 0, at: 1.2, context: context, settings: settings), .asMiddle)
+        XCTAssertFalse(engine.forceClick(settings: settings), "Nothing is held")
+        XCTAssertEqual(engine.handle(.press, button: 0, at: 2, context: context, settings: settings), .pass)
+
+        let restored = try JSONDecoder().decode(InputButtonSettings.self, from: JSONEncoder().encode(settings))
+        XCTAssertTrue(restored.forceClick)
+    }
+
+    func testForceClickCancelsAwayFromThePressAndNeverAfterADrag() {
+        let display = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        XCTAssertEqual(InputForceClick.cancelPoint(from: CGPoint(x: 10, y: 10), in: display), CGPoint(x: 1400, y: 860))
+        XCTAssertEqual(InputForceClick.cancelPoint(from: CGPoint(x: 1400, y: 800), in: display), CGPoint(x: 40, y: 40))
+        XCTAssertTrue(InputForceClick.isStill(from: .zero, to: CGPoint(x: 3, y: 4)))
+        XCTAssertFalse(InputForceClick.isStill(from: .zero, to: CGPoint(x: 6, y: 6)))
+    }
+
     func testAutoscrollHasADeadZoneAndATopSpeed() {
         XCTAssertEqual(InputAutoscroll.delta(offset: 5), 0)
         XCTAssertEqual(InputAutoscroll.delta(offset: 28), -3, accuracy: 0.001)

@@ -330,6 +330,14 @@ final class AppDelegateTests: XCTestCase {
     }
 
     @MainActor
+    func testInputControlIconMenuLeadsWithItsWindowAndKeepsQuit() {
+        let menu = AppDelegate().statusItemContextMenu(for: .inputDevices)
+
+        XCTAssertEqual(menu.items.map(\.title), ["Open Input Control", "Open MacPowerToys", "About MacPowerToys", "Quit"])
+        XCTAssertEqual(menu.items.first?.action, #selector(AppDelegate.openInputControlFromStatusItem))
+    }
+
+    @MainActor
     func testFreeRulerNativeCommandsMatchPinnedCommandSet() {
         XCTAssertEqual(FreeRulerCommand.rulerMenu, [.newRuler, .horizontalWing, .verticalWing, .rulerSettings])
         XCTAssertEqual(FreeRulerCommand.unitMenu, [.pixels, .millimeters, .inches, .cycleUnits])
