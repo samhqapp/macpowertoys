@@ -22,6 +22,8 @@ Notable changes are documented here. The project follows semantic versioning aft
   its windows opened. The old log is deleted.
 - The iCloud sync switch is off, with a note, in builds that cannot use iCloud.
 - Dev Sync no longer shows "Protect destination changes", which had no effect.
+- The small sidebar and menu bar symbols now trace each tool's icon, and the
+  sidebar and menu bar draw the same symbol.
 
 ### Fixed
 
