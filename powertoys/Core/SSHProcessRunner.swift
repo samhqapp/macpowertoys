@@ -25,15 +25,15 @@ nonisolated struct SSHProcessResult: Sendable {
 }
 
 nonisolated enum SSHProcessRunner {
+    /// The one environment of every ssh call. macOS starts apps without Homebrew's folders on the PATH, and a
+    /// `ProxyCommand` often lives there.
     static func baseEnvironment() -> [String: String] {
         let current = ProcessInfo.processInfo.environment
-        var environment = [
+        return current.merging([
             "HOME": FileManager.default.homeDirectoryForCurrentUser.path,
-            "PATH": "/usr/bin:/bin",
+            "PATH": (current["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin") + ":/opt/homebrew/bin:/usr/local/bin",
             "LC_ALL": "C",
-        ]
-        if let socket = current["SSH_AUTH_SOCK"] { environment["SSH_AUTH_SOCK"] = socket }
-        return environment
+        ]) { _, new in new }
     }
 
     static func run(
@@ -267,6 +267,39 @@ nonisolated enum SSHConfigEditor {
     private struct Directive {
         let key: String
         let valueRange: Range<Int>
+    }
+
+    /// The entries of a config file and of every file its `Include` lines name. Included files come first, because ssh
+    /// keeps the first value it reads and `Include` lines stand at the top.
+    static func entries(at url: URL) -> [SSHConfigEntry] {
+        let folder = url.deletingLastPathComponent().path
+        var read = Set<String>()
+        func entries(atPath path: String) -> [SSHConfigEntry] {
+            guard read.insert(path).inserted, let data = FileManager.default.contents(atPath: path) else { return [] }
+            return includedPaths(in: data, folder: folder).flatMap { entries(atPath: $0) } + Self.entries(in: data)
+        }
+        return entries(atPath: url.path)
+    }
+
+    private static func includedPaths(in data: Data, folder: String) -> [String] {
+        let bytes = [UInt8](data)
+        return lineRanges(bytes).flatMap { line -> [String] in
+            guard let item = directive(in: bytes, range: line), item.key == "include",
+                  let first = item.valueRange.first else { return [] }
+            let names = bytes[first] == 0x22
+                ? [valueToken(in: bytes, range: item.valueRange)].compactMap { $0 } : tokens(in: bytes, range: item.valueRange)
+            return names.flatMap { name -> [String] in
+                let path = asciiString(bytes[name])
+                return expanded(path.hasPrefix("/") || path.hasPrefix("~") ? path : folder + "/" + path)
+            }
+        }
+    }
+
+    private static func expanded(_ pattern: String) -> [String] {
+        var matches = glob_t()
+        defer { globfree(&matches) }
+        guard glob(pattern, GLOB_TILDE, nil, &matches) == 0 else { return [] }
+        return (0..<Int(matches.gl_pathc)).compactMap { matches.gl_pathv[$0].map { String(cString: $0) } }
     }
 
     static func entries(in data: Data) -> [SSHConfigEntry] {

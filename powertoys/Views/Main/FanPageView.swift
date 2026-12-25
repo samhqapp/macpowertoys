@@ -117,6 +117,12 @@ struct FanPageView: View {
                     Button("Fix", action: item.fix).buttonStyle(SamLinearButtonStyle(.push))
                 }
             }
+            if display.ignoresPagePicks, FanControlService.savedPreset == .auto {
+                SamLinearBanner(.info, title: "Fans are on Auto", message: "macOS runs the fans. Your pick on this page starts in Curve mode.") {
+                    Button("Use Curve") { service.select(.curve) }.buttonStyle(SamLinearButtonStyle(.push))
+                        .disabled(!display.canSelect(.curve))
+                }
+            }
             SamLinearAppletGroup {
                 VStack(spacing: 0) {
                     if let fixed = FanFixed.parse(fixedText) {

@@ -250,27 +250,89 @@ nonisolated enum SystemMonitorDelta {
     }
 }
 
-nonisolated private final class SystemMonitorGPUReader: @unchecked Sendable {
-    private var service: io_service_t = 0
-    deinit { if service != 0 { IOObjectRelease(service) } }
+/// Every GPU of the Mac. One with two shows the busier one.
+nonisolated final class SystemMonitorGPUReader: @unchecked Sendable {
+    private var services: [io_service_t] = []
+    deinit { release() }
 
     func usage() -> Double? {
-        if service == 0 {
-            service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOAccelerator"))
+        if services.isEmpty { services = Self.accelerators() }
+        let statistics = services.map {
+            IORegistryEntryCreateCFProperty($0, "PerformanceStatistics" as CFString, kCFAllocatorDefault, 0)?
+                .takeRetainedValue() as? [String: Any]
         }
-        guard service != 0 else { return nil }
-        guard let values = IORegistryEntryCreateCFProperty(
-            service, "PerformanceStatistics" as CFString, kCFAllocatorDefault, 0
-        )?.takeRetainedValue() as? [String: Any] else {
-            IOObjectRelease(service)
-            service = 0
-            return nil
-        }
+        // A GPU without readings may have been unplugged, so the next read looks again.
+        if statistics.contains(where: { $0 == nil }) { release() }
+        return Self.busiest(statistics.compactMap { $0 })
+    }
+
+    static func busiest(_ statistics: [[String: Any]]) -> Double? {
         let keys = ["Device Utilization %", "GPU Core Utilization", "GPU Activity(%)", "GPU Busy"]
-        guard let key = keys.first(where: { values[$0] is NSNumber }),
-              let raw = (values[key] as? NSNumber)?.doubleValue else { return nil }
-        // A "%" key is already a percent: its 1 means 1%, not a 0-1 fraction that reads as 100%.
-        return min(max(key.contains("%") || raw > 1 ? raw : raw * 100, 0), 100)
+        return statistics.compactMap { values -> Double? in
+            guard let key = keys.first(where: { values[$0] is NSNumber }),
+                  let raw = (values[key] as? NSNumber)?.doubleValue else { return nil }
+            // A "%" key is already a percent: its 1 means 1%, not a 0-1 fraction that reads as 100%.
+            return min(max(key.contains("%") || raw > 1 ? raw : raw * 100, 0), 100)
+        }.max()
+    }
+
+    private func release() {
+        services.forEach { IOObjectRelease($0) }
+        services = []
+    }
+
+    private static func accelerators() -> [io_service_t] {
+        var iterator: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOAccelerator"), &iterator) == KERN_SUCCESS
+        else { return [] }
+        defer { IOObjectRelease(iterator) }
+        var result: [io_service_t] = []
+        while case let service = IOIteratorNext(iterator), service != 0 { result.append(service) }
+        return result
+    }
+}
+
+/// Received and sent bytes since startup. `getifaddrs` only has 32-bit counters, which start again at 4 GiB.
+nonisolated enum SystemMonitorNetworkCounters {
+    /// VPN tunnels and bridges pass on traffic that Wi-Fi or Ethernet also counts, so adding them counted it twice.
+    private static let relayInterfacePrefixes = ["utun", "ipsec", "gif", "stf", "bridge"]
+
+    static func current() -> (received: UInt64, sent: UInt64)? {
+        var query: [Int32] = [CTL_NET, PF_ROUTE, 0, 0, NET_RT_IFLIST2, 0]
+        var size = 0
+        guard sysctl(&query, UInt32(query.count), nil, &size, nil, 0) == 0 else { return nil }
+        // An interface can appear between the two calls.
+        size += 4_096
+        var reply = [UInt8](repeating: 0, count: size)
+        guard sysctl(&query, UInt32(query.count), &reply, &size, nil, 0) == 0 else { return nil }
+        return totals(Array(reply.prefix(size))) { index in
+            var name = [CChar](repeating: 0, count: Int(IF_NAMESIZE))
+            guard if_indextoname(UInt32(index), &name) != nil else { return false }
+            let text = String(cString: name)
+            return relayInterfacePrefixes.contains { text.hasPrefix($0) }
+        }
+    }
+
+    /// Adds up a `NET_RT_IFLIST2` reply: messages of different kinds, each starting with its length and kind.
+    static func totals(_ reply: [UInt8], isRelay: (UInt16) -> Bool) -> (received: UInt64, sent: UInt64) {
+        var received: UInt64 = 0
+        var sent: UInt64 = 0
+        reply.withUnsafeBytes { bytes in
+            var offset = 0
+            while offset + 4 <= bytes.count {
+                let length = Int(bytes.loadUnaligned(fromByteOffset: offset, as: UInt16.self))
+                guard length >= 4, offset + length <= bytes.count else { return }
+                if Int32(bytes[offset + 3]) == RTM_IFINFO2, length >= MemoryLayout<if_msghdr2>.size {
+                    let message = bytes.loadUnaligned(fromByteOffset: offset, as: if_msghdr2.self)
+                    if message.ifm_flags & IFF_LOOPBACK == 0, !isRelay(message.ifm_index) {
+                        received += message.ifm_data.ifi_ibytes
+                        sent += message.ifm_data.ifi_obytes
+                    }
+                }
+                offset += length
+            }
+        }
+        return (received, sent)
     }
 }
 
@@ -541,27 +603,8 @@ nonisolated private final class SystemMonitorSampler: @unchecked Sendable {
         )
     }
 
-    /// VPN tunnels and bridges pass on traffic that Wi-Fi or Ethernet also counts, so adding them counted it twice.
-    private static let relayInterfacePrefixes = ["utun", "ipsec", "gif", "stf", "bridge"]
-
     private static func networkCounters() -> NetworkSnapshot? {
-        var addresses: UnsafeMutablePointer<ifaddrs>?
-        guard getifaddrs(&addresses) == 0, let first = addresses else { return nil }
-        defer { freeifaddrs(addresses) }
-        var received: UInt64 = 0
-        var sent: UInt64 = 0
-        var address: UnsafeMutablePointer<ifaddrs>? = first
-        while let current = address {
-            let interface = current.pointee
-            if interface.ifa_addr?.pointee.sa_family == UInt8(AF_LINK),
-               interface.ifa_flags & UInt32(IFF_LOOPBACK) == 0,
-               !Self.relayInterfacePrefixes.contains(where: { String(cString: interface.ifa_name).hasPrefix($0) }),
-               let data = interface.ifa_data?.assumingMemoryBound(to: if_data.self) {
-                received += UInt64(data.pointee.ifi_ibytes)
-                sent += UInt64(data.pointee.ifi_obytes)
-            }
-            address = interface.ifa_next
-        }
+        guard let (received, sent) = SystemMonitorNetworkCounters.current() else { return nil }
         return NetworkSnapshot(
             received: received, sent: sent,
             details: SystemMonitorNetworkDetails(receivedTotal: received, sentTotal: sent)

@@ -362,6 +362,7 @@ final class InputDevicesManager {
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
     private var screenObserver: NSObjectProtocol?
     private var permissionObserver: NSObjectProtocol?
     private var tapRetries = 0
@@ -473,15 +474,37 @@ final class InputDevicesManager {
     }
 
     func update(_ change: (inout InputDevicesSettings) -> Void) {
+        let tracked = settings.tracksScrolling
         change(&settings)
-        if let data = settings.encoded {
-            UserDefaults.standard.set(data, forKey: Self.settingsKey)
-        }
+        // Launch and Pro read the saved on/off switch, so only the other changes, such as slider steps, wait.
+        if settings.tracksScrolling != tracked { saveSettings() } else { scheduleSave() }
         applyInterceptionState()
+    }
+
+    private func scheduleSave() {
+        saveTask?.cancel()
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            self?.saveSettings()
+        }
+    }
+
+    private func saveSettings() {
+        saveTask?.cancel()
+        saveTask = nil
+        guard let data = settings.encoded else { return }
+        UserDefaults.standard.set(data, forKey: Self.settingsKey)
+    }
+
+    /// Writes a change that still waits for its delayed save; quit and `stop()` call it.
+    func flushSettings() {
+        if saveTask != nil { saveSettings() }
     }
 
     func stop() {
         guard Self.current === self else { return }
+        flushSettings()
         Self.current = nil
         if let permissionObserver { NotificationCenter.default.removeObserver(permissionObserver) }
         deviceWatchers.removeAll()

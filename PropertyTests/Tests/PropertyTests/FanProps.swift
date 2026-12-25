@@ -108,7 +108,7 @@ final class FanProps: XCTestCase {
 
 @MainActor
 final class FanInputProps: XCTestCase {
-    /// The Cool SMC entry: dead readings (-4, 0, 40 °C) and anything outside 20-110 °C never count.
+    /// The Cool SMC entry: dead readings (-4, 0, 40 °C) and anything outside 20-110 °C (20-150 °C for a die) never count.
     func testDeadReadingsNeverCount() {
         forAll("FanTemperatures.live drops dead readings") { g in
             let raw = (0..<g.int(0...12)).map { _ in g.int(0...3) == 0 ? g.pick([-4, 0, 40, .nan, 150]) : g.double(-50...200) }
@@ -116,7 +116,7 @@ final class FanInputProps: XCTestCase {
                 return "\(raw): kept \(value)"
             }
             let reading = FanTemperatures.reading(cpu: raw, gpu: raw)
-            for value in [reading.cpu, reading.gpu, reading.hottest].compactMap(\.self) where !(20..<110).contains(value) {
+            for value in [reading.cpu, reading.gpu, reading.hottest].compactMap(\.self) where !(20..<FanTemperatures.dieCeiling).contains(value) {
                 return "\(raw): reading \(value)"
             }
             return nil

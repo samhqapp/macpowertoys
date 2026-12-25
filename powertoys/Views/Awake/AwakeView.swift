@@ -1,3 +1,5 @@
+import AppKit
+import Combine
 import SwiftUI
 import SamUI
 
@@ -99,6 +101,7 @@ struct AwakeSettingsView: View {
     @State private var expiration = Date().addingTimeInterval(3600)
     @State private var processID = ""
     @State private var processError: String?
+    @State private var runningApps: [(Int32, String)] = []
     @State private var presetToRemove: TimeInterval?
     @State private var presetMinutes = 30
     @State private var pendingMode: AwakeMode?
@@ -123,6 +126,14 @@ struct AwakeSettingsView: View {
             minutes = (seconds / 60) % 60
             expiration = service.configuration.expiresAt ?? Date().addingTimeInterval(3600)
         }
+        .task {
+            for await apps in NSWorkspace.shared.publisher(for: \.runningApplications).values {
+                runningApps = apps
+                    .filter { $0.activationPolicy == .regular && $0.processIdentifier != getpid() }
+                    .map { ($0.processIdentifier, $0.localizedName ?? "PID \($0.processIdentifier)") }
+                    .sorted { $0.1.localizedCaseInsensitiveCompare($1.1) == .orderedAscending }
+            }
+        }
         .onChange(of: service.configuration.mode) { _, _ in pendingMode = nil }
         .confirmationDialog("Remove this quick time?", isPresented: Binding(
             get: { presetToRemove != nil }, set: { if !$0 { presetToRemove = nil } }
@@ -140,9 +151,11 @@ struct AwakeSettingsView: View {
             SamLinearAppletSection("Keep awake") {
                 // shortcut: SamLinearAppletRow (SamUI 2.4.7) has a String label only; use it once it takes a status dot.
                 HStack(spacing: SamLinearMetrics.appletRowGap) {
-                    SamStatus(service.statusText, state: service.isActive ? .online : .offline, textRole: .row)
-                        .monospacedDigit()
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    TimelineView(.periodic(from: .now, by: 1)) { _ in
+                        SamStatus(service.statusText, state: service.isActive ? .online : .offline, textRole: .row)
+                            .monospacedDigit()
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     SamLinearSelect(choices: [(AwakeMode.passive, "Off"), (.indefinite, "Indefinitely"),
                                                   (.timed, "For a duration"), (.until, "Until a time")],
                                         selection: Binding(get: { shownMode }, set: pickMode),
@@ -177,6 +190,9 @@ struct AwakeSettingsView: View {
                 }
             }
             if let error = service.assertionError { SamBanner(error, tone: .error) }
+            if service.isActive, service.configuration.mode == .indefinite, service.configuration.attachedProcessID == nil {
+                SamLinearBanner(.info, title: "Stays on until you turn it off. It turns on again each time MacPowerToys opens.")
+            }
         }
     }
 
@@ -225,6 +241,12 @@ struct AwakeSettingsView: View {
     private var processSection: some View {
         VStack(alignment: .leading, spacing: SamLinearMetrics.appletCaptionBelow) {
             SamLinearAppletGroup {
+                SamLinearAppletRow("Stop when an app quits", detail: "Pick one of the open apps.", systemImage: "app") {
+                    SamLinearSelect(choices: runningApps,
+                                    selection: Binding(get: { service.configuration.attachedProcessID ?? 0 }, set: attach(to:)),
+                                    accessibilityLabel: "Stop when an app quits", width: AwakeLayout.selectWidth, placeholder: "Choose app")
+                        .accessibilityIdentifier("awake.stop-with-app")
+                }
                 SamLinearAppletRow("Stop when a process quits", detail: processHelp, systemImage: "number") {
                     HStack(spacing: SamLinearMetrics.appletActionGap) {
                         SamLinearTextField("Process ID", text: $processID, onSubmit: attach)
@@ -275,6 +297,10 @@ struct AwakeSettingsView: View {
             processError = "Enter a positive process ID."
             return
         }
+        attach(to: id)
+    }
+
+    private func attach(to id: Int32) {
         guard service.attach(to: id) else {
             processError = "Enter the ID of a running process."
             return

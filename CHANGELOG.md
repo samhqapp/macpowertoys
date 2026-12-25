@@ -4,6 +4,11 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 ## [Unreleased]
 
+### Added
+
+- Awake can stop when an app you pick quits.
+- Text Extractor names the preferred languages that it cannot read.
+
 ### Changed
 
 - Settings you rarely change now sit under Advanced at the bottom, in
@@ -16,6 +21,17 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 - With two displays, a menu bar panel stays open when you click its icon on
   the other display. Before, it opened and closed at once.
+- Ruler comes back to the main screen when its display is unplugged, and its
+  mouse ticks work as soon as it opens.
+- Color Picker keeps very bright colors from wide color displays. Before,
+  they could disappear at the next launch.
+- The sleep timer tells you when it missed its time or macOS refused to sleep.
+- Network totals no longer start again at 4 GB.
+- Fan control comes back after sleep in the middle of a mode change, and it
+  reacts to a chip above 110 °C.
+- Portman shows long commands in full, and hosts from Include lines in your
+  SSH config.
+- Event Viewer says why it cannot read the system log.
 - In Apps by Sam, Get opens the download page of every app. For three apps
   it did nothing.
 

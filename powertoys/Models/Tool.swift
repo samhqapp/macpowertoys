@@ -174,9 +174,12 @@ struct AwakeTool: Tool {
             Step("power", "Turn on Keep awake."),
             Step("timer", "Pick how long: a set time, until a set hour, or until you turn it off."),
             Step("display", "Turn on Keep display on to keep the screen lit too."),
+            Step("app", "Under Options, pick an app or enter a process ID to stop when it ends."),
+            Step("moon", "Use Sleep timer to put the Mac to sleep after a set time."),
         ], keys: [
             Key(["⌃", "⌥", "⌘", "A"], "Turn Awake on or off"),
         ], notes: [
+            "Indefinitely turns on again each time MacPowerToys opens, until you turn it off.",
             "The Mac still sleeps when you close the lid, the battery is low, or it gets too hot.",
             "Awake never changes your Energy settings.",
         ])
@@ -205,6 +208,8 @@ struct ColorPickerTool: Tool {
             Step("clock.arrow.circlepath", "Open History to copy it again as RGB, HSL, CSS, SwiftUI, or NSColor."),
         ], keys: [
             Key(["⇧", "⌘", "3"], "Pick a color from anywhere"), Key(["esc"], "Stop picking"),
+        ], notes: [
+            "Colors are saved as sRGB, the web standard. A wide color outside sRGB is saved as the nearest sRGB color, so it can differ from Digital Color Meter.",
         ])
     ]
 
@@ -233,6 +238,7 @@ struct TextExtractorTool: Tool {
             Key(["⇧", "⌘", "2"], "Copy text from anywhere"), Key(["esc"], "Stop"),
         ], notes: [
             "The text is read on this Mac. The screen image is deleted right after.",
+            "A box stays on one display. Copy text on each display separately.",
         ])
     ]
 
@@ -260,6 +266,7 @@ struct InputDevicesTool: Tool {
         ], notes: [
             InputEventOverride.automaticHelp,
             "Input Control changes only scrolling. It never records keys, clicks, or where the pointer goes.",
+            "Scrolling sent by other apps, such as mouse tools or remote control, stays as it is.",
         ])
     ]
 

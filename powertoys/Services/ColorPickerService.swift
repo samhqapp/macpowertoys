@@ -13,6 +13,8 @@ extension NSColorSampler: ColorSampling {}
 @MainActor
 final class ColorPickerService {
     static let shared = ColorPickerService()
+    /// The running service; quit reads this, so a tool that is off never loads its library just to save it.
+    private(set) static weak var current: ColorPickerService?
 
     private(set) var history: [ColorSample]
     private(set) var projects: [ColorProject]
@@ -47,6 +49,7 @@ final class ColorPickerService {
     private let currentWorkspaceKey = "color-picker.current-workspace.v1"
     private let formatKey = "color-picker.format.v1"
     private let maximumHistory = 100
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
 
     init(defaults: UserDefaults = .standard, sampler: any ColorSampling = NSColorSampler(),
          pasteboard: NSPasteboard = .general) {
@@ -73,6 +76,7 @@ final class ColorPickerService {
         selectedProjectID = defaults.string(forKey: selectedProjectKey)
             .flatMap(UUID.init(uuidString:))
             .flatMap { id in projects.contains(where: { $0.id == id }) ? id : nil }
+        Self.current = self
         NotificationCenter.default.addObserver(forName: .toolActionRequested, object: nil, queue: .main) { [weak self] note in
             guard let self, let action = note.object as? ToolActionID else { return }
             Task { @MainActor [self, action] in
@@ -104,13 +108,14 @@ final class ColorPickerService {
     }
 
     private func addPicked(_ color: NSColor) {
-        guard let converted = color.usingColorSpace(.sRGB) else { return }
-        add(ColorSample(
-            red: converted.redComponent,
-            green: converted.greenComponent,
-            blue: converted.blueComponent,
-            alpha: converted.alphaComponent
-        ))
+        guard let converted = color.usingColorSpace(.sRGB),
+              let sample = ColorSample(
+                red: converted.redComponent,
+                green: converted.greenComponent,
+                blue: converted.blueComponent,
+                alpha: converted.alphaComponent
+              ).sanitized else { return }
+        add(sample)
     }
 
     func add(_ sample: ColorSample) {
@@ -422,7 +427,8 @@ final class ColorPickerService {
             undoManager.setActionName("Edit Color")
         }
         history[index] = edited
-        save()
+        // A slider step has no `original`; the drag's end has one and saves at once.
+        if original == nil { scheduleSave() } else { save() }
     }
 
     /// A palette read from a file becomes a new project with its colors in file order; nothing is copied.
@@ -504,7 +510,20 @@ final class ColorPickerService {
         }
     }
 
+    /// Only the write waits. Pro sync must hear of the change now, or an iCloud copy that lands mid-drag replaces it.
+    private func scheduleSave() {
+        NotificationCenter.default.post(name: Self.libraryChanged, object: self)
+        saveTask?.cancel()
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            self?.save()
+        }
+    }
+
     private func persist() throws {
+        saveTask?.cancel()
+        saveTask = nil
         let historyData = try JSONEncoder().encode(history)
         let projectsData = try JSONEncoder().encode(projects)
         let workspacesData = try JSONEncoder().encode(workspaces)

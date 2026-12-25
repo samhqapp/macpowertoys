@@ -137,6 +137,7 @@ struct TextExtractorSettingsView: View {
     @State private var service = TextExtractorService.shared
     @State private var shortcuts = GlobalShortcutManager.shared
     @State private var languages = ""
+    @State private var ignoredLanguages: [String] = []
     @State private var confirmingClear = false
 
     var body: some View {
@@ -164,6 +165,23 @@ struct TextExtractorSettingsView: View {
                 preferredLanguages.joined(separator: ", ")
             }.value
         }
+        .task(id: service.settings) {
+            // Waits for a pause in typing, so a half-typed code is not called unsupported.
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            let settings = service.settings
+            let ignored = await Task.detached { TextExtractorService.unsupportedLanguages(settings) }.value
+            guard !Task.isCancelled else { return }
+            ignoredLanguages = ignored
+        }
+    }
+
+    private var languagesDetail: String {
+        guard !ignoredLanguages.isEmpty else { return "Leave blank to detect the language." }
+        let codes = ignoredLanguages.joined(separator: ", ")
+        return service.settings.speed == .fast
+            ? "Not supported in Fast: \(codes). Try Accurate, or a code like en-US."
+            : "Not supported: \(codes). Use codes like en-US."
     }
 
     @ViewBuilder private var shortcutSettings: some View {
@@ -197,7 +215,7 @@ struct TextExtractorSettingsView: View {
                 Toggle("Detect QR codes and barcodes", isOn: $service.settings.detectCodes)
                     .toggleStyle(SamLinearSwitchStyle())
             }
-            SamLinearAppletRow("Preferred languages", detail: "Leave blank to detect the language.", systemImage: "globe") {
+            SamLinearAppletRow("Preferred languages", detail: languagesDetail, systemImage: "globe") {
                 SamLinearTextField("en-US, fr-FR", text: $languages, onSubmit: applyLanguages)
                     .frame(width: SamMetrics.controlColumn)
                     .accessibilityLabel("Preferred languages")
