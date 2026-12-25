@@ -31,6 +31,14 @@ nonisolated struct ColorPickerHistoryRequest: Hashable, Sendable {
         let id: UUID
         let projectID: UUID?
         let isPinned: Bool
+        let components: [Double]
+
+        init(_ sample: ColorSample) {
+            id = sample.id
+            projectID = sample.projectID
+            isPinned = sample.isPinned
+            components = [sample.red, sample.green, sample.blue, sample.alpha]
+        }
     }
 
     let revisions: [Revision]
@@ -103,7 +111,7 @@ struct ColorHistoryView: View {
 
     private var historyRequest: ColorPickerHistoryRequest {
         ColorPickerHistoryRequest(
-            revisions: service.history.map { .init(id: $0.id, projectID: $0.projectID, isPinned: $0.isPinned) },
+            revisions: service.history.map { .init($0) },
             projectID: service.selectedProjectID,
             search: search,
             format: service.defaultFormat
