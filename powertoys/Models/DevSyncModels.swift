@@ -15,17 +15,17 @@ nonisolated enum DevSyncMode: String, Codable, CaseIterable, Identifiable, Senda
 
     var displayName: String {
         switch self {
-        case .devOneWay: return "Dev One-Way"
-        case .devBidirectional: return "Dev Bidirectional"
+        case .devOneWay: return "One-Way"
+        case .devBidirectional: return "Two-Way"
         }
     }
 
     var summary: String {
         switch self {
         case .devOneWay:
-            return "Internal projects sync to external. External-only projects stay external and appear as links internally."
+            return "Copies projects from this Mac to the drive. Projects that are only on the drive stay there and show as links on this Mac."
         case .devBidirectional:
-            return "Changes sync in both directions. External-only projects stay external and appear as links internally."
+            return "Copies changes both ways. Projects that are only on the drive stay there and show as links on this Mac."
         }
     }
 }
@@ -54,10 +54,10 @@ nonisolated enum DevProjectResidency: String, Codable, CaseIterable, Sendable {
 
     var displayName: String {
         switch self {
-        case .mirrored: return "Mirrored"
-        case .externalResident: return "External"
-        case .internalOnlyPendingMirror: return "Pending mirror"
-        case .externalOnlyPendingLink: return "Pending link"
+        case .mirrored: return "On both"
+        case .externalResident: return "On the drive"
+        case .internalOnlyPendingMirror: return "Not copied yet"
+        case .externalOnlyPendingLink: return "Not linked yet"
         }
     }
 
@@ -817,8 +817,8 @@ nonisolated enum DevConflictType: String, Codable, CaseIterable, Sendable {
         switch self {
         case .contentContent: return "Content"
         case .addAdd: return "Added on both sides"
-        case .deleteModify: return "Deleted internally, changed externally"
-        case .modifyDelete: return "Changed internally, deleted externally"
+        case .deleteModify: return "Deleted on this Mac, changed on the drive"
+        case .modifyDelete: return "Changed on this Mac, deleted on the drive"
         case .typeChange: return "Type change"
         case .caseCollision: return "Case collision"
         case .normalizationCollision: return "Name collision"
@@ -827,7 +827,7 @@ nonisolated enum DevConflictType: String, Codable, CaseIterable, Sendable {
         case .renameRename: return "Renamed on both sides"
         case .renameModify: return "Renamed and changed"
         case .unsupportedGitTopology: return "Unsupported Git topology"
-        case .destinationDrift: return "Destination drift"
+        case .destinationDrift: return "Changed on the drive"
         case .metadataOnly: return "Metadata only"
         case .managedLinkCollision: return "Path collision"
         }
@@ -853,12 +853,12 @@ nonisolated enum DevConflictResolution: String, Codable, CaseIterable, Sendable 
 
     var displayName: String {
         switch self {
-        case .keepInternal: return "Keep Internal"
-        case .keepExternal: return "Keep External"
+        case .keepInternal: return "Keep Mac Version"
+        case .keepExternal: return "Keep Drive Version"
         case .keepBoth: return "Keep Both"
-        case .markSame: return "Mark Resolved after Manual Merge"
+        case .markSame: return "I Merged Them Myself"
         case .excludePath: return "Exclude"
-        case .deferred: return "Defer"
+        case .deferred: return "Decide Later"
         }
     }
 }
