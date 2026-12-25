@@ -16,9 +16,9 @@ const apps = {
   portman: ['Portman', 'developer', 'See and stop processes that hold ports'],
   fan: ['Fans', 'system', 'Fan speed, temperature and presets'],
   logs: ['Event Viewer', 'developer', 'Read app and system logs in one place'],
-  'mac-tweaks': ['Mac Tweaks', 'system', 'Hidden macOS settings with one switch each'],
   'cable-tester': ['Cable Tester', 'system', 'See what a USB-C cable can do'],
   'agent-lock': ['Agent Control', 'developer', 'Watch coding agents and lock your Mac while they work'],
+  'system-control': ['System Control', 'system', 'See what your Mac is busy with and quit what you do not need'],
 };
 const run = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 

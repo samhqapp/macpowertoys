@@ -284,10 +284,21 @@ struct AppCommands: Commands {
 
         CommandGroup(after: .appInfo) {
             Button("Check for Updates…") {
-                openAbout()
+                // A separate app shows its own answer: its Settings may be in the MacPowerToys window.
+                if Companion.isActive { MacPowerToysAbout.show() } else { openAbout() }
                 HostUpdateChecker.shared.check()
             }
             .disabled(HostUpdateChecker.shared.isChecking)
+        }
+
+        // SwiftUI's own list opens its scene, a second copy beside the window the router already shows.
+        CommandGroup(replacing: .singleWindowList) {
+            Button(AppIdentity.displayName) { ToolActionRouter.shared.open(toolID: "main") }
+                .keyboardShortcut("0", modifiers: .command)
+            ForEach(ToolActionRouter.windowIDs.subtracting(["main"]).filter { Companion.shows($0) }.sorted(), id: \.self) { id in
+                Button(ToolRegistry.tool(for: id)?.name ?? id) { ToolActionRouter.shared.open(toolID: id) }
+                    .disabled(!SettingsManager.shared.isToolEnabled(id))
+            }
         }
 
         CommandGroup(after: .help) {

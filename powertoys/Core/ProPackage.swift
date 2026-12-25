@@ -24,6 +24,10 @@ enum ProPackage {
     @MainActor static func gate(_ toolID: String, canvas: SamWindowCanvas? = nil, panel: Bool = false, _ content: AnyView) -> AnyView { content }
     /// True when that tool may run its work in the background. The free build has no Pro tools.
     static func allows(_ toolID: String) -> Bool { true }
+    /// True when this build can download rclone itself.
+    static let installsRclone = false
+    /// Downloads the pinned rclone into the app's `Tools` folder, where `RcloneBinary` finds it.
+    @Sendable static func installRclone(progress: @escaping @Sendable (Double) -> Void) async throws { throw CocoaError(.featureUnsupported) }
     /// Color Picker Pro themes: the window body and its canvas, or nil for the free applet.
     @MainActor static func colorPickerWindow() -> AnyView? { nil }
     static var colorPickerCanvas: SamWindowCanvas? { nil }
@@ -45,13 +49,21 @@ nonisolated struct AppletHooks: Sendable {
     let id: String
     var tool: (@MainActor @Sendable () -> any Tool)?
     var openWindow: (@MainActor @Sendable (_ activate: Bool) -> Void)?
+    /// What a double-click on the tool's row in the main window shows. Nil opens the tool as its Open tile does.
+    var openPopup: (@MainActor @Sendable () -> Void)?
     var closeWindows: (@MainActor @Sendable () -> Void)?
     /// Receives the original URL without activation. The applet validates its path, query and authorization.
     var handleURL: (@MainActor @Sendable (URL) -> Void)?
     var settings: (@MainActor @Sendable () -> AnyView)?
+    #if MPT_EXTRAS
+    /// The same settings as data, for MacPowerToys' window. Only a separate app has them.
+    var separateSettings: (@MainActor @Sendable () -> [SeparateAppSettingGroup])?
+    #endif
     var panel: (@MainActor @Sendable (_ separate: Bool) -> AnyView)?
     /// Outer width in points for both menu-bar placements. Use a Sam UI panel metric.
     var panelWidth: CGFloat?
+    /// True while another program of the same app shows its menu bar icon.
+    var hidesIcon: (@MainActor @Sendable () -> Bool)?
     var glyph: String?
     var image: (@MainActor @Sendable () -> NSImage?)?
     var actions: [AppletAction] = []

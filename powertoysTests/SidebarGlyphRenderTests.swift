@@ -42,9 +42,9 @@ final class SidebarGlyphRenderTests: XCTestCase {
     private static let identity: [String: UInt32] = [
         "logs": 0xEE5B50, "ruler": 0xF07A2A, "awake": 0xEFB41C, "input-devices": 0x34B36B,
         "text-extractor": 0x17A6A0, "rclone": 0x2E9BEA, "portman": 0x5A6CF2,
-        "color-picker": 0xA45BEE, "mac-tweaks": 0xE0559A, "all-tools": 0xEE5B50
+        "color-picker": 0xA45BEE, "all-tools": 0xEE5B50
     ]
-    private static let selectedID = "mac-tweaks"
+    private static let selectedID = "color-picker"
     private static let hoveredID = "ruler"
 
     func testRenderSidebarIconOptionsAndContactSheet() throws {
@@ -53,7 +53,7 @@ final class SidebarGlyphRenderTests: XCTestCase {
                 .appendingPathComponent("tmp/v15-glyphs-r1").path
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
         let groups = MainCatalog.groups(ToolRegistry.builtInTools)
-        XCTAssertEqual(groups.flatMap(\.tools).compactMap { SidebarGlyph.assetName(for: $0.id) }.count, 10)
+        XCTAssertEqual(groups.flatMap(\.tools).compactMap { SidebarGlyph.assetName(for: $0.id) }.count, 9)
 
         var entries: [[String: Any]] = []
         for (index, option) in Self.options.enumerated() {
@@ -67,7 +67,7 @@ final class SidebarGlyphRenderTests: XCTestCase {
             entries.append(entry)
         }
         var sheet: [String: Any] = ["name": "Glyph set, 16 pt and 32 pt", "recommended": true,
-                                    "text": "All ten glyphs in ink at sidebar size and at double size, at 2x."]
+                                    "text": "All nine glyphs in ink at sidebar size and at double size, at 2x."]
         for (mode, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             for scale in [1, 2] {
                 let file = "glyphs-\(mode)-\(scale)x.png"

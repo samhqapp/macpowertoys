@@ -308,7 +308,19 @@ enum TransferKind: String, Codable, Sendable {
 
 // MARK: - Remote Entry (browser listing)
 
-struct RemoteEntry: Identifiable, Sendable, Hashable {
+nonisolated struct RemoteEntry: Identifiable, Sendable, Hashable {
+    static func destinationIndex(_ entries: [RemoteEntry]) -> [String: RemoteEntry] {
+        Dictionary(entries.map { ($0.path, $0) }, uniquingKeysWith: { a, b in
+            if a.isDir != b.isDir { return a.isDir ? b : a }
+            if a.modTime != b.modTime {
+                guard let left = a.modTime else { return b }
+                guard let right = b.modTime else { return a }
+                return left > right ? a : b
+            }
+            return (a.size, a.name, a.mimeType) > (b.size, b.name, b.mimeType) ? a : b
+        })
+    }
+
     let path: String
     let name: String
     let size: Int64
@@ -359,7 +371,7 @@ final class TransferJob: Identifiable {
     let destinationFs: String
     let sourceDisplay: String
     let destinationDisplay: String
-    let extraExcludes: [String]
+    var extraExcludes: [String]
     let bypassGlobalIgnores: Bool
     let createdAt: Date
 
@@ -399,7 +411,13 @@ final class TransferJob: Identifiable {
     private(set) var displayEta: Double?
     private var lastEtaRefresh = Date.distantPast
 
-    var statsGroup: String { "job/\(id.uuidString)" }
+    /// Each run counts in a group of its own: a stopped run still reports "context canceled" after its group is deleted,
+    /// and in a shared group that made the resumed run fail.
+    var runNumber = 0
+    var statsGroup: String { "job/\(id.uuidString)/\(runNumber)" }
+
+    /// False when the job was paused, or paused and started again, while rclone was still starting `run`.
+    func isCurrent(run: Int) -> Bool { state == .running && runNumber == run }
 
     init(
         operation: RcloneOperation,
@@ -609,7 +627,7 @@ enum VolumeIdentity {
 
 // MARK: - Ignore Pattern Matching (approximate rclone glob semantics)
 
-enum IgnoreMatcher {
+nonisolated enum IgnoreMatcher {
     static func matches(path: String, name: String, isDir: Bool, patterns: [String]) -> Bool {
         for pattern in patterns {
             if matches(path: path, name: name, isDir: isDir, pattern: pattern) {
@@ -619,17 +637,24 @@ enum IgnoreMatcher {
         return false
     }
 
+    /// Only a `folder/**` rule covers a folder. Every other rule is a file rule, as in rclone.
     static func matches(path: String, name: String, isDir: Bool, pattern: String) -> Bool {
-        if pattern == name || pattern == path {
+        if pattern.hasPrefix("/") {
+            let rule = unescaped(pattern.dropFirst())
+            guard rule.hasSuffix("/**") else { return !isDir && rule == path }
+            let directory = String(rule.dropLast(3))
+            return (isDir && path == directory) || path.hasPrefix(directory + "/")
+        }
+        if !isDir, pattern == name || pattern == path {
             return true
         }
         if pattern.hasPrefix("*.") {
             let suffix = String(pattern.dropFirst(1))
-            return name.hasSuffix(suffix)
+            return !isDir && name.hasSuffix(suffix)
         }
         if pattern.hasSuffix("*"), !pattern.contains("/") {
             let prefix = String(pattern.dropLast())
-            return name.hasPrefix(prefix)
+            return !isDir && name.hasPrefix(prefix)
         }
         if pattern.hasSuffix("/**") {
             let directory = String(pattern.dropLast(3))
@@ -639,6 +664,20 @@ enum IgnoreMatcher {
             if isDir && path.hasSuffix("/" + directory) { return true }
         }
         return false
+    }
+
+    /// The rclone rule for exactly this path below the transfer's root.
+    static func anchoredRule(for path: String, isDir: Bool) -> String {
+        let escaped = path.map { "\\*?[]{}".contains($0) ? "\\\($0)" : String($0) }.joined()
+        return "/" + escaped + (isDir ? "/**" : "")
+    }
+
+    private static func unescaped(_ rule: Substring) -> String {
+        var isEscaped = false
+        return String(rule.filter { character in
+            isEscaped = character == "\\" && !isEscaped
+            return !isEscaped
+        })
     }
 }
 
@@ -943,17 +982,20 @@ enum RcloneFormat {
 
     static func speed(_ bytesPerSecond: Double) -> String {
         guard bytesPerSecond > 0 else { return "Not available" }
-        return bytes(Int64(bytesPerSecond)) + "/s"
+        return bytes(Int64(exactly: bytesPerSecond.rounded(.towardZero)) ?? .max) + "/s"
     }
 
     /// The ETA text, or nil while rclone has no estimate.
     static func knownETA(_ seconds: Double?) -> String? {
-        guard let seconds, seconds.isFinite, seconds > 0 else { return nil }
+        guard let seconds, seconds > 0, seconds < longestETA else { return nil }
         return eta(seconds)
     }
 
+    /// About 31 years: a nearly stopped transfer has no useful estimate, and a larger value can overflow Int.
+    private static let longestETA = 1e9
+
     static func eta(_ seconds: Double?) -> String {
-        guard let seconds, seconds.isFinite, seconds > 0 else { return "Not available" }
+        guard let seconds, seconds > 0, seconds < longestETA else { return "Not available" }
         let total = Int(seconds)
         let h = total / 3600
         let m = (total % 3600) / 60

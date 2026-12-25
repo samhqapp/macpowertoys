@@ -67,6 +67,19 @@ nonisolated struct GlobalShortcut: Equatable, Sendable {
         return symbols + keyLabel
     }
 
+    /// How a separate app and MacPowerToys hand it to each other: the key code, the modifiers, then the key's name.
+    var text: String { "\(keyCode) \(carbonModifiers) \(keyLabel)" }
+
+    init(keyCode: UInt32, carbonModifiers: UInt32, keyLabel: String) {
+        (self.keyCode, self.carbonModifiers, self.keyLabel) = (keyCode, carbonModifiers, keyLabel)
+    }
+
+    init?(text: String) {
+        let parts = text.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: false)
+        guard parts.count == 3, let keyCode = UInt32(parts[0]), let modifiers = UInt32(parts[1]) else { return nil }
+        self.init(keyCode: keyCode, carbonModifiers: modifiers, keyLabel: String(parts[2]))
+    }
+
     var overridesSystemScreenshotShortcut: Bool {
         let screenshotKeys = [kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5].map(UInt32.init)
         return screenshotKeys.contains(keyCode)
@@ -168,12 +181,12 @@ nonisolated struct GlobalShortcutAction: RegisteredID, Identifiable, Sendable {
         case .colorPicker: "Pick Color"
         case .textExtractor: "Extract Text"
         case .portman: "Portman"
-        case .mainPanel: "Quick Access"
+        case .mainPanel: "Open the menu"
         case .colorPickerQuick: "Color Quick Panel"
         case .colorPickerCopyLast: "Copy Last Color"
         case .colorPickerWindow: "Color Picker Window"
         case .stageManagerToggle: "Toggle Window Control"
-        case .stageManagerNext: "Next Stage Set"
+        case .stageManagerNext: "Next Windows in the Strip"
         default: appletAction?.action.shortcutTitle ?? windowAction?.title ?? ""
         }
     }
@@ -605,7 +618,7 @@ final class GlobalShortcutManager {
         if id == GlobalShortcutAction.mainPanel.rawValue {
             guard isEnabled(.mainPanel) else { return }
             guard let button = DiagnosticsPanel.main.statusButton else {
-                registrationStatus[.mainPanel] = .failed("Show the menu bar icon in General to use Quick Access.")
+                registrationStatus[.mainPanel] = .failed("Turn on Show the menu bar icon in General to use this shortcut.")
                 return
             }
             registrationStatus[.mainPanel] = .registered

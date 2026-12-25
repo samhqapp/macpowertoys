@@ -12,7 +12,25 @@ enum SidebarGlyph {
     /// The Pro tools row's SF Symbol.
     static let proTools = "star"
 
-    /// The template glyph for a built-in tool; marketplace tools have none and keep their artwork.
+    /// A 16 pt glyph as pixels for 1x and 2x screens, so a separate app can hand it to MacPowerToys.
+    static func pixels(_ asset: String) -> Data? {
+        guard let source = NSImage(named: asset) else { return nil }
+        let image = NSImage(size: NSSize(width: 16, height: 16))
+        for scale in [1, 2] {
+            guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 16 * scale, pixelsHigh: 16 * scale, bitsPerSample: 8,
+                                                samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                                bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
+            bitmap.size = image.size
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+            source.draw(in: NSRect(origin: .zero, size: image.size))
+            NSGraphicsContext.restoreGraphicsState()
+            image.addRepresentation(bitmap)
+        }
+        return image.tiffRepresentation(using: .lzw, factor: 0)
+    }
+
+    /// The template glyph for a built-in tool; the others show their SF Symbol.
     static func glyph(for toolID: String) -> Image? { assetName(for: toolID).map { Image($0) } }
 
     static func assetName(for toolID: String) -> String? {
@@ -21,7 +39,6 @@ enum SidebarGlyph {
         #if MPT_EXTRAS
         case "logs": "SidebarGlyphEventViewer"
         case "portman": "SidebarGlyphPortman"
-        case "mac-tweaks": "SidebarGlyphMacTweaks"
         #endif
         case "ruler": "SidebarGlyphRuler"
         case "awake": "SidebarGlyphKwake"

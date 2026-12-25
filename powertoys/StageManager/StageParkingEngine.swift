@@ -364,6 +364,8 @@ final class StageParkingEngine {
 
     // MARK: - Recovery Journal (under AppDataLocation)
 
+    static var needsRecovery: Bool { FileManager.default.fileExists(atPath: journalURL().path) }
+
     private static func journalURL() -> URL {
         AppDataLocation.directory.appendingPathComponent("stage-manager-recovery.json")
     }

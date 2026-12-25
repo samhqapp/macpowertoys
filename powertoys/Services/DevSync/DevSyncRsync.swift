@@ -80,9 +80,9 @@ nonisolated enum DevRsyncProbe {
     }
 
     static func probe(executable: URL, selfTestDirectory: URL? = nil) async throws -> DevRsyncCapabilities {
-        try await Task.detached(priority: .utility) {
+        try await DevBlockingWork.run {
             try probeSynchronously(executable: executable, selfTestDirectory: selfTestDirectory)
-        }.value
+        }
     }
 
     private static func probeSynchronously(executable: URL, selfTestDirectory: URL?) throws -> DevRsyncCapabilities {
@@ -760,7 +760,7 @@ nonisolated final class DevRsyncTransfer: @unchecked Sendable {
         var rejected: [(String, DevRsyncManifestError)] = []
         var seen: Set<String> = []
         for path in manifest where seen.insert(path).inserted {
-            guard DevRelativePath.isSafe(path), !isCloudSyncSystemPath(path) else {
+            guard DevRelativePath.isSafe(path), !DevRelativePath.isCloudSyncSystemPath(path) else {
                 rejected.append((path, .unsafePath(path)))
                 continue
             }
@@ -773,17 +773,11 @@ nonisolated final class DevRsyncTransfer: @unchecked Sendable {
         return (accepted, deferred, rejected)
     }
 
-    private static func isCloudSyncSystemPath(_ path: String) -> Bool {
-        DevRelativePath.components(path).contains {
-            DevSyncDefaults.systemDirectoryNames.contains($0.lowercased())
-        }
-    }
-
     func run(progress: @escaping @Sendable (DevRsyncProgress) -> Void) async throws -> DevRsyncResult {
         try await withTaskCancellationHandler {
-            try await Task.detached(priority: .utility) { [self] in
+            try await DevBlockingWork.run { [self] in
                 try runSynchronously(progress: progress)
-            }.value
+            }
         } onCancel: { [self] in
             cancel()
         }

@@ -32,6 +32,29 @@ final class AwakeProcessTests: XCTestCase {
         XCTAssertTrue(AwakeService.canAttach(to: getpid()))
     }
 
+    func testProcessExitIsReportedOnceWithoutPolling() async throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        process.arguments = ["0.3"]
+        try process.run()
+        let exited = expectation(description: "exit")
+        let source = AwakeService.exitSource(for: process.processIdentifier) { exited.fulfill() }
+        defer { source.cancel() }
+        await fulfillment(of: [exited], timeout: 10)
+    }
+
+    func testRemainingTimeIsReadFromTheClock() throws {
+        var configuration = AwakeConfiguration()
+        XCTAssertNil(AwakeService.remaining(configuration, timedDeadline: nil))
+        configuration.mode = .timed
+        let timed = AwakeService.remaining(configuration, timedDeadline: .now.advanced(by: .seconds(600)))
+        XCTAssertEqual(try XCTUnwrap(timed), 600, accuracy: 5)
+        XCTAssertEqual(AwakeService.remaining(configuration, timedDeadline: .now.advanced(by: .seconds(-5))), 0)
+        configuration.mode = .until
+        configuration.expiresAt = Date().addingTimeInterval(60)
+        XCTAssertEqual(try XCTUnwrap(AwakeService.remaining(configuration, timedDeadline: nil)), 60, accuracy: 5)
+    }
+
     func testSavedProcessSessionDoesNotSurviveRelaunch() {
         var plain = AwakeConfiguration()
         plain.mode = .timed

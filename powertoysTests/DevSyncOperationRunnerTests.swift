@@ -53,7 +53,32 @@ final class DevSyncOperationRunnerTests: XCTestCase {
         XCTAssertEqual(baseline?.entries[stablePath]?.signature.contentHash, stableSignature.contentHash)
     }
 
-    func testScenario31DeletionStagesDeletesAndRecordsTombstone() async throws {
+    func testLegacyParentFirstDeleteCommitsOneCompleteHistoryTree() async throws {
+        let fixture = try await makeFixture()
+        let root = fixture.externalProject.appendingPathComponent("dir/sub")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data("saved".utf8).write(to: root.appendingPathComponent("file"))
+        var baseline = DevBaseline(projectID: fixture.project.id)
+        var plan = DevSyncPlan(pairID: fixture.pair.id, projectID: fixture.project.id)
+        for path in ["dir", "dir/sub", "dir/sub/file"] {
+            let signature = try DevSnapshotScanner.signature(of: fixture.externalProject.appendingPathComponent(path), includeHash: false)
+            baseline.entries[path] = DevBaselineEntry(signature: signature, lastVerifiedAt: Date())
+            let stage = stageAction(fixture, relativePath: path, signature: signature)
+            plan.actions.append(stage)
+            plan.actions.append(DevSyncAction(kind: .deletePath, destinationSide: .external, relativePath: path, preconditions: stage.preconditions, reason: "Delete"))
+        }
+        let outcome = await DevOperationRunner(context: fixture.context).run(plan: plan, kind: .reconcile, baseline: baseline,
+            plannerOutput: plannerOutput(plan: plan), progress: { _, _ in })
+        XCTAssertEqual(outcome.operation.state, .committed)
+        XCTAssertTrue(outcome.requeuedPaths.isEmpty)
+        XCTAssertEqual(outcome.baseline?.entries.count, 0)
+        let records = await fixture.stateStore.loadSafetyRecords(pairID: fixture.pair.id)
+        XCTAssertEqual(records.count, 1)
+        let saved = URL(fileURLWithPath: try XCTUnwrap(records.first).safetyPath).appendingPathComponent("sub/file")
+        XCTAssertEqual(try Data(contentsOf: saved), Data("saved".utf8))
+    }
+
+    func testScenario31DeletionStagesDeletesAndClearsLegacyTombstone() async throws {
         let fixture = try await makeFixture()
         let relativePath = "old.swift"
         let externalURL = fixture.externalProject.appendingPathComponent(relativePath)
@@ -94,6 +119,7 @@ final class DevSyncOperationRunnerTests: XCTestCase {
         )
         var output = plannerOutput(plan: plan)
         output.newTombstones = [tombstone]
+        try await fixture.stateStore.saveTombstones([tombstone], pairID: fixture.pair.id)
 
         let outcome = await DevOperationRunner(context: fixture.context).run(
             plan: plan,
@@ -107,7 +133,7 @@ final class DevSyncOperationRunnerTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: externalURL.path))
         XCTAssertNil(outcome.baseline?.entries[relativePath])
         let storedTombstones = await fixture.stateStore.loadTombstones(pairID: fixture.pair.id)
-        XCTAssertEqual(storedTombstones, [tombstone])
+        XCTAssertTrue(storedTombstones.isEmpty)
         let records = await fixture.stateStore.loadSafetyRecords(pairID: fixture.pair.id)
         XCTAssertEqual(records.count, 1)
         XCTAssertTrue(FileManager.default.fileExists(atPath: records[0].safetyPath))
@@ -317,6 +343,258 @@ final class DevSyncOperationRunnerTests: XCTestCase {
         XCTAssertEqual(decision, .rollbackSafety)
         XCTAssertEqual(try Data(contentsOf: destinationURL), Data("restore".utf8))
         XCTAssertFalse(FileManager.default.fileExists(atPath: record.safetyPath))
+    }
+
+    func testRenamedFolderWithAChangedChildIsMovedBeforeTheChildIsReplaced() async throws {
+        let fixture = try await makeFixture()
+        let plan = try renamedFolderPlan(fixture)
+
+        let outcome = await DevOperationRunner(context: fixture.context).run(
+            plan: plan,
+            kind: .reconcile,
+            baseline: nil,
+            plannerOutput: plannerOutput(plan: plan),
+            progress: { _, _ in }
+        )
+
+        XCTAssertEqual(outcome.operation.state, .committed, outcome.error ?? "")
+        XCTAssertEqual(try Data(contentsOf: fixture.externalProject.appendingPathComponent("new/a.txt")), Data("after".utf8))
+        XCTAssertEqual(try Data(contentsOf: fixture.externalProject.appendingPathComponent("new/b.txt")), Data("same".utf8))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.externalProject.appendingPathComponent("old").path))
+        XCTAssertEqual(outcome.operation.safetyRecords.map(\.kind), [.deleted, .overwritten])
+    }
+
+    func testFailedTransferPutsRenamedAndReplacedFilesBack() async throws {
+        var fixture = try await makeFixture()
+        fixture.context.rsyncExecutable = try makeScript("exit 255")
+        let plan = try renamedFolderPlan(fixture)
+
+        let outcome = await DevOperationRunner(context: fixture.context).run(
+            plan: plan,
+            kind: .reconcile,
+            baseline: nil,
+            plannerOutput: plannerOutput(plan: plan),
+            progress: { _, _ in }
+        )
+
+        XCTAssertEqual(outcome.operation.state, .recoveryRequired)
+        XCTAssertEqual(outcome.operation.safetyRecords, [])
+        XCTAssertEqual(try Data(contentsOf: fixture.externalProject.appendingPathComponent("old/a.txt")), Data("before".utf8))
+        XCTAssertEqual(try Data(contentsOf: fixture.externalProject.appendingPathComponent("old/b.txt")), Data("same".utf8))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.externalProject.appendingPathComponent("new").path))
+        let decision = await DevRecovery.recover(operation: outcome.operation, context: fixture.context)
+        XCTAssertEqual(decision, .replan)
+    }
+
+    func testCancelledRunPutsStagedFileBackWithItsPermissions() async throws {
+        var fixture = try await makeFixture()
+        let relativePath = "slow.sh"
+        let externalURL = fixture.externalProject.appendingPathComponent(relativePath)
+        try Data("new".utf8).write(to: fixture.internalProject.appendingPathComponent(relativePath))
+        try Data("old".utf8).write(to: externalURL)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: externalURL.path)
+        let started = temporaryRoot.appendingPathComponent("started")
+        fixture.context.rsyncExecutable = try makeScript("touch '\(started.path)'\nsleep 10")
+        let plan = try replacePlan(fixture, relativePath: relativePath)
+        let runner = DevOperationRunner(context: fixture.context)
+        let output = plannerOutput(plan: plan)
+        let task = Task {
+            await runner.run(plan: plan, kind: .reconcile, baseline: nil, plannerOutput: output, progress: { _, _ in })
+        }
+        for _ in 0..<500 where !FileManager.default.fileExists(atPath: started.path) {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: externalURL.path))
+        await runner.cancel()
+        let outcome = await task.value
+
+        XCTAssertEqual(outcome.operation.state, .cancelled)
+        XCTAssertEqual(outcome.operation.safetyRecords, [])
+        XCTAssertEqual(try Data(contentsOf: externalURL), Data("old".utf8))
+        let attributes = try FileManager.default.attributesOfItem(atPath: externalURL.path)
+        XCTAssertEqual((attributes[.posixPermissions] as? NSNumber)?.intValue, 0o755)
+        let records = await fixture.stateStore.loadSafetyRecords(pairID: fixture.pair.id)
+        XCTAssertEqual(records, [])
+    }
+
+    func testCancelBeforeTheTransferStartsStillStopsTheRun() async throws {
+        let fixture = try await makeFixture()
+        let relativePath = "file.txt"
+        try Data("new".utf8).write(to: fixture.internalProject.appendingPathComponent(relativePath))
+        try Data("old".utf8).write(to: fixture.externalProject.appendingPathComponent(relativePath))
+        let plan = try replacePlan(fixture, relativePath: relativePath)
+        let runner = DevOperationRunner(context: fixture.context)
+        await runner.cancel()
+
+        let outcome = await runner.run(
+            plan: plan,
+            kind: .reconcile,
+            baseline: nil,
+            plannerOutput: plannerOutput(plan: plan),
+            progress: { _, _ in }
+        )
+
+        XCTAssertEqual(outcome.operation.state, .cancelled)
+        XCTAssertEqual(try Data(contentsOf: fixture.externalProject.appendingPathComponent(relativePath)), Data("old".utf8))
+    }
+
+    func testChangedSymbolicLinkIsReplaced() async throws {
+        let fixture = try await makeFixture()
+        let relativePath = "current"
+        for (project, target) in [(fixture.internalProject, "v2"), (fixture.externalProject, "v1")] {
+            for version in ["v1", "v2"] {
+                try Data(version.utf8).write(to: project.appendingPathComponent(version))
+            }
+            try FileManager.default.createSymbolicLink(
+                atPath: project.appendingPathComponent(relativePath).path,
+                withDestinationPath: target
+            )
+        }
+        let plan = try replacePlan(fixture, relativePath: relativePath)
+
+        let outcome = await DevOperationRunner(context: fixture.context).run(
+            plan: plan,
+            kind: .reconcile,
+            baseline: nil,
+            plannerOutput: plannerOutput(plan: plan),
+            progress: { _, _ in }
+        )
+
+        XCTAssertEqual(outcome.operation.state, .committed, outcome.error ?? "")
+        let link = fixture.externalProject.appendingPathComponent(relativePath).path
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link), "v2")
+        XCTAssertEqual(try Data(contentsOf: fixture.externalProject.appendingPathComponent("v1")), Data("v1".utf8))
+    }
+
+    func testOwnWritesAreExpectedUnderTheirPathOnTheDrive() async throws {
+        let fixture = try await makeFixture()
+        let relativePath = "file.txt"
+        let sourceURL = fixture.internalProject.appendingPathComponent(relativePath)
+        try Data("content".utf8).write(to: sourceURL)
+        let signature = try DevSnapshotScanner.signature(of: sourceURL, includeHash: true)
+        let plan = copyPlan(fixture: fixture, relativePath: relativePath, signature: signature)
+
+        let outcome = await DevOperationRunner(context: fixture.context).run(
+            plan: plan,
+            kind: .reconcile,
+            baseline: nil,
+            plannerOutput: plannerOutput(plan: plan),
+            progress: { _, _ in }
+        )
+
+        XCTAssertEqual(outcome.operation.state, .committed)
+        let written = try DevSnapshotScanner.signature(of: fixture.externalProject.appendingPathComponent(relativePath), includeHash: false)
+        let consumed = await fixture.context.ledger.consume(
+            side: .external,
+            relativePath: "app/\(relativePath)",
+            actual: written,
+            toleranceNanoseconds: fixture.context.capabilities.timestampToleranceNanoseconds
+        )
+        XCTAssertTrue(consumed)
+    }
+
+    func testRecoveryKeepsAnOperationOpenOnlyWhileTheCopiesDiffer() async throws {
+        let fixture = try await makeFixture()
+        let relativePath = "replaced.txt"
+        let internalURL = fixture.internalProject.appendingPathComponent(relativePath)
+        let externalURL = fixture.externalProject.appendingPathComponent(relativePath)
+        try Data("old".utf8).write(to: externalURL)
+        let operationID = UUID()
+        let record = try await fixture.context.safetyStore.retainBeforeDelete(
+            side: .external,
+            fileURL: externalURL,
+            relativePath: "app/\(relativePath)",
+            projectID: fixture.project.id,
+            operationID: operationID,
+            retainDays: 30
+        )
+        try Data("unknown".utf8).write(to: externalURL)
+        try Data("new".utf8).write(to: internalURL)
+        let operation = DevOperation(
+            id: operationID,
+            pairID: fixture.pair.id,
+            projectID: fixture.project.id,
+            kind: .reconcile,
+            state: .transferRunning,
+            plan: DevSyncPlan(pairID: fixture.pair.id, projectID: fixture.project.id),
+            safetyRecords: [record]
+        )
+
+        guard case .leaveForUser = await DevRecovery.recover(operation: operation, context: fixture.context) else {
+            return XCTFail("Expected the user to decide")
+        }
+        let stored = await fixture.stateStore.loadOperation(id: operationID, pairID: fixture.pair.id)
+        XCTAssertEqual(stored?.state, .recoveryRequired)
+        XCTAssertEqual(stored?.safetyRecords.map(\.id), [record.id])
+        XCTAssertEqual(try Data(contentsOf: externalURL), Data("unknown".utf8))
+
+        try FileManager.default.removeItem(at: externalURL)
+        try FileManager.default.copyItem(at: internalURL, to: externalURL)
+        let decision = await DevRecovery.recover(operation: operation, context: fixture.context)
+        XCTAssertEqual(decision, .rollbackSafety)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: record.safetyPath))
+    }
+
+    /// The Mac renamed `old` to `new` and changed `a.txt` inside it; the drive still has the old folder.
+    private func renamedFolderPlan(_ fixture: Fixture) throws -> DevSyncPlan {
+        let oldFolder = fixture.externalProject.appendingPathComponent("old", isDirectory: true)
+        let newFolder = fixture.internalProject.appendingPathComponent("new", isDirectory: true)
+        for folder in [oldFolder, newFolder] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data("same".utf8).write(to: folder.appendingPathComponent("b.txt"))
+        }
+        try Data("before".utf8).write(to: oldFolder.appendingPathComponent("a.txt"))
+        try Data("after".utf8).write(to: newFolder.appendingPathComponent("a.txt"))
+        let folderSignature = try DevSnapshotScanner.signature(of: oldFolder, includeHash: false)
+        let before = try DevSnapshotScanner.signature(of: oldFolder.appendingPathComponent("a.txt"), includeHash: true)
+        let after = try DevSnapshotScanner.signature(of: newFolder.appendingPathComponent("a.txt"), includeHash: true)
+        var move = stageAction(fixture, relativePath: "old", signature: folderSignature)
+        move.kind = .movePath
+        move.destinationRelativePath = "new"
+        return DevSyncPlan(
+            pairID: fixture.pair.id,
+            projectID: fixture.project.id,
+            actions: [
+                stageAction(fixture, relativePath: "old", signature: folderSignature),
+                move,
+                stageAction(fixture, relativePath: "new/a.txt", signature: before),
+                copyAction(fixture: fixture, relativePath: "new/a.txt", signature: after, destinationSignature: before)
+            ],
+            manifestToExternal: ["new/a.txt"]
+        )
+    }
+
+    private func replacePlan(_ fixture: Fixture, relativePath: String) throws -> DevSyncPlan {
+        let source = try DevSnapshotScanner.signature(of: fixture.internalProject.appendingPathComponent(relativePath), includeHash: true)
+        let destination = try DevSnapshotScanner.signature(of: fixture.externalProject.appendingPathComponent(relativePath), includeHash: true)
+        return DevSyncPlan(
+            pairID: fixture.pair.id,
+            projectID: fixture.project.id,
+            actions: [
+                stageAction(fixture, relativePath: relativePath, signature: destination),
+                copyAction(fixture: fixture, relativePath: relativePath, signature: source, destinationSignature: destination)
+            ],
+            manifestToExternal: [relativePath]
+        )
+    }
+
+    private func stageAction(_ fixture: Fixture, relativePath: String, signature: DevFileSignature) -> DevSyncAction {
+        DevSyncAction(
+            kind: .stageExistingVersion,
+            destinationSide: .external,
+            relativePath: relativePath,
+            preconditions: DevActionPreconditions(
+                expectedSourceSignature: signature,
+                expectedDestinationSignature: signature,
+                expectDestinationAbsent: false,
+                expectedVolumeIdentifier: fixture.pair.externalRoot.volumeIdentifier,
+                expectedProjectFingerprint: nil,
+                expectedParentKind: .directory,
+                requiredFreeBytes: 0,
+                policySchemaVersion: fixture.pair.configuration.policySchemaVersion
+            ),
+            reason: "Keep the earlier version"
+        )
     }
 
     private func makeFixture() async throws -> Fixture {

@@ -8,7 +8,6 @@ nonisolated enum ToolGlyph: String, CaseIterable {
     case textExtractor = "text-extractor"
     case inputDevices = "input-devices"
     case portman
-    case macTweaks = "mac-tweaks"
     case stageManager = "stage-manager"
     case openWith = "open-with"
 
@@ -22,7 +21,6 @@ nonisolated enum ToolGlyph: String, CaseIterable {
         case .textExtractor: "text.viewfinder"
         case .inputDevices: "computermouse"
         case .portman: "PortmanStatusGlyph"
-        case .macTweaks: "MacTweaksGlyph"
         case .stageManager: "rectangle.leftthird.inset.filled"
         case .openWith: "arrow.triangle.branch"
         }
@@ -45,7 +43,7 @@ nonisolated enum ToolGlyph: String, CaseIterable {
         return Image(nsImage: image).renderingMode(.template)
     }
 
-    var isAsset: Bool { [.portman, .logs, .macTweaks].contains(self) }
+    var isAsset: Bool { [.portman, .logs].contains(self) }
 
     @MainActor var image: Image { assetImage ?? Image(systemName: symbol) }
 

@@ -27,6 +27,7 @@ struct InputDevicesTrayView: View {
                                    scrollControlEnabled: manager.settings.scrollControlEnabled,
                                    profile: profileBinding(\.trackpad), isExpanded: $trackpadExpanded)
             scrollDeviceGroup
+            cleaningGroup
             if showsOpenKey {
                 SamLinearActionBar([SamLinearAction("Open Input Control", systemImage: TrayTab.inputDevices.symbol,
                                                             id: "tray.action.input-devices") {
@@ -36,6 +37,20 @@ struct InputDevicesTrayView: View {
         }
         .modifier(MainPanelReveal(.inputDevices))
         .inputDevicesWatch()
+    }
+
+    private var cleaningGroup: some View {
+        let cleaning = KeyboardCleaning.shared
+        return SamLinearList(style: .panel) {
+            SamLinearControlRow(cleaning.isLocked ? "Keyboard is locked" : "Clean keyboard",
+                                systemImage: cleaning.isLocked ? "lock" : "keyboard", titleWidth: nil) {
+                Button(cleaning.isLocked ? "Unlock" : "Lock") {
+                    cleaning.isLocked ? cleaning.unlock() : cleaning.lock()
+                }
+                .buttonStyle(SamLinearKeyButtonStyle.compact)
+            }
+            .help("Blocks every key while you wipe. Hold Esc for 3 seconds to unlock.")
+        }
     }
 
     private var scrollingGroup: some View {
@@ -54,7 +69,7 @@ struct InputDevicesTrayView: View {
     @ViewBuilder
     private var accessibilityBanner: some View {
         if let problem = PermissionCenter.shared.accessibilityProblem {
-            SamLinearBanner(.warning, title: "Scrolling is off", message: problem) {
+            SamLinearBanner(.warning, title: "Input Control is off", message: problem) {
                 Button("Fix") { manager.fixAccessibility() }.buttonStyle(SamLinearKeyButtonStyle.compact)
             }
             .permissionWatch(.accessibility)

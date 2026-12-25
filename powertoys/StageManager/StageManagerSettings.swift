@@ -108,20 +108,27 @@ nonisolated enum StageStripLook {
     static let shadowDrop: CGFloat = 10
     static let hoverShadowDrop: CGFloat = 14
 
-    /// Switch: both windows start at once at full speed and ease out, fitted to a 56 fps recording of macOS
-    /// Stage Manager (2026-12-13: about 68% of the travel done at 100 ms, 90% at 200 ms, 97% at 300 ms,
-    /// still at 633-659 ms).
-    static let flyDuration: TimeInterval = 0.65
+    /// Switch: both windows start at once at full speed and ease out. The curve is fitted to a 56 fps recording of macOS
+    /// Stage Manager, which takes 633-659 ms (2026-12-13). Its last 200 ms move a window under 10 pt, and the real
+    /// window waited behind the copy for all of it, so the flight is shorter here (owner: visible delay, 2026-12-24).
+    static let flyDuration: TimeInterval = 0.45
     static let flyCurve: (Float, Float, Float, Float) = (0.2, 1, 0.25, 1)
     /// The flying app icon: a leaving icon fades in about 180 ms; an arriving one shows partway through the flight.
     static let iconFadeDuration: TimeInterval = 0.18
     static let iconFadeInDelay: TimeInterval = 0.12
     /// The incoming window is shown this long before its copy lands; by then the copy covers all but a
     /// fraction of a point of it, and the window is drawn the moment the copy stops.
-    static let unparkLead: Duration = .milliseconds(90)
+    static let unparkLead: Duration = .milliseconds(60)
     static let landingWaitLimit: Duration = .milliseconds(300)
+    /// Three frames at 120 Hz: the real shadow can show a frame before or after its app reports it.
+    static let shadowHandoff: TimeInterval = 0.025
     /// Then it fades out over this long instead of vanishing in one frame.
     static let landingFade: TimeInterval = 0.12
+    /// The tint over the stage windows a dragged card or window would join.
+    static let dropWashOpacity: Double = 0.22
+    static let stageCornerRadius: CGFloat = 16
+    /// How much of a card stays in its slot while it is dragged.
+    static let draggedCardOpacity: Double = 0.35
     static let reducedFlyDuration: TimeInterval = 0.15
     static let stripSlideDuration: TimeInterval = 0.3
     static let hoverDuration: TimeInterval = 0.2
@@ -217,6 +224,8 @@ nonisolated struct StageStripSlot: Equatable, Sendable {
     let index: Int
     let count: Int
     let isHovered: Bool
+    /// Where a dragged card was let go (AppKit coordinates); its windows take off from there.
+    var droppedFrame: CGRect?
 }
 
 nonisolated enum StageMultiMonitorFallback: String, CaseIterable, Codable, Identifiable, Sendable {
@@ -227,8 +236,8 @@ nonisolated enum StageMultiMonitorFallback: String, CaseIterable, Codable, Ident
 
     var title: String {
         switch self {
-        case .cornerTuck: "Corner Tuck"
-        case .minimize: "Minimize Window"
+        case .cornerTuck: "In a corner"
+        case .minimize: "Minimize"
         }
     }
 }

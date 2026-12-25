@@ -60,7 +60,7 @@ struct TrayPopoverView: View {
         let order = UserDefaults.standard.string(forKey: "tray.tabOrder.v2") ?? ""
         _preparedHomeTools = State(initialValue: Self.homeToolIDs())
         _preparedTabs = State(initialValue: [.home] + Self.complexTabs(order: order))
-        _cloudJobs = State(initialValue: TrayPopoverLayout.visibleTransferJobs(RcloneJobManager.shared.jobs))
+        _cloudJobs = State(initialValue: TrayPopoverLayout.visibleTransferJobs(RcloneJobManager.current?.jobs ?? []))
     }
 
     static func homeToolIDs() -> [String] {
@@ -205,7 +205,16 @@ struct MainPanelFrame<Regions: View>: View {
     var body: some View {
         SamLinearPanel(style: TrayPopoverLayout.style, width: width) {
             SamLinearPanelFooter(edge: .top) {
-                SamLinearIconTabs(tabs: menuTabs, selection: $selection, onMove: onMove)
+                if Companion.isActive {
+                    HStack(spacing: SamLinearMetrics.rowGap) {
+                        CompanionPanelIcon()
+                        Text(AppIdentity.displayName).linearText(weight: .semibold).lineLimit(1)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+                } else {
+                    SamLinearIconTabs(tabs: menuTabs, selection: $selection, onMove: onMove)
+                }
             } trailing: {
                 AttentionBell()
                 SamLinearIconTrack {
@@ -235,6 +244,19 @@ struct MainPanelFrame<Regions: View>: View {
     }
 }
 
+/// A separate app's own icon beside its name in its panel.
+struct CompanionPanelIcon: View {
+    /// Read once from this copy's file: an install replaces the app while it runs, and macOS then hands out a folder icon.
+    static let image = (Bundle.main.object(forInfoDictionaryKey: "CFBundleIconFile") as? String)
+        .flatMap { Bundle.main.url(forResource: $0, withExtension: "icns") }.flatMap(NSImage.init(contentsOf:))
+        ?? NSApp.applicationIconImage ?? NSImage()
+
+    var body: some View {
+        Image(nsImage: Self.image).resizable()
+            .frame(width: SamLinearMetrics.navIcon, height: SamLinearMetrics.navIcon).accessibilityHidden(true)
+    }
+}
+
 /// The tab body: natural height, scrolling only when the panel reaches its display ceiling.
 struct MainPanelScrollBody<Content: View>: View {
     var width: CGFloat = TrayPopoverLayout.bodyWidth
@@ -245,7 +267,7 @@ struct MainPanelScrollBody<Content: View>: View {
             content.frame(width: width)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .samScrollIndicators(axes: .vertical)
+        .samScrollIndicators(axes: .vertical, gutter: TrayPopoverLayout.style.bodyInset)
         .layoutValue(key: MainPanelScrollingBody.self, value: true)
     }
 }
@@ -302,6 +324,8 @@ struct IndividualToolMenuPanel: View {
             HStack(spacing: SamLinearMetrics.rowGap) {
                 if let logo = ToolRegistry.builtInTools.first(where: { $0.id == tool.id }) {
                     ToolIconView(tool: logo, size: SamLinearMetrics.navIcon).accessibilityHidden(true)
+                } else if Companion.isActive {
+                    CompanionPanelIcon()
                 }
                 Text(tool.title).linearText(weight: .semibold).lineLimit(1)
             }

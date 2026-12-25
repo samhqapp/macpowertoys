@@ -23,6 +23,25 @@ final class InputDevicesTests: XCTestCase {
         )
     }
 
+    func testOneMouseScrollsItsOwnWayAndOldSettingsStillLoad() throws {
+        var settings = InputDevicesSettings(scrollControlEnabled: true)
+        let key = try XCTUnwrap(InputDeviceDescriptor.mouseKey(vendor: 1133, product: 50495, serial: "A1", location: 7))
+        settings.mice = [key: InputScrollProfile(reverseVertical: true, speed: 2)]
+        let restored = InputDevicesSettings.decoded(from: try XCTUnwrap(settings.encoded))
+        func scroll(_ device: String?) -> Double? {
+            InputScrollPolicy.transform(vertical: 3, horizontal: 0, isContinuous: false, device: device, settings: restored)?.vertical
+        }
+        XCTAssertEqual(scroll(key), -6)
+        XCTAssertEqual(scroll("1-2-other"), 3)
+        XCTAssertEqual(scroll(nil), 3)
+        XCTAssertEqual(InputDeviceDescriptor.mouseKey(vendor: 1, product: 2, serial: "0", location: 9), "1-2-port9")
+        XCTAssertNil(InputDeviceDescriptor.mouseKey(vendor: 1, product: 2, serial: "", location: 0))
+
+        let old = Data(#"{"scrollControlEnabled":true,"eventOverride":"automatic","mouse":{"speed":2},"trackpad":{}}"#.utf8)
+        XCTAssertEqual(InputDevicesSettings.decoded(from: old).mouse.speed, 2)
+        XCTAssertNil(InputDevicesSettings.decoded(from: old).mice)
+    }
+
     func testMouseHorizontalScrollingPersistsAndBlocksSidewaysMovement() throws {
         var settings = InputDevicesSettings(scrollControlEnabled: true)
         settings.mouse.horizontalEnabled = false
@@ -354,7 +373,7 @@ final class InputDevicesTests: XCTestCase {
     }
 
     func testScrollSettingsStackInOneColumnAtTheWindowWidth() {
-        let width = SamWindowCanvas.macTweaks.size.width - SamWindowCanvas.macTweaks.sidebarWidth
+        let width = SamWindowCanvas.inputDevicesWindow.size.width - SamWindowCanvas.inputDevicesWindow.sidebarWidth
             - 2 * SamMetrics.gutter
         let mouse = InputScrollProfileCard(title: "Mouse", deviceCount: 1, scrollControlEnabled: true,
                                            profile: .constant(InputScrollProfile()))
@@ -364,8 +383,8 @@ final class InputDevicesTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(stacked, cardHeight(mouse, width: width) + cardHeight(trackpad, width: width))
     }
 
-    func testEveryPageRendersAtTheMacTweaksSizeInBothAppearances() throws {
-        let size = SamWindowCanvas.macTweaks.size
+    func testEveryPageRendersAtTheWindowSizeInBothAppearances() throws {
+        let size = SamWindowCanvas.inputDevicesWindow.size
         let directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("tmp/redesign/captures")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -447,6 +466,29 @@ final class InputDevicesTests: XCTestCase {
         manager.stop()
         XCTAssertEqual(manager.deviceNotifierOwnerCount, 0, "a turned-off tool keeps no HID watch")
         manager.watchDevices(window, visible: false)
+    }
+
+    func testSliderStepsApplyAtOnceAndAreSavedWhenTheToolStops() {
+        let key = "inputDevices.settings"
+        let previous = UserDefaults.standard.data(forKey: key)
+        let manager = InputDevicesManager.shared
+        defer {
+            manager.stop()
+            UserDefaults.standard.set(previous, forKey: key)
+        }
+        func savedSpeed() -> Double {
+            InputDevicesSettings.decoded(from: UserDefaults.standard.data(forKey: key)).mouse.speed
+        }
+        manager.update { $0.scrollControlEnabled = false; $0.mouse.speed = 1 }
+        manager.flushSettings()
+        XCTAssertEqual(savedSpeed(), 1)
+
+        manager.update { $0.mouse.speed = 1.5 }
+        XCTAssertEqual(manager.settings.mouse.speed, 1.5)
+        XCTAssertEqual(savedSpeed(), 1, "A slider step must not write at once.")
+
+        manager.stop()
+        XCTAssertEqual(savedSpeed(), 1.5)
     }
 
     @MainActor

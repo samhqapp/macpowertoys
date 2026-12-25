@@ -1,4 +1,3 @@
-#if MPT_EXTRAS
 import Darwin
 import Foundation
 
@@ -13,6 +12,8 @@ nonisolated struct SystemMonitorProcess: Equatable, Identifiable, Sendable {
     let parentPID: Int32
     let userID: UInt32
     let executablePath: String
+    /// What the kernel called a protected row, which has no start time to tell a reused PID by.
+    var kernelName: String?
 
     var id: String { "\(pid):\(started)" }
 }
@@ -38,15 +39,19 @@ actor SystemMonitorProcessSampler {
     private var previousTime: Date?
     private var publicInfoCache: [Int32: PublicProcessInfo] = [:]
     private var publicInfoTime: Date?
-    private var publicInfoPIDs = Set<Int32>()
     private let nanosecondsPerTick: Double
     nonisolated static let publicInfoMaximumAge: TimeInterval = 15
 
-    nonisolated static func needsPublicRefresh(cachedAt: Date?, cachedPIDs: Set<Int32>,
-                                               restrictedPIDs: Set<Int32>, now: Date) -> Bool {
+    /// Age alone decides. Protected processes start all the time, so a `ps` for each new one ran on most samples; a new
+    /// row waits for its numbers instead.
+    nonisolated static func needsPublicRefresh(cachedAt: Date?, now: Date) -> Bool {
         guard let cachedAt else { return true }
-        // An exited protected process needs no new ps run; only a new one does.
-        return !restrictedPIDs.isSubset(of: cachedPIDs) || now.timeIntervalSince(cachedAt) >= publicInfoMaximumAge
+        return now.timeIntervalSince(cachedAt) >= publicInfoMaximumAge
+    }
+
+    nonisolated static func kernelName(of pid: Int32) -> String? {
+        var name = [CChar](repeating: 0, count: Int(MAXCOMLEN) * 2 + 1)
+        return proc_name(pid, &name, UInt32(name.count)) > 0 ? String(cString: name) : nil
     }
 
     init() {
@@ -78,13 +83,12 @@ actor SystemMonitorProcessSampler {
             }
             guard bytes == MemoryLayout<proc_taskallinfo>.size else {
                 restrictedPIDs.insert(pid)
-                var fallbackName = [CChar](repeating: 0, count: Int(MAXCOMLEN) + 1)
-                let nameLength = proc_name(pid, &fallbackName, UInt32(fallbackName.count))
+                let kernelName = Self.kernelName(of: pid)
                 processes.append(SystemMonitorProcess(
                     pid: pid, started: 0,
-                    name: nameLength > 0 ? String(cString: fallbackName) : "PID \(pid)",
+                    name: kernelName ?? "PID \(pid)",
                     cpuPercent: nil, residentBytes: 0, virtualBytes: 0, threads: 0,
-                    parentPID: 0, userID: UInt32.max, executablePath: "Protected process"
+                    parentPID: 0, userID: UInt32.max, executablePath: "Protected process", kernelName: kernelName
                 ))
                 continue
             }
@@ -112,12 +116,10 @@ actor SystemMonitorProcessSampler {
         }
         if previousTime == nil || !restrictedPIDs.isEmpty {
             let publicInfo: [Int32: PublicProcessInfo]
-            if Self.needsPublicRefresh(cachedAt: publicInfoTime, cachedPIDs: publicInfoPIDs,
-                                       restrictedPIDs: restrictedPIDs, now: now) {
+            if Self.needsPublicRefresh(cachedAt: publicInfoTime, now: now) {
                 publicInfo = await Self.publicProcessInfo()
                 publicInfoCache = publicInfo
                 publicInfoTime = now
-                publicInfoPIDs = restrictedPIDs
             } else {
                 publicInfo = publicInfoCache
             }
@@ -139,7 +141,7 @@ actor SystemMonitorProcessSampler {
                     pid: process.pid, started: 0, name: URL(fileURLWithPath: info.path).lastPathComponent,
                     cpuPercent: info.cpuPercent, residentBytes: info.residentBytes,
                     virtualBytes: info.virtualBytes, threads: 0, parentPID: info.parentPID,
-                    userID: info.userID, executablePath: info.path
+                    userID: info.userID, executablePath: info.path, kernelName: process.kernelName
                 )
             }
         }
@@ -150,14 +152,20 @@ actor SystemMonitorProcessSampler {
         return processes
     }
 
+    /// Processes of macOS itself hide their numbers from other programs, except from `ps`. MacPowerToys runs no command
+    /// for that, so those rows have no numbers there and sort last.
     private static func publicProcessInfo() async -> [Int32: PublicProcessInfo] {
+        #if MPT_EXTRAS
         guard let result = try? await SSHProcessRunner.run(
             executableURL: URL(fileURLWithPath: "/bin/ps"),
-            arguments: ["-A", "-o", "pid=,ppid=,uid=,rss=,vsz=,%cpu=,comm="],
+            arguments: ["-A", "-ww", "-o", "pid=,ppid=,uid=,rss=,vsz=,%cpu=,comm="],
             maximumOutputBytes: 2_000_000,
             timeout: 5
         ), result.status == 0 else { return [:] }
         return parsePublicProcessInfo(result.standardOutput)
+        #else
+        return [:]
+        #endif
     }
 
     nonisolated static func parsePublicProcessInfo(_ text: String) -> [Int32: PublicProcessInfo] {
@@ -179,4 +187,3 @@ actor SystemMonitorProcessSampler {
         return result
     }
 }
-#endif

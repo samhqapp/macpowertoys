@@ -4,7 +4,8 @@ TEST_SCHEME := powertoys-desktop-tests
 TEST_ARGS ?= -only-testing:powertoysTests
 DERIVED_DATA ?= $(CURDIR)/build/DerivedData
 SOURCE_COMMIT := $(shell git rev-parse HEAD)
-# The app version comes only from VERSION; the build number is X*10000 + Y*100 + Z. Both override the project.
+# The app version comes only from VERSION; the build number is X*10000 + Y*100 + Z. Both override the project,
+# which Xcode builds read instead, so version-guard keeps the two the same.
 # The helper keeps its own CFBundleVersion in NetToysHelper/Info.plist.
 VERSION := $(shell cat VERSION)
 BUILD_NUMBER := $(shell awk -F. '{print $$1 * 10000 + $$2 * 100 + $$3}' VERSION)
@@ -21,9 +22,11 @@ endif
 
 # Every build signs the app and helper with Developer ID, the hardened runtime, and no get-task-allow, so the
 # signature (and every privacy grant macOS keeps for it) never changes between installs.
-# Tests keep the Apple Development identity. ADHOC=1 is the fallback for Macs without these identities.
-SIGNING := CODE_SIGNING_ALLOWED=YES CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Developer ID Application" DEVELOPMENT_TEAM=GF57JXJF5A CODE_SIGN_ENTITLEMENTS=$(LOCAL_ENTITLEMENTS) PROVISIONING_PROFILE_SPECIFIER= ENABLE_HARDENED_RUNTIME=YES OTHER_CODE_SIGN_FLAGS=--timestamp CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO
-TEST_SIGNING := CODE_SIGNING_ALLOWED=YES CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Development" DEVELOPMENT_TEAM=GF57JXJF5A CODE_SIGN_ENTITLEMENTS=$(LOCAL_ENTITLEMENTS) PROVISIONING_PROFILE_SPECIFIER=
+# Tests keep the Apple Development identity. ADHOC=1 is for Macs without these identities. Another team can build with
+# DEVELOPMENT_TEAM=<team>, but make install, the root helper and releases accept only the default team.
+DEVELOPMENT_TEAM := GF57JXJF5A
+SIGNING := CODE_SIGNING_ALLOWED=YES CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Developer ID Application" DEVELOPMENT_TEAM=$(DEVELOPMENT_TEAM) CODE_SIGN_ENTITLEMENTS=$(LOCAL_ENTITLEMENTS) PROVISIONING_PROFILE_SPECIFIER= ENABLE_HARDENED_RUNTIME=YES OTHER_CODE_SIGN_FLAGS=--timestamp CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO
+TEST_SIGNING := CODE_SIGNING_ALLOWED=YES CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Development" DEVELOPMENT_TEAM=$(DEVELOPMENT_TEAM) CODE_SIGN_ENTITLEMENTS=$(LOCAL_ENTITLEMENTS) PROVISIONING_PROFILE_SPECIFIER=
 ifeq ($(ADHOC),1)
 SIGNING := CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_ENTITLEMENTS=$(LOCAL_ENTITLEMENTS)
 TEST_SIGNING := $(SIGNING)
@@ -66,10 +69,18 @@ pro-info:
 	@plutil -insert CFBundleURLTypes.2 -json '{"CFBundleURLName":"Mail links","CFBundleTypeRole":"Viewer","CFBundleURLSchemes":["mailto"]}' "$(PRO_INFO_PLIST)"
 	@plutil -insert CFBundleDocumentTypes -json '[{"CFBundleTypeName":"HTML document","CFBundleTypeRole":"Viewer","LSItemContentTypes":["public.html"],"LSHandlerRank":"Alternate"}]' "$(PRO_INFO_PLIST)"
 
-# The root helper and its launch daemon belong to Fans, Mac Tweaks and Agent Control only.
+# The root helper and its launch daemon belong to Fans and Agent Control only.
 NO_ROOT_HELPER := EXCLUDED_SOURCE_FILE_NAMES="com.surajmandal.macpowertoys.helper com.surajmandal.macpowertoys.nettoys-neighbor.plist"
 
-build: pro-sources
+# Without this, a Mac without the certificate fails late with an Xcode message that names no fix.
+signing-guard:
+	@test "$(ADHOC)" = 1 || security find-identity -v -p codesigning | grep -q "Developer ID Application: .*($(DEVELOPMENT_TEAM))" || (echo "No Developer ID certificate of team $(DEVELOPMENT_TEAM) on this Mac. Run make build ADHOC=1, or pass DEVELOPMENT_TEAM=<your team>." && exit 1)
+
+version-guard:
+	@sh scripts/test-check-version.sh >/dev/null
+	@sh scripts/check-version.sh
+
+build: version-guard signing-guard pro-sources
 	$(if $(filter 1,$(PRO)),$(MAKE) pro-info)
 	@rm -rf "$(DERIVED_DATA)/Build/Products/Release/MacPowerToys.app" # Xcode keeps files that embed.zsh added earlier
 	$(XCODEBUILD) -scheme $(SCHEME) -configuration Release $(SIGNING) $(NO_ROOT_HELPER) $(if $(filter 1,$(PRO)),MPT_PRO_CONDITION=MPT_PRO MPT_HOST_INFO_PLIST="$(PRO_INFO_PLIST)") build
@@ -77,26 +88,26 @@ build: pro-sources
 		"$(CURDIR)/$(PROJECT)/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" "$(DERIVED_DATA)/ProAgent"; fi
 
 # make companion TOOL=portman: one tool as its own signed app next to MacPowerToys.app in the Release products
-# (powertoys/Core/Companion.swift). Portman, Cable Tester and Agent Control need the Pro checkout.
+# (powertoys/Core/Companion.swift). All but Event Viewer need the Pro checkout.
 COMPANION_portman := Portman
 COMPANION_fan := Fans
 COMPANION_logs := Event Viewer
-COMPANION_mac-tweaks := Mac Tweaks
 COMPANION_cable-tester := Cable Tester
 COMPANION_agent-lock := Agent Control
+COMPANION_system-control := System Control
 COMPANION_NAME = $(COMPANION_$(TOOL))
 COMPANION_ID = $(if $(filter agent-lock,$(TOOL)),agent-control,$(TOOL))
 COMPANION_APP = $(DERIVED_DATA)/Build/Products/Release/$(COMPANION_NAME).app
 COMPANION_INFO = $(abspath $(DERIVED_DATA))/Companion-Info.plist
 
-companion: PRO = $(if $(filter fan logs mac-tweaks,$(TOOL)),0,1)
+companion: PRO = $(if $(filter logs,$(TOOL)),0,1)
 companion: pro-sources
-	@test -n "$(COMPANION_NAME)" || (echo "TOOL must be portman, fan, logs, mac-tweaks, cable-tester or agent-lock." && exit 1)
+	@test -n "$(COMPANION_NAME)" || (echo "TOOL must be portman, fan, logs, cable-tester, agent-lock or system-control." && exit 1)
 	@zsh scripts/companion.zsh "$(TOOL)" "$(COMPANION_NAME)" "$(COMPANION_INFO)"
 	@rm -rf "$(COMPANION_APP)"
 	$(XCODEBUILD) -scheme $(SCHEME) -configuration Release $(SIGNING) MPT_EXTRAS_CONDITION=MPT_EXTRAS MPT_HOST_INFO_PLIST="$(COMPANION_INFO)" \
 		MPT_APP_NAME="$(COMPANION_NAME)" MPT_DEMO_BUNDLE_SUFFIX=.$(COMPANION_ID) $(if $(filter 1,$(PRO)),MPT_PRO_CONDITION=MPT_PRO) \
-		ASSETCATALOG_COMPILER_APPICON_NAME="AppIcon-$(TOOL)" $(if $(filter fan mac-tweaks agent-lock,$(TOOL)),,$(NO_ROOT_HELPER)) build
+		ASSETCATALOG_COMPILER_APPICON_NAME="AppIcon-$(TOOL)" $(if $(filter fan agent-lock,$(TOOL)),,$(NO_ROOT_HELPER)) build
 	@test -f "$(COMPANION_APP)/Contents/Resources/AppIcon-$(TOOL).icns" || (echo "$(COMPANION_NAME) has no icon of its own: add powertoys/CompanionIcons/AppIcon-$(TOOL).icon." && exit 1)
 	@if [ "$(TOOL)" = agent-lock ]; then zsh "$(PRO_AGENT)/embed.zsh" "$(COMPANION_APP)" \
 		"$(CURDIR)/$(PROJECT)/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" "$(DERIVED_DATA)/ProAgent"; fi
@@ -133,6 +144,7 @@ raycast-assets:
 	sh raycast/sync-icons.sh
 
 raycast: raycast-assets
+	@command -v npm >/dev/null || (echo "The Raycast extension needs Node. Install it, or pass RAYCAST=0 to install only the app." && exit 1)
 	npm --prefix raycast ci
 	npm --prefix raycast run lint
 	npm --prefix raycast run build
@@ -157,7 +169,7 @@ install-preflight: pro-guard check-pro-source pro-sources
 	@zsh scripts/check-relaunch-pitfalls.sh
 	@out=$$(zsh scripts/demo-safety.sh 2>&1) || (echo "$$out" | grep -v '^ok ' && exit 1)
 ifeq ($(NOTARIZE),1)
-	@($(NOTARY) history $(NOTARY_KEY)) >/dev/null 2>&1 || (echo "Notarization needs a working App Store Connect key in $(ASC_ENV)." && exit 1)
+	@($(NOTARY) history $(NOTARY_KEY)) >/dev/null 2>&1 || (echo "Notarization needs a working App Store Connect key in ASC_ENV ($(ASC_ENV))." && exit 1)
 endif
 
 verify-app:
@@ -188,10 +200,22 @@ notarize-app:
 	xcrun stapler validate "$(INSTALL_APP)"
 	rm -f "$(NOTARY_ZIP)" "$(NOTARY_ZIP).log"
 
-install: raycast-assets install-preflight raycast-install $(INSTALL_BUILD) verify-app $(if $(filter 1,$(NOTARIZE)),notarize-app)
+# RAYCAST=0 leaves the Raycast extension alone.
+RAYCAST ?= 1
+
+install: $(if $(filter 0,$(RAYCAST)),,raycast-assets) install-preflight $(if $(filter 0,$(RAYCAST)),,raycast-install) $(INSTALL_BUILD) verify-app $(if $(filter 1,$(NOTARIZE)),notarize-app)
 	@zsh scripts/stop-installed-app.sh
-	@! pgrep -f '^/Applications/MacPowerToys.app/Contents/MacOS/MacPowerToys$$' >/dev/null || (echo "Refusing to replace the running installed MacPowerToys app." && exit 1)
+	@! pgrep -f '^/Applications/MacPowerToys.app/Contents/MacOS/MacPowerToys( .*)?$$' >/dev/null || (echo "Refusing to replace the running installed MacPowerToys app." && exit 1)
 	@zsh scripts/swap-installed-app.sh "$(INSTALL_APP)"
+
+# make install-companion TOOL=fan: builds one separate app, notarizes it with NOTARIZE=1, replaces the installed copy and
+# restarts it when it ran, so no old copy keeps running beside the new one.
+install-companion: pro-guard check-pro-source
+	@test "$(ALLOW_INSTALL)" = "1" || (echo "Refusing to install. Re-run with ALLOW_INSTALL=1." && exit 1)
+	@test -z "$$(git status --porcelain)" || (echo "Refusing to install from a dirty worktree. Commit the complete source state first." && exit 1)
+	@$(MAKE) companion TOOL="$(TOOL)" PRO_ROOT="$(PRO_ROOT)"
+	$(if $(filter 1,$(NOTARIZE)),@$(MAKE) notarize-app INSTALL_APP="$(COMPANION_APP)")
+	@zsh scripts/install_companion.zsh "$(COMPANION_APP)"
 
 # make notes: puts a new Notes helper in the installed app in seconds, with no app rebuild or restart. The running
 # helper saves and ProAgent starts the new one. A change to the app's own code (or to ProAgent) still needs make install.
@@ -208,13 +232,16 @@ agents:
 # make release: a notarized, stapled MacPowerToys-<version>.dmg and its .sha256 in RELEASE_DIR, built from a clean HEAD.
 # hdiutil create sometimes fails with "Resource busy" right after the copy, so it gets three tries.
 RELEASE_DIR ?= $(CURDIR)/release
+# Without these two, the release still builds its DMG but uploads no crash symbols and publishes nothing; it says so.
+IC_KEYS ?= $(HOME)/Desktop/dev/cloud/own/samhq/ic-import-keys.json
+SAMHQ_BACKEND ?= $(CURDIR)/../samhq_backend
 
 release-preflight:
 	@test "$(ADHOC)" != "1" || (echo "A release needs the Developer ID signature, not ADHOC=1." && exit 1)
 	@test -z "$(PREBUILT_APP)" || (echo "A release builds its own app; drop PREBUILT_APP." && exit 1)
 	@test -z "$$(git status --porcelain)" || (echo "Refusing to release from a dirty worktree. Commit the complete source state first." && exit 1)
 	@git tag --points-at HEAD | grep -qx "v$(VERSION)" || (echo "Release only from the tag v$(VERSION)." && exit 1)
-	@($(NOTARY) history $(NOTARY_KEY)) >/dev/null 2>&1 || (echo "Notarization needs a working App Store Connect key in $(ASC_ENV)." && exit 1)
+	@($(NOTARY) history $(NOTARY_KEY)) >/dev/null 2>&1 || (echo "Notarization needs a working App Store Connect key in ASC_ENV ($(ASC_ENV))." && exit 1)
 
 release: release-preflight build verify-app notarize-app
 	@set -e; \
@@ -238,20 +265,20 @@ release: release-preflight build verify-app notarize-app
 	xcrun stapler staple "$$DMG"; \
 	xcrun stapler validate "$$DMG"; \
 	spctl -a -vv -t open --context context:primary-signature "$$DMG"; \
-	DSYM="$(INSTALL_APP).dSYM"; KEYS="$$HOME/Desktop/dev/cloud/own/samhq/ic-import-keys.json"; \
+	DSYM="$(INSTALL_APP).dSYM"; KEYS="$(IC_KEYS)"; \
 	if [ -d "$$DSYM" ] && { [ -n "$${IC_SECRET_KEY:-}" ] || [ -r "$$KEYS" ]; }; then \
 		KEY="$${IC_SECRET_KEY:-$$(jq -er '.macpowertoys // empty' "$$KEYS" 2>/dev/null)}" && \
 			[ -n "$$KEY" ] && \
-			INDIECRUMB_SECRET_KEY="$$KEY" timeout -k 5s 60s zsh "$(CURDIR)/../samhq_backend/scripts/upload-symbols.zsh" "$$DSYM" 2>/dev/null || \
+			INDIECRUMB_SECRET_KEY="$$KEY" timeout -k 5s 60s zsh "$(SAMHQ_BACKEND)/scripts/upload-symbols.zsh" "$$DSYM" 2>/dev/null || \
 			echo "warning: symbol upload failed (continuing release)"; \
-	fi; \
+	else echo "warning: no crash symbols uploaded. Set IC_SECRET_KEY, or IC_KEYS to the key file ($$KEYS)."; fi; \
 	cd "$(RELEASE_DIR)" && shasum -a 256 "MacPowerToys-$$VERSION.dmg" | tee "MacPowerToys-$$VERSION.dmg.sha256"; \
 	printf '{"version":"%s","notarized":true}\n' "$$VERSION" > release.json; \
-	BACKEND="$(CURDIR)/../samhq_backend"; test -f "$$BACKEND/releases.json" || exit 0; \
+	BACKEND="$(SAMHQ_BACKEND)"; test -f "$$BACKEND/releases.json" || { echo "Not published: SAMHQ_BACKEND ($$BACKEND) has no releases.json."; exit 0; }; \
 	gh release view -R samhqapp/macpowertoys "v$$VERSION" >/dev/null 2>&1 || gh release create -R samhqapp/macpowertoys "v$$VERSION" --title "MacPowerToys $$VERSION" --generate-notes; \
 	gh release upload -R samhqapp/macpowertoys "v$$VERSION" --clobber "MacPowerToys-$$VERSION.dmg" "MacPowerToys-$$VERSION.dmg.sha256" release.json; \
 	zsh "$$BACKEND/scripts/publish-release.zsh" --no-upload --sha256 "$$(shasum -a 256 "MacPowerToys-$$VERSION.dmg" | cut -d' ' -f1)" \
 		--url "https://github.com/samhqapp/macpowertoys/releases/download/v$$VERSION/MacPowerToys-$$VERSION.dmg" \
 		macpowertoys "$$VERSION" $(BUILD_NUMBER) macpowertoys
 
-.PHONY: pro-guard pro-sources pro-info build companion build-for-testing props test demo raycast-assets raycast raycast-install install install-preflight notes agents verify-app notarize-app release release-preflight
+.PHONY: version-guard signing-guard pro-guard pro-sources pro-info build companion build-for-testing props test demo raycast-assets raycast raycast-install install install-companion install-preflight notes agents verify-app notarize-app release release-preflight

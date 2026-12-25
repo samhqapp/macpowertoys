@@ -12,6 +12,7 @@ struct DevSyncRulesSection: View {
 
     @State private var isEditingPatterns = false
     @State private var isEditingSkipPatterns = false
+    @State private var isShowingAdvanced = false
 
     var body: some View {
         RSyncGroup(title: title) {
@@ -38,11 +39,14 @@ struct DevSyncRulesSection: View {
                 Toggle("Back up ignored sensitive and local files", isOn: $configuration.policy.includeIgnoredSensitiveFiles)
                     .labelsHidden().toggleStyle(SamLinearSwitchStyle())
             }
-            RSyncSwitchRow("Include Git object store", isOn: $configuration.policy.includeGitMetadata)
-            RSyncSwitchRow("Include Git LFS objects", isOn: $configuration.policy.includeGitLFSObjects)
-            metadataRow(title: "Preserve extended attributes", selection: $configuration.metadata.xattrs)
-            metadataRow(title: "Preserve permissions", selection: $configuration.metadata.permissions)
-            metadataRow(title: "Preserve hard links", selection: $configuration.metadata.hardLinks)
+            AdvancedRow(title: "Advanced rules", isExpanded: $isShowingAdvanced)
+            if isShowingAdvanced {
+                RSyncSwitchRow("Copy Git history (.git folders)", isOn: $configuration.policy.includeGitMetadata)
+                RSyncSwitchRow("Copy Git LFS files", isOn: $configuration.policy.includeGitLFSObjects)
+                metadataRow(title: "Keep extended attributes", selection: $configuration.metadata.xattrs)
+                metadataRow(title: "Keep permissions", selection: $configuration.metadata.permissions)
+                metadataRow(title: "Keep hard links", selection: $configuration.metadata.hardLinks)
+            }
         }
     }
 
@@ -99,18 +103,12 @@ struct DevSyncActivitySection: View {
                     }
                 ), accessibilityLabel: "Activity preset", width: SamLinearControlWidth.wide)
             }
-            SamLinearAppletRow("Advanced timing") {
-                SamLinearIconButton(
-                    systemImage: isShowingAdvanced ? "chevron.up" : "chevron.down",
-                    help: isShowingAdvanced ? "Hide advanced timing" : "Show advanced timing",
-                    size: SamLinearMetrics.appletRowAction
-                ) { isShowingAdvanced.toggle() }
-            }
+            AdvancedRow(title: "Advanced timing", isExpanded: $isShowingAdvanced)
             if isShowingAdvanced {
-                StepperField(label: "Quiet period", value: $configuration.timing.quietPeriodSeconds, range: 0...600, format: .number, suffix: "s")
-                StepperField(label: "Minimum project interval", value: $configuration.timing.minimumProjectIntervalSeconds, range: 0...3_600, format: .number, suffix: "s")
-                StepperField(label: "Activity checkpoint", value: $configuration.timing.continuousCheckpointSeconds, range: 0...7_200, format: .number, suffix: "s")
-                StepperField(label: "Large file quiet period", value: $configuration.timing.largeFileQuietSeconds, range: 0...3_600, format: .number, suffix: "s")
+                StepperField(label: "Wait after the last change", value: $configuration.timing.quietPeriodSeconds, range: 0...600, format: .number, suffix: "s")
+                StepperField(label: "Shortest time between syncs of a project", value: $configuration.timing.minimumProjectIntervalSeconds, range: 0...3_600, format: .number, suffix: "s")
+                StepperField(label: "Sync during nonstop changes every", value: $configuration.timing.continuousCheckpointSeconds, range: 0...7_200, format: .number, suffix: "s")
+                StepperField(label: "Wait after a large file changes", value: $configuration.timing.largeFileQuietSeconds, range: 0...3_600, format: .number, suffix: "s")
                 StepperField(label: "Large file warning", value: largeFileWarningGigabytes, range: 1...512, format: .number, suffix: "GB")
             }
         }
@@ -181,8 +179,8 @@ struct DevSyncPairSettingsPage: View {
                 modeCard
                 DevSyncRulesSection(configuration: binding, title: "Rules")
                 DevSyncActivitySection(configuration: binding, title: "Activity")
-                DevSyncSafetySection(configuration: binding)
                 DevSyncPowerSection(configuration: binding)
+                AdvancedSettings { DevSyncSafetySection(configuration: binding) }
                 Button("Remove Pair…", role: .destructive) { isConfirmingRemoval = true }
                     .buttonStyle(SamLinearButtonStyle(.destructive))
                     .help("Files stay on both drives. The safety store is kept.")
@@ -197,11 +195,11 @@ struct DevSyncPairSettingsPage: View {
         } message: {
             Text("Removing the pair stops syncing. It keeps every file on both drives and keeps the safety store.")
         }
-        .confirmationDialog("Move \(DevSyncFormat.count(pendingDropCount, singular: "file", plural: "files")) out of the mirror?", isPresented: isConfirmingDrop, presenting: pendingConfiguration) { pending in
+        .confirmationDialog("Stop syncing \(DevSyncFormat.count(pendingDropCount, singular: "file", plural: "files"))?", isPresented: isConfirmingDrop, presenting: pendingConfiguration) { pending in
             Button("Save") { Task { await save(pending) } }
             Button("Cancel", role: .cancel) { configuration = savedConfiguration }
         } message: { _ in
-            Text("The new rules skip files that are already on the external drive. The next sync moves them to the Safety Store. The copies on this Mac stay.")
+            Text("The new rules skip these files. Existing copies stay on this Mac and on the external drive.")
         }
     }
 
@@ -213,8 +211,8 @@ struct DevSyncPairSettingsPage: View {
     private var modeCard: some View {
         SamLinearAppletSection("Mode") {
             SamLinearAppletRow(pair.mode.displayName, detail: pair.mode.summary) { EmptyView() }
-            SamLinearAppletRow("Internal root") { LinearCaption(pair.internalRoot.path, monospaced: true) }
-            SamLinearAppletRow("External root") { LinearCaption(pair.externalRoot.path, monospaced: true) }
+            SamLinearAppletRow("Folder on this Mac") { LinearCaption(pair.internalRoot.path, monospaced: true) }
+            SamLinearAppletRow("Folder on the drive") { LinearCaption(pair.externalRoot.path, monospaced: true) }
         }
     }
 }
@@ -235,7 +233,6 @@ private struct DevSyncSafetySection: View {
             StepperField(label: "Keep deleted files", value: $configuration.safety.retainDeletesDays, range: 0...365, format: .number, suffix: "days")
             StepperField(label: "Keep resolved conflicts", value: $configuration.safety.retainResolvedConflictsDays, range: 0...365, format: .number, suffix: "days")
             StepperField(label: "Free space reserve", value: reserveGigabytes, range: 0...512, format: .number, suffix: "GB")
-            RSyncSwitchRow("Protect destination changes", isOn: $configuration.safety.protectDestinationDrift)
             RSyncSwitchRow("Repair missing links automatically", isOn: $configuration.safety.autoRepairMissingLinks)
         }
     }

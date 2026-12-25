@@ -15,10 +15,11 @@ final class MainMenuBarController: NSObject {
 
     func configure(isInserted: Bool, content: @escaping () -> AnyView) {
         self.content = content
-        #if MPT_EXTRAS
-        if FanPageView.isAvailable { MenuPanelMetricSampling.setBackground(isInserted) }
-        #endif
         guard isInserted else {
+            if MenuPanelMetricSampling.isSamplingInBackground {
+                MenuPanelMetricSampling.setBackground(false)
+            }
+            guard item != nil || hosting != nil || panel.contentViewController != nil else { return }
             panel.close()
             panel.contentViewController = nil
             hosting = nil
@@ -29,7 +30,8 @@ final class MainMenuBarController: NSObject {
         guard item == nil else { return }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.autosaveName = "MacPowerToys"
-        item.button?.image = StatusItemIcon.main
+        // Only Fans uses this panel as an app of its own. With the same icon, the menu bar seemed to show MacPowerToys twice.
+        item.button?.image = Companion.isActive ? StatusItemIcon.glyph("MenuBarGlyphFan") :StatusItemIcon.main
         item.button?.identifier = .init("MenuBarIcon")
         item.button?.setAccessibilityIdentifier("MenuBarIcon")
         item.button?.setAccessibilityLabel(AppIdentity.displayName)
@@ -66,9 +68,7 @@ final class MainMenuBarController: NSObject {
         }
         guard let button = item?.button, let content else { return }
         SamPanelTimings.shared.beginOpenIfNeeded(panel: "main")
-        #if MPT_EXTRAS
-        if FanPageView.isAvailable { MainPanelReadingsModel.shared.prepareForOpening() }
-        #endif
+        if !Companion.isActive { MainPanelReadingsModel.shared.prepareForOpening() }
         let ceiling = (button.window?.screen?.visibleFrame.height ?? 800) * SamMenuMetrics.heightFraction
         if hosting == nil || maximumHeight != ceiling {
             // Use the current tab's measured width and natural height together.

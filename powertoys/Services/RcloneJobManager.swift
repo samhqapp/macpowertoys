@@ -78,7 +78,26 @@ struct RemoteConfigurationPrompt: Equatable {
 
 @Observable
 final class RcloneJobManager {
-    static let shared = RcloneJobManager()
+    private static var instance: RcloneJobManager?
+    /// An open page keeps the service after the tool goes off. A second one would run beside it, so it is used again.
+    private static weak var last: RcloneJobManager?
+    static var shared: RcloneJobManager {
+        if let instance { return instance }
+        let manager = last ?? RcloneJobManager()
+        instance = manager
+        last = manager
+        return manager
+    }
+
+    static func disable() async {
+        guard let manager = instance else { return }
+        do {
+            try await manager.saveAndStop()
+            if !SettingsManager.shared.isToolEnabled("rclone") { instance = nil }
+        } catch {
+            LogManager.shared.error("RSync UI shutdown failed: \(error.localizedDescription)", source: "RcloneJobManager")
+        }
+    }
     static weak var current: RcloneJobManager?
 
     private(set) var remotes: [RcloneRemote] = []
@@ -119,10 +138,12 @@ final class RcloneJobManager {
     private var jobsWithPendingChanges: Set<UUID> = []
     private var windowOwners: Set<UUID> = []
     private var idleShutdownTask: Task<Void, Never>?
+    private var binaryPathTask: Task<Void, Never>?
 
     private let pollInterval: Duration = .milliseconds(700)
     private let idlePollInterval: Duration = .seconds(5)
     private let continuousSyncDelay: Duration = .seconds(30)
+    private static let reconnectTimeout: Duration = .seconds(300)
 
     // MARK: Settings
 
@@ -164,6 +185,16 @@ final class RcloneJobManager {
         }
     }
 
+    /// The engine in a settings row, such as "Running, rclone v1.76.1".
+    var engineSummary: String {
+        switch daemon.state {
+        case .stopped: "Stopped"
+        case .starting: "Starting"
+        case .running(_, let version): "Running, rclone \(version)"
+        case .failed: rcloneIsMissing ? "rclone not installed" : "Did not start"
+        }
+    }
+
     var daemonIsHealthy: Bool {
         if DemoMode.isActive { return true }
         if case .running = daemon.state { return true }
@@ -185,6 +216,7 @@ final class RcloneJobManager {
             + (engineRetryTask == nil ? 0 : 1)
             + (persistJobsTask == nil ? 0 : 1)
             + (idleShutdownTask == nil ? 0 : 1)
+            + (binaryPathTask == nil ? 0 : 1)
             + settingsApplyTasks.count
             + continuousSyncTasks.count
     }
@@ -270,6 +302,13 @@ final class RcloneJobManager {
         startupID = id
         var startupFinished = false
         defer { if !startupFinished, startupID == id { startupID = nil } }
+        if self === Self.instance {
+            await AppInitializer.shared.openStorage()
+            await LocalChangeHistory.shared.restore()
+            guard startupID == id, !isShuttingDown, !Task.isCancelled,
+                  SettingsManager.shared.isToolEnabled("rclone") else { return }
+            modelContext = AppInitializer.shared.modelStore.container?.mainContext
+        }
         await DevSyncService.shared.start()
         guard startupID == id, !isShuttingDown, !Task.isCancelled else { return }
         await loadPersistedJobs()
@@ -336,6 +375,25 @@ final class RcloneJobManager {
         await start()
     }
 
+    /// Starts the engine from the new path once typing stops and no transfer would be interrupted.
+    func binaryPathDidChange() {
+        binaryPathTask?.cancel()
+        binaryPathTask = Task { [weak self] in
+            repeat {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled else { return }
+            } while self?.jobs.contains(where: { $0.state == .running }) == true
+            self?.binaryPathTask = nil
+            await self?.restartDaemon()
+        }
+    }
+
+    /// The last call before the app exits, for a quit whose save step failed or timed out.
+    func terminateNow() {
+        reconnectProcess?.terminate()
+        daemon.stop()
+    }
+
     func shutdown() async {
         do {
             try await saveAndStop()
@@ -395,6 +453,8 @@ final class RcloneJobManager {
         } catch {
             LogManager.shared.error("Quit continues: \(error.localizedDescription)", source: "RcloneJobManager")
         }
+        binaryPathTask?.cancel()
+        binaryPathTask = nil
         engineRetryTask?.cancel()
         engineRetryTask = nil
         pollTask?.cancel()
@@ -479,9 +539,9 @@ final class RcloneJobManager {
         try await listDirectory(fs: remote.pathPrefix, path: path)
     }
 
-    func listDirectory(fs: String, path: String, recurse: Bool = false) async throws -> [RemoteEntry] {
+    func listDirectory(fs: String, path: String, recurse: Bool = false, filesOnly: Bool = false) async throws -> [RemoteEntry] {
         guard let client else { throw RcloneRCError.notReachable }
-        return try await client.listDirectory(fs: fs, remote: path, recurse: recurse)
+        return try await client.listDirectory(fs: fs, remote: path, recurse: recurse, filesOnly: filesOnly)
     }
 
     func createDirectory(remote: RcloneRemote, path: String) async throws {
@@ -540,13 +600,16 @@ final class RcloneJobManager {
         try? FileManager.default.removeItem(at: destination)
 
         let group = "preview/\(UUID().uuidString)"
-        let jobid = try await client.startFileJob(
-            srcFs: remote.pathPrefix,
-            srcRemote: entry.path,
-            dstFs: directory.path,
-            dstRemote: entry.name,
-            group: group
-        )
+        // Runs in its own task, so a cancel still learns the id of the job it has to stop.
+        let jobid = try await Task {
+            try await client.startFileJob(
+                srcFs: remote.pathPrefix,
+                srcRemote: entry.path,
+                dstFs: directory.path,
+                dstRemote: entry.name,
+                group: group
+            )
+        }.value
 
         defer { Task { await client.deleteStats(group: group) } }
 
@@ -555,7 +618,8 @@ final class RcloneJobManager {
         var consecutiveFailures = 0
         while Date() < deadline {
             if Task.isCancelled {
-                try? await client.stopJob(jobid: jobid)
+                // A request from a cancelled task is never sent.
+                Task { try? await client.stopJob(jobid: jobid) }
                 throw CancellationError()
             }
             try? await Task.sleep(for: .milliseconds(300))
@@ -693,18 +757,29 @@ final class RcloneJobManager {
         process.arguments = ["config", "reconnect", "\(remoteName):", "--auto-confirm"]
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
+        process.standardInput = FileHandle.nullDevice
         reconnectProcess = process
 
+        let timeout = Task { () -> Bool in
+            try? await Task.sleep(for: Self.reconnectTimeout)
+            guard !Task.isCancelled, process.isRunning else { return false }
+            process.terminate()
+            return true
+        }
         let status: Int32 = await withCheckedContinuation { continuation in
             process.terminationHandler = { continuation.resume(returning: $0.terminationStatus) }
             do {
                 try process.run()
+                RcloneDaemon.register(daemonPid: process.processIdentifier)
             } catch {
                 continuation.resume(returning: -1)
             }
         }
+        timeout.cancel()
+        let didTimeOut = await timeout.value
 
-        reconnectProcess = nil
+        if process.processIdentifier > 0 { RcloneDaemon.unregister(daemonPid: process.processIdentifier) }
+        if reconnectProcess === process { reconnectProcess = nil }
         guard authGeneration == generation else { return }
 
         if status == 0 {
@@ -712,7 +787,9 @@ final class RcloneJobManager {
             finishAuth(generation: generation, state: .succeeded(name: remoteName))
             LogManager.shared.info("Remote '\(remoteName)' reconnected", source: "RcloneJobManager")
         } else {
-            finishAuth(generation: generation, state: .failed("Reconnect was cancelled or failed. Try again."))
+            finishAuth(generation: generation, state: .failed(didTimeOut
+                ? "The sign-in was not finished within 5 minutes. Try again."
+                : "Reconnect was cancelled or failed. Try again."))
         }
     }
 
@@ -948,6 +1025,15 @@ final class RcloneJobManager {
         return job
     }
 
+    /// What continuous Sync or Move removes without asking again. Nil for Copy, which removes nothing.
+    static func continuousSyncWarning(for job: TransferJob) -> String? {
+        switch job.operation {
+        case .copy: nil
+        case .sync: "Each time a file changes in \(job.sourceDisplay), \(job.destinationDisplay) is made the same. A file you delete there is deleted at the destination too."
+        case .move: "Each new or changed file in \(job.sourceDisplay) is moved to \(job.destinationDisplay) and removed from the source."
+        }
+    }
+
     static func supportsContinuousSync(_ job: TransferJob) -> Bool {
         job.kind == .directory && job.sourceFs.hasPrefix("/")
     }
@@ -990,9 +1076,10 @@ final class RcloneJobManager {
         guard FileManager.default.fileExists(atPath: job.sourceFs, isDirectory: &isDirectory), isDirectory.boolValue else { return }
 
         let root = job.sourceFs
+        let isMove = job.operation == .move
         let watcher = FileWatcher(path: root, latency: 1) { [weak self, weak job] events in
             // Runs on the watcher queue: path math and stat stay off main; only the batch hops.
-            let changes = FileWatcher.relativeChanges(events, under: root)
+            let changes = FileWatcher.relativeChanges(isMove ? Self.moveEvents(events) : events, under: root)
             guard !changes.isEmpty, let self, let job else { return }
             Task { @MainActor in
                 self.handleSourceChanges(changes, for: job)
@@ -1000,6 +1087,14 @@ final class RcloneJobManager {
         }
         sourceWatchers[job.id] = watcher
         watcher.start()
+    }
+
+    /// Move deletes each file it has moved. A file that is gone leaves nothing to move, so it must not queue another run.
+    nonisolated static func moveEvents(
+        _ events: [FileChangeEvent],
+        exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+    ) -> [FileChangeEvent] {
+        events.filter { exists($0.path) }
     }
 
     private func stopSourceWatcher(for job: TransferJob, discardPendingChanges: Bool = true) {
@@ -1062,7 +1157,7 @@ final class RcloneJobManager {
 
     func cancel(_ job: TransferJob) {
         guard job.canCancel else { return }
-        let jobid = job.rcJobId
+        let jobid = job.rcJobId, group = job.statsGroup
         job.continuousSync = false
         job.state = .cancelled
         job.finishedAt = Date()
@@ -1073,7 +1168,7 @@ final class RcloneJobManager {
         Task {
             if let jobid, let client {
                 try? await client.stopJob(jobid: jobid)
-                await client.deleteStats(group: job.statsGroup)
+                await client.deleteStats(group: group)
             }
         }
         stopIfUnneededSoon()
@@ -1082,7 +1177,7 @@ final class RcloneJobManager {
     func pause(_ job: TransferJob) {
         guard job.canPause else { return }
         if DemoMode.blocks("rclone.pause") { job.state = .paused; return }
-        let jobid = job.rcJobId
+        let jobid = job.rcJobId, group = job.statsGroup
         if job.state == .running {
             job.commitAttemptProgress()
         }
@@ -1094,7 +1189,7 @@ final class RcloneJobManager {
         Task {
             if let jobid, let client {
                 try? await client.stopJob(jobid: jobid)
-                await client.deleteStats(group: job.statsGroup)
+                await client.deleteStats(group: group)
             }
         }
     }
@@ -1326,6 +1421,7 @@ final class RcloneJobManager {
         guard !isShuttingDown, !Task.isCancelled else { return }
         let running = jobs.filter { $0.state == .running }
         if !running.isEmpty {
+            let runs = running.map(\.runNumber)
             let probes = running.map { (id: $0.id, group: $0.statsGroup, jobid: $0.rcJobId) }
             var results: [UUID: (TransferStats?, JobStatusResult?)] = [:]
 
@@ -1347,8 +1443,8 @@ final class RcloneJobManager {
             }
 
             guard !isShuttingDown, !Task.isCancelled else { return }
-            for job in running {
-                guard job.state == .running else { continue }
+            for (job, run) in zip(running, runs) {
+                guard job.isCurrent(run: run) else { continue }
                 let (stats, status) = results[job.id] ?? (nil, nil)
                 applyProbe(job, stats: stats, status: status, client: client)
             }
@@ -1431,7 +1527,7 @@ final class RcloneJobManager {
             job.errorMessage = message
             job.rcJobId = nil
             job.nextRetryAt = Date().addingTimeInterval(policy.delay(forAttempt: job.attempt - 1))
-            Task { await client.deleteStats(group: job.statsGroup) }
+            Task { [group = job.statsGroup] in await client.deleteStats(group: group) }
             LogManager.shared.warning("Transfer failed (attempt \(job.attempt)/\(job.maxRetries)), retrying: \(message)", source: "RcloneJobManager")
         } else {
             finish(job, success: false, error: message, client: client)
@@ -1457,7 +1553,7 @@ final class RcloneJobManager {
             stopSourceWatcher(for: job, discardPendingChanges: false)
         }
         persistJobsSoon()
-        Task { await client.deleteStats(group: job.statsGroup) }
+        Task { [group = job.statsGroup] in await client.deleteStats(group: group) }
         stopIfUnneededSoon()
     }
 
@@ -1579,6 +1675,7 @@ final class RcloneJobManager {
         }
         persistJobsSoon()
 
+        job.runNumber += 1
         job.state = .running
         job.isSizing = job.kind == .directory
         job.startedAt = job.startedAt ?? Date()
@@ -1590,6 +1687,7 @@ final class RcloneJobManager {
         let endpoint = job.operation.rcEndpoint
         let excludes = job.excludePatterns
         let group = job.statsGroup
+        let run = job.runNumber
         let kind = job.kind
         let src = job.sourceFs
         let dst = job.destinationFs
@@ -1620,13 +1718,14 @@ final class RcloneJobManager {
                         operation: job.operation
                     )
                 }
-                if job.state != .running {
+                if job.isCurrent(run: run) {
+                    job.rcJobId = jobid
+                } else {
                     try? await client.stopJob(jobid: jobid)
                     await client.deleteStats(group: group)
-                } else {
-                    job.rcJobId = jobid
                 }
             } catch {
+                guard job.isCurrent(run: run) else { return }
                 let message = (error as? LocalizedError)?.errorDescription ?? "Could not start transfer."
                 handleFailure(job, message: message, client: client, permanent: Self.isPermanentSubmitError(error))
             }
@@ -1776,11 +1875,19 @@ final class RcloneJobManager {
         }
     }
 
+    /// Leaves one path out of this transfer's next runs. A retry rebuilds its rules from `extraExcludes`, so the rule goes there too.
+    func addExclude(_ job: TransferJob, path: String, isDir: Bool) {
+        let rule = IgnoreMatcher.anchoredRule(for: path, isDir: isDir)
+        if !job.excludePatterns.contains(rule) { job.excludePatterns.append(rule) }
+        if !job.extraExcludes.contains(rule) { job.extraExcludes.append(rule) }
+        LogManager.shared.info("Ignoring \(rule) on \(job.sourceDisplay)", source: "RcloneJobManager")
+        persistJobsSoon()
+    }
+
     func ignoreFile(_ job: TransferJob, path: String, addToGlobalList: Bool) {
-        let rule = "/" + path
-        if !job.excludePatterns.contains(rule) {
-            job.excludePatterns.append(rule)
-        }
+        // A single file transfer takes no exclude rules.
+        guard job.kind == .directory else { return }
+        addExclude(job, path: path, isDir: false)
         if addToGlobalList {
             let name = (path as NSString).lastPathComponent
             let defaults = UserDefaults.standard
@@ -1790,9 +1897,7 @@ final class RcloneJobManager {
             }
             LogManager.shared.info("Added \"\(name)\" to the global ignore list.", source: "RcloneJobManager")
         }
-        LogManager.shared.info("Ignoring \(rule) on \(job.sourceDisplay)", source: "RcloneJobManager")
-        persistJobsSoon()
-        restartTransferQuietly(job)
+        if job.state == .running { restartTransferQuietly(job) }
     }
 
     func deleteRemoteEntries(remote: RcloneRemote, entries: [RemoteEntry]) async -> (deleted: Int, failed: Int) {

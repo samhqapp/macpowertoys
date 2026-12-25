@@ -46,6 +46,10 @@ final class AppInitializer {
         }
     }
 
+    static func restoreTracking(_ hooks: [AppletHooks], enabled: (String) -> Bool) {
+        for hook in hooks where enabled(hook.id) { hook.startTracking?() }
+    }
+
     func initialize(routesReady: () -> Void) async {
         guard state == .idle else { return }
 
@@ -70,36 +74,31 @@ final class AppInitializer {
         routesReady()
         await openStorage()
         DemoDirector.playRequestedScene()
-        return
-        #endif
-        if SettingsManager.shared.isToolEnabled("awake") { _ = AwakeService.shared }
-        _ = ColorPickerService.shared
-        let textExtractor = TextExtractorService.shared
-        if SettingsManager.shared.isToolEnabled("text-extractor") { textExtractor.prewarm() }
-        _ = PermissionCenter.shared
+        #else
         _ = GlobalShortcutManager.shared
         IndividualMenuBarController.shared.start()
         #if MPT_EXTRAS
         PortmanMenuController.shared.start()
-        if SettingsManager.shared.isToolEnabled("mac-tweaks") {
-            MicLockService.shared.startIfNeeded()
-        }
         #endif
-        InputDevicesManager.startTrackingIfNeeded()
-        if SettingsManager.shared.isToolEnabled("stage-manager") {
-            StageManagerService.shared.startIfNeeded()
-        }
         ProPackage.start()
-        for applet in AppletHooks.all where SettingsManager.shared.isToolEnabled(applet.id) {
-            applet.startTracking?()
-        }
+        let builtIns = [
+            AppletHooks(id: "awake", startTracking: { AwakeService.restoreIfNeeded() }),
+            AppletHooks(id: "input-devices", startTracking: { InputDevicesManager.startTrackingIfNeeded() }),
+            AppletHooks(id: "stage-manager", startTracking: { StageManagerService.startTrackingIfNeeded() })
+        ]
+        Self.restoreTracking(builtIns + AppletHooks.all, enabled: SettingsManager.shared.isToolEnabled)
+
+        SeparateApps.shared.start()
+        #if MPT_EXTRAS
+        SeparateAppSettings.shared.start()
+        #endif
 
         state = .ready
         routesReady()
         LogManager.shared.info("Built-in routes and status items ready in \(started.duration(to: .now))", source: "AppInitializer")
 
         restorationTask = Task { await restoreServices() }
-        await openStorage()
+        #endif
     }
 
     private func restoreServices() async {
@@ -109,38 +108,45 @@ final class AppInitializer {
         if FanPageView.isAvailable {
             await FanHelperService.retireLegacyRegistrations()
             guard !Task.isCancelled else { return }
-            Task { await FanControlService.shared.restoreSavedPreset() }
+            restoreFanPreset()
             FanMonitor.shared.start()
         }
         #endif
         // Marketplace, settings sync and transfers belong to MacPowerToys.
         guard !Companion.isActive else { restorationFinished = true; return }
-        await MarketplaceManager.shared.restore()
+        await MarketplaceManager.shared.restoreInstalledTools()
         guard !Task.isCancelled else { return }
-        #if !MPT_EXTRAS
-        Task { await MarketplaceManager.shared.addSeparateApps() }
-        #endif
         SettingsSyncManager.shared.startIfEnabled()
-        await LocalChangeHistory.shared.restore()
+        // With RSync UI off its history and saved transfers stay on disk; `LocalChangeHistory` restores before any save.
+        let cloudEnabled = SettingsManager.shared.isToolEnabled("rclone")
         guard !Task.isCancelled else { return }
-        let hasContinuousJobs = await RcloneJobManager.hasPersistedContinuousJobs()
-        guard !Task.isCancelled else { return }
-        let shouldStartRclone = UserDefaults.standard.bool(forKey: "tool.rclone.startAtLaunch") || hasContinuousJobs
-        if shouldStartRclone && SettingsManager.shared.isToolEnabled("rclone") && ProPackage.allows("rclone") {
-            await openStorage()
-            guard !Task.isCancelled, !isShuttingDown, modelStore.container != nil else { return }
+        var shouldStartRclone = false
+        if cloudEnabled {
+            let hasContinuousJobs = await RcloneJobManager.hasPersistedContinuousJobs()
+            guard !Task.isCancelled else { return }
+            shouldStartRclone = UserDefaults.standard.bool(forKey: "tool.rclone.startAtLaunch") || hasContinuousJobs
+        }
+        if shouldStartRclone && ProPackage.allows("rclone") {
+            guard !Task.isCancelled, !isShuttingDown, SettingsManager.shared.isToolEnabled("rclone") else { return }
             await RcloneJobManager.shared.start()
         }
         if !Task.isCancelled { restorationFinished = true }
     }
+
+    #if MPT_EXTRAS
+    private func restoreFanPreset() {
+        guard FanPageView.isAvailable, ProPackage.allows(FanPageView.pageID) else { return }
+        Task { await FanControlService.shared.restoreSavedPreset() }
+    }
+    #endif
 
     func openStorage() async {
         guard !isShuttingDown else { return }
         await modelStore.open()
         guard !isShuttingDown, !didConfigureStorage, let container = modelStore.container else { return }
         didConfigureStorage = true
-        LogManager.shared.configurePersistence(container: container)
-        RcloneJobManager.shared.modelContext = container.mainContext
+        await LogManager.shared.configurePersistence(container: container)
+        RcloneJobManager.current?.modelContext = container.mainContext
         #if MPT_EXTRAS
         if Companion.toolID == "logs" {
             LogManager.shared.hostStore = AppDataLocation.directory.deletingLastPathComponent()
@@ -158,10 +164,9 @@ final class AppInitializer {
         restoration?.cancel()
         let reason = systemQuit ? "logout, restart, or shutdown" : "user quit"
         LogManager.shared.info("App shutting down (\(reason))...", source: "AppInitializer")
-        #if MPT_DEMO
-        return
-        #endif
+        #if !MPT_DEMO
         InputDevicesManager.disableScrollTap()
+        InputDevicesManager.current?.flushSettings()
         do {
             #if MPT_EXTRAS
             try await runShutdownStep(.fan, on: fanShutdown, timeout: .seconds(20), systemQuit: systemQuit) {
@@ -169,10 +174,10 @@ final class AppInitializer {
             }
             #endif
             try await runShutdownStep(.colorPicker, on: colorShutdown, timeout: .seconds(10), systemQuit: systemQuit) {
-                try await ColorPickerService.shared.flushPersistence()
+                try await ColorPickerService.current?.flushPersistence()
             }
             try await runShutdownStep(.rsync, on: cloudShutdown, timeout: .seconds(30), systemQuit: systemQuit) {
-                try await RcloneJobManager.shared.shutdownForTermination()
+                try await RcloneJobManager.current?.shutdownForTermination()
             }
             LogManager.shared.info("Quit finished (\(reason))", source: "AppInitializer")
             // Logs are not user data: a failed or slow log save never blocks quit.
@@ -188,17 +193,21 @@ final class AppInitializer {
             restorationTask = Task {
                 await restoration?.value
                 guard state == .ready, !isShuttingDown else { return }
+                #if MPT_EXTRAS
+                // The fan stage put the fans on Auto, and `restoreServices` does nothing once it has finished.
+                if restorationFinished { restoreFanPreset() }
+                #endif
                 await openStorage()
                 await restoreServices()
             }
             throw error
         }
         IndividualMenuBarController.shared.stop()
-        StageManagerService.shared.shutdownForTermination()
+        StageManagerService.current?.shutdownForTermination()
         #if MPT_EXTRAS
         PortmanMenuController.shared.stop()
-        MicLockService.shared.stop()
         FanMonitor.shared.stop()
+        #endif
         #endif
     }
 
@@ -299,21 +308,17 @@ final class AppModelStore {
     }
 
     nonisolated static func createContainer() throws -> ModelContainer {
-        if !AppRuntime.isRunningTests {
-            let started = ContinuousClock.now
-            AppDataLocation.migrateLegacyStoreIfNeeded()
-            NSLog("Startup store migration completed in %@", String(describing: started.duration(to: .now)))
-        }
-        return try createContainer(at: AppRuntime.isRunningTests ? nil : AppDataLocation.storeURL)
+        try createContainer(at: AppRuntime.isRunningTests ? nil : AppDataLocation.storeURL)
     }
 
     nonisolated static func createContainer(at url: URL?) throws -> ModelContainer {
+        #if DEBUG
         let started = ContinuousClock.now
+        defer { NSLog("Startup ModelContainer created in %@", String(describing: started.duration(to: .now))) }
+        #endif
         let schema = Schema([LogEntry.self, TransferRecord.self])
         let configuration = url.map { ModelConfiguration(schema: schema, url: $0) }
             ?? ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
-        let container = try ModelContainer(for: schema, configurations: [configuration])
-        NSLog("Startup ModelContainer created in %@", String(describing: started.duration(to: .now)))
-        return container
+        return try ModelContainer(for: schema, configurations: [configuration])
     }
 }

@@ -30,24 +30,44 @@ enum ToolPages {
         "input-devices": [
             ToolPage(id: "mouse", title: "Mouse", symbol: "computermouse", caption: "Scrolling"),
             ToolPage(id: "trackpad", title: "Trackpad", symbol: "rectangle.and.hand.point.up.left", caption: "Scrolling"),
-            ToolPage(id: "device", title: "Device selection", symbol: "keyboard", caption: "Input")
+            ToolPage(id: "device", title: "Device selection", symbol: "keyboard", caption: "Input"),
+            ToolPage(id: "buttons", title: "Buttons and clicks", symbol: "cursorarrow.click", caption: "Input"),
+            ToolPage(id: "cleaning", title: "Keyboard cleaning", symbol: "lock", caption: "Input")
         ],
         "sound-control": [
             ToolPage(id: "general", title: "General", symbol: "slider.horizontal.3", caption: "Sound"),
             ToolPage(id: "equalizer", title: "Equalizer", symbol: "slider.vertical.3", caption: "Sound"),
             ToolPage(id: "hotkeys", title: "Hotkeys & Links", symbol: "command", caption: "Controls")
         ],
+        "share-control": [
+            ToolPage(id: "folders", title: "Shared folders", symbol: "folder", caption: "Sharing"),
+            ToolPage(id: "log", title: "Access Log", symbol: "list.bullet.rectangle", caption: "Sharing"),
+            ToolPage(id: "settings", title: "Settings", symbol: "gearshape", caption: "Setup")
+        ],
+        "media-control": [
+            ToolPage(id: "automatic", title: "Automatic", symbol: "bolt", caption: "Media"),
+            ToolPage(id: "tools", title: "Tools", symbol: "shippingbox", caption: "Setup")
+        ],
         "portman": portman,
         "rclone": [
+            // The first five are `RSyncMainPage`, the rest are settings.
             ToolPage(id: "transfers", title: "Transfers", symbol: "arrow.left.arrow.right", caption: "Sync"),
-            ToolPage(id: "retries", title: "Retries", symbol: "arrow.clockwise", caption: "Sync"),
-            ToolPage(id: "ignore", title: "Ignore patterns", symbol: "line.3.horizontal.decrease", caption: "Sync"),
-            ToolPage(id: "engine", title: "Sync engine", symbol: "gearshape", caption: "Setup"),
-            ToolPage(id: "binary", title: "rclone binary", symbol: "terminal", caption: "Setup")
+            ToolPage(id: "remotes", title: "Remotes", symbol: "externaldrive.connected.to.line.below", caption: "Sync"),
+            ToolPage(id: "dev-sync", title: "Dev Sync", symbol: "externaldrive.badge.plus", caption: "Sync"),
+            ToolPage(id: "activity", title: "Activity", symbol: "clock.arrow.circlepath", caption: "History"),
+            ToolPage(id: "log", title: "Engine log", symbol: "text.alignleft", caption: "History"),
+            ToolPage(id: "limits", title: "Limits", symbol: "speedometer", caption: "Setup"),
+            ToolPage(id: "ignore", title: "Ignore patterns", symbol: "line.3.horizontal.decrease", caption: "Setup"),
+            ToolPage(id: "retries", title: "Retries", symbol: "arrow.clockwise", caption: "Advanced"),
+            ToolPage(id: "engine", title: "Sync engine", symbol: "gearshape", caption: "Advanced"),
+            ToolPage(id: "binary", title: "rclone location", symbol: "terminal", caption: "Advanced")
         ]
     ]
 
-    static func drillsIn(_ toolID: String) -> Bool { grouped[toolID] != nil }
+    static func drillsIn(_ toolID: String) -> Bool { grouped[toolID]?.isEmpty == false }
+
+    /// Pages that fill the pane and scroll by themselves, instead of settings cards in the page's own scroll view.
+    static func fillsPane(_ pageID: String, for toolID: String) -> Bool { toolID == "rclone" && RSyncMainPage.pageIDs.contains(pageID) }
 
     static func pages(for toolID: String) -> [ToolPage] {
         (grouped[toolID] ?? []) + [overview]
@@ -61,7 +81,15 @@ enum ToolPages {
     }
 
     static func openSettings(for toolID: String) {
-        if let first = grouped[toolID]?.first { select(first, for: toolID) }
+        guard !select("settings", for: toolID), let first = grouped[toolID]?.first(where: { !fillsPane($0.id, for: toolID) }) else { return }
+        select(first, for: toolID)
+    }
+
+    /// False when the tool has no page with that ID.
+    static func select(_ pageID: String, for toolID: String) -> Bool {
+        guard let page = grouped[toolID]?.first(where: { $0.id == pageID }) else { return false }
+        select(page, for: toolID)
+        return true
     }
 
     static func select(_ page: ToolPage, for toolID: String) {
@@ -74,11 +102,11 @@ enum ToolPages {
         return pages.first { $0.id == storedID } ?? pages[0]
     }
 
-    private static let settingsToolIDs: Set = ["rclone", "ruler", "awake", "color-picker", "text-extractor", "mac-tweaks",
+    private static let settingsToolIDs: Set = ["rclone", "ruler", "awake", "color-picker", "text-extractor",
                                                "input-devices", "portman", "logs", "stage-manager"]
 
     static func hasSettings(_ toolID: String) -> Bool {
-        settingsToolIDs.contains(toolID) || ProPackage.settingsIDs.contains(toolID)
+        settingsToolIDs.contains(toolID) || ProPackage.settingsIDs.contains(toolID) || SeparateApps.shared.tool(toolID) != nil
     }
 }
 
@@ -113,8 +141,10 @@ struct ToolPageSidebar: View {
         let pages = ToolPages.pages(for: toolID)
         let current = ToolPages.page(storedPage, for: toolID)
         SamLinearSidebar {
-            SamLinearBackRow("All Tools") { selectedTool = "all-tools" }
-                .accessibilityIdentifier("main.sidebar.back")
+            if !Companion.isActive {
+                SamLinearBackRow("All Tools") { selectedTool = "all-tools" }
+                    .accessibilityIdentifier("main.sidebar.back")
+            }
         } navigation: {
             ForEach(pages.indices, id: \.self) { index in
                 let page = pages[index]

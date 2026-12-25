@@ -3,7 +3,7 @@ import XCTest
 
 final class MarketplaceModelTests: XCTestCase {
     private static let builtInToolIDs: Set<String> = [
-        "rclone", "logs", "ruler", "awake", "color-picker", "text-extractor", "input-devices", "portman", "mac-tweaks",
+        "rclone", "logs", "ruler", "awake", "color-picker", "text-extractor", "input-devices", "portman",
         "stage-manager"
     ]
 
@@ -84,6 +84,28 @@ final class MarketplaceModelTests: XCTestCase {
     func testRejectsMalformedSHA256() throws {
         try assertThrows("invalid-sha256.json") {
             XCTAssertEqual($0, .invalidValue("tools[window-snapper].artifact.sha256"))
+        }
+    }
+
+    func testRejectsTextLongerThanTheSchemaAllows() throws {
+        try assertThrows("invalid-long-summary.json") {
+            XCTAssertEqual($0, .invalidValue("tools[window-snapper].summary"))
+        }
+        let schema = try XCTUnwrap(String(data: Data(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("marketplace.schema.json")), encoding: .utf8))
+        XCTAssertTrue(schema.contains("\"summary\": { \"type\": \"string\", \"minLength\": 1, \"maxLength\": \(MarketplaceCatalog.maxSummaryLength),"))
+        XCTAssertTrue(schema.contains("\"name\": { \"type\": \"string\", \"minLength\": 1, \"maxLength\": \(MarketplaceCatalog.maxNameLength) }"))
+        XCTAssertEqual(MarketplaceCatalog.maxSummaryLength, ToolRegistry.maxDescriptionLength)
+
+        let valid = try XCTUnwrap(String(data: fixture("valid-catalog.json"), encoding: .utf8))
+        for (name, field) in [("Acme Tools", "source.name"), ("Window Snapper", "tools[window-snapper].name")] {
+            func catalog(length: Int) -> Data {
+                Data(valid.replacingOccurrences(of: "\"name\": \"\(name)\"", with: "\"name\": \"\(String(repeating: "n", count: length))\"").utf8)
+            }
+            XCTAssertNoThrow(try MarketplaceCatalog.decode(catalog(length: 100), reservedToolIDs: []))
+            XCTAssertThrowsError(try MarketplaceCatalog.decode(catalog(length: 101), reservedToolIDs: [])) {
+                XCTAssertEqual($0 as? MarketplaceCatalogError, .invalidValue(field))
+            }
         }
     }
 

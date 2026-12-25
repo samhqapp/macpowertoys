@@ -19,16 +19,23 @@ struct MarketplaceSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: SamMetrics.cardGap) {
-            sourceEntry
-            sourcesCard
-            toolCards
             if let toolError { SamBanner(toolError, tone: .error).textSelection(.enabled) }
+            toolCards
+            sourcesCard
+            sourceEntry
         }
         .task {
-            refreshing = true
+            await manager.restore()
+            #if !MPT_EXTRAS
+            await manager.addSeparateApps()
+            #endif
             refreshPresentation()
+            SettingsSyncManager.shared.retryUnaddedSources()
+            let stale = sources.filter { manager.needsRefresh($0) }
+            guard !stale.isEmpty else { return }
+            refreshing = true
             defer { refreshing = false; refreshPresentation() }
-            for source in sources {
+            for source in stale {
                 guard !Task.isCancelled else { return }
                 await manager.refresh(source.url)
             }
@@ -54,7 +61,7 @@ struct MarketplaceSettingsView: View {
                       empty: "Tools you install from your sources appear here.")
                 .frame(maxWidth: .infinity)
             toolsCard("Available tools", entries: available,
-                      empty: "Add a catalog source to find more tools.")
+                      empty: "Add a catalog URL below to find more tools.")
                 .frame(maxWidth: .infinity)
         }
     }
@@ -295,10 +302,11 @@ private struct MarketplaceToolIcon: View {
             } else { placeholder }
         }
         .toolIconTile(size: SamCatalogMetrics.iconSize)
-        .task(id: entry.id) {
-            iconURL = await MarketplaceManager.shared.cachedIconURL(for: entry.id)
-            if iconURL == nil, let manifest = entry.manifest, !Task.isCancelled {
-                iconURL = await MarketplaceManager.shared.fetchIconIfNeeded(for: manifest)
+        .task(id: [entry.id, entry.sourceURL?.absoluteString, entry.manifest?.iconURL.absoluteString]) {
+            guard let source = entry.sourceURL ?? entry.receipt?.sourceURL else { return }
+            iconURL = await MarketplaceManager.shared.cachedIconURL(for: entry.id, source: source)
+            if let manifest = entry.manifest, !Task.isCancelled {
+                iconURL = await MarketplaceManager.shared.fetchIconIfNeeded(for: manifest, source: source)
             }
         }
         .accessibilityHidden(true)

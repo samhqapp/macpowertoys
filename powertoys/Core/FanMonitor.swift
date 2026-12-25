@@ -21,8 +21,17 @@ final class FanMonitor: NSObject {
 
     static var showsMenuBar: Bool { UserDefaults.standard.bool(forKey: menuBarKey) }
 
+    static func needsMonitoring(alert: Bool, menuBar: Bool) -> Bool {
+        alert || menuBar
+    }
+
     func start() {
         if DemoMode.blocks("fan.monitor") { return }
+        guard Self.needsMonitoring(alert: FanAlert.saved().enabled, menuBar: Self.showsMenuBar) else {
+            stop()
+            if FanControlService.current?.isBoosting == true { FanControlService.current?.endBoost() }
+            return
+        }
         guard task == nil, !FanControlService.shared.hasNoFans else { return }
         task = Task { [weak self] in
             while !Task.isCancelled {
@@ -42,11 +51,17 @@ final class FanMonitor: NSObject {
     /// The page's "Show in the menu bar" switch.
     func setMenuBar(_ on: Bool) {
         UserDefaults.standard.set(on, forKey: Self.menuBarKey)
+        start()
         updateStatusItem()
     }
 
     private func tick() async {
         let alert = FanAlert.saved(), sensor = FanSensor.saved()
+        // With the alert and the menu bar temperature both off, nothing uses a reading, so the SMC is left alone.
+        guard alert.enabled || Self.showsMenuBar else {
+            if FanControlService.shared.isBoosting { FanControlService.shared.endBoost() }
+            return
+        }
         let reading = await Task.detached(priority: .utility) { () -> FanTemperatures? in
             let sample = UserDefaults.standard.double(forKey: CPUTemperatureSensor.diagnosticKey)
             if sample > 0 { return FanTemperatures(cpu: sample, gpu: nil, hottest: sample) }

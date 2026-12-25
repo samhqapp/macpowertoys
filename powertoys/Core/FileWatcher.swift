@@ -44,6 +44,7 @@ nonisolated struct RelativeFileChange: Sendable, Hashable {
 }
 
 /// Delivers coalesced FSEvents batches on a private serial queue, never on main.
+/// `@unchecked`: `lock` guards `stream`, the only mutable state.
 nonisolated final class FileWatcher: @unchecked Sendable {
     private var stream: FSEventStreamRef?
     private let path: String

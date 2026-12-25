@@ -5,7 +5,7 @@ cd "${0:A:h:h}/powertoys/Core"
 out=${1:?Pass an absolute path for the check binary}
 {
     sed -n '1,/^@Observable/{ /^@Observable/!p; };/^nonisolated final class ScrollEventTap/,/^}/p' InputDevicesManager.swift
-    cat ScrollPoster.swift EventTapThread.swift
+    cat InputButtonRules.swift ScrollPoster.swift EventTapThread.swift
     print 'import Carbon.HIToolbox'
     sed -n '/^nonisolated struct GlobalShortcut:/,/^}/p' GlobalShortcutManager.swift
     print '@MainActor final class GlobalShortcutManager {'

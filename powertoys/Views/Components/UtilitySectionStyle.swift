@@ -1,14 +1,9 @@
-import AppKit
 import SamUI
 import SwiftUI
 
 enum UtilityLayout {
     static let workspaceActionHeight = SamMetrics.controlHeight
     static let compactTitlebarHeight = SamMetrics.appletTitlebar
-    static let hiddenTitlebarBottomSurplus = NSWindow.frameRect(
-        forContentRect: .zero,
-        styleMask: .titled
-    ).height
 }
 
 struct QuietDivider: View {

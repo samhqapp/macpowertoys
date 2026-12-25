@@ -46,7 +46,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     private static let nativeSceneToolIDs: Set<String> = Set([
         "main", "rclone", "logs", "color-picker",
-        "text-extractor", "input-devices", "mac-tweaks", "open-with",
+        "text-extractor", "input-devices", "open-with",
     ] + AppletHooks.all.map(\.id))
 
     @MainActor
@@ -71,10 +71,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         manager.onActiveControllerChanged = { [weak self] _ in self?.updateDisplay() }
         manager.onStateChanged = { [weak self] _ in
             self?.updateDisplay()
-            self?.saveRulerSetState()
+            self?.scheduleRulerSetSave()
         }
         return manager
     }()
+    var rulerSetSaveTask: Task<Void, Never>?
     var timer: Timer?
     var timerInterval: TimeInterval?
     let mouseTickDrawingSuppressedOwners = NSHashTable<AnyObject>.weakObjects()
@@ -100,9 +101,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         "color-picker": "ColorPickerLogo",
         "text-extractor": "TextExtractorLogo",
         "input-devices": "InputDevicesLogoA",
-        "mac-tweaks": "MacTweaksLogo",
-        // Pro art (OpenWithArt.xcassets); a free build has no Open With window.
-        "open-with": "OpenWithLogo"
+        // Pro art (OpenWithArt and ControlArt); a free build has none of these windows.
+        "open-with": "OpenWithLogo",
+        "sound-control": "SoundControlLogo",
+        "camera-control": "CameraControlLogo",
+        "media-control": "MediaControlLogo",
+        "mic-control": "MicControlLogo",
+        "share-control": "ShareControlLogo"
     ]
 
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -123,7 +128,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
-        installFreeRulerRouting()
         ActivationDiagnostics.install()
         if !Companion.isActive {
             DailyCounts.start()
@@ -171,7 +175,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     static let launchActivationWindow: TimeInterval = 3
     // Raycast launches the app as a default launch and sends its link about 80 ms after activation.
     var launchLinkGrace: Duration = .milliseconds(400)
-    var openMainWindowAfterLaunch: @MainActor () -> Void = { ToolActionRouter.shared.open(toolID: "main") }
+    var openMainWindowAfterLaunch: @MainActor () -> Void = { ToolActionRouter.shared.open(toolID: ToolActionRouter.homeID) }
     private(set) var opensMainWindowOnLaunchActivation = false
     private var launchWaitsForLinks = false
     private var launchMainWindowOpen: Task<Void, Never>?
@@ -213,7 +217,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         guard !hasVisibleWindows else { return true }
         guard isActive else { openMainWindowOnNextActivation(); return false }
         openMainWindowAfterLaunch()
-        return true
+        // A separate app may have sent the click to MacPowerToys. On true, SwiftUI would open this app's window as well.
+        return !Companion.isActive
     }
 
     @MainActor
@@ -242,16 +247,25 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if let statusItemTimingMonitor { NSEvent.removeMonitor(statusItemTimingMonitor) }
         statusItemTimingMonitor = nil
         SamFocusPolicy.shared.stop()
+        RcloneJobManager.current?.terminateNow()
         #if MPT_EXTRAS
-        PortmanService.shared.stopAll()
-        PortmanServerMonitor.shared.stop()
+        PortmanService.current?.stopAll()
+        PortmanServerMonitor.current?.stop()
         #endif
     }
 
     @MainActor
-    func statusItemContextMenu() -> NSMenu {
+    func statusItemContextMenu(for tool: IndividualMenuBarTool? = nil) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
+        // Input Control's icon: a right click leads with its Devices window (#144).
+        if tool == .inputDevices {
+            menu.addItem(statusItemMenuItem(
+                title: "Open Input Control",
+                symbol: TrayTab.inputDevices.symbol,
+                action: #selector(openInputControlFromStatusItem)
+            ))
+        }
         menu.addItem(statusItemMenuItem(
             title: "Open \(AppIdentity.displayName)",
             symbol: Self.openMainWindowSymbol,
@@ -287,7 +301,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     @MainActor
     @objc func openMainWindowFromStatusItem() {
-        ToolActionRouter.shared.open(toolID: "main")
+        ToolActionRouter.shared.open(toolID: ToolActionRouter.homeID)
+    }
+
+    @MainActor
+    @objc func openInputControlFromStatusItem() {
+        ToolActionRouter.shared.openFromPanel(toolID: TrayTab.inputDevices.rawValue)
     }
 
     @MainActor
@@ -468,10 +487,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             let scheme = url.scheme?.lowercased()
             let localHTML = url.isFileURL && ["html", "htm"].contains(url.pathExtension.lowercased())
             guard scheme == "http" || scheme == "https" || scheme == "mailto" || localHTML else {
-                // Only a click makes one of our own helper apps (Agents, Notes) open a link, so its window may come forward.
-                // Their IDs are the same inside a separate app.
-                let helpers = ["com.surajmandal.macpowertoys.pro", "com.surajmandal.macpowertoys.agents"]
-                MacPowerToysApp.handleIncomingURL(url, activateApp: source.map(helpers.contains) == true)
+                // A link from one of our own apps (Agents, Notes, the separate apps) is a click, so its window may come
+                // forward. A separate app that passes a background link on marks it quiet.
+                MacPowerToysApp.handleIncomingURL(url, activateApp: source?.hasPrefix("com.surajmandal.macpowertoys.") == true
+                    && url.query != SeparateAppPage.quiet)
                 continue
             }
             guard !DemoMode.blocks("open-with") else { continue }
@@ -534,7 +553,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 await finishWebLinks()
                 try await AppInitializer.shared.shutdown(systemQuit: systemQuit)
                 prepareFreeRulerForTermination()
-                AwakeService.shared.shutdown()
+                AwakeService.current?.shutdown()
                 GlobalShortcutManager.shared.shutdown()
                 WindowStateManager.shared.saveOpenWindows()
                 terminationTask = nil

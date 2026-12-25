@@ -87,8 +87,8 @@ struct TextExtractorView: View {
         VStack(alignment: .leading, spacing: 0) {
             statusBanner
             if service.history.isEmpty {
-                SamLinearEmptyState("Select text anywhere", systemImage: "viewfinder")
-                    .help("Drag a region. Recognized text is copied automatically.")
+                SamLinearEmptyState("No text yet", systemImage: "viewfinder",
+                                        message: "Click Extract Text, then drag a box around text on the screen. The text is copied.")
                     .frame(maxHeight: .infinity)
             } else {
                 SamLinearAppletForm {
@@ -137,6 +137,7 @@ struct TextExtractorSettingsView: View {
     @State private var service = TextExtractorService.shared
     @State private var shortcuts = GlobalShortcutManager.shared
     @State private var languages = ""
+    @State private var ignoredLanguages: [String] = []
     @State private var confirmingClear = false
 
     var body: some View {
@@ -144,6 +145,12 @@ struct TextExtractorSettingsView: View {
             VStack(alignment: .leading, spacing: SamLinearMetrics.appletSectionGap) {
                 shortcutSettings
                 recognitionSettings
+                SamLinearAppletSection("History") {
+                    SamLinearAppletRow("Keep history", detail: "Saves the last 50 texts on this Mac.", systemImage: "clock") {
+                        Toggle("Keep history", isOn: $service.settings.keepHistory)
+                            .toggleStyle(SamLinearSwitchStyle())
+                    }
+                }
             }
             Button("Clear History", role: .destructive) { confirmingClear = true }
                 .buttonStyle(SamLinearButtonStyle(.resetBlock))
@@ -164,6 +171,27 @@ struct TextExtractorSettingsView: View {
                 preferredLanguages.joined(separator: ", ")
             }.value
         }
+        .task(id: service.settings) {
+            // Waits for a pause in typing, so a half-typed code is not called unsupported.
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            let settings = service.settings
+            let ignored = await Task.detached { TextExtractorService.unsupportedLanguages(settings) }.value
+            guard !Task.isCancelled else { return }
+            ignoredLanguages = ignored
+        }
+    }
+
+    private var languagesDetail: String {
+        guard !ignoredLanguages.isEmpty else {
+            return service.settings.speed == .fast && service.settings.preferredLanguages.isEmpty
+                ? "Fast needs a code, like en-US. Blank uses Accurate."
+                : "Leave blank to detect the language."
+        }
+        let codes = ignoredLanguages.joined(separator: ", ")
+        return service.settings.speed == .fast
+            ? "Not supported in Fast: \(codes). Try Accurate, or a code like en-US."
+            : "Not supported: \(codes). Use codes like en-US."
     }
 
     @ViewBuilder private var shortcutSettings: some View {
@@ -197,7 +225,7 @@ struct TextExtractorSettingsView: View {
                 Toggle("Detect QR codes and barcodes", isOn: $service.settings.detectCodes)
                     .toggleStyle(SamLinearSwitchStyle())
             }
-            SamLinearAppletRow("Preferred languages", detail: "Empty means automatic.", systemImage: "globe") {
+            SamLinearAppletRow("Preferred languages", detail: languagesDetail, systemImage: "globe") {
                 SamLinearTextField("en-US, fr-FR", text: $languages, onSubmit: applyLanguages)
                     .frame(width: SamMetrics.controlColumn)
                     .accessibilityLabel("Preferred languages")

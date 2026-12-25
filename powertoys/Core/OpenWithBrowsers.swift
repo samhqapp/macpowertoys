@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 @MainActor
 enum OpenWithBrowsers {
-    static let schemes = ["http", "https"]
+    nonisolated static let schemes = ["http", "https"]
     static let mailSchemes = ["mailto"]
     private static let fallbackKey = "openWith.fallbackBrowser"
     private static let mailFallbackKey = "openWith.mailFallback"
@@ -12,9 +12,10 @@ enum OpenWithBrowsers {
     private static let previousKey = "openWith.previousBrowsers"
     private static let safari = "com.apple.Safari"
     private static let mail = "com.apple.mail"
-    private static let mailProbe = URL(string: "mailto:someone@example.com")!
+    nonisolated private static let mailProbe = URL(string: "mailto:someone@example.com")!
 
-    private static func isExternal(_ id: String) -> Bool {
+    // The lookups below only ask Launch Services, so views read them off the main thread.
+    nonisolated private static func isExternal(_ id: String) -> Bool {
         let id = id.lowercased()
         return !id.isEmpty && !["com.surajmandal.macpowertoys", AppIdentity.legacyBundleIdentifier,
                                  Bundle.main.bundleIdentifier?.lowercased()].compactMap { $0 }.contains {
@@ -25,20 +26,20 @@ enum OpenWithBrowsers {
     static func isMail(_ url: URL) -> Bool { url.scheme?.lowercased() == "mailto" }
     static func isHTMLFile(_ url: URL) -> Bool { url.isFileURL && ["html", "htm"].contains(url.pathExtension.lowercased()) }
 
-    static func applicationURL(for id: String) -> URL? {
+    nonisolated static func applicationURL(for id: String) -> URL? {
         guard isExternal(id), let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id),
               let actual = Bundle(url: url)?.bundleIdentifier, isExternal(actual),
               actual.caseInsensitiveCompare(id) == .orderedSame else { return nil }
         return url
     }
 
-    static func handlerID(for scheme: String) -> String? {
+    nonisolated static func handlerID(for scheme: String) -> String? {
         guard let url = URL(string: scheme == "mailto" ? "mailto:someone@example.com" : "\(scheme)://example.com"),
               let app = NSWorkspace.shared.urlForApplication(toOpen: url) else { return nil }
         return Bundle(url: app)?.bundleIdentifier
     }
 
-    private static func externalApps(toOpen url: URL) -> [URL] {
+    nonisolated private static func externalApps(toOpen url: URL) -> [URL] {
         var seen = Set<String>()
         return NSWorkspace.shared.urlsForApplications(toOpen: url).filter {
             guard let id = Bundle(url: $0)?.bundleIdentifier else { return false }
@@ -46,8 +47,8 @@ enum OpenWithBrowsers {
         }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
     }
 
-    static var installedBrowsers: [URL] { URL(string: "https://example.com").map(externalApps) ?? [] }
-    static var installedMailApps: [URL] { externalApps(toOpen: mailProbe) }
+    nonisolated static var installedBrowsers: [URL] { URL(string: "https://example.com").map(externalApps) ?? [] }
+    nonisolated static var installedMailApps: [URL] { externalApps(toOpen: mailProbe) }
 
     private static var previous: [String: String] {
         UserDefaults.standard.dictionary(forKey: previousKey) as? [String: String] ?? [:]

@@ -140,8 +140,11 @@ final class AppDelegateTests: XCTestCase {
         XCTAssertFalse(delegate.contains("requiresManualURLRouting"))
         XCTAssertTrue(delegate.contains("for url in urls {"))
         XCTAssertTrue(delegate.contains("guard scheme == \"http\" || scheme == \"https\" || scheme == \"mailto\" || localHTML else {"))
-        XCTAssertTrue(delegate.contains("let helpers = [\"com.surajmandal.macpowertoys.pro\", \"com.surajmandal.macpowertoys.agents\"]\n                MacPowerToysApp.handleIncomingURL(url, activateApp: source.map(helpers.contains) == true)\n                continue"),
-                      "Only the app's own helpers may bring a window forward with a link.")
+        XCTAssertTrue(delegate.contains("MacPowerToysApp.handleIncomingURL(url, activateApp: source?.hasPrefix(\"com.surajmandal.macpowertoys.\") == true\n                    && url.query != SeparateAppPage.quiet)\n                continue"),
+                      "Only a click in our own helpers and separate apps may bring a window forward with a link.")
+        let quiet = try XCTUnwrap(URL(string: "macpowertoys://open/main/tool/fan?" + SeparateAppPage.quiet))
+        XCTAssertEqual(quiet.query, SeparateAppPage.quiet)
+        XCTAssertEqual(OpenToolRoute.parse(quiet), OpenToolRoute(tool: "main", page: "tool/fan"))
         XCTAssertEqual(delegate.components(separatedBy: "handleIncomingURL(").count - 1, 1)
     }
 
@@ -234,7 +237,7 @@ final class AppDelegateTests: XCTestCase {
     func testQuitCommandClosesEachNativeSubAppScope() {
         for toolID in [
             "rclone", "logs", "awake", "color-picker",
-            "text-extractor", "input-devices", "mac-tweaks",
+            "text-extractor", "input-devices",
         ] {
             let toolWindow = CloseTrackingWindow(identifier: toolID)
             let settingsWindow = CloseTrackingWindow(identifier: "\(toolID)-settings")
@@ -248,8 +251,10 @@ final class AppDelegateTests: XCTestCase {
                 windows: [toolWindow, settingsWindow, otherWindow]
             )
 
-            XCTAssertEqual(toolWindow.performCloseCount, 1, toolID)
-            XCTAssertEqual(settingsWindow.performCloseCount, 1, toolID)
+            // An applet with its own close hook closes its own windows.
+            let closes = AppletHooks.find(toolID)?.closeWindows == nil ? 1 : 0
+            XCTAssertEqual(toolWindow.performCloseCount, closes, toolID)
+            XCTAssertEqual(settingsWindow.performCloseCount, closes, toolID)
             XCTAssertEqual(otherWindow.performCloseCount, 0, toolID)
 
             [toolWindow, settingsWindow, otherWindow].forEach { $0.close() }
@@ -259,14 +264,14 @@ final class AppDelegateTests: XCTestCase {
     @MainActor
     func testQuitCommandEndsAttachedSheetBeforeClosingToolWindows() {
         let parent = NSWindow()
-        parent.identifier = NSUserInterfaceItemIdentifier("mac-tweaks")
+        parent.identifier = NSUserInterfaceItemIdentifier("input-devices")
         let sheet = NSWindow()
         parent.beginSheet(sheet)
 
         XCTAssertTrue(parent.attachedSheet === sheet)
-        XCTAssertEqual(AppDelegate.quitCommandToolID(for: sheet), "mac-tweaks")
+        XCTAssertEqual(AppDelegate.quitCommandToolID(for: sheet), "input-devices")
         AppDelegate.closeToolWindows(
-            "mac-tweaks",
+            "input-devices",
             activeWindow: sheet,
             windows: []
         )
@@ -324,6 +329,14 @@ final class AppDelegateTests: XCTestCase {
                 #selector(AppDelegate.quitFromStatusItem)
             ]
         )
+    }
+
+    @MainActor
+    func testInputControlIconMenuLeadsWithItsWindowAndKeepsQuit() {
+        let menu = AppDelegate().statusItemContextMenu(for: .inputDevices)
+
+        XCTAssertEqual(menu.items.map(\.title), ["Open Input Control", "Open MacPowerToys", "About MacPowerToys", "Quit"])
+        XCTAssertEqual(menu.items.first?.action, #selector(AppDelegate.openInputControlFromStatusItem))
     }
 
     @MainActor
@@ -546,7 +559,7 @@ final class AppDelegateTests: XCTestCase {
     @MainActor
     func testNativeCommandWActionRemainsOnTheWindowClosePath() throws {
         let activeWindow = CloseTrackingWindow(identifier: "input-devices")
-        let otherWindow = CloseTrackingWindow(identifier: "mac-tweaks")
+        let otherWindow = CloseTrackingWindow(identifier: "logs")
         let sourceURL = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()

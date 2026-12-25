@@ -144,7 +144,9 @@ extension ToolActionRouter {
         "settings": "main",
         "home": "main",
         "window-control": "stage-manager",
-        "input-control": "input-devices"
+        "input-control": "input-devices",
+        // A removed tool: its old links open the main window.
+        "mac-tweaks": "main"
     ]
 
     static func resolvedWindowID(_ toolID: String) -> String {

@@ -51,8 +51,13 @@ nonisolated struct IndividualMenuBarTool: RegisteredID, Identifiable, Sendable {
     var autosaveName: String { "MacPowerToys.\(rawValue)" }
 
     func displayMode(in defaults: UserDefaults = .standard) -> MenuBarDisplayMode {
-        // A companion has no panel to share, so its tool always has its own icon.
-        if Companion.toolID == rawValue { return .separate }
+        #if MPT_EXTRAS
+        // A separate app may leave its icon out only while MacPowerToys is there to open it.
+        if Companion.toolID == rawValue {
+            let mode = defaults.string(forKey: SeparateAppPage.menuBarID).flatMap(MenuBarDisplayMode.init(rawValue:)) ?? .separate
+            return mode != .separate && MainActor.assumeIsolated({ SeparateAppSettings.hasMacPowerToys }) ? mode : .separate
+        }
+        #endif
         if let rawValue = defaults.string(forKey: preferenceKey),
            let mode = MenuBarDisplayMode(rawValue: rawValue) {
             return mode
@@ -162,6 +167,8 @@ final class IndividualMenuBarController: NSObject {
     private var cloudDraw: NSImageView?
     private var cloudTimer: Timer?
     private var screensAsleep = false
+    private(set) var tracksAwake = false
+    private(set) var tracksCloud = false
     static let animatedIconsKey = "menuBar.animatedIcons"
 
     var statusItemOwnerCount: Int { statusItems.count }
@@ -170,6 +177,21 @@ final class IndividualMenuBarController: NSObject {
     private override init() {
         super.init()
         Self.current = self
+    }
+
+    private var lastPreferences: [String?] = []
+
+    private func menuPreferences() -> [String?] {
+        var keys = [Self.animatedIconsKey, AwakeMenuBarStyle.key]
+        #if MPT_EXTRAS
+        keys.append(SeparateAppPage.menuBarID)
+        #endif
+        for tool in IndividualMenuBarTool.allCases {
+            keys.append(tool.preferenceKey)
+            keys.append(tool.legacyPreferenceKey)
+            if let key = tool.animationPreferenceKey { keys.append(key) }
+        }
+        return keys.map { defaults.string(forKey: $0) }
     }
 
     func start() {
@@ -185,7 +207,10 @@ final class IndividualMenuBarController: NSObject {
                 object: defaults,
                 queue: .main
             ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.refresh() }
+                MainActor.assumeIsolated {
+                    guard let self, self.menuPreferences() != self.lastPreferences else { return }
+                    self.refresh()
+                }
             },
             center.addObserver(
                 forName: .toolEnablementChanged,
@@ -215,8 +240,6 @@ final class IndividualMenuBarController: NSObject {
                 }
             })
         }
-        trackAwake()
-        trackCloud()
         refresh()
     }
 
@@ -226,6 +249,8 @@ final class IndividualMenuBarController: NSObject {
             NSWorkspace.shared.notificationCenter.removeObserver($0)
         }
         observers.removeAll()
+        cloudTimer?.invalidate()
+        cloudTimer = nil
         awakeTimer?.invalidate()
         awakeTimer = nil
         stopPulse()
@@ -237,31 +262,40 @@ final class IndividualMenuBarController: NSObject {
     }
 
     func refresh() {
+        lastPreferences = menuPreferences()
         let desired = IndividualMenuBarTool.allCases.filter {
             $0.usesMenuBarMode(
                 .separate,
                 enabled: SettingsManager.shared.isToolEnabled($0.id),
                 in: defaults
-            )
+            ) && AppletHooks.find($0.id)?.hidesIcon?() != true
         }
         let plan = IndividualMenuBarRefreshPlan(current: Set(statusItems.keys), desired: desired)
         for tool in plan.insertions {
             statusItems[tool] = makeStatusItem(for: tool)
         }
         for tool in plan.removals {
+            if tool == .awake { tracksAwake = false }
+            if tool == .cloudSync { tracksCloud = false }
             popovers.removeValue(forKey: tool)?.performClose(nil)
             if let item = statusItems.removeValue(forKey: tool) {
                 NSStatusBar.system.removeStatusItem(item)
             }
         }
+        // Awake and RSync UI are read, and so created, only for a menu bar item that exists.
+        if statusItems[.awake] != nil, !tracksAwake { trackAwake() }
+        if statusItems[.cloudSync] != nil, !tracksCloud { trackCloud() }
         updateAwakeIcon()
         updateCloudIcon()
     }
 
     private func trackCloud() {
+        tracksCloud = true
         withObservationTracking { _ = RcloneJobManager.shared.jobs.map(\.state) } onChange: { [weak self] in
             Task { @MainActor in
-                guard let self, !self.observers.isEmpty else { return }
+                guard let self else { return }
+                self.tracksCloud = false
+                guard !self.observers.isEmpty, self.statusItems[.cloudSync] != nil else { return }
                 self.updateCloudIcon()
                 self.trackCloud()
             }
@@ -280,9 +314,9 @@ final class IndividualMenuBarController: NSObject {
     private func updateCloudIcon() {
         cloudTimer?.invalidate()
         cloudTimer = nil
+        guard let button = statusItems[.cloudSync]?.button else { return stopCloudDraw() }
         let motion = animates(.cloudSync) && !screensAsleep && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let glyph = cloudBudget.update(cloudActivity(), now: Date(), motionAllowed: motion)
-        guard let button = statusItems[.cloudSync]?.button else { return stopCloudDraw() }
         switch glyph {
         case .idle, .working:
             stopCloudDraw()
@@ -357,15 +391,28 @@ final class IndividualMenuBarController: NSObject {
         cloudDraw = view
     }
 
-    /// `MenuBarGlyphCloud.svg`'s path (SVG units, y down) placed in the layer (y up).
+    /// `MenuBarGlyphCloud.svg`'s paths (SVG units, y down) placed in the layer (y up).
     private static func cloudPath(origin: CGPoint, height: CGFloat) -> CGPath {
         let path = CGMutablePath()
-        path.move(to: CGPoint(x: 4.5, y: 12.75))
-        path.addLine(to: CGPoint(x: 11.5, y: 12.75))
-        path.addArc(center: CGPoint(x: 11.5, y: 9.75), radius: 3, startAngle: .pi / 2, endAngle: -1.370, clockwise: true)
-        path.addArc(center: CGPoint(x: 8.059, y: 9.008), radius: 4.6, startAngle: -0.4975, endAngle: -2.9429, clockwise: true)
-        path.addArc(center: CGPoint(x: 4.377, y: 10.353), radius: 2.4, startAngle: -1.9234, endAngle: -4.7631, clockwise: true)
-        var transform = CGAffineTransform(translationX: origin.x - 0.7, y: origin.y + height + 1.35).scaledBy(x: 1, y: -1)
+        func arc(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat, _ start: CGFloat, _ end: CGFloat, clockwise: Bool = true) {
+            path.addArc(center: CGPoint(x: x, y: y), radius: radius, startAngle: start, endAngle: end, clockwise: clockwise)
+        }
+        func line(_ points: (CGFloat, CGFloat)...) {
+            path.addLines(between: points.map { CGPoint(x: $0.0, y: $0.1) })
+        }
+        path.move(to: CGPoint(x: 3.6, y: 13))
+        path.addLine(to: CGPoint(x: 10.9, y: 13))
+        arc(10.889, 10.3, 2.7, 1.5668, -1.3426)
+        arc(7.838, 9.012, 3.9, -0.3513, -2.8525)
+        arc(4.289, 10.493, 2.6, -1.6437, 1.8392)
+        path.move(to: CGPoint(x: 9.3, y: 3.6))
+        arc(10.04, 6.507, 3, -1.8202, -0.3072, clockwise: false)
+        arc(12.773, 7.896, 2.3, -1.5154, 0.9013, clockwise: false)
+        line((6, 11.2), (6, 8))
+        line((4.8, 9.1), (6, 7.9), (7.2, 9.1))
+        line((9, 8), (9, 11.2))
+        line((7.8, 10.1), (9, 11.3), (10.2, 10.1))
+        var transform = CGAffineTransform(translationX: origin.x, y: origin.y + height).scaledBy(x: 1, y: -1)
         return path.copy(using: &transform) ?? path
     }
 
@@ -375,9 +422,12 @@ final class IndividualMenuBarController: NSObject {
     }
 
     private func trackAwake() {
+        tracksAwake = true
         withObservationTracking { _ = AwakeService.shared.isActive } onChange: { [weak self] in
             Task { @MainActor in
-                guard let self, !self.observers.isEmpty else { return }
+                guard let self else { return }
+                self.tracksAwake = false
+                guard !self.observers.isEmpty, self.statusItems[.awake] != nil else { return }
                 self.updateAwakeIcon()
                 self.trackAwake()
             }
@@ -395,12 +445,11 @@ final class IndividualMenuBarController: NSObject {
     private func updateAwakeIcon() {
         awakeTimer?.invalidate()
         awakeTimer = nil
-        let button = statusItems[.awake]?.button
+        guard let button = statusItems[.awake]?.button else { return stopPulse() }
         let active = AwakeService.shared.isActive
-        let visible = !screensAsleep && button?.window?.occlusionState.contains(.visible) ?? false
+        let visible = !screensAsleep && button.window?.occlusionState.contains(.visible) ?? false
         let motion = animates(.awake) && visible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let glyph = awakeBudget.update(active ? .running(eta: nil) : .idle, now: Date(), motionAllowed: motion)
-        guard let button else { return stopPulse() }
         let style = AwakeMenuBarStyle(rawValue: defaults.string(forKey: AwakeMenuBarStyle.key) ?? "") ?? .eye
         guard glyph == .animating else {
             stopPulse()
@@ -480,7 +529,7 @@ final class IndividualMenuBarController: NSObject {
         case .appMenu:
             popovers[tool]?.performClose(nil)
             SamPanelTimings.shared.cancel(panel: tool.id)
-            if let menu = AppDelegate.current?.statusItemContextMenu() {
+            if let menu = AppDelegate.current?.statusItemContextMenu(for: tool) {
                 StatusItemClick.showMenu(menu, for: statusItems[tool])
             }
         case .togglePanel:

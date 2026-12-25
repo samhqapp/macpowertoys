@@ -10,6 +10,8 @@ import CryptoKit
 struct TransferFileTreeView: View {
     let sourceFs: String
     let destinationFs: String
+    /// Nil for a past transfer, which has no rules left to change.
+    let job: TransferJob?
 
     private static let indexLimit = 5_000
 
@@ -73,7 +75,7 @@ struct TransferFileTreeView: View {
         }
         .overlay(alignment: .bottom) { toastView }
         .task {
-            patterns = RcloneDefaults.parsePatterns(patternsText)
+            patterns = activePatterns
             restoreExpandedPaths()
             await loadRoots()
         }
@@ -101,10 +103,16 @@ struct TransferFileTreeView: View {
         }
         .onChange(of: hideIgnored) { rebuildProjection() }
         .onChange(of: patternsText) {
-            let parsed = RcloneDefaults.parsePatterns(patternsText)
-            patterns = parsed
-            rebuildProjection(patterns: parsed)
+            let active = activePatterns
+            patterns = active
+            rebuildProjection(patterns: active)
         }
+    }
+
+    /// The global rules, then the rules that belong to this transfer only.
+    private var activePatterns: [String] {
+        let global = RcloneDefaults.parsePatterns(patternsText)
+        return global + (job?.extraExcludes ?? []).filter { !global.contains($0) }
     }
 
     // MARK: Controls
@@ -205,7 +213,7 @@ struct TransferFileTreeView: View {
                         size: row.size,
                         modified: row.modified,
                         onToggle: { toggleExpand(row.entry) },
-                        onIgnore: { addIgnorePattern(for: row.entry) }
+                        onIgnore: ignoreAction(for: row.entry)
                     )
                 }
             }
@@ -263,7 +271,7 @@ struct TransferFileTreeView: View {
                                 size: row.size,
                                 modified: row.modified,
                                 onToggle: {},
-                                onIgnore: { addIgnorePattern(for: row.entry) }
+                                onIgnore: ignoreAction(for: row.entry)
                             )
                         }
                     }
@@ -345,7 +353,7 @@ struct TransferFileTreeView: View {
                                 size: row.size,
                                 modified: row.modified,
                                 onToggle: { if status == .uploaded { toggleExpand(row.entry) } },
-                                onIgnore: { addIgnorePattern(for: row.entry) }
+                                onIgnore: ignoreAction(for: row.entry)
                             )
                         }
                     }
@@ -547,8 +555,11 @@ struct TransferFileTreeView: View {
         destinationError = nil
         defer { isLoadingDestination = false }
         do {
-            let entries = try await manager.listDirectory(fs: destinationFs, path: "", recurse: true)
-            destinationEntries = Dictionary(uniqueKeysWithValues: entries.map { ($0.path, $0) })
+            let entries = try await manager.listDirectory(fs: destinationFs, path: "", recurse: true, filesOnly: true)
+            // Some clouds, such as Google Drive, hold two files with one path.
+            destinationEntries = await Task.detached(priority: .userInitiated) {
+                RemoteEntry.destinationIndex(entries)
+            }.value
             rebuildProjection()
         } catch {
             destinationError = "Could not compare the destination: \(error.localizedDescription)"
@@ -575,12 +586,16 @@ struct TransferFileTreeView: View {
 
     // MARK: Ignore patterns
 
-    private func addIgnorePattern(for entry: RemoteEntry) {
-        let pattern = entry.isDir ? entry.path + "/**" : entry.path
-        if !patterns.contains(pattern) {
-            patternsText = patternsText + "\n" + pattern
+    /// Nil when there is no folder transfer to keep the rule.
+    private func ignoreAction(for entry: RemoteEntry) -> (() -> Void)? {
+        guard let job, job.kind == .directory else { return nil }
+        return {
+            manager.addExclude(job, path: entry.path, isDir: entry.isDir)
+            let active = activePatterns
+            patterns = active
+            rebuildProjection(patterns: active)
+            showToast("This transfer ignores '\(entry.path)' from its next run.")
         }
-        showToast("Added '\(pattern)' to ignore patterns. It applies to new and retried transfers.")
     }
 
     private func showToast(_ message: String) {
@@ -607,7 +622,7 @@ private struct FileTreeRowView: View {
     let size: String
     let modified: String?
     let onToggle: () -> Void
-    let onIgnore: () -> Void
+    let onIgnore: (() -> Void)?
 
     @State private var isHovering = false
 
@@ -621,13 +636,13 @@ private struct FileTreeRowView: View {
                 Text("ignored")
                     .linearText(SamLinearMetrics.control, color: SamLinearColor.muted)
 
-            } else {
-                SamLinearIconButton(systemImage: "eye.slash", help: "Add to ignore patterns",
+            } else if let onIgnore {
+                SamLinearIconButton(systemImage: "eye.slash", help: "Ignore in this transfer",
                                         size: SamLinearMetrics.toolbarButton, action: onIgnore)
                 .opacity(isHovering || SamFocusPolicy.shared.showsFocus ? 1 : 0)
                 .allowsHitTesting(isHovering || SamFocusPolicy.shared.showsFocus)
                 .accessibilityHidden(!isHovering && !SamFocusPolicy.shared.showsFocus)
-                .accessibilityLabel("Add to ignore patterns")
+                .accessibilityLabel("Ignore in this transfer")
             }
 
             trailingMeta

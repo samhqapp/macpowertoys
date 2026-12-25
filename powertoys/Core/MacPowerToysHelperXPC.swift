@@ -13,9 +13,9 @@ nonisolated enum MacPowerToysHelperContract {
     static let recoveryStatusPath = "/var/run/" + label + ".recovery.json"
     static let teamIdentifier = "GF57JXJF5A"
     static let teamRequirement = "anchor apple generic and certificate leaf[subject.OU] = \"\(teamIdentifier)\""
-    /// The apps that may install and call the helper: Fans, Mac Tweaks and Agent Control. MacPowerToys itself no longer
+    /// The apps that may install and call the helper: Fans and Agent Control. MacPowerToys itself no longer
     /// uses it, but its test builds hold those tools too.
-    static let clients = ["", ".fan", ".mac-tweaks", ".agent-control"].map { "com.surajmandal.macpowertoys" + $0 }
+    static let clients = ["", ".fan", ".agent-control"].map { "com.surajmandal.macpowertoys" + $0 }
     static let clientRequirement = "(" + clients.map { "identifier \"\($0)\"" }.joined(separator: " or ") + ") and " + teamRequirement
     static let helperRequirement = signedRequirement(label)
     /// The SMAppService daemon that older builds registered. Its plist stays in the bundle only so the
@@ -35,6 +35,7 @@ nonisolated enum MacPowerToysHelperContract {
     /// this call stays the same when they change, so a logic change never needs a new helper.
     func writeFanKey(_ key: String, value: Double, reply: @escaping (String) -> Void)
     /// Restarts coreaudiod. Takes no input, so no caller can choose a command or path. Replies "" on success.
+    /// No app calls it now; it stays because removing it changes the root helper, which needs a new approval.
     func restartAudio(reply: @escaping (String) -> Void)
     /// Turns recovery of a stuck sandboxd on or off. The helper owns the check, the limits and the target, and keeps
     /// the choice after a restart. Replies "" on success.

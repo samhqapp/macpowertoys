@@ -231,6 +231,14 @@ final class DevSyncManager {
         conflicts[pairID] = await engine.conflicts(pairID: pairID)
     }
 
+    func resolveRecovery(pairID: UUID, recordID: UUID, restore: Bool) async {
+        await capture { try await self.engine.resolveRecovery(pairID: pairID, recordID: recordID, restore: restore) }
+    }
+
+    func approveDeletions(pairID: UUID, projectID: UUID) async {
+        await engine.approveDeletions(pairID: pairID, projectID: projectID)
+    }
+
     // MARK: Locations
 
     func externalRootURL(for pair: DevSyncPair) -> URL { pair.externalRoot.url }

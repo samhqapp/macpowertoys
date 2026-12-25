@@ -1,4 +1,3 @@
-#if MPT_EXTRAS
 import IOKit
 import IOKit.ps
 import SamUI
@@ -6,10 +5,14 @@ import SwiftUI
 
 /// The Home layout from prepared values only, so tests can render it with fixed data.
 struct MainPanelHomeContent<Controls: View>: View {
-    let readings: MainPanelReadings
+    let readings: MainPanelReadings?
     let processes: [MainPanelProcessDisplay]
     let actions: [SamLinearAction]
     var taskManager: MainPanelTaskManager?
+    /// Set while the user has not allowed the process list: a locked row takes its place, and everything else works.
+    var allowProcesses: (() -> Void)?
+    /// Adds "Hide Top Processes" to a row's menu.
+    var hideProcesses: (() -> Void)?
     @ViewBuilder let controls: Controls
     /// Tracked by PID: rows reorder on every refresh.
     @State private var selectedPID: Int32?
@@ -17,16 +20,28 @@ struct MainPanelHomeContent<Controls: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: TrayPopoverLayout.style.blockGap) {
-            MainPanelBento(readings: readings)
+            if let readings { MainPanelBento(readings: readings) }
+            else { LiveHomeTiles() }
             controls
-            VStack(spacing: 0) {
-                SamLinearPanelHeader.processes()
+            if let allowProcesses {
                 SamLinearList(style: .panel) {
-                    ForEach(0..<MainPanelProcessDisplay.rowCount, id: \.self) { index in
-                        if index < processes.count {
-                            processRow(processes[index])
-                        } else {
-                            Color.clear.frame(height: SamLinearMetrics.processRow)
+                    SamLinearControlRow("Top processes", systemImage: "lock", status: "Needs permission", titleWidth: nil) {
+                        Button("Allow", action: allowProcesses)
+                            .buttonStyle(SamLinearKeyButtonStyle.compact)
+                            .accessibilityIdentifier("tray.processes.allow")
+                    }
+                }
+                .help("Shows the name, CPU and memory of your busiest apps. Nothing leaves this Mac.")
+            } else {
+                VStack(spacing: 0) {
+                    SamLinearPanelHeader.processes()
+                    SamLinearList(style: .panel) {
+                        ForEach(0..<MainPanelProcessDisplay.rowCount, id: \.self) { index in
+                            if index < processes.count {
+                                processRow(processes[index])
+                            } else {
+                                Color.clear.frame(height: SamLinearMetrics.processRow)
+                            }
                         }
                     }
                 }
@@ -45,19 +60,31 @@ struct MainPanelHomeContent<Controls: View>: View {
         }
         .buttonStyle(SamLinearPlainRowStyle())
         .contextMenu {
-            Button("Quit Process…") { MainPanelProcessQuit.confirm(name: row.name, pid: row.pid, started: row.started) }
+            #if MPT_EXTRAS
+            Button("Quit Process…") {
+                MainPanelProcessQuit.confirm(name: row.name, pid: row.pid, started: row.started, kernelName: row.kernelName)
+            }
+            #endif
             if let taskManager {
                 Button(taskManager.menuTitle) {
-                    MainMenuBarController.shared.closePanel()
+                    DiagnosticsMenuPanels.shared.closeMenuPanels()
                     taskManager.open()
                 }
-            } else {
+            } else if !Companion.isActive {
                 Button("Get Task Manager…") {
                     MainMenuBarController.shared.closePanel()
                     ToolActionRouter.shared.open(toolID: AppsBySamView.pageID)
                 }
             }
+            if let hideProcesses { Button("Hide Top Processes", action: hideProcesses) }
         }
+    }
+}
+
+/// Read the observable snapshot here so chart changes never rebuild process rows or controls.
+private struct LiveHomeTiles: View {
+    var body: some View {
+        MainPanelBento(readings: MainPanelReadingsModel.shared.readings)
     }
 }
 
@@ -70,31 +97,54 @@ struct MainPanelProcessDisplay {
     let memory: String
     var pid: Int32 = 0
     var started: UInt64 = 0
+    var kernelName: String?
 
     static func rows(_ model: MenuPanelTopProcesses) -> [Self] {
         model.rows.prefix(rowCount).map { row in
             Self(name: row.displayName, icon: row.appBundlePath.flatMap { model.icons.images[$0] }.map(Image.init(nsImage:)),
-                 cpu: row.cpuValueText, memory: row.memoryText, pid: row.process.pid, started: row.process.started)
+                 cpu: row.cpuValueText, memory: row.memoryText, pid: row.process.pid, started: row.process.started,
+                 kernelName: row.process.kernelName)
         }
     }
 }
 
-/// Home samples every second while visible. While the panel exists but Home is hidden, a background owner
-/// samples every 5 seconds, so the charts open with up to 5 minutes of history.
+/// Home owns one sampler while visible. Closing keeps history but stops the timer immediately.
 struct MenuPanelMetricSampling: ViewModifier {
     static let metrics: Set<SystemMonitorMetric> = {
         let hardware = MainPanelHardware.current
         return Set<SystemMonitorMetric>([.cpu, .memory, .disk, .network])
             .union(hardware.hasGPU ? [.gpu] : []).union(hardware.hasBattery ? [.battery] : [])
     }()
+    static let backgroundMetrics = metrics.subtracting([.disk])
     static let backgroundOwner = "main-panel-background"
     static let backgroundInterval: TimeInterval = 5
 
+    static let backgroundLinger: Duration = .seconds(300)
+    private(set) static var isSamplingInBackground = false
+    private static var backgroundStop: Task<Void, Never>?
+
+    /// Stops the background owner once Home has stayed hidden for `delay`.
+    static func stopBackground(after delay: Duration = backgroundLinger) {
+        backgroundStop?.cancel()
+        backgroundStop = Task {
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            setBackground(false)
+        }
+    }
+
     static func setBackground(_ enabled: Bool) {
+        backgroundStop?.cancel()
+        backgroundStop = nil
+        if !enabled && !isSamplingInBackground {
+            SystemMonitorService.current?.stopDetailed(owner: backgroundOwner)
+            return
+        }
+        isSamplingInBackground = enabled
         if enabled {
-            SystemMonitorService.shared.startDetailed(owner: backgroundOwner, metrics: metrics, interval: backgroundInterval)
+            SystemMonitorService.shared.startDetailed(owner: backgroundOwner, metrics: backgroundMetrics, interval: backgroundInterval)
         } else {
-            SystemMonitorService.shared.stopDetailed(owner: backgroundOwner)
+            SystemMonitorService.current?.stopDetailed(owner: backgroundOwner)
         }
     }
 
@@ -107,10 +157,14 @@ struct MenuPanelMetricSampling: ViewModifier {
                 if isVisible {
                     SystemMonitorService.shared.startDetailed(owner: owner, metrics: Self.metrics)
                 } else {
-                    SystemMonitorService.shared.stopDetailed(owner: owner)
+                    hide()
                 }
             }
-            .onDisappear { SystemMonitorService.shared.stopDetailed(owner: owner) }
+            .onDisappear { hide() }
+    }
+
+    private func hide() {
+        SystemMonitorService.current?.stopDetailed(owner: owner)
     }
 }
 
@@ -121,9 +175,9 @@ struct MainPanelReadingsFeed: View {
     @Environment(\.samIsVisible) private var isVisible
 
     var body: some View {
-        let service = SystemMonitorService.shared
-        Color.clear.task(id: isVisible ? service.snapshot?.id : nil) {
-            guard isVisible, let sample = service.snapshot else { return }
+        let service = isVisible ? SystemMonitorService.shared : nil
+        Color.clear.task(id: service?.snapshot?.id) {
+            guard let service, let sample = service.snapshot else { return }
             let history = service.history
             let hardware = MainPanelHardware.current
             let previous = model.readings
@@ -170,15 +224,7 @@ nonisolated struct MainPanelHardware: Equatable, Sendable {
         }
     }
 
-    private static func probeGPU() -> Bool {
-        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOAccelerator"))
-        guard service != 0 else { return false }
-        defer { IOObjectRelease(service) }
-        let statistics = IORegistryEntryCreateCFProperty(service, "PerformanceStatistics" as CFString, kCFAllocatorDefault, 0)?
-            .takeRetainedValue() as? [String: Any]
-        return ["Device Utilization %", "GPU Core Utilization", "GPU Activity(%)", "GPU Busy"]
-            .contains { statistics?[$0] is NSNumber }
-    }
+    private static func probeGPU() -> Bool { SystemMonitorGPUReader().usage() != nil }
 
     private static func probeChip() -> String? {
         var size = 0
@@ -250,7 +296,10 @@ nonisolated struct MainPanelReadings: Equatable, Sendable {
                 : "battery.\([0, 25, 50, 75, 100].min { abs($0 - percent) < abs($1 - percent) } ?? 100)percent"
         }
         if let download = sample.networkDownload { (down, downUnit) = Self.rate(download) }
-        if let upload = sample.networkUpload { up = Self.rate(upload).0 + " " + Self.rate(upload).1 }
+        if let upload = sample.networkUpload {
+            let (value, unit) = Self.rate(upload)
+            up = value + " " + unit
+        }
         downHistory = Self.recent(history, .network, \.networkDownload)
         upHistory = Self.recent(history, .network, \.networkUpload)
         networkRange = 0...SamChartSmoothing.ceiling(peak: Self.peak(downHistory + upHistory),
@@ -381,6 +430,7 @@ struct MainPanelBento: View {
     }
 }
 
+#if MPT_EXTRAS
 /// One card with the Fan row and the Awake row. A Mac without fans shows a Temperature row in the Fan row's place,
 /// decided at launch, so the first frame already has it.
 struct MainPanelControlCard: View {
@@ -400,6 +450,7 @@ struct MainPanelControlCard: View {
         }
     }
 }
+#endif
 
 /// Top processes refresh only while Home is visible: a CPU baseline, a first reading 0.5 s later, then every 2 s.
 enum MainPanelProcessCadence {
@@ -420,15 +471,16 @@ enum MainPanelProcessCadence {
 
 /// Runs the top-process cadence while Home is visible; hiding, closing, or a tab change cancels it.
 struct MenuPanelProcessRefresh: ViewModifier {
+    var allowed = true
     @Environment(\.samIsVisible) private var isVisible
 
     func body(content: Content) -> some View {
-        content.task(id: isVisible) {
-            guard isVisible else { return }
+        content.task(id: isVisible && allowed) {
+            guard isVisible, allowed else { return }
+            defer { MenuPanelTopProcesses.shared.releaseUnusedIcons() }
             await MainPanelProcessCadence.run {
                 await MenuPanelTopProcesses.shared.refresh(limit: MainPanelProcessDisplay.rowCount)
             }
         }
     }
 }
-#endif

@@ -1,7 +1,7 @@
-#if MPT_EXTRAS
 import AppKit
 import SamUI
 import Observation
+import UniformTypeIdentifiers
 
 nonisolated enum ProcessSortColumn: String, CaseIterable, Hashable, Sendable {
     case name, cpu, memory, pid
@@ -55,8 +55,10 @@ nonisolated enum SystemMonitorProcessHierarchy {
         init(process: SystemMonitorProcess, parentName: String? = nil) {
             self.process = process
             // Process CPU sums all cores and can pass 100%; from 100 on, whole percent ("101", "1250") keeps it short.
+            // A protected row only has the slow average from `ps`, not this sample's exact use, so "~" marks it.
+            let mark = process.started == 0 ? "~" : ""
             cpuValueText = process.cpuPercent.map {
-                $0.formatted(.number.grouping(.never).precision(.fractionLength($0 >= 99.95 ? 0 : 1)))
+                mark + $0.formatted(.number.grouping(.never).precision(.fractionLength($0 >= 99.95 ? 0 : 1)))
             } ?? "—"
             cpuText = process.cpuPercent == nil ? cpuValueText : cpuValueText + "%"
             memoryText = process.residentBytes == 0 && process.started == 0
@@ -85,14 +87,21 @@ nonisolated enum SystemMonitorProcessHierarchy {
 }
 
 nonisolated enum SystemMonitorProcessRows {
+    /// A search matches the name, the process ID, or the place the program runs from.
     static func prepare(
         _ processes: [SystemMonitorProcess],
+        search: String = "",
         column: ProcessSortColumn,
         descending: Bool,
         limit: Int? = nil
     ) -> [SystemMonitorProcessHierarchy.Row] {
         let names = Dictionary(processes.map { ($0.pid, $0.name) }, uniquingKeysWith: { first, _ in first })
-        let sorted = SystemMonitorProcessSorting.sorted(processes, by: column, descending: descending)
+        let search = search.trimmingCharacters(in: .whitespaces)
+        let found = search.isEmpty ? processes : processes.filter {
+            $0.name.localizedCaseInsensitiveContains(search) || String($0.pid) == search
+                || $0.executablePath.localizedCaseInsensitiveContains(search)
+        }
+        let sorted = SystemMonitorProcessSorting.sorted(found, by: column, descending: descending)
         return (limit.map { Array(sorted.prefix($0)) } ?? sorted)
             .map { SystemMonitorProcessHierarchy.Row(process: $0, parentName: names[$0.parentPID]) }
     }
@@ -117,11 +126,17 @@ final class SystemMonitorProcessIcons {
     private(set) var images: [String: NSImage] = [:]
     private var loaded = Set<String>()
 
+    /// Reading an app on another drive makes macOS ask for access to that drive, so it gets the plain app icon.
+    /// Compares with the list of mounted drives and touches no file.
+    nonisolated static func isOnAnotherDrive(_ app: String, volumes: [String]) -> Bool {
+        app.hasSuffix(".app") && volumes.contains { $0 != "/" && !$0.hasPrefix("/System/") && app.hasPrefix($0 + "/") }
+    }
+
     /// With `live`, cached icons stay while any live process runs from their bundle, not only while shown.
     func load(for rows: [SystemMonitorProcessHierarchy.Row], live: [SystemMonitorProcess]? = nil) async {
-        let paths = Set(rows.compactMap(\.appBundlePath))
+        let paths = rows.compactMap(\.appBundlePath)
         let retained = live.map { processes in
-            paths.union(images.keys.filter { path in
+            Set(paths).union(images.keys.filter { path in
                 let prefix = path + "/"
                 return processes.contains { $0.executablePath.hasPrefix(prefix) }
             })
@@ -129,36 +144,46 @@ final class SystemMonitorProcessIcons {
         await load(bundlePaths: paths, retaining: retained)
     }
 
-    func load(bundlePaths paths: Set<String>, retaining retained: Set<String>? = nil) async {
-        let kept = retained ?? paths
+    /// Loads in the given order, a few at a time. The full process list starts this again every 2 seconds, so each
+    /// finished group stays: over 100 icons can take longer than that.
+    func retainOnly(_ kept: Set<String>) {
         for path in images.keys where !kept.contains(path) { images[path] = nil }
         loaded.formIntersection(kept)
-        let missing = paths.subtracting(loaded)
+    }
+
+    func load(bundlePaths paths: [String], retaining retained: Set<String>? = nil) async {
+        retainOnly(retained ?? Set(paths))
+        var seen = loaded
+        var missing = paths.filter { seen.insert($0).inserted }[...]
         guard !missing.isEmpty else { return }
-        let worker = Task.detached(priority: .utility) {
-            var images: [String: CGImage] = [:]
-            for path in missing {
-                guard !Task.isCancelled else { break }
-                autoreleasepool {
-                    var isDirectory: ObjCBool = false
-                    guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else { return }
-                    var pixels = NSRect(x: 0, y: 0, width: 64, height: 64)
-                    let image = isDirectory.boolValue ? SystemMonitorProcessIcons.icon(forBundle: path)
-                        : NSImage(contentsOfFile: path)
-                    images[path] = image?.cgImage(forProposedRect: &pixels, context: nil, hints: nil)
+        // MacPowerToys keeps the real icons: its other tools work with files on every drive anyway.
+        let volumes = !Companion.isActive ? [] : (FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil) ?? []).map(\.path)
+        while !missing.isEmpty, !Task.isCancelled {
+            let group = missing.prefix(16)
+            missing = missing.dropFirst(16)
+            let prepared = await Task.detached(priority: .utility) {
+                var images: [String: CGImage] = [:]
+                for path in group {
+                    autoreleasepool {
+                        var pixels = NSRect(x: 0, y: 0, width: 64, height: 64)
+                        if SystemMonitorProcessIcons.isOnAnotherDrive(path, volumes: volumes) {
+                            images[path] = NSWorkspace.shared.icon(for: .applicationBundle)
+                                .cgImage(forProposedRect: &pixels, context: nil, hints: nil)
+                            return
+                        }
+                        var isDirectory: ObjCBool = false
+                        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else { return }
+                        let image = isDirectory.boolValue ? SystemMonitorProcessIcons.icon(forBundle: path)
+                            : NSImage(contentsOfFile: path)
+                        images[path] = image?.cgImage(forProposedRect: &pixels, context: nil, hints: nil)
+                    }
                 }
+                return images
+            }.value
+            loaded.formUnion(group)
+            for (path, image) in prepared {
+                images[path] = NSImage(cgImage: image, size: NSSize(width: SamMetrics.navIcon, height: SamMetrics.navIcon))
             }
-            return images
-        }
-        let prepared = await withTaskCancellationHandler {
-            await worker.value
-        } onCancel: {
-            worker.cancel()
-        }
-        guard !Task.isCancelled else { return }
-        loaded.formUnion(missing)
-        for (path, image) in prepared {
-            images[path] = NSImage(cgImage: image, size: NSSize(width: SamMetrics.navIcon, height: SamMetrics.navIcon))
         }
     }
 }
@@ -174,6 +199,12 @@ final class MenuPanelTopProcesses {
     private(set) var rows: [SystemMonitorProcessHierarchy.Row] = []
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
 
+    func releaseUnusedIcons() {
+        refreshTask?.cancel()
+        let visible = Set(rows.compactMap(\.appBundlePath))
+        icons.retainOnly(visible)
+    }
+
     /// The first sample sets the CPU baseline, so CPU readings start with the second call.
     func refresh(limit: Int = 3) async {
         if let refreshTask { await refreshTask.value; return }
@@ -186,12 +217,14 @@ final class MenuPanelTopProcesses {
             let prepared = await Task.detached(priority: .userInitiated) {
                 SystemMonitorProcessRows.prepare(processes, column: .cpu, descending: true, limit: limit)
             }.value
+            // Without a CPU reading yet, the order would mean nothing.
+            guard !Task.isCancelled, prepared.first?.process.cpuPercent != nil else { return }
             await icons.load(for: prepared, live: processes)
-            rows = prepared
+            guard !Task.isCancelled else { return }
+            if rows != prepared { rows = prepared }
         }
         refreshTask = task
         await task.value
         refreshTask = nil
     }
 }
-#endif

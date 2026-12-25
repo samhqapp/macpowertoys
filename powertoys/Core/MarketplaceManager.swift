@@ -21,6 +21,9 @@ nonisolated struct MarketplaceSource: Codable, Equatable, Sendable, Identifiable
     var id: String { url.absoluteString }
 
     var displayName: String { name ?? url.host() ?? url.absoluteString }
+
+    /// A query can carry a token (`?token=`), so such a URL never goes to iCloud.
+    static func canSync(_ url: URL) -> Bool { url.query() == nil }
 }
 
 nonisolated enum MarketplaceSourceError: Error, Equatable {
@@ -143,15 +146,34 @@ actor MarketplaceStore {
         }
     }
 
-    func cachedIconURL(toolID: String) -> URL? {
-        let url = iconsDirectory.appendingPathComponent("\(toolID).png")
+    private nonisolated static func iconPrefix(toolID: String, source: URL) -> String { "\(toolID)-\(cacheKey(for: source))-" }
+
+    private func iconFile(toolID: String, source: URL, iconURL: URL) -> URL {
+        iconsDirectory.appendingPathComponent(Self.iconPrefix(toolID: toolID, source: source) + Self.cacheKey(for: iconURL) + ".png")
+    }
+
+    /// The last icon saved for a tool of this source, whatever its `iconURL` was.
+    func cachedIconURL(toolID: String, source: URL) -> URL? {
+        let names = (try? fm.contentsOfDirectory(atPath: iconsDirectory.path)) ?? []
+        let prefix = Self.iconPrefix(toolID: toolID, source: source)
+        // Older versions saved one icon per tool ID.
+        guard let name = names.first(where: { $0.hasPrefix(prefix) }) ?? names.first(where: { $0 == "\(toolID).png" }) else { return nil }
+        return iconsDirectory.appendingPathComponent(name)
+    }
+
+    func cachedIconURL(toolID: String, source: URL, iconURL: URL) -> URL? {
+        let url = iconFile(toolID: toolID, source: source, iconURL: iconURL)
         return fm.fileExists(atPath: url.path) ? url : nil
     }
 
-    func saveIcon(_ data: Data, toolID: String) throws -> URL {
+    func saveIcon(_ data: Data, toolID: String, source: URL, iconURL: URL) throws -> URL {
         try fm.createDirectory(at: iconsDirectory, withIntermediateDirectories: true)
-        let url = iconsDirectory.appendingPathComponent("\(toolID).png")
+        let url = iconFile(toolID: toolID, source: source, iconURL: iconURL)
         try data.write(to: url, options: .atomic)
+        let prefix = Self.iconPrefix(toolID: toolID, source: source)
+        for old in (try? fm.contentsOfDirectory(atPath: iconsDirectory.path)) ?? [] where old.hasPrefix(prefix) && old != url.lastPathComponent {
+            try? fm.removeItem(at: iconsDirectory.appendingPathComponent(old))
+        }
         return url
     }
 }
@@ -228,7 +250,7 @@ final class MarketplaceManager {
 
     // MARK: Restoration
 
-    func restore() async {
+    func restoreInstalledTools() async {
         guard !isRestored else { return }
         if let restoration { await restoration.value; return }
         let task = Task { await restoreSnapshot() }
@@ -242,15 +264,26 @@ final class MarketplaceManager {
         let loadedReceipts = await store.loadReceipts()
         var loadedIconURLs: [String: URL] = [:]
         for receipt in loadedReceipts {
-            loadedIconURLs[receipt.toolID] = await store.cachedIconURL(toolID: receipt.toolID)
+            loadedIconURLs[receipt.toolID] = await store.cachedIconURL(toolID: receipt.toolID, source: receipt.sourceURL)
         }
-        var loadedCatalogs: [String: MarketplaceCatalog] = [:]
-        for source in loadedSources {
+        sources = loadedSources
+        receipts = loadedReceipts
+        installedIconURLs = loadedIconURLs
+        isRestored = true
+    }
+
+    private var didLoadCatalogs = false
+
+    func restore() async {
+        await restoreInstalledTools()
+        guard !didLoadCatalogs else { return }
+        for source in sources where catalogs[source.id] == nil {
             guard let data = await store.loadCatalogData(cacheKey: MarketplaceStore.cacheKey(for: source.url)) else {
                 continue
             }
             do {
-                loadedCatalogs[source.id] = try MarketplaceCatalog.decode(data, reservedToolIDs: reservedToolIDs)
+                guard sources.contains(source), catalogs[source.id] == nil else { continue }
+                catalogs[source.id] = try MarketplaceCatalog.decode(data, reservedToolIDs: reservedToolIDs)
             } catch {
                 LogManager.shared.warning(
                     "Dropping invalid cached catalog for \(source.url): \(error)",
@@ -258,11 +291,7 @@ final class MarketplaceManager {
                 )
             }
         }
-        sources = loadedSources
-        receipts = loadedReceipts
-        installedIconURLs = loadedIconURLs
-        catalogs = loadedCatalogs
-        isRestored = true
+        didLoadCatalogs = true
     }
 
     // MARK: Sources
@@ -295,7 +324,7 @@ final class MarketplaceManager {
             throw error
         }
         NotificationCenter.default.post(name: .marketplaceSourcesChanged, object: nil)
-        LogManager.shared.info("Added marketplace source \(catalog.source.name) (\(url))", source: "MarketplaceManager")
+        LogManager.shared.info("Added marketplace source \(catalog.source.name) (\(ActivationDiagnostics.redacted(url)))", source: "MarketplaceManager")
     }
 
     /// Tools that left MacPowerToys for their own apps (`Companion`). Their catalog is added once, so each stays one click
@@ -315,14 +344,32 @@ final class MarketplaceManager {
         defaults.set(true, forKey: Self.separateAppsKey)
     }
 
-    func applySyncedSourceURLs(_ urlStrings: [String]) async {
-        let desired = urlStrings.compactMap(URL.init(string:))
+    /// Makes the sources match the iCloud list. Returns the URLs that could not be added, so the next push keeps them.
+    func applySyncedSourceURLs(_ urlStrings: [String]) async -> [String] {
+        let desired = urlStrings.compactMap(URL.init(string:)).filter { MarketplaceCatalog.isHTTPS($0) && MarketplaceSource.canSync($0) }
+        // Read before the first add, so a source that the user adds meanwhile stays.
+        let removed = sources.filter { MarketplaceSource.canSync($0.url) && !desired.contains($0.url) }
+        var failed: [String] = []
         for url in desired where !sources.contains(where: { $0.url == url }) {
-            try? await addSource(url)
+            do {
+                try await addSource(url)
+            } catch MarketplaceSourceError.duplicateSource {
+            } catch {
+                failed.append(url.absoluteString)
+                LogManager.shared.warning("Could not add synced source \(url): \(describe(error))", source: "MarketplaceManager")
+            }
         }
-        for source in sources where !desired.contains(source.url) {
+        for source in removed {
             try? await removeSourceOnly(source.url)
         }
+        return failed
+    }
+
+    /// The Marketplace page refreshes only these when it opens: not refreshed for 6 hours, failed, or with no saved catalog.
+    func needsRefresh(_ source: MarketplaceSource, now: Date = Date()) -> Bool {
+        guard source.lastError == nil, catalogs[source.id] != nil, let last = source.lastRefreshed else { return true }
+        // A date in the future comes from a changed clock.
+        return !(0..<6 * 60 * 60).contains(now.timeIntervalSince(last))
     }
 
     func refreshAll() async {
@@ -337,7 +384,8 @@ final class MarketplaceManager {
         let added = source.addedAt
         func position() -> Int? { sources.firstIndex { $0.url == url && $0.addedAt == added } }
         do {
-            let result = try await fetch(url, source.etag)
+            // Without a saved catalog, "not modified" would leave the source empty.
+            let result = try await fetch(url, catalogs[source.id] == nil ? nil : source.etag)
             guard position() != nil else { return }
             if let data = result.data {
                 let catalog = try decodeCatalog(data)
@@ -352,7 +400,7 @@ final class MarketplaceManager {
         } catch {
             source.lastError = describe(error)
             LogManager.shared.warning(
-                "Failed to refresh marketplace source \(url): \(source.lastError ?? "")",
+                "Failed to refresh marketplace source \(ActivationDiagnostics.redacted(url)): \(source.lastError ?? "")",
                 source: "MarketplaceManager"
             )
         }
@@ -373,7 +421,7 @@ final class MarketplaceManager {
         catalogs[url.absoluteString] = nil
         await store.deleteCatalogData(cacheKey: MarketplaceStore.cacheKey(for: url))
         NotificationCenter.default.post(name: .marketplaceSourcesChanged, object: nil)
-        LogManager.shared.info("Removed marketplace source \(url) (apps kept)", source: "MarketplaceManager")
+        LogManager.shared.info("Removed marketplace source \(ActivationDiagnostics.redacted(url)) (apps kept)", source: "MarketplaceManager")
     }
 
     func removeSourceAndApps(_ url: URL) async throws -> [String] {
@@ -436,7 +484,7 @@ final class MarketplaceManager {
         receipts.removeAll { $0.toolID == receipt.toolID }
         receipts.append(receipt)
         receipts.sort { $0.toolID < $1.toolID }
-        installedIconURLs[receipt.toolID] = await store.cachedIconURL(toolID: receipt.toolID)
+        installedIconURLs[receipt.toolID] = await store.cachedIconURL(toolID: receipt.toolID, source: receipt.sourceURL)
         NotificationCenter.default.post(name: .marketplaceReceiptsChanged, object: nil)
     }
 
@@ -446,6 +494,11 @@ final class MarketplaceManager {
             return
         }
         guard let url = await installedAppURL(for: toolID) else { return }
+        try await quit(url)
+    }
+
+    /// Quits every running copy of the app at `url`, and waits until it has.
+    func quit(_ url: URL) async throws {
         let path = url.resolvingSymlinksInPath().path
         // Another copy with the same bundle ID may be running outside the Marketplace. A helper app inside the tool, such as
         // Agents in Agent Control, can outlive it, so it quits too.
@@ -538,18 +591,19 @@ final class MarketplaceManager {
 
     // MARK: Icons
 
-    func cachedIconURL(for toolID: String) async -> URL? {
-        await store.cachedIconURL(toolID: toolID)
+    func cachedIconURL(for toolID: String, source: URL) async -> URL? {
+        await store.cachedIconURL(toolID: toolID, source: source)
     }
 
-    func fetchIconIfNeeded(for manifest: MarketplaceToolManifest) async -> URL? {
-        if let cached = await store.cachedIconURL(toolID: manifest.id) {
-            installedIconURLs[manifest.id] = cached
-            return cached
+    /// The icon the catalog names now. When it cannot load, the last saved one stays.
+    func fetchIconIfNeeded(for manifest: MarketplaceToolManifest, source: URL) async -> URL? {
+        var url = await store.cachedIconURL(toolID: manifest.id, source: source, iconURL: manifest.iconURL)
+        if url == nil, let data = try? await fetch(manifest.iconURL, nil).data {
+            url = try? await store.saveIcon(data, toolID: manifest.id, source: source, iconURL: manifest.iconURL)
         }
-        guard let data = try? await fetch(manifest.iconURL, nil).data else { return nil }
-        let url = try? await store.saveIcon(data, toolID: manifest.id)
-        installedIconURLs[manifest.id] = url
+        guard let url else { return await store.cachedIconURL(toolID: manifest.id, source: source) }
+        // The same tool ID from another source is another tool.
+        if receipts.contains(where: { $0.toolID == manifest.id && $0.sourceURL == source }) { installedIconURLs[manifest.id] = url }
         return url
     }
 

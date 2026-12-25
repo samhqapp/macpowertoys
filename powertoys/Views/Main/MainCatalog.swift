@@ -41,6 +41,12 @@ enum MainPageRoute: Equatable {
         }
     }
 
+    /// A separate app has one tool and no list of tools, so its tool's page takes the place of All tools.
+    static func page(_ id: String, companion: String? = Companion.toolID) -> String {
+        guard let companion, ["all-tools", "favorites"].contains(id) else { return id }
+        return companion
+    }
+
     /// Whether a new window can open on this page. A tool that is off still has its page, with grayed settings.
     @MainActor static func canOpen(_ page: String) -> Bool { resolve(page, toolIDs: ToolRegistry.allTools.map(\.id)) != nil }
 }

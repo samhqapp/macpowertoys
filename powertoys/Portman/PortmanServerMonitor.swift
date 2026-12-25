@@ -10,7 +10,7 @@ nonisolated struct PortmanServerTarget: Hashable, Sendable {
 }
 
 nonisolated protocol PortmanServerTransport: Sendable {
-    func run(_ target: PortmanServerTarget, script: String) async throws -> SSHProcessResult
+    func run(_ target: PortmanServerTarget, shell: PortmanRemoteShell, script: String) async throws -> SSHProcessResult
     /// Ends the host's shared connection. Must not block.
     func close(_ target: PortmanServerTarget)
 }
@@ -68,8 +68,9 @@ nonisolated struct PortmanSSHServerTransport: PortmanServerTransport {
         return arguments + PortmanScanner.portArguments(target.port)
     }
 
-    static func arguments(_ target: PortmanServerTarget, controlPath: String?) -> [String] {
-        connectionArguments(target, controlPath: controlPath) + ["-T", "--", target.destination, "sh", "-s"]
+    static func arguments(_ target: PortmanServerTarget, shell: PortmanRemoteShell = .posix,
+                          controlPath: String?) -> [String] {
+        connectionArguments(target, controlPath: controlPath) + ["-T", "--", target.destination] + shell.command
     }
 
     static func closeArguments(_ target: PortmanServerTarget, controlPath: String) -> [String] {
@@ -85,15 +86,15 @@ nonisolated struct PortmanSSHServerTransport: PortmanServerTransport {
         return status == 255
     }
 
-    func run(_ target: PortmanServerTarget, script: String) async throws -> SSHProcessResult {
+    func run(_ target: PortmanServerTarget, shell: PortmanRemoteShell, script: String) async throws -> SSHProcessResult {
         let controlPath = Self.controlPath(target, in: socketDirectory)
         do {
             let result = try await SSHProcessRunner.run(
                 executableURL: URL(fileURLWithPath: "/usr/bin/ssh"),
-                arguments: Self.arguments(target, controlPath: controlPath),
+                arguments: Self.arguments(target, shell: shell, controlPath: controlPath),
                 standardInput: Data(script.utf8),
                 maximumOutputBytes: PortmanServerProtocol.maximumOutputBytes,
-                timeout: Self.deadline
+                timeout: Self.deadline + shell.extraTime
             )
             if Self.shouldDropConnection(after: nil, status: result.status) { close(target) }
             return result
@@ -125,13 +126,18 @@ nonisolated struct PortmanSSHServerTransport: PortmanServerTransport {
 /// Keeps the previous run per host for CPU and network deltas. Runs off the main actor.
 actor PortmanServerSampler {
     private var previous: (counters: PortmanServerCounters, date: Date)?
+    /// What the host answered last time, so a Windows host is not asked for `sh` on every run.
+    private var shell = PortmanRemoteShell.posix
 
     /// nil means the run was cancelled and must leave the host's state alone.
     func sample(_ target: PortmanServerTarget, transport: any PortmanServerTransport,
                 at date: Date) async -> Result<PortmanServerSample, PortmanServerFailure>? {
         let result: SSHProcessResult
         do {
-            result = try await transport.run(target, script: PortmanServerProtocol.script)
+            (shell, result) = try await PortmanRemoteShell.run(startingWith: shell) {
+                try await transport.run(target, shell: $0, script: $0 == .windows
+                    ? PortmanServerProtocol.windowsScript : PortmanServerProtocol.script)
+            }
         } catch is CancellationError {
             return nil
         } catch SSHKeyAccessError.timeout {
@@ -197,7 +203,13 @@ nonisolated struct PortmanServerState: Equatable, Sendable {
 final class PortmanServerMonitor {
     enum Cadence: Equatable { case fast, slow, off }
 
-    static let shared = PortmanServerMonitor()
+    private(set) static var current: PortmanServerMonitor?
+    static var shared: PortmanServerMonitor {
+        if let current { return current }
+        let monitor = PortmanServerMonitor()
+        current = monitor
+        return monitor
+    }
     nonisolated static let fastInterval: TimeInterval = 2
     nonisolated static let slowInterval: TimeInterval = 45
     nonisolated static let fastBackoffCap: TimeInterval = 30
@@ -402,14 +414,8 @@ nonisolated extension PortmanServerSample {
         return parts.joined(separator: " · ")
     }
 
-    private nonisolated(unsafe) static let formatter: ByteCountFormatter = {
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .memory
-        return formatter
-    }()
-
     nonisolated static func bytes(_ value: UInt64) -> String {
-        formatter.string(fromByteCount: Int64(clamping: value))
+        ByteCountFormatter.string(fromByteCount: Int64(clamping: value), countStyle: .memory)
     }
 
     nonisolated static func duration(_ seconds: TimeInterval) -> String {

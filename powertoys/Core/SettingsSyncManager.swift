@@ -63,7 +63,7 @@ final class SettingsSyncManager {
     private let cloud: KeyValueCloudStore
     private let defaults: UserDefaults
     private let currentSourceURLs: @MainActor () -> [String]
-    private let applySourceURLs: @MainActor ([String]) -> Void
+    private let applySourceURLs: @MainActor ([String]) async -> [String]
     private let receiptsProvider: @MainActor () -> [MarketplaceReceipt]
     private let readToolPreference: (String, String) -> Any?
     private let writeToolPreference: (String, String, Any) -> Void
@@ -73,8 +73,15 @@ final class SettingsSyncManager {
     private(set) var isActive = false
     private(set) var lastSyncDescription: String?
     private var isApplyingRemote = false
+    @ObservationIgnored private(set) var isApplyingSources = false
+    @ObservationIgnored private var sourceListChanged = false
+    /// Sources from iCloud that could not be added here yet, such as when this Mac is offline.
+    @ObservationIgnored private var unaddedSourceURLs: [String] = []
     private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var lastPushedDefaults: NSDictionary?
+
+    /// False in a build signed without the iCloud entitlement: nothing would leave this Mac.
+    var isAvailable: Bool { !(cloud is LocalOnlyCloudStore) }
 
     var observerOwnerCount: Int { observers.count }
 
@@ -84,8 +91,8 @@ final class SettingsSyncManager {
         currentSourceURLs: @escaping @MainActor () -> [String] = {
             MarketplaceManager.shared.sources.map(\.url.absoluteString)
         },
-        applySourceURLs: @escaping @MainActor ([String]) -> Void = { urls in
-            Task { await MarketplaceManager.shared.applySyncedSourceURLs(urls) }
+        applySourceURLs: @escaping @MainActor ([String]) async -> [String] = { urls in
+            await MarketplaceManager.shared.applySyncedSourceURLs(urls)
         },
         receiptsProvider: @escaping @MainActor () -> [MarketplaceReceipt] = { MarketplaceManager.shared.receipts },
         readToolPreference: @escaping (String, String) -> Any? = { bundleID, key in
@@ -112,7 +119,7 @@ final class SettingsSyncManager {
     // MARK: - Lifecycle
 
     func startIfEnabled() {
-        guard isEnabled else { return }
+        guard isEnabled, isAvailable else { return }
         activate()
         applyCloudKeys(Array(cloud.dictionaryRepresentation.keys))
         pushAll(includeSourceList: false)
@@ -146,6 +153,7 @@ final class SettingsSyncManager {
         observers.removeAll()
         isActive = false
         lastPushedDefaults = nil
+        unaddedSourceURLs = []
     }
 
     private func setEnabled(_ enabled: Bool) {
@@ -223,10 +231,14 @@ final class SettingsSyncManager {
     }
 
     private func pushSourceList() {
-        guard isActive, !isApplyingRemote else { return }
-        if compareAndSet(currentSourceURLs(), cloudKey: Self.sourceListKey) {
-            cloud.synchronize()
-        }
+        guard isActive, !isApplyingRemote, !isApplyingSources else { return }
+        let current = currentSourceURLs()
+        unaddedSourceURLs.removeAll { current.contains($0) }
+        let urls = (current + unaddedSourceURLs).filter { URL(string: $0).map(MarketplaceSource.canSync) ?? false }
+        // Each Mac keeps its own order, so a new order alone is not a change. Two Macs would answer each other forever.
+        if let synced = cloud.object(forKey: Self.sourceListKey) as? [String], Set(synced) == Set(urls) { return }
+        cloud.set(urls, forKey: Self.sourceListKey)
+        cloud.synchronize()
     }
 
     private func pushToolContracts() {
@@ -265,8 +277,8 @@ final class SettingsSyncManager {
         var applied = 0
         for key in keys {
             if key == Self.sourceListKey {
-                if let urls = cloud.object(forKey: key) as? [String] {
-                    applySourceURLs(urls)
+                if cloud.object(forKey: key) is [String] {
+                    applySourceList()
                     applied += 1
                 }
             } else if key.hasPrefix(Self.defaultsKeyPrefix) {
@@ -290,6 +302,29 @@ final class SettingsSyncManager {
         }
         if applied > 0 {
             lastSyncDescription = "Applied \(applied) change\(applied == 1 ? "" : "s") from iCloud"
+        }
+    }
+
+    /// Tries the sources that could not be added before. The next start and the next change from iCloud try them too.
+    func retryUnaddedSources() {
+        if !unaddedSourceURLs.isEmpty { applySourceList() }
+    }
+
+    /// Adding a source loads its catalog, so this takes a while. Nothing is pushed until the whole list is applied:
+    /// other Macs remove the sources that a partial list lacks.
+    private func applySourceList() {
+        sourceListChanged = true
+        guard !isApplyingSources else { return }
+        isApplyingSources = true
+        Task.immediate {
+            while sourceListChanged, let urls = cloud.object(forKey: Self.sourceListKey) as? [String] {
+                sourceListChanged = false
+                let unadded = await applySourceURLs(urls)
+                guard isActive else { break }
+                unaddedSourceURLs = unadded
+            }
+            isApplyingSources = false
+            pushSourceList()
         }
     }
 

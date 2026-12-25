@@ -26,6 +26,8 @@ nonisolated struct DevPairStatus: Codable, Equatable, Sendable {
     var currentOperationKind: DevOperationKind?
     var currentProjectID: UUID?
     var lastError: String?
+    /// Earlier versions that could not be put back on their own and wait for the user.
+    var recoveryRecords: [DevSafetyRecord] = []
 
     init(
         pairID: UUID,
@@ -67,7 +69,7 @@ nonisolated struct DevPairStatus: Codable, Equatable, Sendable {
         self.lastError = lastError
     }
 
-    var attentionCount: Int { conflictCount + blockedProjectCount }
+    var attentionCount: Int { conflictCount + blockedProjectCount + recoveryRecords.count }
 }
 
 nonisolated enum DevSyncNotificationKind: String, Codable, Sendable {
@@ -236,6 +238,8 @@ nonisolated protocol DevSyncEngine: Sendable {
     func decideMissingProject(pairID: UUID, projectID: UUID, decision: DevMissingProjectDecision) async throws
     func resolveDrift(pairID: UUID, projectID: UUID, relativePath: String, resolution: DevDriftResolution) async throws
     func resolveConflict(pairID: UUID, conflictID: UUID, resolution: DevConflictResolution) async throws
+    func resolveRecovery(pairID: UUID, recordID: UUID, restore: Bool) async throws
+    func approveDeletions(pairID: UUID, projectID: UUID) async
     func explain(pairID: UUID, projectID: UUID, relativePath: String) async -> DevFilePolicyDecision?
     func mirrorDropCount(pairID: UUID, policy: DevSyncConfiguration.Policy) async -> Int?
 }
@@ -247,9 +251,9 @@ nonisolated enum DevMissingProjectDecision: String, Codable, CaseIterable, Senda
 
     var displayName: String {
         switch self {
-        case .keepExternalOnly: return "Keep external only"
-        case .bringBackFromExternal: return "Bring back from external"
-        case .deleteExternalToHistory: return "Delete external too"
+        case .keepExternalOnly: return "Keep on the drive only"
+        case .bringBackFromExternal: return "Copy back to this Mac"
+        case .deleteExternalToHistory: return "Delete from the drive too"
         }
     }
 }
@@ -261,9 +265,9 @@ nonisolated enum DevDriftResolution: String, Codable, CaseIterable, Sendable {
 
     var displayName: String {
         switch self {
-        case .overwriteExternal: return "Overwrite"
-        case .adoptExternal: return "Adopt external copy"
-        case .restoreToExternal: return "Restore to external"
+        case .overwriteExternal: return "Use Mac version"
+        case .adoptExternal: return "Use drive version"
+        case .restoreToExternal: return "Restore to the drive"
         }
     }
 }
@@ -392,6 +396,8 @@ final class DevSyncPreviewEngine: DevSyncEngine, @unchecked Sendable {
     func decideMissingProject(pairID: UUID, projectID: UUID, decision: DevMissingProjectDecision) async throws { record("decideMissingProject:\(decision.rawValue)") }
     func resolveDrift(pairID: UUID, projectID: UUID, relativePath: String, resolution: DevDriftResolution) async throws { record("resolveDrift:\(resolution.rawValue)") }
     func resolveConflict(pairID: UUID, conflictID: UUID, resolution: DevConflictResolution) async throws { record("resolveConflict:\(resolution.rawValue)") }
+    func resolveRecovery(pairID: UUID, recordID: UUID, restore: Bool) async throws { record("resolveRecovery:\(restore)") }
+    func approveDeletions(pairID: UUID, projectID: UUID) async { record("approveDeletions") }
     func explain(pairID: UUID, projectID: UUID, relativePath: String) async -> DevFilePolicyDecision? { record("explain"); return nil }
     func mirrorDropCount(pairID: UUID, policy: DevSyncConfiguration.Policy) async -> Int? { 0 }
 }

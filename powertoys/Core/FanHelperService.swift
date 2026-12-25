@@ -4,7 +4,7 @@ import Observation
 import Security
 import ServiceManagement
 
-/// Installs the privileged helper daemon (fan presets and Restart audio) with SMJobBless. macOS asks for an
+/// Installs the privileged helper daemon (fan presets) with SMJobBless. macOS asks for an
 /// admin password once, copies the helper to /Library/PrivilegedHelperTools, and loads it as a launch daemon.
 /// An app update keeps a running helper from `oldestUsableVersion` on, so fans keep their preset with no new prompt.
 @Observable
@@ -80,14 +80,14 @@ final class FanHelperService {
         return status(running: running)
     }
 
-    /// The first helper that answers the separate apps (Fans, Mac Tweaks, Agent Control). An older one refuses their
+    /// The first helper that answers the separate apps (Fans, Agent Control). An older one refuses their
     /// calls, so its silence means it needs the update.
     nonisolated static let separateAppsVersion = 5
     nonisolated static func status(silent installed: Int?) -> Status {
         installed.map { $0 < separateAppsVersion } == true ? .outdated : .notResponding
     }
 
-    /// Raise it when fans or Restart audio need a newer helper; until the user approves that one, fans stay on Auto.
+    /// Raise it when fans need a newer helper; until the user approves that one, fans stay on Auto.
     nonisolated static let oldestUsableVersion = 3
     /// The first helper with `setSandboxRecovery`. Only turning recovery on asks for it.
     nonisolated static let sandboxRecoveryVersion = 4

@@ -23,7 +23,7 @@ nonisolated enum MainPanelTaskManager: String, CaseIterable {
 }
 
 #if MPT_EXTRAS
-/// Quits one process: a top process in Fans or a dev server in Portman.
+/// Quits one process: a row in System Control or a dev server in Portman.
 @MainActor
 enum MainPanelProcessQuit {
     nonisolated enum Failure: Equatable, Sendable {
@@ -32,8 +32,8 @@ enum MainPanelProcessQuit {
 
     /// Quit Process from the panel. Asks first; nothing is sent without Quit or Force Quit. The panel closes so it never covers the alert.
     /// The alert runs without activating the app; its buttons take clicks at once.
-    static func confirm(name: String, pid: pid_t, started: UInt64) {
-        MainMenuBarController.shared.closePanel()
+    static func confirm(name: String, pid: pid_t, started: UInt64, kernelName: String? = nil) {
+        DiagnosticsMenuPanels.shared.closeMenuPanels()
         DispatchQueue.main.async {
             let alert = NSAlert()
             alert.messageText = "Are you sure you want to quit \(name)?"
@@ -48,13 +48,13 @@ enum MainPanelProcessQuit {
             case .alertSecondButtonReturn: force = true
             default: return
             }
-            guard let failure = send(force: force, pid: pid, started: started) else { return }
+            guard let failure = send(force: force, pid: pid, started: started, kernelName: kernelName) else { return }
             let error = NSAlert()
             error.alertStyle = .warning
             error.messageText = "\(name) could not be quit"
             error.informativeText = switch failure {
             case .exited: "It has already quit."
-            case .notPermitted: "It runs as another user or as the system, so MacPowerToys is not allowed to quit it."
+            case .notPermitted: "It runs as another user or as the system, so \(AppIdentity.displayName) is not allowed to quit it."
             case .other(let code): String(cString: strerror(code))
             }
             error.runModal()
@@ -62,8 +62,8 @@ enum MainPanelProcessQuit {
     }
 
     /// Apps get the AppKit quit; other processes get SIGTERM, or SIGKILL when forced.
-    static func send(force: Bool, pid: pid_t, started: UInt64) -> Failure? {
-        guard isSameProcess(pid: pid, started: started) else { return .exited }
+    static func send(force: Bool, pid: pid_t, started: UInt64, kernelName: String? = nil) -> Failure? {
+        guard isSameProcess(pid: pid, started: started, kernelName: kernelName) else { return .exited }
         if let app = NSRunningApplication(processIdentifier: pid) {
             if force ? app.forceTerminate() : app.terminate() { return nil }
             return app.isTerminated ? .exited : signal(force ? SIGKILL : SIGTERM, pid: pid)
@@ -82,9 +82,12 @@ enum MainPanelProcessQuit {
         }
     }
 
-    /// The PID still names the sampled process, not a new one that reused it. A protected row has no start time.
-    nonisolated static func isSameProcess(pid: pid_t, started: UInt64) -> Bool {
-        guard started != 0 else { return true }
+    /// The PID still names the sampled process, not a new one that reused it. A protected row has no start time, so its
+    /// name decides.
+    nonisolated static func isSameProcess(pid: pid_t, started: UInt64, kernelName: String? = nil) -> Bool {
+        guard started != 0 else {
+            return kernelName == nil || SystemMonitorProcessSampler.kernelName(of: pid) == kernelName
+        }
         var info = proc_bsdinfo()
         let size = Int32(MemoryLayout<proc_bsdinfo>.size)
         guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return false }

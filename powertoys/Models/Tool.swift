@@ -76,7 +76,7 @@ struct RcloneTool: Tool {
 
     let manual: [ToolManualSection] = [
         ToolManualSection(title: "Connect storage", steps: [
-            Step("plus.circle", "Click + next to Remotes in the sidebar."),
+            Step("plus.circle", "Open Remotes and click Add Remote. In the RSync UI window, click + next to Remotes."),
             Step("server.rack", "Pick a storage type, fill in its settings, and click Connect."),
             Step("person.badge.key", "For Google Drive, Dropbox, and similar, sign in when the browser opens."),
         ]),
@@ -163,7 +163,7 @@ struct AwakeTool: Tool {
     let id = "awake"
     let name = "Awake"
     let summary = "Keep your Mac awake for a set time"
-    let description = "Keep your Mac awake for good, for a while, or until a set time."
+    let description = "Keep your Mac awake until you turn it off, or for a set time."
     let icon = ToolGlyph.awake.symbol
     let logoAsset = "AwakeLogo"
     let category = ToolCategory.system
@@ -174,9 +174,12 @@ struct AwakeTool: Tool {
             Step("power", "Turn on Keep awake."),
             Step("timer", "Pick how long: a set time, until a set hour, or until you turn it off."),
             Step("display", "Turn on Keep display on to keep the screen lit too."),
+            Step("app", "Under Options, pick an app or enter a process ID to stop when it ends."),
+            Step("moon", "Use Sleep timer to put the Mac to sleep after a set time."),
         ], keys: [
             Key(["⌃", "⌥", "⌘", "A"], "Turn Awake on or off"),
         ], notes: [
+            "Indefinitely turns on again each time MacPowerToys opens, until you turn it off.",
             "The Mac still sleeps when you close the lid, the battery is low, or it gets too hot.",
             "Awake never changes your Energy settings.",
         ])
@@ -205,6 +208,8 @@ struct ColorPickerTool: Tool {
             Step("clock.arrow.circlepath", "Open History to copy it again as RGB, HSL, CSS, SwiftUI, or NSColor."),
         ], keys: [
             Key(["⇧", "⌘", "3"], "Pick a color from anywhere"), Key(["esc"], "Stop picking"),
+        ], notes: [
+            "Colors are saved as sRGB, the web standard. A wide color outside sRGB is saved as the nearest sRGB color, so it can differ from Digital Color Meter.",
         ])
     ]
 
@@ -233,6 +238,7 @@ struct TextExtractorTool: Tool {
             Key(["⇧", "⌘", "2"], "Copy text from anywhere"), Key(["esc"], "Stop"),
         ], notes: [
             "The text is read on this Mac. The screen image is deleted right after.",
+            "A box stays on one display. Copy text on each display separately.",
         ])
     ]
 
@@ -244,8 +250,9 @@ struct TextExtractorTool: Tool {
 struct InputDevicesTool: Tool {
     let id = "input-devices"
     let name = "Input Control"
-    let summary = "Separate mouse and trackpad scrolling"
-    let description = "Tune mouse and trackpad scrolling: direction, speed, and smoothing."
+    let summary = "Scrolling, buttons, and keyboard cleaning"
+    let description = "Set scrolling and buttons, or lock the keyboard for cleaning."
+    let searchKeywords = ["mouse", "trackpad scrolling", "side buttons", "middle click"]
     let icon = ToolGlyph.inputDevices.symbol
     let logoAsset = "InputDevicesLogoA"
     let category = ToolCategory.system
@@ -259,7 +266,21 @@ struct InputDevicesTool: Tool {
             Step("wand.and.stars", "Turn on Smoothing to make a mouse wheel scroll smoothly."),
         ], notes: [
             InputEventOverride.automaticHelp,
-            "Input Control changes only scrolling. It never records keys, clicks, or where the pointer goes.",
+            "Input Control never records or saves keys, clicks, or where the pointer goes.",
+            "Scrolling sent by other apps, such as mouse tools or remote control, stays as it is.",
+        ]),
+        ToolManualSection(title: "Buttons and clicks", steps: [
+            Step("cursorarrow.click", "Pick what each side button does. Add an app to change it there."),
+            Step("hand.tap", "Turn on three-finger click or tap, or Force Click, for a middle click on the trackpad."),
+            Step("cursorarrow.click.2", "Under Advanced, block the double clicks of a worn mouse."),
+        ], notes: [
+            "If a three-finger gesture also does something in macOS, turn that off in Trackpad settings.",
+        ]),
+        ToolManualSection(title: "Keyboard cleaning", steps: [
+            Step("lock", "Click Lock, then wipe the keyboard."),
+            Step("lock.open", "Click Unlock, or hold Esc for 3 seconds."),
+        ], notes: [
+            "The keyboard unlocks by itself after 5 minutes, at sleep, and when the screen locks.",
         ])
     ]
 
@@ -296,41 +317,6 @@ struct PortmanTool: Tool {
 
     static let shared = PortmanTool()
 }
-
-struct MacTweaksTool: Tool {
-    let id = "mac-tweaks"
-    let name = "Mac Tweaks"
-    let summary = "Hidden macOS settings with one switch each"
-    let description = "Small Mac settings in one place, like Mic Lock for Bluetooth sound."
-    let icon = ToolGlyph.macTweaks.symbol
-    let logoAsset = "MacTweaksLogo"
-    let category = ToolCategory.system
-    let searchKeywords = ["mic lock", "microphone", "bluetooth", "airpods", "audio input"]
-
-    let manual = [
-        ToolManualSection(title: "Change a setting", steps: [
-            Step("sidebar.left", "Click Open Mac Tweaks, then pick a page such as Dock, Finder, or Input."),
-            Step("slider.horizontal.3", "Change a control. It saves at once."),
-            Step("arrow.clockwise", "For Dock and Finder changes, click Restart Dock or Restart Finder, or Later."),
-            Step("arrow.uturn.backward", "Click the reset arrow next to a control to get the old value back."),
-        ], keys: [
-            Key(["⌘", "K"], "Search all settings"), Key(["esc"], "Clear the search"),
-        ], notes: [
-            "Mac Tweaks saves the old value before your first change, so every change can be undone.",
-            "Some settings work only on some macOS versions. Those controls are read-only on other versions.",
-        ]),
-        ToolManualSection(title: "Mic Lock", steps: [
-            Step("mic", "Open Input and turn on Mic Lock."),
-            Step("list.number", "Pick your main microphone and up to three backups."),
-            Step("headphones", "Now Bluetooth headphones no longer take over the microphone and lower the sound."),
-            Step("waveform", "Click Test to check the level. Allow the microphone when macOS asks."),
-        ], notes: [
-            "If the sound breaks, click Revive Audio. macOS asks for your password, and sound in other apps can stop for a moment.",
-        ])
-    ]
-
-    static let shared = MacTweaksTool()
-}
 #endif
 
 // MARK: - Stage Manager Tool
@@ -338,8 +324,8 @@ struct MacTweaksTool: Tool {
 struct StageManagerTool: Tool {
     let id = "stage-manager"
     let name = "Window Control"
-    let summary = "Per-monitor window strips, sets, and shortcuts"
-    let description = "Use window strips, sets, and shortcuts on selected monitors."
+    let summary = "Switch and arrange windows on each monitor"
+    let description = "Switch windows from a strip and arrange them with shortcuts."
     let icon = ToolGlyph.stageManager.symbol
     let logoAsset = "StageManagerLogo"
     let category = ToolCategory.system
@@ -350,13 +336,13 @@ struct StageManagerTool: Tool {
         ToolManualSection(title: "Set up monitors", steps: [
             Step("display", "Pick any monitor on the display map and turn Window Control on for that display only."),
             Step("lock.shield", "Allow Accessibility so Window Control can group and switch windows on that monitor."),
-            Step("camera.viewfinder", "Allow Screen Recording for crisp live window thumbnails on the strip."),
-            Step("sidebar.left", "Choose Left or Right edge, auto-hide mode, card size, and 3D tilt angle."),
+            Step("camera.viewfinder", "Allow Screen Recording to see window previews in the strip."),
+            Step("sidebar.left", "Pick the left or right edge for the strip, and when it hides."),
         ], keys: [
-            Key(["⇧", "Click"], "Add a strip set into the active stage"),
+            Key(["⇧", "Click"], "Open windows from the strip beside the ones already open"),
         ], notes: [
-            "Unmanaged monitors keep normal macOS window behavior and are never disturbed.",
-            "Window Control pauses automatically whenever a full-screen Space or game is active.",
+            "Monitors with Window Control off work as usual.",
+            "Window Control pauses while a full-screen app or a game is open.",
         ])
     ]
 
@@ -397,13 +383,14 @@ struct ToolRegistry {
             StageManagerTool.shared
         ]
         #if MPT_EXTRAS
-        tools += [LogsTool.shared, PortmanTool.shared, MacTweaksTool.shared]
+        tools += [LogsTool.shared, PortmanTool.shared]
         #endif
         return (tools + ProPackage.tools).filter { Companion.shows($0.id) } + AppletHooks.all.compactMap { $0.tool?() }
     }()
 
     static var allTools: [any Tool] {
-        builtInTools + MarketplaceManager.shared.installedTools
+        let separate = SeparateApps.shared.tools
+        return builtInTools + separate + MarketplaceManager.shared.installedTools.filter { tool in !separate.contains { $0.id == tool.id } }
     }
 
     static func tools(for category: ToolCategory) -> [any Tool] {

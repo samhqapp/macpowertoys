@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Keep your Mac awake from the menu bar · MacPowerToys</title>
+<meta name="description" content="Awake is a free menu bar tool that keeps your Mac from going to sleep: for a set time, until a set time, or while an app runs.">
+<link rel="icon" href="/assets/icons/appicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/site.css">
+<script src="/site.js" defer></script>
+<meta name="theme-color" content="#050507">
+<link rel="canonical" href="https://macpowertoys.samhq.app/awake">
+<link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MacPowerToys">
+<meta property="og:title" content="Keep your Mac awake from the menu bar · MacPowerToys">
+<meta property="og:description" content="Awake is a free menu bar tool that keeps your Mac from going to sleep: for a set time, until a set time, or while an app runs.">
+<meta property="og:url" content="https://macpowertoys.samhq.app/awake">
+<meta property="og:image" content="https://macpowertoys.samhq.app/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[
+{"@type":"SoftwareApplication","name":"MacPowerToys","operatingSystem":"macOS 26.2 or later","applicationCategory":"UtilitiesApplication","offers":{"@type":"Offer","price":"0","priceCurrency":"USD","url":"https://macpowertoys.samhq.app/#pricing"},"url":"https://macpowertoys.samhq.app/","image":"https://macpowertoys.samhq.app/og.png","featureList":"Awake: keep your Mac awake for a set time, until a set time, or while an app runs"},
+{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MacPowerToys","item":"https://macpowertoys.samhq.app/"},{"@type":"ListItem","position":2,"name":"Awake","item":"https://macpowertoys.samhq.app/awake"}]},
+{"@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"Does Awake keep a MacBook on with the lid closed?","acceptedAnswer":{"@type":"Answer","text":"No. Awake stops the sleep that comes when nobody uses the Mac. A MacBook still goes to sleep when you close the lid, unless it is set up to run with an external display."}},
+{"@type":"Question","name":"Does Awake change my sleep settings?","acceptedAnswer":{"@type":"Answer","text":"No. Awake asks macOS to stay awake only while a session runs. Your own settings stay the same, and normal sleep comes back when the session ends."}},
+{"@type":"Question","name":"Does Awake use more battery?","acceptedAnswer":{"@type":"Answer","text":"A Mac that stays awake uses more power than a Mac that sleeps. On battery, set an end time and leave Keep Display On off, so the screen can still turn off."}},
+{"@type":"Question","name":"Is Awake free?","acceptedAnswer":{"@type":"Answer","text":"Yes. Awake is one of the free tools in MacPowerToys. It needs no privacy permission from macOS and no internet connection."}}
+]}
+]}</script>
+<script>addEventListener("load",function(){var n=navigator,h=location.hostname;if(!h||h=="localhost"||h=="127.0.0.1"||/\.local$/.test(h)||n.doNotTrack=="1"||window.doNotTrack=="1"||n.globalPrivacyControl)return;(window.requestIdleCallback||function(f){setTimeout(f,1500)})(function(){var s=document.createElement("script");s.src="/ga.js";s.async=true;document.head.appendChild(s)})})</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-copy" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="7" y="7" width="10" height="10" rx="2.2"/><path d="M13 4.5V4.2A1.7 1.7 0 0 0 11.3 2.5H4.7A1.7 1.7 0 0 0 3 4.2v6.6a1.7 1.7 0 0 0 1.7 1.7H5"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 10.5l3.5 3.5 7.5-8"/></symbol>
+  <symbol id="i-gh" viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></symbol>
+  <symbol id="i-star" viewBox="0 0 16 16"><path d="M8 1.6l1.95 3.95 4.36.64-3.16 3.07.75 4.34L8 11.55l-3.9 2.05.75-4.34L1.69 6.19l4.36-.64z"/></symbol>
+</svg>
+<div class="bg" aria-hidden="true"></div>
+<canvas class="grain" aria-hidden="true"></canvas>
+
+<header class="nav wrap">
+  <a class="mark" href="/"><img src="/assets/icons/appicon.svg" alt="" width="28" height="28">MacPowerToys</a>
+  <nav aria-label="Main"><a href="/#tools">Tools</a><a class="gh-cta" href="https://github.com/samhqapp/macpowertoys" aria-label="MacPowerToys on GitHub"><svg class="gh"><use href="#i-gh"/></svg><span class="long">GitHub</span><span class="sep" aria-hidden="true"></span><span class="stars" aria-hidden="true"><svg class="line"><use href="#i-star"/></svg><svg class="full"><use href="#i-star"/></svg></span><span class="n" data-stars>Star</span></a></nav>
+</header>
+
+<main class="wrap">
+<article class="doc">
+  <nav class="fine" aria-label="Breadcrumb"><a href="/">MacPowerToys</a> / Awake</nav>
+  <h1>Keep your Mac awake</h1>
+  <p class="lead">Awake is a menu bar tool that keeps your Mac from going to sleep for a set time, until a set time, or while an app runs.</p>
+
+  <h2>What it does</h2>
+  <ul>
+    <li><b>For a set time.</b> Pick 15 minutes, 30 minutes, 1 hour, or 2 hours, or type your own time.</li>
+    <li><b>Until a set time.</b> Awake turns itself off at the time you choose.</li>
+    <li><b>While an app runs.</b> Attach Awake to a running process, and it stops when that process ends.</li>
+    <li><b>Until you turn it off.</b> For a download or a backup with no clear end.</li>
+    <li><b>Screen on or off.</b> Turn on Keep Display On for a talk or a video. Leave it off, and the screen can go dark while the Mac keeps working.</li>
+  </ul>
+
+  <h2>Compared with caffeinate</h2>
+  <p>macOS has a Terminal command for the same job. <code>caffeinate -t 3600</code> keeps the Mac awake for one hour, and <code>caffeinate -w</code> with a process ID waits for that process. It is a good choice in a script. Awake does this from the menu bar, shows when the session ends, and lets you change it without a new command.</p>
+
+  <h2>Questions</h2>
+  <h3>Does Awake keep a MacBook on with the lid closed?</h3>
+  <p>No. Awake stops the sleep that comes when nobody uses the Mac. A MacBook still goes to sleep when you close the lid, unless it is set up to run with an external display.</p>
+  <h3>Does Awake change my sleep settings?</h3>
+  <p>No. Awake asks macOS to stay awake only while a session runs. Your own settings stay the same, and normal sleep comes back when the session ends.</p>
+  <h3>Does Awake use more battery?</h3>
+  <p>A Mac that stays awake uses more power than a Mac that sleeps. On battery, set an end time and leave Keep Display On off, so the screen can still turn off.</p>
+  <h3>Is Awake free?</h3>
+  <p>Yes. Awake is one of the free tools in MacPowerToys. It needs no privacy permission from macOS and no internet connection.</p>
+
+  <h2>Get Awake</h2>
+  <p>Awake comes with MacPowerToys, a free app for macOS 26.2 or later. The same app has <a href="/ruler">Ruler</a>, <a href="/color-picker">Color Picker</a>, <a href="/text-extractor">Text Extractor</a>, <a href="/rsync-ui">RSync UI</a>, and <a href="/input-control">Input Control</a>.</p>
+  <div class="get"><a class="dl" data-download href="https://github.com/samhqapp/macpowertoys/releases/download/v3.0.0/MacPowerToys-3.0.0.dmg"><i class="apple" aria-hidden="true"></i>Download for Mac</a></div>
+</article>
+</main>
+
+<footer class="foot">
+  <div class="foot-top">
+    <div class="brand">
+      <div class="id"><img src="/assets/icons/appicon.svg" alt="" width="32" height="32">MacPowerToys</div>
+      <div class="cmd"><code>brew install --cask samhqapp/tap/macpowertoys</code><button type="button" aria-label="Copy the install command" data-copy="brew install --cask samhqapp/tap/macpowertoys"><svg class="cp"><use href="#i-copy"/></svg><svg class="ok"><use href="#i-ok"/></svg></button></div>
+    </div>
+    <div class="cols">
+      <ul><li><h4>Product</h4></li><li><a class="ln" href="/#tools">Tools</a></li><li><a class="ln" href="/powertoys-for-mac">PowerToys for Mac</a></li><li><a class="ln" data-download href="https://github.com/samhqapp/macpowertoys/releases/download/v3.0.0/MacPowerToys-3.0.0.dmg">Download</a></li></ul>
+      <ul><li><h4>Project</h4></li><li><a class="ln" href="https://github.com/samhqapp/macpowertoys">GitHub</a></li><li><a class="ln" href="https://github.com/samhqapp/macpowertoys/releases">Release notes</a></li><li><a class="ln" href="https://forum.samhq.app">Forum</a></li></ul>
+      <ul><li><h4>Legal</h4></li><li><a class="ln" href="/privacy">Privacy</a></li><li><a class="ln" href="/terms">Terms</a></li><li><a class="ln" href="mailto:support@samhq.app">Contact</a></li></ul>
+    </div>
+  </div>
+  <p class="foot-fine"><span>MacPowerToys by Sam · Version <span data-version>3.0.0</span> · <a href="/terms">MIT license</a></span></p>
+  <div class="word" aria-hidden="true">MacPowerToys</div>
+</footer>
+
+</body>
+</html>

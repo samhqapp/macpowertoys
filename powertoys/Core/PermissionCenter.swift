@@ -90,7 +90,7 @@ final class PermissionCenter {
         guard !DemoMode.isActive, isMissing(.accessibility) else { return nil }
         return UserDefaults.standard.bool(forKey: Self.accessibilityWasGrantedKey)
             ? "macOS has an old approval for MacPowerToys. Turn it off and on again in Accessibility, or click Fix."
-            : "MacPowerToys needs Accessibility to change scrolling. Click Fix, then switch MacPowerToys on."
+            : "MacPowerToys needs Accessibility for Input Control. Click Fix, then switch MacPowerToys on."
     }
 
     /// Fix buttons. SamPermissions picks the step: guide, ask, reset an old-signature row, or reopen. Click only.

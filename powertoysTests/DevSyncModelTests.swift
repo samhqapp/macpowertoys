@@ -75,6 +75,7 @@ final class DevSyncModelTests: XCTestCase {
         XCTAssertFalse(DevRelativePath.isSafe("a//b"))
         XCTAssertFalse(DevRelativePath.isSafe("a\0b"))
         XCTAssertTrue(DevRelativePath.isCloudSyncSystemPath("proj/.cloudsync-system/x"))
+        XCTAssertTrue(DevRelativePath.isCloudSyncSystemPath("proj/.CloudSync-System/x"))
         XCTAssertFalse(DevRelativePath.isCloudSyncSystemPath("proj/system/x"))
         XCTAssertEqual(DevRelativePath.parent("a/b/c"), "a/b")
         XCTAssertNil(DevRelativePath.parent("a"))

@@ -153,8 +153,8 @@ final class DiagnosticsMenuPanels: NSObject {
                                               activateApp: false)
             return
         }
-        if panel == .main { MainPanelReadingsModel.shared.prepareForOpening() }
         #endif
+        if panel == .main { MainPanelReadingsModel.shared.prepareForOpening() }
         panel.selectTab(tab, defaults: defaults)
         presentCapturePanel(panel, tab: tab)
     }

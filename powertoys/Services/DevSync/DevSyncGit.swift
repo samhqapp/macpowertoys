@@ -6,17 +6,28 @@ nonisolated enum DevGitError: Error, Equatable {
     case failed(exitCode: Int32, stderr: String)
 }
 
+/// Waiting for a process on the Swift thread pool stops every other task once each core waits.
+nonisolated enum DevBlockingWork {
+    static func run<Value: Sendable>(_ work: @escaping @Sendable () throws -> Value) async throws -> Value {
+        try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                continuation.resume(with: Result(catching: work))
+            }
+        }
+    }
+}
+
 private nonisolated final class DevGitProcessHandle: @unchecked Sendable {
     private let lock = NSLock()
     private var process: Process?
     private var cancelled = false
 
-    func install(_ process: Process) -> Bool {
+    func start(_ process: Process) throws {
         lock.lock()
         defer { lock.unlock() }
-        guard !cancelled else { return false }
+        guard !cancelled else { throw CancellationError() }
+        try process.run()
         self.process = process
-        return true
     }
 
     func clear() {
@@ -114,50 +125,55 @@ nonisolated enum DevGit {
             process.standardError = errorPipe
             process.standardInput = inputPipe ?? FileHandle.nullDevice
 
-            guard processHandle.install(process) else { throw CancellationError() }
             defer { processHandle.clear() }
 
             let outputReader = Task.detached(priority: .utility) {
-                readBounded(
-                    outputPipe.fileHandleForReading,
-                    maximumBytes: maximumOutputBytes,
-                    process: process
-                )
+                try await DevBlockingWork.run {
+                    readBounded(
+                        outputPipe.fileHandleForReading,
+                        maximumBytes: maximumOutputBytes,
+                        process: process
+                    )
+                }
             }
             let errorReader = Task.detached(priority: .utility) {
-                readBounded(
-                    errorPipe.fileHandleForReading,
-                    maximumBytes: maximumOutputBytes,
-                    process: process
-                )
+                try await DevBlockingWork.run {
+                    readBounded(
+                        errorPipe.fileHandleForReading,
+                        maximumBytes: maximumOutputBytes,
+                        process: process
+                    )
+                }
             }
 
             do {
-                try process.run()
-                if Task.isCancelled {
-                    process.terminate()
+                try await DevBlockingWork.run {
+                    // Keep Foundation's launch and exit wait on the same thread.
+                    try processHandle.start(process)
+                    defer { process.waitUntilExit() }
+                    if let input, let inputPipe {
+                        // EPIPE instead of SIGPIPE when git exits before reading its input.
+                        _ = fcntl(inputPipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+                        do {
+                            try inputPipe.fileHandleForWriting.write(contentsOf: input)
+                            try inputPipe.fileHandleForWriting.close()
+                        } catch {
+                            if process.isRunning { process.terminate() }
+                            throw error
+                        }
+                    }
                 }
-                if let input, let inputPipe {
-                    // EPIPE instead of SIGPIPE when git exits before reading its input.
-                    _ = fcntl(inputPipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
-                    try inputPipe.fileHandleForWriting.write(contentsOf: input)
-                    try inputPipe.fileHandleForWriting.close()
-                }
-                process.waitUntilExit()
             } catch {
-                if process.isRunning {
-                    process.terminate()
-                    process.waitUntilExit()
-                }
                 try? outputPipe.fileHandleForWriting.close()
                 try? errorPipe.fileHandleForWriting.close()
-                _ = await outputReader.value
-                _ = await errorReader.value
+                _ = try? await outputReader.value
+                _ = try? await errorReader.value
+                try Task.checkCancellation()
                 throw DevGitError.failed(exitCode: -1, stderr: error.localizedDescription)
             }
 
-            let output = await outputReader.value
-            let error = await errorReader.value
+            let output = try await outputReader.value
+            let error = try await errorReader.value
             try Task.checkCancellation()
             guard !output.exceeded, !error.exceeded else {
                 throw DevGitError.failed(

@@ -1,0 +1,31 @@
+# MacPowerToys
+
+> A free Mac app that puts small everyday tools in one menu bar app. It is an alternative to Microsoft PowerToys, which runs only on Windows. It is not made by Microsoft.
+
+## Facts
+
+- Price: free, with no ads and no account. The app also has Pro tools, which are free to use for now and not on sale yet.
+- Requirements: macOS 26.2 or later, on Apple silicon or Intel.
+- Install with Homebrew: `brew install --cask samhqapp/tap/macpowertoys`
+- Install by hand: download the DMG from https://github.com/samhqapp/macpowertoys/releases/latest
+- Safety: each release is signed and notarized by Apple.
+- Source code: the free tools are on GitHub under the MIT license.
+- Privacy: colors, copied text, and files are never sent to the maker. The privacy policy lists everything the app sends.
+
+## Tools
+
+- [Ruler](https://macpowertoys.samhq.app/ruler): measure anything on screen in pixels, millimeters, or inches. No permission needed.
+- [Awake](https://macpowertoys.samhq.app/awake): keep the Mac awake for a set time, until a set time, or while an app runs. No permission needed.
+- [Color Picker](https://macpowertoys.samhq.app/color-picker): pick any pixel, copy it in nine formats, and keep colors in projects. Shortcut: Command-Shift-3, which needs Accessibility access.
+- [Text Extractor](https://macpowertoys.samhq.app/text-extractor): select part of the screen and copy its text (OCR). The text is read on the Mac. Shortcut: Command-Shift-2. Needs Screen Recording access.
+- [RSync UI](https://macpowertoys.samhq.app/rsync-ui): copy, sync, or move files to Google Drive, Amazon S3, and other clouds. Needs rclone, a free command-line tool.
+- [Input Control](https://macpowertoys.samhq.app/input-control): set scroll direction, speed, and smoothing for the mouse and the trackpad, each on its own. Needs Accessibility access.
+
+## More
+
+- [PowerToys for Mac](https://macpowertoys.samhq.app/powertoys-for-mac): each tool next to Microsoft PowerToys, macOS, and Mac apps made for one job
+- [Website](https://macpowertoys.samhq.app/)
+- [Patch notes](https://macpowertoys.samhq.app/patchnotes)
+- [Privacy policy](https://macpowertoys.samhq.app/privacy)
+- [Terms and license](https://macpowertoys.samhq.app/terms)
+- [GitHub](https://github.com/samhqapp/macpowertoys)

@@ -26,7 +26,8 @@ final class SettingsManager {
 
     func isToolEnabled(_ toolID: String) -> Bool {
         if let companion = Companion.toolID { return companion == toolID }
-        return !disabledToolIDs.contains(toolID)
+        // A separate app is on while it is installed, also when its tool was off inside an older MacPowerToys.
+        return !disabledToolIDs.contains(toolID) || SeparateApps.shared.tool(toolID) != nil
     }
 
     func isToolTransitioning(_ toolID: String) -> Bool {
@@ -68,18 +69,17 @@ final class SettingsManager {
         }
         switch toolID {
         case "awake":
-            enabled ? AwakeService.shared.resume() : AwakeService.shared.shutdown()
+            if enabled { AwakeService.restoreIfNeeded() } else { AwakeService.disable() }
         case "input-devices":
             if enabled { InputDevicesManager.startTrackingIfNeeded() }
             else { InputDevicesManager.current?.stop() }
-        #if MPT_EXTRAS
-        case "mac-tweaks":
-            enabled ? MicLockService.shared.startIfNeeded() : MicLockService.shared.stop()
-        #endif
         case "stage-manager":
-            enabled ? StageManagerService.shared.startIfNeeded() : StageManagerService.shared.stop()
+            if enabled { StageManagerService.startTrackingIfNeeded() } else { StageManagerService.disable() }
         case "text-extractor":
-            if enabled { TextExtractorService.shared.prewarm() }
+            if !enabled { TextExtractorService.disable() }
+        case "color-picker":
+            if !enabled { ColorPickerService.disable() }
+            ProPackage.setEnabled(enabled, toolID: toolID)
         case "rclone":
             transitioningToolIDs.insert(toolID)
             Task {
@@ -91,7 +91,7 @@ final class SettingsManager {
                         await RcloneJobManager.shared.start()
                     }
                 } else {
-                    await RcloneJobManager.shared.shutdown()
+                    await RcloneJobManager.disable()
                 }
                 transitioningToolIDs.remove(toolID)
             }
