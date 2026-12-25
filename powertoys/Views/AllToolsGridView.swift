@@ -58,12 +58,14 @@ struct AllToolsGridView: View {
     }
 
     private var emptyState: some View {
-        SamEmptyState(query.isEmpty ? filter == .favorites ? "No favorites yet" : "No enabled tools" : "No matching tools",
+        SamEmptyState(query.isEmpty ? filter == .favorites ? "No favorites yet" : "No tools are on" : "No matching tools",
                           systemImage: query.isEmpty ? "star" : "magnifyingglass",
                           caption: query.isEmpty
-                            ? filter == .favorites ? "Use the star on a tool to add a favorite." : "Enable a tool to show it here."
-                            : "Try another name, category, or keyword.")
-            .frame(maxWidth: .infinity)
+                            ? filter == .favorites ? "Use the star on a tool to add a favorite." : "Turn on a tool to show it here."
+                            : "Try another name, category, or keyword.") {
+            if filter != .all { Button("Show All Tools") { filter = .all } }
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private func favoriteBinding(_ id: String) -> Binding<Bool> {

@@ -87,8 +87,8 @@ struct TextExtractorView: View {
         VStack(alignment: .leading, spacing: 0) {
             statusBanner
             if service.history.isEmpty {
-                SamLinearEmptyState("Select text anywhere", systemImage: "viewfinder")
-                    .help("Drag a region. Recognized text is copied automatically.")
+                SamLinearEmptyState("No text yet", systemImage: "viewfinder",
+                                        message: "Click Extract Text, then drag a box around text on the screen. The text is copied.")
                     .frame(maxHeight: .infinity)
             } else {
                 SamLinearAppletForm {
@@ -197,7 +197,7 @@ struct TextExtractorSettingsView: View {
                 Toggle("Detect QR codes and barcodes", isOn: $service.settings.detectCodes)
                     .toggleStyle(SamLinearSwitchStyle())
             }
-            SamLinearAppletRow("Preferred languages", detail: "Empty means automatic.", systemImage: "globe") {
+            SamLinearAppletRow("Preferred languages", detail: "Leave blank to detect the language.", systemImage: "globe") {
                 SamLinearTextField("en-US, fr-FR", text: $languages, onSubmit: applyLanguages)
                     .frame(width: SamMetrics.controlColumn)
                     .accessibilityLabel("Preferred languages")

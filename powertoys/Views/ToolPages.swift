@@ -55,10 +55,10 @@ enum ToolPages {
             ToolPage(id: "activity", title: "Activity", symbol: "clock.arrow.circlepath", caption: "History"),
             ToolPage(id: "log", title: "Engine log", symbol: "text.alignleft", caption: "History"),
             ToolPage(id: "limits", title: "Limits", symbol: "speedometer", caption: "Setup"),
-            ToolPage(id: "retries", title: "Retries", symbol: "arrow.clockwise", caption: "Setup"),
             ToolPage(id: "ignore", title: "Ignore patterns", symbol: "line.3.horizontal.decrease", caption: "Setup"),
-            ToolPage(id: "engine", title: "Sync engine", symbol: "gearshape", caption: "Setup"),
-            ToolPage(id: "binary", title: "rclone binary", symbol: "terminal", caption: "Setup")
+            ToolPage(id: "retries", title: "Retries", symbol: "arrow.clockwise", caption: "Advanced"),
+            ToolPage(id: "engine", title: "Sync engine", symbol: "gearshape", caption: "Advanced"),
+            ToolPage(id: "binary", title: "rclone location", symbol: "terminal", caption: "Advanced")
         ]
     ]
 
