@@ -610,12 +610,112 @@ actor DevSyncPairEngine {
     }
 
     func resolveConflict(_ conflictID: UUID, resolution: DevConflictResolution) async throws {
-        guard let index = conflictValues.firstIndex(where: { $0.id == conflictID }) else { throw DevOperationRunnerError.rootUnavailable }
-        conflictValues[index].resolution = resolution
-        conflictValues[index].resolvedAt = resolution == .deferred ? nil : now()
-        try await stateStore.saveConflicts(conflictValues, pairID: pair.id)
+        guard let conflict = conflictValues.first(where: { $0.id == conflictID && !$0.isResolved }),
+              let project = projectValues.first(where: { $0.id == conflict.projectID }),
+              let internalRoot, let externalRoot else { throw DevOperationRunnerError.rootUnavailable }
+        guard resolution != .deferred else { return }
+        let path = conflict.relativePath
+        guard DevRelativePath.isSafe(path), !DevRelativePath.isCloudSyncSystemPath(path),
+              !conflict.type.blocksWholeProject, project.residency == .mirrored,
+              !isProcessing, activeRunner == nil, volumeOnline else {
+            throw DevOperationRunnerError.invalidAction(path)
+        }
+        isProcessing = true
+        defer { isProcessing = false }
+        let local = internalRoot.devProjectURL(project.relativePath)
+        let drive = externalRoot.devProjectURL(project.relativePath)
+        let plan = try conflictPlan(conflict, resolution: resolution, project: project, local: local, drive: drive)
+        let outcome = await run(plan: plan, output: emptyOutput(plan: plan), project: project, kind: .reconcile)
+        defer { setPairState(.idle) }
+        guard outcome.operation.state == .committed, outcome.requeuedPaths.isEmpty else {
+            if outcome.operation.state == .recoveryRequired { await refreshRecoveryRecords() }
+            throw NSError(domain: "DevSync", code: 1, userInfo: [NSLocalizedDescriptionKey: outcome.error ?? "Could not resolve \(path). Check both versions and retry."])
+        }
+        let remaining = conflictValues.filter { $0.id != conflictID }
+        try await stateStore.saveConflicts(remaining, pairID: pair.id)
+        conflictValues = remaining
+        statusValue.conflictCount = remaining.filter { !$0.isResolved }.count
         emit(.conflicts(pairID: pair.id, conflictValues))
-        if resolution != .deferred { await syncProject(conflictValues[index].projectID) }
+        let stillBlocked = remaining.contains { $0.projectID == project.id && !$0.isResolved }
+        updateProject(project.id, state: stillBlocked ? .conflict : .clean, output: nil, error: nil)
+        await syncProject(project.id)
+    }
+
+    private func conflictPlan(_ conflict: DevConflict, resolution: DevConflictResolution,
+                              project: DevProject, local: URL, drive: URL) throws -> DevSyncPlan {
+        let path = conflict.relativePath
+        var plan = DevSyncPlan(pairID: pair.id, projectID: project.id)
+        plan.conflictResolution = resolution
+        func append(_ kind: DevSyncActionKind, to side: DevSyncSide, at name: String,
+                    source: DevFileSignature? = nil, current: DevFileSignature? = nil, rename: String? = nil) {
+            let bytes = kind == .copyPath ? Int64(clamping: source?.size ?? 0) : 0
+            let checks = DevActionPreconditions(expectedSourceSignature: source, expectedDestinationSignature: current,
+                expectDestinationAbsent: current == nil, expectedVolumeIdentifier: pair.root(for: side).volumeIdentifier,
+                expectedProjectFingerprint: project.identity?.fingerprint, expectedParentKind: .directory,
+                requiredFreeBytes: bytes, policySchemaVersion: pair.configuration.policySchemaVersion)
+            plan.actions.append(DevSyncAction(kind: kind, destinationSide: side, relativePath: name,
+                destinationRelativePath: rename, overwritesDestination: kind == .copyPath && current != nil,
+                bytes: bytes, preconditions: checks, reason: resolution.displayName))
+            if kind == .copyPath {
+                if side == .external { plan.manifestToExternal.append(name) }
+                else { plan.manifestToInternal.append(name) }
+            }
+        }
+        if resolution == .excludePath {
+            append(.forgetBaseline, to: .external, at: path)
+            return plan
+        }
+        func read(_ root: URL, _ name: String) throws -> DevFileSignature? {
+            do { return try DevSnapshotScanner.signature(of: root.appendingPathComponent(name), includeHash: true) }
+            catch let error as NSError where error.domain == NSPOSIXErrorDomain && error.code == Int(ENOENT) { return nil }
+        }
+        let mine = try read(local, path)
+        let theirs = try read(drive, path)
+        guard [mine, theirs].compactMap({ $0 }).allSatisfy({ $0.kind == .file || $0.kind == .symlink }) else {
+            throw DevOperationRunnerError.invalidAction(path)
+        }
+        if resolution == .markSame {
+            guard let mine, let theirs else { throw DevOperationRunnerError.preconditionChanged(path) }
+            append(.establishBaseline, to: .external, at: path, source: mine, current: theirs)
+            return plan
+        }
+        for (expected, actual) in [(conflict.internalSignature, mine), (conflict.externalSignature, theirs)] {
+            if expected == nil && actual == nil { continue }
+            guard let expected, let actual, expected.quickMatches(actual, toleranceNanoseconds: 0, compareMode: true),
+                  expected.contentHash == nil || expected.contentHash == actual.contentHash else {
+                throw DevOperationRunnerError.preconditionChanged(path)
+            }
+        }
+        let destination: DevSyncSide = resolution == .keepExternal || (resolution == .keepBoth && mine == nil) ? .internal : .external
+        let source = destination == .external ? mine : theirs
+        let current = destination == .external ? theirs : mine
+        if let current {
+            append(.stageExistingVersion, to: destination, at: path, current: current)
+            if resolution == .keepBoth, source != nil {
+                let ext = (path as NSString).pathExtension
+                let stem = (path as NSString).deletingPathExtension
+                var copy: String?
+                for index in 1...1000 {
+                    let suffix = index == 1 ? "" : " \(index)"
+                    let candidate = stem + " (external conflict\(suffix))" + (ext.isEmpty ? "" : "." + ext)
+                    if try read(local, candidate) == nil, try read(drive, candidate) == nil {
+                        copy = candidate
+                        break
+                    }
+                }
+                guard let copy else { throw DevOperationRunnerError.invalidAction(path) }
+                append(.movePath, to: .external, at: path, current: current, rename: copy)
+                append(.copyPath, to: .internal, at: copy, source: current)
+            }
+        }
+        if let source {
+            append(.copyPath, to: destination, at: path, source: source, current: current)
+        } else if let current {
+            append(.deletePath, to: destination, at: path, current: current)
+        } else {
+            throw DevOperationRunnerError.preconditionChanged(path)
+        }
+        return plan
     }
 
     func explain(projectID: UUID, relativePath: String) async -> DevFilePolicyDecision? {
@@ -1169,11 +1269,11 @@ actor DevSyncPairEngine {
         if [.gitRepository, .gitLinkedWorktree].contains(project.kind) && !policy.gitAvailable {
             let plan = DevSyncPlan(pairID: pair.id, projectID: project.id, scanComplete: false, deletionsAllowed: false)
             var output = emptyOutput(plan: plan, state: .waitingForGit)
-            output.warnings = [.gitUnavailable]
+            output.warnings = project.warnings.filter { $0 != .gitUnavailable } + [.gitUnavailable]
             return output
         }
         async let internalScan = scan(projectURL: internalProject, project: project, policy: policy, baseline: baseline, limit: limited, hashPaths: [])
-        async let externalScan = scan(projectURL: externalProject, project: project, policy: policy, baseline: baseline, limit: limited, hashPaths: [])
+        async let externalScan = scan(projectURL: externalProject, project: project, policy: policy, baseline: baseline, limit: limited, hashPaths: [], external: true)
         var internalSnapshot = await internalScan
         var externalSnapshot = await externalScan
         if hasGitLock {
@@ -1203,7 +1303,7 @@ actor DevSyncPairEngine {
         if !output.needsHashes.isEmpty {
             let neededHashes = output.needsHashes
             async let hashedInternal = scan(projectURL: internalProject, project: project, policy: policy, baseline: baseline, limit: limited, hashPaths: neededHashes)
-            async let hashedExternal = scan(projectURL: externalProject, project: project, policy: policy, baseline: baseline, limit: limited, hashPaths: neededHashes)
+            async let hashedExternal = scan(projectURL: externalProject, project: project, policy: policy, baseline: baseline, limit: limited, hashPaths: neededHashes, external: true)
             internalSnapshot = await hashedInternal
             externalSnapshot = await hashedExternal
             if hasGitLock {
@@ -1223,6 +1323,7 @@ actor DevSyncPairEngine {
                 now: now()
             ))
         }
+        output.warnings.removeAll { $0 == .gitUnavailable }
         if hasGitLock { output.projectState = .waitingForGit }
         return output
     }
@@ -1285,7 +1386,8 @@ actor DevSyncPairEngine {
         policy: DevFilePolicyEngine,
         baseline: DevBaseline?,
         limit: Set<String>?,
-        hashPaths: Set<String>
+        hashPaths: Set<String>,
+        external: Bool = false
     ) async -> DevSnapshot? {
         guard FileManager.default.fileExists(atPath: projectURL.path) else { return nil }
         let partial = await DevSnapshotScanner.scan(
@@ -1299,7 +1401,7 @@ actor DevSyncPairEngine {
             limitToPaths: limit
         )
         guard let limit, let baseline else { return partial }
-        var entries = baseline.entries.mapValues(\.signature)
+        var entries = baseline.entries.mapValues { external ? ($0.acceptedExternalSignature ?? $0.signature) : $0.signature }
         for path in limit {
             entries = entries.filter { $0.key != path && !$0.key.hasPrefix(path + "/") }
         }
@@ -1325,6 +1427,7 @@ actor DevSyncPairEngine {
     }
 
     private func makePolicy(project: DevProject, projectURL: URL, policy: DevSyncConfiguration.Policy? = nil) async -> DevFilePolicyEngine {
+        let excluded = await stateStore.loadBaseline(projectID: project.id, pairID: pair.id)?.excludedPaths ?? []
         let manifest = project.kind == .nonGit
             ? nil
             : try? await DevGit.workingTreeManifest(projectURL: projectURL).reduce(into: Set<String>()) { $0.insert($1) }
@@ -1337,7 +1440,8 @@ actor DevSyncPairEngine {
             gitManifest: manifest,
             gitIgnored: nil,
             gitAvailable: manifest != nil && tracked != nil,
-            projectIgnoreRules: []
+            projectIgnoreRules: [],
+            excludedPaths: excluded
         )
     }
 
