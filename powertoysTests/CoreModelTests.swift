@@ -42,6 +42,22 @@ final class CoreModelTests: XCTestCase {
         XCTAssertEqual(migrated?.speed, .accurate)
         XCTAssertEqual(migrated?.preferredLanguages, ["fr-FR"])
         XCTAssertEqual(migrated?.detectCodes, true)
+        XCTAssertEqual(migrated?.keepHistory, true)
+    }
+
+    func testTextExtractorKeepsNoNewTextWhenHistoryIsOff() {
+        let suiteName = "TextExtractorTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let service = TextExtractorService(defaults: defaults)
+        service.record("Before")
+        service.settings.keepHistory = false
+        service.record("After")
+
+        let restored = TextExtractorService(defaults: defaults)
+        XCTAssertFalse(restored.settings.keepHistory)
+        XCTAssertEqual(restored.history.map(\.text), ["Before"])
     }
 
     func testTextExtractorPersistsAndMaintainsHistory() {
