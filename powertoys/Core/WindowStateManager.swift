@@ -150,7 +150,6 @@ final class WindowStateManager {
         "text-extractor",
         "input-devices",
         "portman",
-        "mac-tweaks",
         "open-with"
     ]
 

@@ -6,19 +6,43 @@ import Observation
 @Observable
 @MainActor
 final class AwakeService {
-    static let shared = AwakeService()
-    static weak var current: AwakeService?
+    private(set) static var current: AwakeService?
+    /// An open page keeps the service after the tool goes off. A second one would run beside it, so it is used again.
+    private static weak var last: AwakeService?
+    static var shared: AwakeService {
+        if let current { return current }
+        let service = last ?? AwakeService()
+        current = service
+        last = service
+        return service
+    }
+
+    static func restoreIfNeeded() {
+        guard SettingsManager.shared.isToolEnabled("awake") else { return }
+        if current != nil || last != nil { return shared.resume() }
+        guard let data = UserDefaults.standard.data(forKey: "awake.configuration.v1"),
+              let saved = try? JSONDecoder().decode(AwakeConfiguration.self, from: data),
+              restored(saved).mode != .passive else { return }
+        _ = shared
+    }
+
+    static func disable() {
+        current?.shutdown()
+        current = nil
+    }
 
     private(set) var configuration: AwakeConfiguration
-    private(set) var remaining: TimeInterval?
     private(set) var assertionError: String?
 
     private var assertionID = IOPMAssertionID(0)
-    private var timer: Timer?
+    @ObservationIgnored private var deadlineSource: (any DispatchSourceTimer)?
+    @ObservationIgnored private var processSource: (any DispatchSourceProcess)?
     private var timedDeadline: ContinuousClock.Instant?
     private let key = "awake.configuration.v1"
 
     var isActive: Bool { configuration.mode != .passive && assertionID != 0 }
+    /// Read from the clock each time: a view that shows it redraws each second while it is on screen.
+    var remaining: TimeInterval? { Self.remaining(configuration, timedDeadline: timedDeadline) }
     var statusText: String {
         guard configuration.mode != .passive else { return "Awake is off" }
         if let remaining { return "\(configuration.mode.title) · \(Self.duration(remaining)) remaining" }
@@ -34,27 +58,32 @@ final class AwakeService {
         return String(format: "%d:%02d:%02d left", seconds / 3_600, seconds / 60 % 60, seconds % 60)
     }
 
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    isolated deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+
     private init() {
         configuration = Self.restored(UserDefaults.standard.data(forKey: key)
             .flatMap { try? JSONDecoder().decode(AwakeConfiguration.self, from: $0) }
             ?? AwakeConfiguration())
-        Self.current = self
         if configuration.mode == .timed, let expiry = configuration.expiresAt {
             timedDeadline = .now.advanced(by: .seconds(max(0, expiry.timeIntervalSinceNow)))
         }
-        NotificationCenter.default.addObserver(forName: .toolActionRequested, object: nil, queue: .main) { [weak self] note in
+        observers.append(NotificationCenter.default.addObserver(forName: .toolActionRequested, object: nil, queue: .main) { [weak self] note in
             guard let self, let action = note.object as? ToolActionID else { return }
             let parameters = AwakeService.stringParameters(note.userInfo)
             Task { @MainActor [self, action, parameters] in
                 self.handle(action, parameters: parameters)
             }
-        }
+        })
+        observers.append(NotificationCenter.default.addObserver(forName: .NSSystemClockDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkDeadline() }
+        })
         if SettingsManager.shared.isToolEnabled("awake") {
             applyConfiguration()
         }
     }
 
-    var timerOwnerCount: Int { timer == nil ? 0 : 1 }
+    var timerOwnerCount: Int { deadlineSource == nil && processSource == nil ? 0 : 1 }
     var assertionOwnerCount: Int { assertionID == 0 ? 0 : 1 }
 
     /// A saved process ID can name another process after a relaunch or reboot, so a process-bound session ends at launch.
@@ -132,8 +161,7 @@ final class AwakeService {
     }
 
     func shutdown() {
-        timer?.invalidate()
-        timer = nil
+        cancelChecks()
         releaseAssertion()
     }
 
@@ -166,9 +194,8 @@ final class AwakeService {
         }
 
         guard configuration.mode != .passive else {
-            remaining = nil
             save()
-            scheduleTimer()
+            cancelChecks()
             return
         }
 
@@ -189,9 +216,8 @@ final class AwakeService {
                 assertionError = "macOS could not create the power assertion (\(result))."
             }
         }
-        updateRemaining()
         save()
-        scheduleTimer()
+        scheduleChecks()
     }
 
     private func releaseAssertion() {
@@ -200,15 +226,37 @@ final class AwakeService {
         assertionID = 0
     }
 
-    private func scheduleTimer() {
-        timer?.invalidate()
-        timer = nil
+    /// Wakes once at the deadline and once when the attached process ends.
+    private func scheduleChecks() {
+        cancelChecks()
         guard Self.requiresTimer(configuration) else { return }
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            Task { @MainActor [self] in self.tick() }
+        if let remaining {
+            let source = DispatchSource.makeTimerSource(queue: .main)
+            // Wall time also passes while the Mac sleeps. A far end time checks again after a day.
+            source.schedule(wallDeadline: .now() + min(remaining, 86_400), leeway: .milliseconds(100))
+            source.setEventHandler { [weak self] in
+                MainActor.assumeIsolated { self?.checkDeadline() }
+            }
+            deadlineSource = source
+            source.resume()
         }
-        timer?.tolerance = 0.2
+        if let processID = configuration.attachedProcessID {
+            processSource = Self.exitSource(for: processID) { [weak self] in self?.setMode(.passive) }
+        }
+    }
+
+    private func cancelChecks() {
+        deadlineSource?.cancel()
+        deadlineSource = nil
+        processSource?.cancel()
+        processSource = nil
+    }
+
+    static func exitSource(for processID: Int32, onExit: @escaping @MainActor () -> Void) -> any DispatchSourceProcess {
+        let source = DispatchSource.makeProcessSource(identifier: processID, eventMask: .exit, queue: .main)
+        source.setEventHandler { MainActor.assumeIsolated { onExit() } }
+        source.resume()
+        return source
     }
 
     static func requiresTimer(_ configuration: AwakeConfiguration) -> Bool {
@@ -226,39 +274,16 @@ final class AwakeService {
         processID > 1 && processIsRunning(processID)
     }
 
-    private func tick() {
-        if let processID = configuration.attachedProcessID, !Self.processIsRunning(processID) {
-            setMode(.passive)
-            return
-        }
-        switch configuration.mode {
-        case .timed:
-            if let timedDeadline, ContinuousClock.now >= timedDeadline {
-                setMode(.passive)
-                return
-            }
-        case .until:
-            if let expiry = configuration.expiresAt, expiry <= Date() {
-                setMode(.passive)
-                return
-            }
-        case .passive, .indefinite:
-            break
-        }
-        updateRemaining()
+    private func checkDeadline() {
+        guard deadlineSource != nil, let remaining else { return }
+        if remaining <= 0 { setMode(.passive) } else { scheduleChecks() }
     }
 
-    private func updateRemaining() {
+    static func remaining(_ configuration: AwakeConfiguration, timedDeadline: ContinuousClock.Instant?) -> TimeInterval? {
         switch configuration.mode {
-        case .timed:
-            remaining = timedDeadline.map { deadline in
-                let components = ContinuousClock.now.duration(to: deadline).components
-                return max(0, Double(components.seconds) + Double(components.attoseconds) / 1e18)
-            }
-        case .until:
-            remaining = configuration.expiresAt.map { max(0, $0.timeIntervalSinceNow) }
-        case .passive, .indefinite:
-            remaining = nil
+        case .timed: timedDeadline.map { max(0, ContinuousClock.now.duration(to: $0) / .seconds(1)) }
+        case .until: configuration.expiresAt.map { max(0, $0.timeIntervalSinceNow) }
+        case .passive, .indefinite: nil
         }
     }
 

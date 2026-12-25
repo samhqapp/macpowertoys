@@ -140,6 +140,67 @@ final class StageManagerTests: XCTestCase {
         XCTAssertEqual(state.recentSets.first?.windowIDs, [20])
     }
 
+    func testWindowInNoSetHereJoinsTheCardItIsDroppedOnAndTheStageStays() {
+        let stage = makeWindow(id: 1, pid: 1, bundleID: "a", appName: "A", displayID: display1)
+        let parked = makeWindow(id: 2, pid: 2, bundleID: "b", appName: "B", displayID: display1)
+        let visitor = makeWindow(id: 3, pid: 3, bundleID: "c", appName: "C", displayID: display2)
+            .moved(to: CGRect(x: 0, y: 0, width: 800, height: 600), on: display1)
+        let center = makeSet([stage]), card = makeSet([parked])
+        var state = StageDisplayState(displayID: display1, activeSetID: center.id, sets: [center, card])
+        let plan = StageManagerRules.moveWindowToCard(windowID: 3, targetSetID: card.id,
+                                                      windows: [stage, parked, visitor], state: &state)
+        XCTAssertEqual(plan?.parkWindowIDs, [3])
+        XCTAssertEqual(state.recentSets.map(\.windowIDs), [[2, 3]])
+        XCTAssertEqual(state.activeSetID, center.id)
+        XCTAssertFalse(state.isDesktopRevealed)
+    }
+
+    func testCardDroppedOnACardJoinsItAndIsRememberedUntilSplit() throws {
+        let windows = (1...3).map { id in
+            makeWindow(id: CGWindowID(id), pid: pid_t(id), bundleID: "app\(id)", appName: "App \(id)", displayID: display1)
+        }
+        let center = makeSet([windows[0]]), target = makeSet([windows[1]]), source = makeSet([windows[2]])
+        var state = StageDisplayState(displayID: display1, activeSetID: center.id, sets: [center, target, source])
+        XCTAssertFalse(StageManagerRules.mergeCards(sourceSetID: source.id, targetSetID: center.id, state: &state))
+        XCTAssertFalse(StageManagerRules.mergeCards(sourceSetID: source.id, targetSetID: source.id, state: &state))
+        XCTAssertTrue(StageManagerRules.mergeCards(sourceSetID: source.id, targetSetID: target.id, state: &state))
+        XCTAssertEqual(state.activeSetID, center.id)
+        XCTAssertEqual(state.recentSets.map(\.id), [target.id])
+        XCTAssertEqual(state.recentSets[0].windowIDs, [2, 3])
+        XCTAssertEqual(state.recentSets[0].bundleIDs, ["app2", "app3"])
+        XCTAssertEqual(state.recentSets[0].primaryBundleID, "app2")
+
+        // The next scan keeps the group, and it is saved for the next launch.
+        StageManagerRules.reconcile(windows: windows, focusedWindowID: 1, displayID: display1, config: StageManagerConfig(),
+                                    ourParkedWindowIDs: [2, 3], state: &state)
+        XCTAssertEqual(state.recentSets.map(\.windowIDs), [[2, 3]])
+        let saved = StageGroupMemory.updated([], sets: state.sets, windows: windows, savedFrame: \.frame)
+        XCTAssertEqual(saved.map { $0.members.map(\.windowID) }, [[2, 3]])
+
+        // Picked, then one window dragged back to the strip: the group is gone from the stage and from disk.
+        _ = StageManagerRules.switchToSet(setID: target.id, state: &state)
+        XCTAssertNotNil(StageManagerRules.sendWindowToStrip(windowID: 3, windowInfo: windows[2], state: &state))
+        XCTAssertEqual(state.activeSet?.windowIDs, [2])
+        XCTAssertTrue(StageGroupMemory.updated(saved, sets: state.sets, windows: windows, savedFrame: \.frame).isEmpty)
+    }
+
+    func testCardDropTargetIsTheCardUnderThePointerOrTheStagePastTheStrip() {
+        let mine = UUID(), other = UUID()
+        let visible = CGRect(x: 0, y: 0, width: 1440, height: 875)
+        func drop(_ x: CGFloat, over card: UUID? = nil, edge: StageStripEdge = .left) -> StageCardDrop? {
+            let strip = CGRect(x: edge == .left ? 0 : 1264, y: 0, width: 176, height: 875)
+            return StageManagerRules.cardDrop(of: mine, overCard: card, at: CGPoint(x: x, y: 400), strip: strip,
+                                              visibleFrame: visible, edge: edge)
+        }
+        XCTAssertEqual(drop(80, over: other), .card(other))
+        XCTAssertNil(drop(80, over: mine))
+        XCTAssertNil(drop(80))
+        XCTAssertEqual(drop(600), .stage)
+        XCTAssertNil(drop(1500))
+        XCTAssertEqual(drop(600, edge: .right), .stage)
+        XCTAssertNil(drop(1300, edge: .right))
+    }
+
     func testDragGroupingMovesOnlyTheDroppedWindowAndRemovesEmptyStages() {
         let windows = (1...4).map { id in
             makeWindow(id: CGWindowID(id), pid: pid_t(id), bundleID: "app\(id)", appName: "App \(id)", displayID: display1)
@@ -157,7 +218,7 @@ final class StageManagerTests: XCTestCase {
         XCTAssertEqual(state.recentSets.map(\.id), [other.id, target.id])
         XCTAssertEqual(state.recentSets.last?.windowIDs, [4, 1])
         XCTAssertEqual(state.recentSets.last?.bundleIDs, ["app4", "app1"])
-        XCTAssertNil(StageManagerRules.moveWindowToCard(windowID: 1, targetSetID: other.id, windows: windows, state: &state))
+        XCTAssertNil(StageManagerRules.moveWindowToCard(windowID: 1, targetSetID: target.id, windows: windows, state: &state))
 
         var droppedOnCenter = state
         let merge = StageManagerRules.mergeIntoActiveStage(sourceSetID: target.id, state: &droppedOnCenter)
@@ -276,6 +337,27 @@ final class StageManagerTests: XCTestCase {
             )
             XCTAssertEqual(methods, [.hideApp(100)])
         }
+    }
+
+    func testAnIdleRescanChangesOnlyTheUseTime() {
+        let windows = [
+            makeWindow(id: 1, pid: 100, bundleID: "com.apple.Safari", appName: "Safari", displayID: display1),
+            makeWindow(id: 2, pid: 200, bundleID: "com.apple.Notes", appName: "Notes", displayID: display1)
+        ]
+        var state = StageDisplayState(displayID: display1)
+        func rescan(_ windows: [StageWindowInfo], at time: TimeInterval) {
+            StageManagerRules.reconcile(windows: windows, focusedWindowID: 1, displayID: display1, config: StageManagerConfig(),
+                                        ourParkedWindowIDs: [], state: &state, now: Date(timeIntervalSince1970: time))
+        }
+        rescan(windows, at: 0)
+        let first = state
+
+        rescan(windows, at: 4)
+        XCTAssertNotEqual(state, first)
+        XCTAssertEqual(state.withoutUseTimes, first.withoutUseTimes)
+
+        rescan([windows[0]], at: 8)
+        XCTAssertNotEqual(state.withoutUseTimes, first.withoutUseTimes)
     }
 
     func testRescansKeepParkedCardsWhenTheActiveWindowCloses() {
@@ -985,7 +1067,44 @@ final class StageSwitchOrderTests: XCTestCase {
                        "the hold must be added after the flight so it wins for the rest of the flight")
         let hold = copy.animation(forKey: StageFlyAnimator.shadowOffKey) as? CABasicAnimation
         XCTAssertEqual(hold?.toValue as? Int, 0)
-        XCTAssertGreaterThanOrEqual(hold?.duration ?? 0, StageStripLook.flyDuration)
+        XCTAssertEqual(hold?.isRemovedOnCompletion, false, "a hold that ends early lets the flight's shadow come back")
+    }
+
+    /// Darkness 6 pt under the window, measured on real windows: 0.52 active, 0.26 inactive. Whatever the real window
+    /// casts at each step, the copy adds what is missing, so the eye sees one steady shadow.
+    @MainActor
+    func testTheTwoShadowsAddUpToTheActiveOneAtEveryStep() {
+        let active: Float = 0.52, inactive: Float = 0.26
+        func total(_ shadow: StageLandingShadow, real: Float) -> Float { 1 - (1 - active * shadow.strength) * (1 - real) }
+        var shadow = StageLandingShadow.flying
+        XCTAssertEqual(total(shadow, real: 0), active, accuracy: 0.01)
+        XCTAssertEqual(shadow.next(isShown: false, isActive: true), .flying)
+        shadow = shadow.next(isShown: true, isActive: false)
+        XCTAssertEqual(total(shadow, real: inactive), active, accuracy: 0.01)
+        XCTAssertEqual(shadow.next(isShown: false, isActive: false), shadow)
+        shadow = shadow.next(isShown: true, isActive: true)
+        XCTAssertEqual(total(shadow, real: active), active, accuracy: 0.01)
+        XCTAssertEqual(shadow.next(isShown: true, isActive: false), .handedOff)
+        XCTAssertEqual(StageLandingShadow.flying.next(isShown: true, isActive: true), .handedOff)
+
+        let (flight, copy) = flightCopy()
+        StageFlyAnimator().dropShadow(flight, to: StageLandingShadow.overInactive.strength, over: StageStripLook.shadowHandoff)
+        XCTAssertEqual(copy.shadowOpacity, 0.67 * 0.68, accuracy: 0.001)
+        XCTAssertEqual(copy.animation(forKey: StageFlyAnimator.shadowOffKey)?.duration, StageStripLook.shadowHandoff)
+    }
+
+    /// The real window is shown before the copy stops, so by then the copy must cover it to within a point.
+    func testTheWindowIsRevealedUnderACopyThatHasAllButLanded() {
+        let c = StageStripLook.flyCurve
+        let curve = CAMediaTimingFunction(controlPoints: c.0, c.1, c.2, c.3)
+        var p1: [Float] = [0, 0], p2: [Float] = [0, 0]
+        curve.getControlPoint(at: 1, values: &p1)
+        curve.getControlPoint(at: 2, values: &p2)
+        func bezier(_ a: Float, _ b: Float, _ t: Float) -> Float { 3 * (1 - t) * (1 - t) * t * a + 3 * (1 - t) * t * t * b + t * t * t }
+        let elapsed = Float(1 - StageStripLook.unparkLead / .seconds(StageStripLook.flyDuration))
+        var low: Float = 0, high: Float = 1
+        for _ in 0..<30 { let mid = (low + high) / 2; if bezier(p1[0], p2[0], mid) < elapsed { low = mid } else { high = mid } }
+        XCTAssertLessThan((1 - bezier(p1[1], p2[1], low)) * 2000, 1, "points left of a 2000 pt flight")
     }
 
     /// A released copy never fades its shadow over the real window's or the card's: it goes in the same commit.

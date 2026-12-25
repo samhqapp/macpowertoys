@@ -95,14 +95,6 @@ nonisolated enum FanCommand {
         return Int(version)
     }
 
-    /// Asks the root helper to restart Core Audio. Returns an empty string on success. Blocks; call off main.
-    static func restartAudio() -> String {
-        if DemoMode.blocks("fan.helper.restart-audio") { return "The demo build does not restart audio." }
-        let connection = helperConnection()
-        defer { connection.invalidate() }
-        return request(on: connection, seconds: 10) { helper, reply in helper.restartAudio(reply: reply) }
-    }
-
     /// Turns the root helper's sandboxd recovery on or off. Returns an empty string on success. Blocks; call off main.
     static func setSandboxRecovery(_ on: Bool) -> String {
         if DemoMode.blocks("fan.helper.sandbox-recovery") { return "The demo build does not change recovery." }
@@ -181,6 +173,7 @@ nonisolated struct FanError: LocalizedError {
 nonisolated struct FanControlPresentation: Equatable, Sendable {
     var status = "— RPM · —%"
     var rpm = "— RPM"
+    var averageRPM: Double?
     /// A completed read found no fans, so the panel hides the Fan row.
     var hasNoFans = false
     var detail = "Fan data unavailable"
@@ -219,6 +212,7 @@ nonisolated struct FanControlPresentation: Equatable, Sendable {
         sensors = FanSensor.menu(keys: FanSensorCatalog.known)
         rpmRange = snapshot?.rpmRange
         curvePercent = snapshot?.curvePercent
+        averageRPM = snapshot?.averageRPM.map(Double.init)
         rpm = snapshot?.averageRPM.map { $0.formatted() + " RPM" } ?? "— RPM"
         let utilization = snapshot?.utilization.map { "\($0)%" } ?? "—%"
         status = "\(rpm) · \(utilization)"
@@ -258,6 +252,9 @@ nonisolated struct FanControlPresentation: Equatable, Sendable {
         guard let preset else { return false }
         return Self.canSelect(preset, canControl: canControl, canRestoreAutomatic: canRestoreAutomatic, isChanging: isChanging)
     }
+
+    /// The Fan page's curve, Hold and Fixed picks run in Curve mode only, so on Auto they change nothing.
+    var ignoresPagePicks: Bool { activePreset == .auto && !isChanging }
 
     static func reportedPreset(_ snapshot: FanSnapshot?, selectedPreset: FanPreset?) -> FanPreset? {
         if let selectedPreset { return selectedPreset }
@@ -388,11 +385,14 @@ final class FanControlService {
     }
 
     /// Sleep is a safety return to Auto. The saved mode stays, so wake applies it again.
-    private func pauseForSleep() {
-        guard ownsManualControl, !isRestoringOnExit else { return }
+    func pauseForSleep() {
+        guard ownsManualControl || hasPendingManualCommand, !isRestoringOnExit else { return }
         pausedForSleep = true
         ownsManualControl = false
         commandRevision &+= 1
+        // The command in flight now returns with an old revision, so it no longer clears these.
+        hasPendingManualCommand = false
+        isChanging = false
         applyPreset(.auto) { message in
             Task { @MainActor in
                 LogManager.shared.info("Fan: Auto for sleep" + (message.map { " failed: \($0)" } ?? ""), source: "Fan")
@@ -443,14 +443,25 @@ final class FanControlService {
             LogManager.shared.warning("Fan: saved \(saved.rawValue) not applied; the fan helper is not ready.", source: "Fan")
             return
         }
+        // The Mac went to sleep during the helper check; wake applies the mode.
+        guard !pausedForSleep else { return }
         if afterWake {
             await refresh()
             let onAuto = FanControlPresentation.reportedPreset(snapshot, selectedPreset: nil) == .auto
             guard FanHoldGuard.reappliesAfterWake(savedIsManual: true, pausedForSleep: paused, fansOnAuto: onAuto) else { return }
         }
         send(saved)
-        while isChanging { try? await Task.sleep(for: .milliseconds(100)) }
+        await waitForChange()
+        guard ownsManualControl else { return }
         LogManager.shared.info("Fan: saved \(saved.rawValue) applied again\(afterWake ? " after wake" : "").", source: "Fan")
+    }
+
+    /// Waits for the running change, at most 15 s, so a stuck flag never holds the caller forever.
+    private func waitForChange() async {
+        let deadline = ContinuousClock.now + .seconds(15)
+        while isChanging, ContinuousClock.now < deadline, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
     }
 
     private func manualControlLost(_ reason: String) {
@@ -481,7 +492,7 @@ final class FanControlService {
             return
         }
         select(preset)
-        while isChanging { try? await Task.sleep(for: .milliseconds(100)) }
+        await waitForChange()
         let rpm = snapshot?.fans.map { Int($0.actualRPM ?? 0) } ?? []
         if let errorMessage {
             LogManager.shared.warning("Fan link \(preset.rawValue) failed: \(errorMessage)", source: "Fan")
@@ -505,6 +516,8 @@ final class FanControlService {
             display = FanControlPresentation(snapshot: snapshot)
         }
     }
+
+    func actualRPM(_ fan: Int) -> Double? { snapshot?.fans.first { $0.index == fan }?.actualRPM }
 
     var pollOwnerCount: Int { pollTask == nil ? 0 : 1 }
     var isAvailable: Bool { snapshot?.fans.isEmpty == false }

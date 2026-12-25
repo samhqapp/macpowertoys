@@ -524,7 +524,17 @@ class RuleView: NSView {
         guard let window = window else {
             return nil
         }
-        return NSScreen.screens.first { $0.frame.intersects(window.convertToScreen(frame)) }
+        let screens = NSScreen.screens
+        return Self.largestOverlap(of: window.convertToScreen(frame), in: screens.map(\.frame)).map { screens[$0] }
+    }
+
+    /// The index of the frame that holds most of `rule`; nil when none touches it.
+    static func largestOverlap(of rule: NSRect, in frames: [NSRect]) -> Int? {
+        let areas = frames.map { frame in
+            let overlap = frame.intersection(rule)
+            return overlap.width * overlap.height
+        }
+        return areas.indices.filter { areas[$0] > 0 }.max { areas[$0] < areas[$1] }
     }
 
     var unit: Unit {

@@ -23,11 +23,11 @@ enum InputControlState {
 
     var title: String {
         switch self {
-        case .disabled: "Not controlled"
+        case .disabled: "Off"
         case .permissionNeeded: "No access"
-        case .passthrough: "Passthrough"
-        case .active: "Controlled"
-        case .unavailable: "Control inactive"
+        case .passthrough: "Not changed"
+        case .active: "On"
+        case .unavailable: "Not working"
         }
     }
 
@@ -48,12 +48,72 @@ struct InputStateLabel: View {
     }
 }
 
+/// HID exposes a count, not a physical layout. Place auxiliary buttons in banks on the thumb side.
+private struct InputDevicePortrait: View {
+    let device: InputDeviceDescriptor
+
+    var body: some View {
+        let pad = device.kind == .trackpad
+        let magic = !pad && (device.name.localizedCaseInsensitiveContains("Magic Mouse")
+            || (device.vendorID == 0x05ac && [0x030d, 0x0269, 0x0323].contains(device.productID)))
+        let width: CGFloat = pad ? 108 : magic ? 57 : 68
+        let height: CGFloat = pad ? (device.isBuiltIn ? 67 : 79) : 112
+        let shell = RoundedRectangle(cornerRadius: pad ? 8 : width * 0.49, style: .continuous)
+        ZStack {
+            shell.fill(.gray.gradient)
+                .offset(y: 2)
+                .shadow(color: .black.opacity(0.22), radius: 4, y: 4)
+            shell.fill(LinearGradient(colors: [.white, Color(white: 0.93), Color(white: 0.78)],
+                                      startPoint: .topLeading, endPoint: .bottomTrailing))
+                .overlay(shell.strokeBorder(.white.opacity(0.8), lineWidth: 1))
+            if pad {
+                shell.inset(by: device.isBuiltIn ? 1 : 3)
+                    .fill(LinearGradient(colors: [Color(white: 0.95), Color(white: 0.83)],
+                                         startPoint: .top, endPoint: .bottom))
+            } else if magic {
+                Ellipse().fill(.white.opacity(0.45)).frame(width: 40, height: 73).offset(y: -14)
+                Image(systemName: "apple.logo").font(.system(size: 12)).foregroundStyle(.gray).offset(y: 31)
+            } else {
+                mouseButtons(count: device.buttonCount ?? 2)
+            }
+        }
+        .frame(width: width, height: height)
+    }
+
+    @ViewBuilder private func mouseButtons(count: Int) -> some View {
+        if count >= 2 {
+            Rectangle().fill(.gray).frame(width: 1, height: 41).offset(y: -35)
+            Capsule().fill(.gray).frame(width: 64, height: 1).offset(y: -15)
+        }
+        if count >= 3 {
+            Capsule().fill(.black.gradient).frame(width: 10, height: 23)
+                .overlay(Capsule().fill(.gray.gradient).frame(width: 6, height: 18))
+                .offset(y: -33)
+        }
+        if count > 3 {
+            let extra = count - 3
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(5), spacing: 1), count: min(3, 1 + (extra - 1) / 4)), spacing: 2) {
+                ForEach(0..<min(12, extra), id: \.self) { _ in
+                    Capsule().fill(.gray.gradient).frame(width: 5, height: extra > 2 ? 8 : 15)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .offset(x: -30, y: 6)
+            if extra > 12 {
+                Text("+\(extra - 12)").font(.caption2).foregroundStyle(.black).offset(y: 27)
+            }
+        }
+    }
+}
+
 struct InputDeviceCard: View {
     let device: InputDeviceDescriptor?
     let kind: InputDeviceDescriptor.Kind
     let profile: InputScrollProfile
     let state: InputControlState
     let eventOverride: InputEventOverride
+    @State private var showsAdvanced = false
+    private static let mainRows: Set = ["Model", "Connection", "Battery", "Scroll speed"]
 
     init(
         device: InputDeviceDescriptor?,
@@ -81,20 +141,35 @@ struct InputDeviceCard: View {
                 SamLinearAppletRow("No \(kind.rawValue.lowercased()) detected") { EmptyView() }
             }
         } else {
-            deviceContent
+            if let device {
+                HStack(alignment: .top, spacing: 16) {
+                    InputDevicePortrait(device: device)
+                        .frame(width: 116, height: 140)
+                        .accessibilityHidden(true)
+                    deviceContent
+                }
+            }
         }
     }
 
     private var deviceContent: some View {
         SamLinearAppletSection(device?.name ?? kind.rawValue) {
             let note = device?.scrollProfileNote(for: eventOverride)
-            SamLinearAppletRow(note == nil ? "Control" : "Mouse profile", detail: note) {
+            let rows = self.rows
+            SamLinearAppletRow(note == nil ? "Custom scrolling" : "Mouse profile", detail: note) {
                 InputStateLabel(state: state)
             }
-            ForEach(rows, id: \.label) { row in
+            ForEach(rows.filter { Self.mainRows.contains($0.label) }, id: \.label) { row in
                 SamLinearAppletRow(row.label, value: row.value)
             }
             SamLinearAppletRow("Scroll profile", value: profile.enabled ? "Enabled" : "Off")
+            let advanced = rows.filter { !Self.mainRows.contains($0.label) }
+            if !advanced.isEmpty {
+                AdvancedRow(isExpanded: $showsAdvanced)
+                if showsAdvanced {
+                    ForEach(advanced, id: \.label) { row in SamLinearAppletRow(row.label, value: row.value) }
+                }
+            }
         }
     }
 
@@ -216,7 +291,7 @@ struct InputScrollProfileRows: View {
 
     var body: some View {
         let name = title.lowercased()
-        row("Use this profile", "power", detail: detail, help: "Apply this profile to \(name) scroll events.",
+        row("Use this profile", "power", detail: detail, help: "Use these settings when you scroll with a \(name).",
             enabled: scrollControlEnabled) {
             Toggle("Use \(name) profile", isOn: $profile.enabled).toggleStyle(SamLinearSwitchStyle())
         }
@@ -225,16 +300,16 @@ struct InputScrollProfileRows: View {
                                    accessibilityLabel: "\(title) scroll direction", sizing: .fitted)
         }
         speedRow
-            .help("Multiply every scroll delta from this device type.")
+            .help("1 is the macOS speed. A higher number scrolls faster.")
             .disabled(!settingsEnabled)
+        switchRow("Smoothing", "water.waves", $profile.smooth,
+                  help: "Makes a mouse wheel scroll smoothly instead of in jumps.", enabled: settingsEnabled)
         switchRow("Horizontal scrolling", "arrow.left.arrow.right", $profile.horizontalEnabled,
-                  help: "Pass horizontal scroll events through.", enabled: settingsEnabled)
+                  help: "Lets this device scroll left and right.", enabled: settingsEnabled)
         switchRow("Reverse horizontal", "arrow.uturn.left", $profile.reverseHorizontal,
-                  help: "Invert left and right scrolling.", enabled: horizontalSettingsEnabled)
+                  help: "Swaps left and right.", enabled: horizontalSettingsEnabled)
         switchRow("Shift scrolls sideways", "shift", $profile.shiftScrollsHorizontally,
                   help: "Hold Shift and use the wheel to move sideways.", enabled: horizontalSettingsEnabled)
-        switchRow("Smoothing", "water.waves", $profile.smooth,
-                  help: "Split a coarse wheel notch into smaller steps.", enabled: settingsEnabled)
     }
 
     @ViewBuilder

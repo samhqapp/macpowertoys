@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Separate mouse and trackpad scrolling on a Mac · MacPowerToys</title>
+<meta name="description" content="Input Control is a free Mac tool that sets scroll direction, speed, and smoothing for your mouse and your trackpad, each on its own.">
+<link rel="icon" href="/assets/icons/appicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/site.css">
+<script src="/site.js" defer></script>
+<meta name="theme-color" content="#050507">
+<link rel="canonical" href="https://macpowertoys.samhq.app/input-control">
+<link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MacPowerToys">
+<meta property="og:title" content="Separate mouse and trackpad scrolling on a Mac · MacPowerToys">
+<meta property="og:description" content="Input Control is a free Mac tool that sets scroll direction, speed, and smoothing for your mouse and your trackpad, each on its own.">
+<meta property="og:url" content="https://macpowertoys.samhq.app/input-control">
+<meta property="og:image" content="https://macpowertoys.samhq.app/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[
+{"@type":"SoftwareApplication","name":"MacPowerToys","operatingSystem":"macOS 26.2 or later","applicationCategory":"UtilitiesApplication","offers":{"@type":"Offer","price":"0","priceCurrency":"USD","url":"https://macpowertoys.samhq.app/#pricing"},"url":"https://macpowertoys.samhq.app/","image":"https://macpowertoys.samhq.app/og.png","screenshot":"https://macpowertoys.samhq.app/assets/captures/input-devices/still@2x.webp","featureList":"Input Control: set scroll direction, speed, and smoothing for your mouse and trackpad"},
+{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MacPowerToys","item":"https://macpowertoys.samhq.app/"},{"@type":"ListItem","position":2,"name":"Input Control","item":"https://macpowertoys.samhq.app/input-control"}]},
+{"@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"Can I reverse the mouse wheel but keep natural scrolling on the trackpad?","acceptedAnswer":{"@type":"Answer","text":"Yes. In macOS, one Natural scrolling setting changes both. In Input Control, set the mouse direction to Reversed and leave the trackpad on System."}},
+{"@type":"Question","name":"Why does Input Control need Accessibility access?","acceptedAnswer":{"@type":"Answer","text":"It changes each scroll before your apps receive it, and macOS allows that only for apps with Accessibility access. macOS asks when you turn the tool on."}},
+{"@type":"Question","name":"Does it know which mouse I use?","acceptedAnswer":{"@type":"Answer","text":"Input Control tells a mouse from a trackpad by the kind of scroll it gets, because macOS does not say which device sent it. If it guesses wrong, set Scroll device by hand."}},
+{"@type":"Question","name":"Is Input Control free?","acceptedAnswer":{"@type":"Answer","text":"Yes. Input Control is one of the free tools in MacPowerToys, and it works without an internet connection. Version 2.2.0 and earlier call it Input Devices."}}
+]}
+]}</script>
+<script>addEventListener("load",function(){var n=navigator,h=location.hostname;if(!h||h=="localhost"||h=="127.0.0.1"||/\.local$/.test(h)||n.doNotTrack=="1"||window.doNotTrack=="1"||n.globalPrivacyControl)return;(window.requestIdleCallback||function(f){setTimeout(f,1500)})(function(){var s=document.createElement("script");s.src="/ga.js";s.async=true;document.head.appendChild(s)})})</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-copy" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="7" y="7" width="10" height="10" rx="2.2"/><path d="M13 4.5V4.2A1.7 1.7 0 0 0 11.3 2.5H4.7A1.7 1.7 0 0 0 3 4.2v6.6a1.7 1.7 0 0 0 1.7 1.7H5"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 10.5l3.5 3.5 7.5-8"/></symbol>
+  <symbol id="i-gh" viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></symbol>
+  <symbol id="i-star" viewBox="0 0 16 16"><path d="M8 1.6l1.95 3.95 4.36.64-3.16 3.07.75 4.34L8 11.55l-3.9 2.05.75-4.34L1.69 6.19l4.36-.64z"/></symbol>
+</svg>
+<div class="bg" aria-hidden="true"></div>
+<canvas class="grain" aria-hidden="true"></canvas>
+
+<header class="nav wrap">
+  <a class="mark" href="/"><img src="/assets/icons/appicon.svg" alt="" width="28" height="28">MacPowerToys</a>
+  <nav aria-label="Main"><a href="/#tools">Tools</a><a class="gh-cta" href="https://github.com/samhqapp/macpowertoys" aria-label="MacPowerToys on GitHub"><svg class="gh"><use href="#i-gh"/></svg><span class="long">GitHub</span><span class="sep" aria-hidden="true"></span><span class="stars" aria-hidden="true"><svg class="line"><use href="#i-star"/></svg><svg class="full"><use href="#i-star"/></svg></span><span class="n" data-stars>Star</span></a></nav>
+</header>
+
+<main class="wrap">
+<article class="doc">
+  <nav class="fine" aria-label="Breadcrumb"><a href="/">MacPowerToys</a> / Input Control</nav>
+  <h1>Set mouse and trackpad scrolling apart</h1>
+  <p class="lead">Input Control gives your mouse and your trackpad their own scroll direction, speed, and smoothing. macOS has one direction setting for both.</p>
+  <figure><img src="/assets/captures/input-devices/still@2x.webp" width="1804" height="1742" alt="Input Control window showing mouse scroll settings with the sidebar for mouse, trackpad, device selection, buttons and clicks, and keyboard cleaning; mouse direction is reversed"></figure>
+
+  <h2>What it does</h2>
+  <ul>
+    <li><b>Direction.</b> Reverse the mouse wheel and leave the trackpad as it is, or the other way round.</li>
+    <li><b>Speed.</b> Set a scroll speed for each.</li>
+    <li><b>Smoothing.</b> Turn the steps of a mouse wheel into an even movement.</li>
+    <li><b>Sideways scrolling.</b> Hold Shift to scroll sideways with a normal wheel, reverse it, or turn sideways scrolling off.</li>
+  </ul>
+
+  <h2>Compared with Mos and LinearMouse</h2>
+  <p><a href="https://mos.caldis.me/">Mos</a> and <a href="https://linearmouse.app/">LinearMouse</a> are free Mac apps made only for mice and trackpads. Both can use other settings in each app and give mouse buttons new actions. In version 2.2.0, Input Control changes scrolling only. Choose it when scrolling is all you want to fix, or when you already use other MacPowerToys tools.</p>
+
+  <h2>Questions</h2>
+  <h3>Can I reverse the mouse wheel but keep natural scrolling on the trackpad?</h3>
+  <p>Yes. In macOS, one Natural scrolling setting changes both. In Input Control, set the mouse direction to Reversed and leave the trackpad on System.</p>
+  <h3>Why does Input Control need Accessibility access?</h3>
+  <p>It changes each scroll before your apps receive it, and macOS allows that only for apps with Accessibility access. macOS asks when you turn the tool on.</p>
+  <h3>Does it know which mouse I use?</h3>
+  <p>Input Control tells a mouse from a trackpad by the kind of scroll it gets, because macOS does not say which device sent it. If it guesses wrong, set Scroll device by hand.</p>
+  <h3>Is Input Control free?</h3>
+  <p>Yes. Input Control is one of the free tools in MacPowerToys, and it works without an internet connection. Version 2.2.0 and earlier call it Input Devices.</p>
+
+  <h2>Get Input Control</h2>
+  <p>Input Control comes with MacPowerToys, a free app for macOS 26.2 or later. The same app has <a href="/ruler">Ruler</a>, <a href="/awake">Awake</a>, <a href="/color-picker">Color Picker</a>, <a href="/text-extractor">Text Extractor</a>, and <a href="/rsync-ui">RSync UI</a>.</p>
+  <div class="get"><a class="dl" data-download href="https://github.com/samhqapp/macpowertoys/releases/download/v3.0.0/MacPowerToys-3.0.0.dmg"><i class="apple" aria-hidden="true"></i>Download for Mac</a></div>
+</article>
+</main>
+
+<footer class="foot">
+  <div class="foot-top">
+    <div class="brand">
+      <div class="id"><img src="/assets/icons/appicon.svg" alt="" width="32" height="32">MacPowerToys</div>
+      <div class="cmd"><code>brew install --cask samhqapp/tap/macpowertoys</code><button type="button" aria-label="Copy the install command" data-copy="brew install --cask samhqapp/tap/macpowertoys"><svg class="cp"><use href="#i-copy"/></svg><svg class="ok"><use href="#i-ok"/></svg></button></div>
+    </div>
+    <div class="cols">
+      <ul><li><h4>Product</h4></li><li><a class="ln" href="/#tools">Tools</a></li><li><a class="ln" href="/powertoys-for-mac">PowerToys for Mac</a></li><li><a class="ln" data-download href="https://github.com/samhqapp/macpowertoys/releases/download/v3.0.0/MacPowerToys-3.0.0.dmg">Download</a></li></ul>
+      <ul><li><h4>Project</h4></li><li><a class="ln" href="https://github.com/samhqapp/macpowertoys">GitHub</a></li><li><a class="ln" href="https://github.com/samhqapp/macpowertoys/releases">Release notes</a></li><li><a class="ln" href="https://forum.samhq.app">Forum</a></li></ul>
+      <ul><li><h4>Legal</h4></li><li><a class="ln" href="/privacy">Privacy</a></li><li><a class="ln" href="/terms">Terms</a></li><li><a class="ln" href="mailto:support@samhq.app">Contact</a></li></ul>
+    </div>
+  </div>
+  <p class="foot-fine"><span>MacPowerToys by Sam · Version <span data-version>3.0.0</span> · <a href="/terms">MIT license</a></span><span class="soft">Screens show sample data.</span></p>
+  <div class="word" aria-hidden="true">MacPowerToys</div>
+</footer>
+
+</body>
+</html>

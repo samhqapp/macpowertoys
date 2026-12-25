@@ -56,11 +56,9 @@ enum ResourceDiagnostics {
                 "settingsSync.observers": settingsSync?.observerOwnerCount ?? 0,
                 "windowState.observers": windowState?.observerOwnerCount ?? 0,
         ]
-        #if MPT_EXTRAS
         let systemMonitor = SystemMonitorService.current
         counts["systemMonitor.observers"] = systemMonitor?.wakeObserverOwnerCount ?? 0
         counts["systemMonitor.timers"] = systemMonitor?.timerOwnerCount ?? 0
-        #endif
         return ResourceCountSnapshot(
             timestampMilliseconds: Int64((date.timeIntervalSince1970 * 1_000).rounded()),
             sourceCommit: sourceCommit,

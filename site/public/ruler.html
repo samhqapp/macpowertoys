@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Screen ruler for Mac: measure pixels on screen · MacPowerToys</title>
+<meta name="description" content="Ruler is a free on-screen ruler for Mac. Measure anything in pixels, millimeters, or inches, with a horizontal and a vertical ruler over any app.">
+<link rel="icon" href="/assets/icons/appicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/site.css">
+<script src="/site.js" defer></script>
+<meta name="theme-color" content="#050507">
+<link rel="canonical" href="https://macpowertoys.samhq.app/ruler">
+<link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MacPowerToys">
+<meta property="og:title" content="Screen ruler for Mac: measure pixels on screen · MacPowerToys">
+<meta property="og:description" content="Ruler is a free on-screen ruler for Mac. Measure anything in pixels, millimeters, or inches, with a horizontal and a vertical ruler over any app.">
+<meta property="og:url" content="https://macpowertoys.samhq.app/ruler">
+<meta property="og:image" content="https://macpowertoys.samhq.app/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[
+{"@type":"SoftwareApplication","name":"MacPowerToys","operatingSystem":"macOS 26.2 or later","applicationCategory":"UtilitiesApplication","offers":{"@type":"Offer","price":"0","priceCurrency":"USD","url":"https://macpowertoys.samhq.app/#pricing"},"url":"https://macpowertoys.samhq.app/","image":"https://macpowertoys.samhq.app/og.png","screenshot":"https://macpowertoys.samhq.app/assets/captures/ruler/still@2x.webp","featureList":"Ruler: measure anything on screen in pixels, millimeters, or inches"},
+{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MacPowerToys","item":"https://macpowertoys.samhq.app/"},{"@type":"ListItem","position":2,"name":"Ruler","item":"https://macpowertoys.samhq.app/ruler"}]},
+{"@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"Does macOS have a screen ruler?","acceptedAnswer":{"@type":"Answer","text":"macOS has no ruler that stays on top of your apps. When you take a screenshot of an area with Shift-Command-4, macOS shows the size of the area while you drag, but the numbers go away when you let go."}},
+{"@type":"Question","name":"Is Ruler free?","acceptedAnswer":{"@type":"Answer","text":"Yes. Ruler is one of the free tools in MacPowerToys, and its code is on GitHub under the MIT license."}},
+{"@type":"Question","name":"Does Ruler need any permission?","acceptedAnswer":{"@type":"Answer","text":"No. Ruler needs no privacy permission from macOS, and it works without an internet connection."}},
+{"@type":"Question","name":"Is Ruler the same as Free Ruler?","acceptedAnswer":{"@type":"Answer","text":"Ruler includes the code of Free Ruler, an open-source app by Pascal Balthrop. In MacPowerToys you open it from the same menu bar icon as the other tools."}}
+]}
+]}</script>
+<script>addEventListener("load",function(){var n=navigator,h=location.hostname;if(!h||h=="localhost"||h=="127.0.0.1"||/\.local$/.test(h)||n.doNotTrack=="1"||window.doNotTrack=="1"||n.globalPrivacyControl)return;(window.requestIdleCallback||function(f){setTimeout(f,1500)})(function(){var s=document.createElement("script");s.src="/ga.js";s.async=true;document.head.appendChild(s)})})</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-copy" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="7" y="7" width="10" height="10" rx="2.2"/><path d="M13 4.5V4.2A1.7 1.7 0 0 0 11.3 2.5H4.7A1.7 1.7 0 0 0 3 4.2v6.6a1.7 1.7 0 0 0 1.7 1.7H5"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 10.5l3.5 3.5 7.5-8"/></symbol>
+  <symbol id="i-gh" viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></symbol>
+  <symbol id="i-star" viewBox="0 0 16 16"><path d="M8 1.6l1.95 3.95 4.36.64-3.16 3.07.75 4.34L8 11.55l-3.9 2.05.75-4.34L1.69 6.19l4.36-.64z"/></symbol>
+</svg>
+<div class="bg" aria-hidden="true"></div>
+<canvas class="grain" aria-hidden="true"></canvas>
+
+<header class="nav wrap">
+  <a class="mark" href="/"><img src="/assets/icons/appicon.svg" alt="" width="28" height="28">MacPowerToys</a>
+  <nav aria-label="Main"><a href="/#tools">Tools</a><a class="gh-cta" href="https://github.com/samhqapp/macpowertoys" aria-label="MacPowerToys on GitHub"><svg class="gh"><use href="#i-gh"/></svg><span class="long">GitHub</span><span class="sep" aria-hidden="true"></span><span class="stars" aria-hidden="true"><svg class="line"><use href="#i-star"/></svg><svg class="full"><use href="#i-star"/></svg></span><span class="n" data-stars>Star</span></a></nav>
+</header>
+
+<main class="wrap">
+<article class="doc">
+  <nav class="fine" aria-label="Breadcrumb"><a href="/">MacPowerToys</a> / Ruler</nav>
+  <h1>A screen ruler for Mac</h1>
+  <p class="lead">Ruler puts a horizontal and a vertical ruler on your screen, so you can measure anything in pixels, millimeters, or inches.</p>
+  <figure><img src="/assets/captures/ruler/still@2x.webp" width="4080" height="2528" alt="Ruler over a page layout: a horizontal and a vertical yellow ruler in pixels, with marks at 320 and 240"></figure>
+
+  <h2>What it does</h2>
+  <ul>
+    <li>Marks on both rulers follow the pointer, so you can read a position without counting lines.</li>
+    <li>The rulers can float above every other window.</li>
+    <li>Group the two rulers to move them together, or move each one alone.</li>
+    <li>Open more than one ruler, and flip a ruler to count from the other end.</li>
+  </ul>
+
+  <h2>Keyboard shortcuts</h2>
+  <p>These keys work while a ruler is in front.</p>
+  <ul>
+    <li><b>U</b> changes the unit: pixels, millimeters, or inches.</li>
+    <li><b>H</b> and <b>V</b> show or hide the horizontal and the vertical ruler.</li>
+    <li><b>O</b> moves the rulers to the pointer.</li>
+    <li><b>F</b> floats the rulers above other windows, and <b>G</b> groups them.</li>
+    <li><b>Arrow keys</b> move a ruler a small step. Hold <b>Shift</b> for a bigger step.</li>
+    <li><b>Command-N</b> opens a new ruler.</li>
+  </ul>
+
+  <h2>Compared with other Mac rulers</h2>
+  <p>You place Ruler by hand. It does not find the edges of a button or an image for you. <a href="https://getpixelsnap.com/">PixelSnap</a> and <a href="https://xscopeapp.com/">xScope</a> are paid Mac apps that do. Ruler is enough when you want to check a width, a gap, or an alignment now and then.</p>
+
+  <h2>Questions</h2>
+  <h3>Does macOS have a screen ruler?</h3>
+  <p>macOS has no ruler that stays on top of your apps. When you take a screenshot of an area with Shift-Command-4, macOS shows the size of the area while you drag, but the numbers go away when you let go.</p>
+  <h3>Is Ruler free?</h3>
+  <p>Yes. Ruler is one of the free tools in MacPowerToys, and its code is on <a href="https://github.com/samhqapp/macpowertoys">GitHub</a> under the MIT license.</p>
+  <h3>Does Ruler need any permission?</h3>
+  <p>No. Ruler needs no privacy permission from macOS, and it works without an internet connection.</p>
+  <h3>Is Ruler the same as Free Ruler?</h3>
+  <p>Ruler includes the code of <a href="https://github.com/pascalpp/FreeRuler">Free Ruler</a>, an open-source app by Pascal Balthrop. In MacPowerToys you open it from the same menu bar icon as the other tools.</p>
+
+  <h2>Get Ruler</h2>
+  <p>Ruler comes with MacPowerToys, a free app for macOS 26.2 or later. The same app has <a href="/awake">Awake</a>, <a href="/color-picker">Color Picker</a>, <a href="/text-extractor">Text Extractor</a>, <a href="/rsync-ui">RSync UI</a>, and <a href="/input-control">Input Control</a>.</p>
+  <div class="get"><a class="dl" data-download href="https://github.com/samhqapp/macpowertoys/releases/download/v3.0.0/MacPowerToys-3.0.0.dmg"><i class="apple" aria-hidden="true"></i>Download for Mac</a></div>
+</article>
+</main>
+
+<footer class="foot">
+  <div class="foot-top">
+    <div class="brand">
+      <div class="id"><img src="/assets/icons/appicon.svg" alt="" width="32" height="32">MacPowerToys</div>
+      <div class="cmd"><code>brew install --cask samhqapp/tap/macpowertoys</code><button type="button" aria-label="Copy the install command" data-copy="brew install --cask samhqapp/tap/macpowertoys"><svg class="cp"><use href="#i-copy"/></svg><svg class="ok"><use href="#i-ok"/></svg></button></div>
+    </div>
+    <div class="cols">
+      <ul><li><h4>Product</h4></li><li><a class="ln" href="/#tools">Tools</a></li><li><a class="ln" href="/powertoys-for-mac">PowerToys for Mac</a></li><li><a class="ln" data-download href="https://github.com/samhqapp/macpowertoys/releases/download/v3.0.0/MacPowerToys-3.0.0.dmg">Download</a></li></ul>
+      <ul><li><h4>Project</h4></li><li><a class="ln" href="https://github.com/samhqapp/macpowertoys">GitHub</a></li><li><a class="ln" href="https://github.com/samhqapp/macpowertoys/releases">Release notes</a></li><li><a class="ln" href="https://forum.samhq.app">Forum</a></li></ul>
+      <ul><li><h4>Legal</h4></li><li><a class="ln" href="/privacy">Privacy</a></li><li><a class="ln" href="/terms">Terms</a></li><li><a class="ln" href="mailto:support@samhq.app">Contact</a></li></ul>
+    </div>
+  </div>
+  <p class="foot-fine"><span>MacPowerToys by Sam · Version <span data-version>3.0.0</span> · <a href="/terms">MIT license</a></span><span class="soft">Screens show sample data.</span></p>
+  <div class="word" aria-hidden="true">MacPowerToys</div>
+</footer>
+
+</body>
+</html>

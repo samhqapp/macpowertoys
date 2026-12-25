@@ -25,41 +25,45 @@ struct MainPanelReveal: ViewModifier {
     }
 }
 
-/// The combined panel's Home: the Awake card and the joined action bar. The Fans app adds the metric bento, the Fan
-/// row and the top processes.
+/// The combined panel's Home: the metric bento, the Awake card, the top processes and the joined action bar. The bento
+/// needs no permission. macOS has none for the process list either, so the user allows it here first.
 struct TrayHomeView: View {
     static let owner = "main-tray-home"
+    static let processesKey = "tray.topProcesses"
     let toolIDs: [String]
-    #if MPT_EXTRAS
+    @AppStorage(Self.processesKey) private var showsProcesses = false
     @State private var taskManager: MainPanelTaskManager?
     @Environment(\.samIsVisible) private var isVisible
-    #endif
 
     var body: some View {
         #if MPT_EXTRAS
-        if FanPageView.isAvailable { metrics } else { tools }
+        // Fans is only the fans; System Control and MacPowerToys have the readings.
+        if Companion.isActive {
+            ProPackage.gate(FanPageView.pageID, panel: true, AnyView(MainPanelControlCard(showsAwake: false)))
+        } else { metrics }
         #else
-        tools
+        metrics
         #endif
     }
 
-    #if MPT_EXTRAS
     private var metrics: some View {
-        MainPanelHomeContent(readings: MainPanelReadingsModel.shared.readings,
-                             processes: MainPanelProcessDisplay.rows(MenuPanelTopProcesses.shared),
-                             actions: actions, taskManager: taskManager) {
+        MainPanelHomeContent(readings: nil,
+                             processes: showsProcesses ? MainPanelProcessDisplay.rows(MenuPanelTopProcesses.shared) : [],
+                             actions: actions, taskManager: taskManager,
+                             allowProcesses: showsProcesses ? nil : { showsProcesses = true },
+                             hideProcesses: { showsProcesses = false }) {
+            #if MPT_EXTRAS
             MainPanelControlCard(showsAwake: toolIDs.contains("awake"))
+            #else
+            if toolIDs.contains("awake") { AwakeTrayRow() }
+            SeparateAppMenuRows()
+            #endif
         }
         .modifier(MainPanelReveal(.home))
         .background { MainPanelReadingsFeed(model: .shared) }
         .task(id: isVisible) { if isVisible { taskManager = .installed() } }
-        .modifier(MenuPanelProcessRefresh())
+        .modifier(MenuPanelProcessRefresh(allowed: showsProcesses))
         .modifier(MenuPanelMetricSampling(owner: Self.owner))
-    }
-    #endif
-
-    private var tools: some View {
-        MainPanelToolsHome(showsAwake: toolIDs.contains("awake"), actions: actions).modifier(MainPanelReveal(.home))
     }
 
     private var actions: [SamLinearAction] {
@@ -77,30 +81,14 @@ struct TrayHomeView: View {
     }
 }
 
-/// Home without the metric tiles, from prepared values only.
-struct MainPanelToolsHome: View {
-    let showsAwake: Bool
-    let actions: [SamLinearAction]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: TrayPopoverLayout.style.blockGap) {
-            if showsAwake { AwakeTrayRow() }
-            if !actions.isEmpty { SamLinearActionBar(actions) }
-            if !showsAwake && actions.isEmpty {
-                Text("Turn on Awake, Color Picker, Ruler or Text Extractor to use them here.")
-                    .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
-            }
-        }
-    }
-}
-
 /// A running sleep timer, so the panel never shows Awake on while the Mac is about to sleep.
 struct MainPanelSleepTimerRow: View {
+    @Environment(\.samIsVisible) private var visible
     var service = SleepTimerService.shared
 
     var body: some View {
         if service.deadline != nil {
-            TimelineView(.periodic(from: .now, by: 1)) { context in
+            TimelineView(.animation(minimumInterval: 1, paused: !visible)) { context in
                 SamLinearControlRow("Sleep timer", systemImage: "timer",
                                     status: "Sleeps in \(AwakeService.duration(service.remaining(at: context.date) ?? 0))",
                                     titleWidth: nil) {
@@ -135,18 +123,22 @@ final class MainPanelAwakeMark {
 }
 
 struct MainPanelAwakeControl: View {
+    @Environment(\.samIsVisible) private var visible
     @Bindable private var mark = MainPanelAwakeMark.shared
 
     var body: some View {
         let service = AwakeService.shared
-        MainPanelAwakeRow(isOn: Binding(get: { service.configuration.mode != .passive },
-                                        set: { service.setMode($0 ? .indefinite : .passive) }),
-                          status: service.panelStatus)
-            .samLinearRowMark(pending: $mark.pending)
+        TimelineView(.animation(minimumInterval: 1, paused: !visible || service.configuration.expiresAt == nil)) { _ in
+            MainPanelAwakeRow(isOn: Binding(get: { service.configuration.mode != .passive },
+                                            set: { service.setMode($0 ? .indefinite : .passive) }),
+                              status: service.panelStatus)
+        }
+        .samLinearRowMark(pending: $mark.pending)
     }
 }
 
 struct AwakeTrayRow: View {
+    @Environment(\.samIsVisible) private var visible
     @State private var service = AwakeService.shared
 
     private var quickMode: Binding<AwakeQuickMode?> {
@@ -171,18 +163,20 @@ struct AwakeTrayRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: TrayPopoverLayout.style.blockGap) {
             SamLinearList(style: .panel) {
-                SamLinearControlRow("Awake", systemImage: ToolGlyph.awake.symbol, status: service.panelStatus) {
-                    SamLinearSegmented(
-                        choices: [
-                            (AwakeQuickMode?.some(.off), "Off"),
-                            (AwakeQuickMode?.some(.thirtyMinutes), "30 min"),
-                            (AwakeQuickMode?.some(.oneHour), "1 h"),
-                            (AwakeQuickMode?.some(.indefinite), "∞"),
-                        ],
-                        selection: quickMode,
-                        accessibilityLabel: "Awake duration",
-                        sizing: .snug
-                    )
+                TimelineView(.animation(minimumInterval: 1, paused: !visible || service.configuration.expiresAt == nil)) { _ in
+                    SamLinearControlRow("Awake", systemImage: ToolGlyph.awake.symbol, status: service.panelStatus) {
+                        SamLinearSegmented(
+                            choices: [
+                                (AwakeQuickMode?.some(.off), "Off"),
+                                (AwakeQuickMode?.some(.thirtyMinutes), "30 min"),
+                                (AwakeQuickMode?.some(.oneHour), "1 h"),
+                                (AwakeQuickMode?.some(.indefinite), "∞"),
+                            ],
+                            selection: quickMode,
+                            accessibilityLabel: "Awake duration",
+                            sizing: .snug
+                        )
+                    }
                 }
                 MainPanelSleepTimerRow()
                 SamLinearControlRow("Keep display on", systemImage: "display", titleWidth: nil) {

@@ -15,7 +15,7 @@ final class AwakeProps: XCTestCase {
         UserDefaults.standard.removeObject(forKey: "awake.configuration.v1")
     }
 
-    /// b17e184e: the 1 s timer runs only while a deadline or an attached process needs watching.
+    /// b17e184e: a check is scheduled only while a deadline or an attached process needs watching.
     func testRequiresTimerExhaustive() {
         for mode in AwakeMode.allCases {
             for pid in [nil, Int32(42)] {
@@ -91,46 +91,6 @@ final class AwakeProps: XCTestCase {
             let seconds = anySeconds(&g)
             let label = AwakeService.duration(seconds)
             return label.isEmpty || label.hasPrefix("-") ? "\(seconds): \(label)" : nil
-        }
-    }
-}
-
-@MainActor
-final class TweakSearchProps: XCTestCase {
-    private let all = [TweakSearch.micLock] + TweakCatalog.items
-
-    /// Hidden rule: typing a tweak's exact name (any case, accents, or outer spaces) puts that tweak first.
-    func testExactNameComesFirst() {
-        var g = Gen(seed: Gen.seed)
-        for item in all {
-            var query = item.title
-            if g.bool() { query = query.uppercased() }
-            if g.bool() { query = g.pick(["  ", "\t", " "]) + query + g.pick(["", " ", "\n"]) }
-            let first = TweakSearch.results(for: query, in: all).first
-            XCTAssertEqual(first?.title, item.title, "\(query) (seed \(Gen.seed))")
-        }
-    }
-
-    /// 2e0d5f40, e03a9f99: search never crashes on junk, never invents or repeats rows, and an empty query lists all.
-    func testSearchStaysASubset() {
-        let letters = Array("abcdefghijklmnopqrstuvwxyz -éÜ日1🙂")
-        let ids = Set(all.map(\.id))
-        XCTAssertEqual(ids.count, all.count, "tweak ids repeat")
-        XCTAssertEqual(TweakSearch.results(for: "  ", in: all).map(\.id), all.map(\.id))
-        forAll("tweak search subset", runs: Gen.runs / 20) { g in
-            let query = String((0..<g.int(0...14)).map { _ in g.pick(letters) })
-            let found = TweakSearch.results(for: query, in: all).map(\.id)
-            return Set(found).count == found.count && Set(found).isSubset(of: ids) ? nil : "\(query): \(found)"
-        }
-    }
-
-    /// Hidden rule: every catalog row parses, and every category has a place in the Mac Tweaks sidebar.
-    func testEveryCategoryHasASidebarGroup() {
-        let grouped = Set(TweakCatalog.sidebarGroups.flatMap(\.categories))
-        XCTAssertGreaterThan(TweakCatalog.items.count, 50)
-        for item in all {
-            XCTAssertTrue(grouped.contains(item.category), "\(item.id) category \(item.category) is not in the sidebar")
-            XCTAssertFalse(item.title.isEmpty || item.summary.isEmpty || item.id.isEmpty, item.id)
         }
     }
 }

@@ -53,6 +53,13 @@ nonisolated struct StageDisplayState: Equatable, Sendable {
         return sets.first { $0.id == activeSetID }
     }
 
+    /// The state without use times: every scan stamps the set in use, and no view shows that time.
+    var withoutUseTimes: StageDisplayState {
+        var copy = self
+        for index in copy.sets.indices { copy.sets[index].lastActiveAt = .distantPast }
+        return copy
+    }
+
     /// Strip order is the order of `sets`: a switch swaps the two sets in place, so no other card moves.
     var recentSets: [StageSet] {
         sets.filter { $0.id != activeSetID || isDesktopRevealed }
@@ -94,6 +101,11 @@ nonisolated struct StageWindowDrop: Equatable, Sendable {
     let windowID: CGWindowID
     let originalFrame: CGRect
     let targetID: CGWindowID
+}
+
+nonisolated enum StageCardDrop: Equatable, Sendable {
+    case stage
+    case card(UUID)
 }
 
 nonisolated enum StageManagerRules {
@@ -370,28 +382,51 @@ nonisolated enum StageManagerRules {
         set.primaryTitle = primary.title.isEmpty ? primary.appName : primary.title
     }
 
-    /// The card stays in its slot. If the last window leaves, keep the group in the strip until picked.
+    /// The card stays in its slot. If the last window leaves the stage, keep the group in the strip until picked.
+    /// The window may come from the stage, from another set, or from another display and so from no set here.
     static func moveWindowToCard(
         windowID: CGWindowID, targetSetID: UUID, windows: [StageWindowInfo], state: inout StageDisplayState
     ) -> StageTransitionPlan? {
-        guard !state.isDesktopRevealed, let active = state.activeSetID, active != targetSetID,
-              let from = state.sets.firstIndex(where: { $0.id == active && $0.contains(windowID: windowID) }),
+        guard state.isDesktopRevealed || state.activeSetID != targetSetID,
               let to = state.sets.firstIndex(where: { $0.id == targetSetID && !$0.contains(windowID: windowID) }),
               let window = windows.first(where: { $0.windowID == windowID && $0.displayID == state.displayID })
         else { return nil }
 
         state.sets[to].windowIDs.append(windowID)
         state.sets[to].bundleIDs = orderedUnique(state.sets[to].bundleIDs + [window.bundleID])
-        state.sets[from].windowIDs.removeAll { $0 == windowID }
-        if state.sets[from].windowIDs.isEmpty {
-            state.sets.remove(at: from)
-            state.activeSetID = targetSetID
-            state.isDesktopRevealed = true
-        } else {
-            refreshMetadata(&state.sets[from], windows: Dictionary(uniqueKeysWithValues: windows.map { ($0.windowID, $0) }))
+        if let from = state.sets.firstIndex(where: { $0.id != targetSetID && $0.contains(windowID: windowID) }) {
+            state.sets[from].windowIDs.removeAll { $0 == windowID }
+            if !state.sets[from].windowIDs.isEmpty {
+                refreshMetadata(&state.sets[from], windows: Dictionary(uniqueKeysWithValues: windows.map { ($0.windowID, $0) }))
+            } else if state.sets.remove(at: from).id == state.activeSetID {
+                state.activeSetID = targetSetID
+                state.isDesktopRevealed = true
+            }
         }
         return StageTransitionPlan(displayID: state.displayID, showWindowIDs: [], parkWindowIDs: [windowID],
                                    outgoingSet: nil, incomingSet: nil)
+    }
+
+    /// What a dragged card joins where it is let go: the card under the pointer, or the stage once it is past the strip.
+    static func cardDrop(of setID: UUID, overCard: UUID?, at point: CGPoint, strip: CGRect, visibleFrame: CGRect,
+                         edge: StageStripEdge) -> StageCardDrop? {
+        if let overCard { return overCard == setID ? nil : .card(overCard) }
+        guard visibleFrame.contains(point), edge == .left ? point.x >= strip.maxX : point.x < strip.minX else { return nil }
+        return .stage
+    }
+
+    /// Joins one strip card into another, which keeps its slot and its lead window. Both stay parked.
+    static func mergeCards(sourceSetID: UUID, targetSetID: UUID, state: inout StageDisplayState) -> Bool {
+        guard sourceSetID != targetSetID, let source = state.recentSets.first(where: { $0.id == sourceSetID }),
+              state.recentSets.contains(where: { $0.id == targetSetID }),
+              let to = state.sets.firstIndex(where: { $0.id == targetSetID }) else { return false }
+        state.sets[to].windowIDs = orderedUnique(state.sets[to].windowIDs + source.windowIDs)
+        state.sets[to].bundleIDs = orderedUnique(state.sets[to].bundleIDs + source.bundleIDs)
+        state.sets[to].lastActiveAt = max(state.sets[to].lastActiveAt, source.lastActiveAt)
+        state.sets.removeAll { $0.id == sourceSetID }
+        // With the desktop shown, the set to bring back can be the one that just joined the other card.
+        if state.activeSetID == sourceSetID { state.activeSetID = targetSetID }
+        return true
     }
 
     /// Merges a strip set into the currently active stage set (Shift+click or drag-to-stage).

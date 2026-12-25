@@ -275,6 +275,19 @@ final class StageAXBridge {
         return read(findAXWindow(pid: pid, windowID: windowID))
     }
 
+    /// Whether the app itself says it is active with this window in charge; nil when it does not answer. macOS names an
+    /// app frontmost before the app has handled its activation, and until then its windows keep the small inactive
+    /// shadow. `AXMain` alone is no help: a background app's main window answers true.
+    @concurrent
+    nonisolated static func isActive(pid: pid_t, windowID: CGWindowID, timeout: Duration) async -> Bool? {
+        guard canAccess(pid: pid) else { return nil }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, max(0.01, Float(timeout / .seconds(1))))
+        guard let isFrontmost: Bool = axValue(app, attribute: kAXFrontmostAttribute) else { return nil }
+        guard isFrontmost, let window = findAXWindow(pid: pid, windowID: windowID) else { return isFrontmost }
+        return axValue(window, attribute: kAXMainAttribute) ?? true
+    }
+
     // MARK: - Window Control (Off-Main)
 
     @concurrent

@@ -29,6 +29,51 @@ struct MainToolEnableSwitch: View {
     }
 }
 
+/// The same switch for a separate app: on while the app runs.
+struct SeparateAppSwitch: View {
+    let tool: SeparateAppTool
+    @State private var apps = SeparateApps.shared
+    @State private var failure: String?
+
+    var body: some View {
+        let isOn = apps.isRunning(tool)
+        HStack(spacing: 8) {
+            Text(isOn ? "On" : "Off").linearText(SamLinearMetrics.control, color: SamLinearColor.secondary).accessibilityHidden(true)
+            Toggle("Enable \(tool.name)", isOn: Binding(get: { isOn }, set: { on in
+                Task { do { try await apps.setRunning(on, tool) } catch { failure = error.localizedDescription } }
+            }))
+            .toggleStyle(SamLinearSwitchStyle()).labelsHidden()
+            .disabled(apps.switching.contains(tool.id))
+            .help(isOn ? "Quit \(tool.name) and take it out of Login Items" : "Start \(tool.name)")
+            .accessibilityIdentifier("tool.\(tool.id).enabled")
+        }
+        .alert("\(tool.name) did not quit", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+            Button("OK") {}
+        } message: { Text(failure ?? "") }
+    }
+}
+
+/// The separate apps whose icon the user moved into the MacPowerToys menu, each with the first thing it can open.
+struct SeparateAppMenuRows: View {
+    @State private var apps = SeparateApps.shared
+
+    var body: some View {
+        ForEach(apps.tools.filter { $0.page?.isInCombinedMenu == true }, id: \.id) { tool in
+            SamLinearControlRow(tool.name, systemImage: tool.icon, status: apps.isRunning(tool) ? nil : "Off", titleWidth: nil) {
+                if let button = tool.page?.firstButton {
+                    Button(button.title) {
+                        DiagnosticsMenuPanels.shared.closeMenuPanels()
+                        apps.press(button.id, tool: tool)
+                    }
+                    .buttonStyle(SamLinearKeyButtonStyle.compact)
+                }
+                Button("Settings") { ToolActionRouter.shared.openFromPanel(toolID: tool.id) }.buttonStyle(SamLinearKeyButtonStyle.compact)
+            }
+            .accessibilityIdentifier("tray.separate.\(tool.id)")
+        }
+    }
+}
+
 struct MainOpenToolButton: View {
     let toolID: String?
     var toolName: String? = nil
@@ -107,10 +152,20 @@ struct MainToolContextMenu: View {
             MainToolTab.select(.settings, for: tool.id)
             select()
         }
-        MainOpenToolButton(toolID: tool.id, toolName: tool.name)
-        Button(settings.isToolEnabled(tool.id) ? "Disable" : "Enable") {
-            settings.setToolEnabled(!settings.isToolEnabled(tool.id), for: tool.id)
-        }.disabled(settings.isToolTransitioning(tool.id))
+        if let app = tool as? SeparateAppTool {
+            let isOn = SeparateApps.shared.isRunning(app)
+            Button(isOn ? "Disable" : "Enable") {
+                Task {
+                    do { try await SeparateApps.shared.setRunning(!isOn, app) }
+                    catch { LogManager.shared.warning("\(app.name) did not quit: \(error.localizedDescription)", source: "SeparateApps") }
+                }
+            }
+        } else {
+            MainOpenToolButton(toolID: tool.id, toolName: tool.name)
+            Button(settings.isToolEnabled(tool.id) ? "Disable" : "Enable") {
+                settings.setToolEnabled(!settings.isToolEnabled(tool.id), for: tool.id)
+            }.disabled(settings.isToolTransitioning(tool.id))
+        }
         Button(favorites.contains(tool.id) ? "Remove favorite" : "Add favorite") {
             storedFavorites = MainCatalog.storing(
                 favorites: MainCatalog.setting(favorite: !favorites.contains(tool.id), for: tool.id, in: favorites))

@@ -110,9 +110,10 @@ final class SystemLogReader {
 
     /// Every in-process OSLogStore read keeps about 15 MB for good (macOS 27.2), so the app reads in a short-lived
     /// copy of its own binary and the memory goes back when that copy exits.
-    nonisolated static func readEntriesInChild(range: SystemLogRange) throws -> [SystemLogLine] {
+    nonisolated static func readEntriesInChild(range: SystemLogRange,
+                                               executable: URL? = Bundle.main.executableURL) throws -> [SystemLogLine] {
         try Task.checkCancellation()
-        guard let executable = Bundle.main.executableURL else { return try readEntries(range: range) }
+        guard let executable else { return try readEntries(range: range) }
         let child = Process()
         child.executableURL = executable
         child.arguments = [childFlag, String(Int(range.rawValue))]
@@ -141,19 +142,39 @@ final class SystemLogReader {
             throw CocoaError(.fileReadUnknown, userInfo: [NSLocalizedDescriptionKey: "Reading the system log took too long."])
         }
         guard child.terminationStatus == 0 else {
-            throw CocoaError(.fileReadUnknown, userInfo: [NSLocalizedDescriptionKey: "Could not read the system log."])
+            let reason = String(decoding: captured.data, as: UTF8.self)
+            throw CocoaError(.fileReadUnknown, userInfo: [
+                NSLocalizedDescriptionKey: reason.isEmpty ? "Could not read the system log." : reason
+            ])
         }
         return try JSONDecoder().decode([SystemLogLine].self, from: captured.data)
     }
 
-    /// The child side of `readEntriesInChild`: prints the entries as JSON and exits before the app starts.
+    /// The child side of `readEntriesInChild`: prints the entries as JSON, or why it failed, and exits before the app
+    /// starts. The reason goes to stdout too, because macOS writes its own warnings to stderr.
     nonisolated static func runChildReadIfRequested(_ arguments: [String] = CommandLine.arguments) {
         guard arguments.count == 3, arguments[1] == childFlag else { return }
-        guard let seconds = TimeInterval(arguments[2]), let range = SystemLogRange(rawValue: seconds),
-              let entries = try? readEntries(range: range),
-              let data = try? JSONEncoder().encode(entries) else { exit(1) }
-        FileHandle.standardOutput.write(data)
-        exit(0)
+        guard let seconds = TimeInterval(arguments[2]), let range = SystemLogRange(rawValue: seconds) else { exit(1) }
+        do {
+            FileHandle.standardOutput.write(try JSONEncoder().encode(readEntries(range: range)))
+            exit(0)
+        } catch {
+            FileHandle.standardOutput.write(Data(failureText(error, isAdministrator: isAdministrator).utf8))
+            exit(1)
+        }
+    }
+
+    /// macOS opens the system log only for administrators, and its own error text does not say so.
+    nonisolated static func failureText(_ error: any Error, isAdministrator: Bool) -> String {
+        isAdministrator ? "Could not read the system log: \(error.localizedDescription)"
+            : "Reading the system log needs an administrator account."
+    }
+
+    nonisolated private static var isAdministrator: Bool {
+        var groups = [gid_t](repeating: 0, count: Int(NGROUPS_MAX))
+        let count = getgroups(Int32(groups.count), &groups)
+        let admin: gid_t = 80
+        return groups.prefix(max(Int(count), 0)).contains(admin)
     }
 
     nonisolated static func readEntries(range: SystemLogRange) throws -> [SystemLogLine] {
@@ -450,7 +471,7 @@ private struct LogsSidebar: View {
             levelRows
         } bottom: {
             SamLinearNavRow("Settings", systemImage: "gearshape", shortcut: "⌘,") {
-                ToolActionRouter.shared.openMainPage(toolID: "logs")
+                ToolActionRouter.shared.open(toolID: "logs", page: "settings")
             }
                 .keyboardShortcut(",")
         }
@@ -529,6 +550,7 @@ private struct LogsPageView: View {
     @State private var visibleSpan: String?
     @State private var readReach: String?
     @State private var rowLoadTask: Task<Void, Never>?
+    @State private var queuedRebuild: Task<Void, Never>?
     @State private var detailID: String?
     @State private var confirmClear = false
     @State private var sourceFilter: String?
@@ -685,12 +707,13 @@ private struct LogsPageView: View {
         .onChange(of: sourceFilter) { rebuildRows() }
         .onChange(of: selectedLevels) { rebuildRows() }
         .onChange(of: selectedSystemLevels) { rebuildRows() }
-        .onChange(of: internalVersion) { rebuildRows() }
+        .onChange(of: internalVersion) { queueRebuild() }
         .onChange(of: systemVersion) { rebuildRows() }
         .onChange(of: AppInitializer.shared.formattingRevision) { rebuildRows() }
         .onDisappear {
             rowLoadTask?.cancel()
             rowLoadTask = nil
+            queuedRebuild?.cancel()
         }
         .sheet(isPresented: Binding(get: { detailID != nil }, set: { if !$0 { detailID = nil } })) {
             if let detailID, let row = row(for: detailID) {
@@ -738,6 +761,17 @@ private struct LogsPageView: View {
                 rebuildRows()
             }
         )
+    }
+
+    /// New lines rebuild the rows at most four times a second. A plain debounce would never run under a steady stream.
+    private func queueRebuild() {
+        guard queuedRebuild == nil else { return }
+        queuedRebuild = Task {
+            try? await Task.sleep(for: .milliseconds(250))
+            queuedRebuild = nil
+            guard !Task.isCancelled else { return }
+            rebuildRows()
+        }
     }
 
     private func rebuildRows() {

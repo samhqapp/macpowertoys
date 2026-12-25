@@ -1,4 +1,6 @@
 import Foundation
+import IOKit.ps
+import os
 
 nonisolated struct DevMutationActivity: Sendable {
     let perform: @Sendable (@escaping @Sendable () async -> DevOperationOutcome) async -> DevOperationOutcome
@@ -13,6 +15,20 @@ nonisolated struct DevMutationActivity: Sendable {
         let activity = ProcessInfo.processInfo.beginActivity(options: .idleSystemSleepDisabled, reason: "Dev Sync")
         defer { ProcessInfo.processInfo.endActivity(activity) }
         return await operation()
+    }
+}
+
+/// rsync reports every file; the window only needs a few updates a second.
+nonisolated final class DevProgressThrottle: Sendable {
+    private let last = OSAllocatedUnfairLock(initialState: Date.distantPast)
+
+    /// The stages before and after the copy always pass, only the copy itself is thinned out.
+    func passes(_ progress: Double, now: Date = Date()) -> Bool {
+        last.withLock { last in
+            guard progress <= 0.15 || progress >= 0.8 || now.timeIntervalSince(last) >= 0.1 else { return false }
+            last = now
+            return true
+        }
     }
 }
 
@@ -48,6 +64,7 @@ actor DevSyncPairEngine {
     private let emit: @Sendable (DevSyncUpdate) -> Void
     private let now: @Sendable () -> Date
     private let lowPowerModeEnabled: @Sendable () -> Bool
+    private let onBattery: @Sendable () -> Bool
     private let withMutationActivity: DevMutationActivity
     private var statusValue: DevPairStatus
     private var projectValues: [DevProject] = []
@@ -70,6 +87,10 @@ actor DevSyncPairEngine {
     private var activeRunner: DevOperationRunner?
     private var driftByProject: [UUID: [String]] = [:]
     private var activeGeneration: DevDirtyGeneration?
+    private var isProcessing = false
+    private var projectSave: Task<Void, Never>?
+    /// How many deletions the user confirmed, per project, until the next run commits.
+    private var approvedDeletions: [UUID: Int] = [:]
     private var running = false
     private var paused = false
     private var volumeOnline = false
@@ -88,6 +109,7 @@ actor DevSyncPairEngine {
         emit: @escaping @Sendable (DevSyncUpdate) -> Void,
         now: @escaping @Sendable () -> Date = Date.init,
         lowPowerModeEnabled: @escaping @Sendable () -> Bool = { ProcessInfo.processInfo.isLowPowerModeEnabled },
+        onBattery: @escaping @Sendable () -> Bool = { DevSyncPairEngine.isOnBattery() },
         withMutationActivity: DevMutationActivity = .live
     ) {
         self.pair = pair
@@ -96,11 +118,18 @@ actor DevSyncPairEngine {
         self.emit = emit
         self.now = now
         self.lowPowerModeEnabled = lowPowerModeEnabled
+        self.onBattery = onBattery
         self.withMutationActivity = withMutationActivity
         statusValue = DevPairStatus(pairID: pair.id, state: pair.state)
         scheduler = DevDirtyScheduler(timing: pair.configuration.timing, performance: pair.configuration.performance, now: now)
         safetyStore = DevSafetyStore(pair: pair, stateStore: stateStore)
         linkManager = DevManagedLinkManager(pair: pair, stateStore: stateStore)
+    }
+
+    private static func isOnBattery() -> Bool {
+        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let source = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() else { return false }
+        return source as String == kIOPSBatteryPowerValue
     }
 
     func start() async {
@@ -141,8 +170,17 @@ actor DevSyncPairEngine {
         schedulerSleepTask = nil
         stopEventStreams()
         await activeRunner?.cancel()
+        await waitForActiveRun()
         try? await persistSchedulerState()
+        await projectSave?.value
         setPairState(.disabled)
+    }
+
+    private func waitForActiveRun() async {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        while activeRunner != nil || isProcessing, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(25))
+        }
     }
 
     func pause() async {
@@ -194,10 +232,7 @@ actor DevSyncPairEngine {
         // Clearing the streams lets volumeDidMount start fresh ones when the drive returns.
         stopEventStreams()
         await activeRunner?.cancel()
-        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
-        while (activeRunner != nil || activeGeneration != nil), ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(25))
-        }
+        await waitForActiveRun()
         try? await persistSchedulerState()
     }
 
@@ -279,7 +314,7 @@ actor DevSyncPairEngine {
         var combined = DevSyncPlan(pairID: pair.id)
         for project in projectValues where pendingIDs.contains(project.id) && !project.explicitlyExcluded
             && project.residency != .externalResident && project.residency != .externalOnlyPendingLink {
-            guard let output = await plan(for: project.id, paths: nil, fullScan: true) else {
+            guard let output = await plan(for: project.id, paths: nil, fullScan: true, isPreview: true) else {
                 combined.scanComplete = false
                 combined.deletionsAllowed = false
                 continue
@@ -300,7 +335,7 @@ actor DevSyncPairEngine {
     }
 
     func previewProject(_ projectID: UUID) async -> DevSyncPlan? {
-        await plan(for: projectID, paths: nil, fullScan: true)?.plan
+        await plan(for: projectID, paths: nil, fullScan: true, isPreview: true)?.plan
     }
 
     func moveToExternal(_ projectID: UUID) async throws {
@@ -323,7 +358,7 @@ actor DevSyncPairEngine {
         guard let index = projectValues.firstIndex(where: { $0.id == projectID }) else { return }
         projectValues[index].explicitlyExcluded = excluded
         projectValues[index].state = excluded ? .paused : .dirtyBoth
-        try? await stateStore.saveProjects(projectValues, pairID: pair.id)
+        await saveProjects()
         emitProjects()
         if !excluded { await syncProject(projectID) }
     }
@@ -331,10 +366,133 @@ actor DevSyncPairEngine {
     func includeCandidate(relativePath: String) async {
         guard DevRelativePath.isSafe(relativePath), !projectValues.contains(where: { $0.relativePath == relativePath }) else { return }
         let project = DevProject(pairID: pair.id, relativePath: relativePath, residency: .mirrored, kind: .nonGit, explicitlyIncluded: true)
+        let known = projectValues
         projectValues.append(project)
-        try? await stateStore.saveProjects(projectValues, pairID: pair.id)
+        await saveProjects()
         emitProjects()
+        await handOverBaselines(to: [project], from: known)
         await syncProject(project.id)
+    }
+
+    /// Runs the deletions that `processNextDue` held back, once.
+    func approveDeletions(_ projectID: UUID) async {
+        guard let index = projectValues.firstIndex(where: { $0.id == projectID }),
+              let count = projectValues[index].pendingDeletionCount else { return }
+        approvedDeletions[projectID] = count
+        await syncProject(projectID)
+    }
+
+    /// Puts one kept version back, or leaves the current file in place. The kept version stays until its retention ends.
+    func resolveRecovery(recordID: UUID, restore: Bool) async throws {
+        guard let internalRoot, let externalRoot, volumeOnline,
+              var operation = await stateStore.loadOpenOperations(pairID: pair.id).first(where: { $0.safetyRecords.contains { $0.id == recordID } }),
+              let record = operation.safetyRecords.first(where: { $0.id == recordID }) else { throw DevOperationRunnerError.rootUnavailable }
+        guard activeRunner == nil, !isProcessing else {
+            throw NSError(domain: "DevSync", code: 2, userInfo: [NSLocalizedDescriptionKey: "A sync is running. Try again when it ends."])
+        }
+        isProcessing = true
+        defer { isProcessing = false }
+        let project = projectValues.first { $0.id == operation.projectID }
+        if restore {
+            let context = operationContext(project: project, internalRoot: internalRoot, externalRoot: externalRoot)
+            let gateKey = pair.externalRoot.volumeIdentifier
+            await DevVolumeMutationGate.shared.acquire(gateKey)
+            defer { Task { await DevVolumeMutationGate.shared.release(gateKey) } }
+            try await DevRecovery.restore(record, of: operation, context: context)
+            if let project { try await keepRestoredVersion(record, project: project, internalRoot: internalRoot, externalRoot: externalRoot) }
+        }
+        operation.safetyRecords.removeAll { $0.id == recordID }
+        operation.updatedAt = now()
+        if operation.safetyRecords.isEmpty {
+            operation.state = .failed
+            operation.completedAt = operation.updatedAt
+        }
+        try await stateStore.saveOperation(operation)
+        await refreshRecoveryRecords()
+        if let project { await syncProject(project.id) }
+    }
+
+    /// Without this the restored file still matches the last sync, so the next run would replace it again.
+    private func keepRestoredVersion(_ record: DevSafetyRecord, project: DevProject, internalRoot: URL, externalRoot: URL) async throws {
+        guard var baseline = await stateStore.loadBaseline(projectID: project.id, pairID: pair.id) else { return }
+        let prefix = project.relativePath.isEmpty ? "" : project.relativePath + "/"
+        guard record.originalRelativePath.hasPrefix(prefix) else { return }
+        let path = String(record.originalRelativePath.dropFirst(prefix.count))
+        baseline.entries = baseline.entries.filter { $0.key != path && !$0.key.hasPrefix(path + "/") }
+        let otherRoot = record.side == .internal ? externalRoot : internalRoot
+        if let other = try? DevSnapshotScanner.signature(of: otherRoot.appendingPathComponent(record.originalRelativePath), includeHash: true),
+           other.kind == .file {
+            baseline.entries[path] = DevBaselineEntry(signature: other, lastVerifiedAt: now())
+        }
+        try await stateStore.saveBaseline(baseline, pairID: pair.id)
+    }
+
+    private func refreshRecoveryRecords() async {
+        statusValue.recoveryRecords = await stateStore.loadOpenOperations(pairID: pair.id)
+            .filter { $0.state == .recoveryRequired }
+            .flatMap(\.safetyRecords)
+        emitStatus()
+    }
+
+    /// A folder that becomes its own project keeps its drive copy, so it also takes over what was last synced there.
+    private func handOverBaselines(to projects: [DevProject], from known: [DevProject]) async {
+        guard let externalRoot else { return }
+        let adopted = projects.filter {
+            !$0.isRootUnit && ($0.residency == .mirrored || $0.residency == .internalOnlyPendingMirror)
+                && Self.isDirectory(externalRoot.devProjectURL($0.relativePath, isDirectory: false))
+        }
+        guard !adopted.isEmpty else { return }
+        let gateKey = pair.externalRoot.volumeIdentifier
+        await DevVolumeMutationGate.shared.acquire(gateKey)
+        defer { Task { await DevVolumeMutationGate.shared.release(gateKey) } }
+        // Deepest first, so a nested new project takes its files before the project around it does.
+        for project in adopted.sorted(by: { $0.relativePath.count > $1.relativePath.count }) {
+            let parent = known
+                .filter { $0.isRootUnit || project.relativePath.hasPrefix($0.relativePath + "/") }
+                .max { $0.relativePath.count < $1.relativePath.count }
+            guard let parent, let baseline = await stateStore.loadBaseline(projectID: parent.id, pairID: pair.id) else { continue }
+            let path = parent.isRootUnit ? project.relativePath : String(project.relativePath.dropFirst(parent.relativePath.count + 1))
+            guard let split = Self.splitBaseline(baseline, at: path, for: project.id),
+                  (try? await stateStore.saveBaseline(split.child, pairID: pair.id)) != nil else { continue }
+            try? await stateStore.saveBaseline(split.parent, pairID: pair.id)
+        }
+    }
+
+    static func splitBaseline(_ baseline: DevBaseline, at path: String, for projectID: UUID) -> (parent: DevBaseline, child: DevBaseline)? {
+        let prefix = path + "/"
+        var parent = baseline
+        parent.excludedPaths = baseline.excludedPaths?.filter { !$0.hasPrefix(prefix) }
+        parent.entries = baseline.entries.filter { $0.key != path && !$0.key.hasPrefix(prefix) }
+        guard parent.entries.count < baseline.entries.count || parent.excludedPaths != baseline.excludedPaths else { return nil }
+        var child = baseline
+        child.excludedPaths = baseline.excludedPaths.map { paths in
+            Set(paths.filter { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) })
+        }
+        child.projectID = projectID
+        child.entries = [:]
+        for (key, entry) in baseline.entries where key.hasPrefix(prefix) {
+            child.entries[String(key.dropFirst(prefix.count))] = entry
+        }
+        return (parent, child)
+    }
+
+    /// Setup creates the drive folder for the projects it knows. A project found later needs one as well.
+    private func createMirrorFolders(for projects: [DevProject], externalRoot: URL) async {
+        for project in projects where !project.isRootUnit && DevRelativePath.isSafe(project.relativePath) {
+            let folder = externalRoot.devProjectURL(project.relativePath)
+            guard !FileManager.default.fileExists(atPath: folder.path) else { continue }
+            // An old record next to an empty folder would read as "everything was deleted on the drive".
+            guard (try? await stateStore.deleteBaseline(projectID: project.id, pairID: pair.id)) != nil else { continue }
+            do {
+                try DevOperationRunner.createDirectory(folder, below: externalRoot)
+            } catch {
+                updateProject(project.id, state: .error, output: nil, error: error.localizedDescription)
+            }
+        }
+    }
+
+    private static func isDirectory(_ url: URL) -> Bool {
+        (try? DevSnapshotScanner.signature(of: url, includeHash: false))?.kind == .directory
     }
 
     func repairLink(_ projectID: UUID) async throws {
@@ -456,12 +614,112 @@ actor DevSyncPairEngine {
     }
 
     func resolveConflict(_ conflictID: UUID, resolution: DevConflictResolution) async throws {
-        guard let index = conflictValues.firstIndex(where: { $0.id == conflictID }) else { throw DevOperationRunnerError.rootUnavailable }
-        conflictValues[index].resolution = resolution
-        conflictValues[index].resolvedAt = resolution == .deferred ? nil : now()
-        try await stateStore.saveConflicts(conflictValues, pairID: pair.id)
+        guard let conflict = conflictValues.first(where: { $0.id == conflictID && !$0.isResolved }),
+              let project = projectValues.first(where: { $0.id == conflict.projectID }),
+              let internalRoot, let externalRoot else { throw DevOperationRunnerError.rootUnavailable }
+        guard resolution != .deferred else { return }
+        let path = conflict.relativePath
+        guard DevRelativePath.isSafe(path), !DevRelativePath.isCloudSyncSystemPath(path),
+              !conflict.type.blocksWholeProject, project.residency == .mirrored,
+              !isProcessing, activeRunner == nil, volumeOnline else {
+            throw DevOperationRunnerError.invalidAction(path)
+        }
+        isProcessing = true
+        defer { isProcessing = false }
+        let local = internalRoot.devProjectURL(project.relativePath)
+        let drive = externalRoot.devProjectURL(project.relativePath)
+        let plan = try conflictPlan(conflict, resolution: resolution, project: project, local: local, drive: drive)
+        let outcome = await run(plan: plan, output: emptyOutput(plan: plan), project: project, kind: .reconcile)
+        defer { setPairState(.idle) }
+        guard outcome.operation.state == .committed, outcome.requeuedPaths.isEmpty else {
+            if outcome.operation.state == .recoveryRequired { await refreshRecoveryRecords() }
+            throw NSError(domain: "DevSync", code: 1, userInfo: [NSLocalizedDescriptionKey: outcome.error ?? "Could not resolve \(path). Check both versions and retry."])
+        }
+        let remaining = conflictValues.filter { $0.id != conflictID }
+        try await stateStore.saveConflicts(remaining, pairID: pair.id)
+        conflictValues = remaining
+        statusValue.conflictCount = remaining.filter { !$0.isResolved }.count
         emit(.conflicts(pairID: pair.id, conflictValues))
-        if resolution != .deferred { await syncProject(conflictValues[index].projectID) }
+        let stillBlocked = remaining.contains { $0.projectID == project.id && !$0.isResolved }
+        updateProject(project.id, state: stillBlocked ? .conflict : .clean, output: nil, error: nil)
+        await syncProject(project.id)
+    }
+
+    private func conflictPlan(_ conflict: DevConflict, resolution: DevConflictResolution,
+                              project: DevProject, local: URL, drive: URL) throws -> DevSyncPlan {
+        let path = conflict.relativePath
+        var plan = DevSyncPlan(pairID: pair.id, projectID: project.id)
+        plan.conflictResolution = resolution
+        func append(_ kind: DevSyncActionKind, to side: DevSyncSide, at name: String,
+                    source: DevFileSignature? = nil, current: DevFileSignature? = nil, rename: String? = nil) {
+            let bytes = kind == .copyPath ? Int64(clamping: source?.size ?? 0) : 0
+            let checks = DevActionPreconditions(expectedSourceSignature: source, expectedDestinationSignature: current,
+                expectDestinationAbsent: current == nil, expectedVolumeIdentifier: pair.root(for: side).volumeIdentifier,
+                expectedProjectFingerprint: project.identity?.fingerprint, expectedParentKind: .directory,
+                requiredFreeBytes: bytes, policySchemaVersion: pair.configuration.policySchemaVersion)
+            plan.actions.append(DevSyncAction(kind: kind, destinationSide: side, relativePath: name,
+                destinationRelativePath: rename, overwritesDestination: kind == .copyPath && current != nil,
+                bytes: bytes, preconditions: checks, reason: resolution.displayName))
+            if kind == .copyPath {
+                if side == .external { plan.manifestToExternal.append(name) }
+                else { plan.manifestToInternal.append(name) }
+            }
+        }
+        if resolution == .excludePath {
+            append(.forgetBaseline, to: .external, at: path)
+            return plan
+        }
+        func read(_ root: URL, _ name: String) throws -> DevFileSignature? {
+            do { return try DevSnapshotScanner.signature(of: root.appendingPathComponent(name), includeHash: true) }
+            catch let error as NSError where error.domain == NSPOSIXErrorDomain && error.code == Int(ENOENT) { return nil }
+        }
+        let mine = try read(local, path)
+        let theirs = try read(drive, path)
+        guard [mine, theirs].compactMap({ $0 }).allSatisfy({ $0.kind == .file || $0.kind == .symlink }) else {
+            throw DevOperationRunnerError.invalidAction(path)
+        }
+        if resolution == .markSame {
+            guard let mine, let theirs else { throw DevOperationRunnerError.preconditionChanged(path) }
+            append(.establishBaseline, to: .external, at: path, source: mine, current: theirs)
+            return plan
+        }
+        for (expected, actual) in [(conflict.internalSignature, mine), (conflict.externalSignature, theirs)] {
+            if expected == nil && actual == nil { continue }
+            guard let expected, let actual, expected.quickMatches(actual, toleranceNanoseconds: 0, compareMode: true),
+                  expected.contentHash == nil || expected.contentHash == actual.contentHash else {
+                throw DevOperationRunnerError.preconditionChanged(path)
+            }
+        }
+        let destination: DevSyncSide = resolution == .keepExternal || (resolution == .keepBoth && mine == nil) ? .internal : .external
+        let source = destination == .external ? mine : theirs
+        let current = destination == .external ? theirs : mine
+        if let current {
+            append(.stageExistingVersion, to: destination, at: path, current: current)
+            if resolution == .keepBoth, source != nil {
+                let ext = (path as NSString).pathExtension
+                let stem = (path as NSString).deletingPathExtension
+                var copy: String?
+                for index in 1...1000 {
+                    let suffix = index == 1 ? "" : " \(index)"
+                    let candidate = stem + " (external conflict\(suffix))" + (ext.isEmpty ? "" : "." + ext)
+                    if try read(local, candidate) == nil, try read(drive, candidate) == nil {
+                        copy = candidate
+                        break
+                    }
+                }
+                guard let copy else { throw DevOperationRunnerError.invalidAction(path) }
+                append(.movePath, to: .external, at: path, current: current, rename: copy)
+                append(.copyPath, to: .internal, at: copy, source: current)
+            }
+        }
+        if let source {
+            append(.copyPath, to: destination, at: path, source: source, current: current)
+        } else if let current {
+            append(.deletePath, to: destination, at: path, current: current)
+        } else {
+            throw DevOperationRunnerError.preconditionChanged(path)
+        }
+        return plan
     }
 
     func explain(projectID: UUID, relativePath: String) async -> DevFilePolicyDecision? {
@@ -474,7 +732,7 @@ actor DevSyncPairEngine {
         return policy.decide(relativePath: relativePath, kind: signature.kind, size: Int64(signature.size ?? 0), isInsideGitDirectory: relativePath == ".git" || relativePath.hasPrefix(".git/"))
     }
 
-    /// Mirrored files that `policy` would exclude, which the next sync moves from the external drive to the Safety Store.
+    /// Mirrored files that the new policy would stop tracking on both sides.
     func mirrorDropCount(policy: DevSyncConfiguration.Policy) async -> Int? {
         // At offline startup the paired roots are unset, but the Mac and saved baseline can still provide a preview.
         guard case .available(let internalRoot) = DevSyncRoots.resolve(pair.internalRoot) else { return nil }
@@ -566,7 +824,7 @@ actor DevSyncPairEngine {
             changed = true
         }
         guard changed else { return }
-        Task { try? await stateStore.saveProjects(projectValues, pairID: pair.id) }
+        queueProjectSave()
         emitProjects()
     }
 
@@ -629,11 +887,17 @@ actor DevSyncPairEngine {
                 operation.completedAt = operation.updatedAt
                 try? await stateStore.saveOperation(operation)
             case .replan:
+                operation.state = .failed
+                operation.updatedAt = now()
+                operation.completedAt = operation.updatedAt
+                try? await stateStore.saveOperation(operation)
                 if let projectID = operation.projectID { await scheduler.requestNow(projectID: projectID, reason: .recovery) }
             case .leaveForUser(let reason):
                 setPairState(.blocked, detail: reason, error: reason)
+                notifyOnce(.operationFailed, title: "Dev Sync kept earlier versions", body: "Open Dev Sync to choose which version stays.")
             }
         }
+        await refreshRecoveryRecords()
     }
 
     private func refreshCatalog() async {
@@ -677,9 +941,12 @@ actor DevSyncPairEngine {
             adoptedLinkPaths: Set(links.filter(\.adoptedFromUserLink).map(\.linkRelativePath)),
             linkableExternalDirectories: await linkableDirectories(externalResult.externalOnlyDirectories, links: links)
         ))
+        let known = projectValues
         projectValues = output.projects
         conflictValues = mergeConflicts(conflictValues, output.conflicts)
-        try? await stateStore.saveProjects(projectValues, pairID: pair.id)
+        await saveProjects()
+        await handOverBaselines(to: output.projects.filter { project in !known.contains { $0.id == project.id } }, from: known)
+        await createMirrorFolders(for: output.projectsToMirror, externalRoot: externalRoot)
         try? await stateStore.saveConflicts(conflictValues, pairID: pair.id)
         emitProjects()
         emit(.conflicts(pairID: pair.id, conflictValues))
@@ -732,7 +999,7 @@ actor DevSyncPairEngine {
             }
         }
         guard changed else { return }
-        try? await stateStore.saveProjects(projectValues, pairID: pair.id)
+        await saveProjects()
         emitProjects()
         await refreshLinks()
     }
@@ -749,7 +1016,7 @@ actor DevSyncPairEngine {
                 projectValues[index].state = .missing
             }
         }
-        try? await stateStore.saveProjects(projectValues, pairID: pair.id)
+        await saveProjects()
         emitProjects()
     }
 
@@ -788,7 +1055,7 @@ actor DevSyncPairEngine {
             changed = true
         }
         guard changed else { return }
-        Task { try? await stateStore.saveProjects(projectValues, pairID: pair.id) }
+        queueProjectSave()
         emitProjects()
     }
 
@@ -887,7 +1154,12 @@ actor DevSyncPairEngine {
     }
 
     private func processNextDue() async {
-        guard running, !paused, volumeOnline, activeRunner == nil else { return }
+        guard running, !paused, volumeOnline, activeRunner == nil, !isProcessing else { return }
+        // Set before the first await: Sync Now and the scheduler loop can both arrive here.
+        isProcessing = true
+        defer { isProcessing = false }
+        // A refused eject leaves `unmounting` set, and that must not stop later runs.
+        let wasUnmounting = unmounting
         guard let due = nextGeneration(await scheduler.due()) else {
             if statusValue.state == .debouncing { setPairState(.idle) }
             return
@@ -917,8 +1189,39 @@ actor DevSyncPairEngine {
             activeGeneration = nil
             return
         }
+        // Planning takes a while. Pause, stop and eject find no runner to cancel until the run starts.
+        guard running, !paused, volumeOnline, unmounting == wasUnmounting else {
+            await scheduler.requeue(generation)
+            activeGeneration = nil
+            if running { setPairState(paused ? .paused : .volumeOffline) }
+            try? await persistSchedulerState()
+            return
+        }
+        if pair.configuration.safety.wholeProjectDeleteRequiresConfirmation, output.newTombstones.count > 1,
+           let deletions = DevReconciliationPlanner.deletionsToApprove(output, baseline: await stateStore.loadBaseline(projectID: project.id, pairID: pair.id)),
+           deletions > approvedDeletions[project.id, default: 0] {
+            updateProject(project.id, state: .paused, output: output, error: "Many files are gone from one side.", pendingDeletions: deletions)
+            notifyOnce(.blockedByConflict, title: "Dev Sync needs a decision", body: "Many files are gone from one side of \(project.displayName).")
+            await scheduler.complete(projectID: generation.projectID)
+            activeGeneration = nil
+            setPairState(.idle)
+            try? await persistSchedulerState()
+            return
+        }
+        if pair.configuration.power.largeTransfersRequirePower, generation.reason != .userRequested,
+           output.plan.summary.copyToExternalBytes + output.plan.summary.copyToInternalBytes >= pair.configuration.performance.largeFileWarningBytes,
+           onBattery() {
+            await scheduler.requeue(generation, backoff: true)
+            activeGeneration = nil
+            setPairState(.paused, detail: "Waiting for power")
+            try? await persistSchedulerState()
+            return
+        }
         let hasExecutablePlan = output.plan.hasMutations || output.plan.actions.contains(where: { $0.kind == .establishBaseline })
         if [.waitingForGit, .waitingForQuiet].contains(output.projectState), !hasExecutablePlan {
+            if output.warnings.contains(.gitUnavailable) {
+                updateProject(project.id, state: .waitingForGit, output: output, error: DevProjectWarning.gitUnavailable.displayName)
+            }
             await scheduler.requeue(generation)
             activeGeneration = nil
             return
@@ -933,6 +1236,8 @@ actor DevSyncPairEngine {
             }
         } else {
             recordDrift(output.driftPaths, projectID: project.id)
+            if !output.newConflicts.isEmpty { await recordConflicts(output.newConflicts) }
+            approvedDeletions[project.id] = nil
             updateProject(project.id, state: output.projectState, output: output, error: nil)
             if output.projectState == .conflict {
                 notifyOnce(.blockedByConflict, title: "Dev Sync needs a decision", body: "A conflict is blocking automatic synchronization.")
@@ -946,10 +1251,14 @@ actor DevSyncPairEngine {
         try? await persistSchedulerState()
     }
 
-    private func plan(for projectID: UUID, paths: Set<String>?, fullScan: Bool) async -> DevPlannerOutput? {
-        guard let project = projectValues.first(where: { $0.id == projectID }),
-              !project.explicitlyExcluded, project.residency != .externalResident,
+    private func plan(for projectID: UUID, paths: Set<String>?, fullScan: Bool, isPreview: Bool = false) async -> DevPlannerOutput? {
+        guard var candidate = projectValues.first(where: { $0.id == projectID }),
+              !candidate.explicitlyExcluded, candidate.residency != .externalResident,
               let internalRoot, let externalRoot else { return nil }
+        // A paused project plans no deletions, but here they are what waits for the user.
+        if candidate.pendingDeletionCount != nil { candidate.state = .dirtyBoth }
+        let project = candidate
+        let fullScan = fullScan || project.pendingDeletionCount != nil
         let internalProject = internalRoot.devProjectURL(project.relativePath, isDirectory: false)
         let externalProject = externalRoot.devProjectURL(project.relativePath, isDirectory: false)
         let gitDirectoryRelativePath = project.topology?.gitDirectory ?? ".git"
@@ -957,12 +1266,18 @@ actor DevSyncPairEngine {
             projectURL: internalProject,
             gitDirectory: internalProject.appendingPathComponent(gitDirectoryRelativePath)
         ).isEmpty
-        setPairState(.planning, detail: project.name)
+        if !isPreview { setPairState(.planning, detail: project.name) }
         let baseline = await stateStore.loadBaseline(projectID: project.id, pairID: pair.id)
         let limited = fullScan ? nil : projectPaths(paths, project: project)
         let policy = await makePolicy(project: project, projectURL: internalProject)
+        if [.gitRepository, .gitLinkedWorktree].contains(project.kind) && !policy.gitAvailable {
+            let plan = DevSyncPlan(pairID: pair.id, projectID: project.id, scanComplete: false, deletionsAllowed: false)
+            var output = emptyOutput(plan: plan, state: .waitingForGit)
+            output.warnings = project.warnings.filter { $0 != .gitUnavailable } + [.gitUnavailable]
+            return output
+        }
         async let internalScan = scan(projectURL: internalProject, project: project, policy: policy, baseline: baseline, limit: limited, hashPaths: [])
-        async let externalScan = scan(projectURL: externalProject, project: project, policy: policy, baseline: baseline, limit: limited, hashPaths: [])
+        async let externalScan = scan(projectURL: externalProject, project: project, policy: policy, baseline: baseline, limit: limited, hashPaths: [], external: true)
         var internalSnapshot = await internalScan
         var externalSnapshot = await externalScan
         if hasGitLock {
@@ -971,8 +1286,8 @@ actor DevSyncPairEngine {
         }
         let stableInternalSnapshot = internalSnapshot
         let stableExternalSnapshot = externalSnapshot
-        async let unstableInternal = unstablePaths(projectURL: internalProject, project: project, snapshot: stableInternalSnapshot, policy: policy)
-        async let unstableExternal = unstablePaths(projectURL: externalProject, project: project, snapshot: stableExternalSnapshot, policy: policy)
+        async let unstableInternal = unstablePaths(projectURL: internalProject, project: project, snapshot: stableInternalSnapshot, policy: policy, baseline: baseline)
+        async let unstableExternal = unstablePaths(projectURL: externalProject, project: project, snapshot: stableExternalSnapshot, policy: policy, baseline: baseline)
         let unstableSets = await (unstableInternal, unstableExternal)
         let unstablePaths = unstableSets.0.union(unstableSets.1)
         let tombstones = await stateStore.loadTombstones(pairID: pair.id).filter { $0.projectID == project.id }
@@ -992,7 +1307,7 @@ actor DevSyncPairEngine {
         if !output.needsHashes.isEmpty {
             let neededHashes = output.needsHashes
             async let hashedInternal = scan(projectURL: internalProject, project: project, policy: policy, baseline: baseline, limit: limited, hashPaths: neededHashes)
-            async let hashedExternal = scan(projectURL: externalProject, project: project, policy: policy, baseline: baseline, limit: limited, hashPaths: neededHashes)
+            async let hashedExternal = scan(projectURL: externalProject, project: project, policy: policy, baseline: baseline, limit: limited, hashPaths: neededHashes, external: true)
             internalSnapshot = await hashedInternal
             externalSnapshot = await hashedExternal
             if hasGitLock {
@@ -1012,6 +1327,7 @@ actor DevSyncPairEngine {
                 now: now()
             ))
         }
+        output.warnings.removeAll { $0 == .gitUnavailable }
         if hasGitLock { output.projectState = .waitingForGit }
         return output
     }
@@ -1036,13 +1352,18 @@ actor DevSyncPairEngine {
         projectURL: URL,
         project: DevProject,
         snapshot: DevSnapshot?,
-        policy: DevFilePolicyEngine
+        policy: DevFilePolicyEngine,
+        baseline: DevBaseline?
     ) async -> Set<String> {
         guard let snapshot else { return [] }
         let gitDirectory = project.topology?.gitDirectory
         let stableWindow = pair.configuration.timing.largeFileQuietSeconds
+        let tolerance = capabilityValue.timestampToleranceNanoseconds
         return await withTaskGroup(of: String?.self, returning: Set<String>.self) { group in
             for (path, signature) in snapshot.entries where signature.kind == .file {
+                // Unchanged since the last sync, so there is nothing to copy and nothing to wait for.
+                if let known = baseline?.entries[path]?.signature,
+                   known.quickMatches(signature, toleranceNanoseconds: tolerance, compareMode: false) { continue }
                 let insideGit = gitDirectory.map { path == $0 || path.hasPrefix($0 + "/") } ?? false
                 let size = signature.size.flatMap(Int64.init(exactly:)) ?? Int64.max
                 let decision = policy.decide(relativePath: path, kind: .file, size: size, isInsideGitDirectory: insideGit)
@@ -1069,7 +1390,8 @@ actor DevSyncPairEngine {
         policy: DevFilePolicyEngine,
         baseline: DevBaseline?,
         limit: Set<String>?,
-        hashPaths: Set<String>
+        hashPaths: Set<String>,
+        external: Bool = false
     ) async -> DevSnapshot? {
         guard FileManager.default.fileExists(atPath: projectURL.path) else { return nil }
         let partial = await DevSnapshotScanner.scan(
@@ -1083,7 +1405,7 @@ actor DevSyncPairEngine {
             limitToPaths: limit
         )
         guard let limit, let baseline else { return partial }
-        var entries = baseline.entries.mapValues(\.signature)
+        var entries = baseline.entries.mapValues { external ? ($0.acceptedExternalSignature ?? $0.signature) : $0.signature }
         for path in limit {
             entries = entries.filter { $0.key != path && !$0.key.hasPrefix(path + "/") }
         }
@@ -1109,6 +1431,7 @@ actor DevSyncPairEngine {
     }
 
     private func makePolicy(project: DevProject, projectURL: URL, policy: DevSyncConfiguration.Policy? = nil) async -> DevFilePolicyEngine {
+        let excluded = await stateStore.loadBaseline(projectID: project.id, pairID: pair.id)?.excludedPaths ?? []
         let manifest = project.kind == .nonGit
             ? nil
             : try? await DevGit.workingTreeManifest(projectURL: projectURL).reduce(into: Set<String>()) { $0.insert($1) }
@@ -1120,8 +1443,9 @@ actor DevSyncPairEngine {
             gitTracked: tracked ?? manifest,
             gitManifest: manifest,
             gitIgnored: nil,
-            gitAvailable: manifest != nil,
-            projectIgnoreRules: []
+            gitAvailable: manifest != nil && tracked != nil,
+            projectIgnoreRules: [],
+            excludedPaths: excluded
         )
     }
 
@@ -1139,8 +1463,10 @@ actor DevSyncPairEngine {
         let runner = DevOperationRunner(context: context)
         activeRunner = runner
         let baseline = await stateStore.loadBaseline(projectID: project.id, pairID: pair.id)
+        let throttle = DevProgressThrottle()
         let outcome = await withMutationActivity { [self] in
             await runner.run(plan: plan, kind: kind, baseline: baseline, plannerOutput: output) { [weak self] progress, detail in
+                guard throttle.passes(progress) else { return }
                 Task { await self?.setProgress(progress, detail: detail) }
             }
         }
@@ -1157,13 +1483,11 @@ actor DevSyncPairEngine {
             operation.errorSummary = "External volume was disconnected during the operation."
             try? await stateStore.saveOperation(operation)
         }
-        conflictValues = mergeConflicts(conflictValues, outcome.conflicts)
-        try? await stateStore.saveConflicts(conflictValues, pairID: pair.id)
-        emit(.conflicts(pairID: pair.id, conflictValues))
+        if outcome.operation.state == .recoveryRequired { await refreshRecoveryRecords() }
+        await recordConflicts(outcome.conflicts)
         resetBytesIfNeeded()
         statusValue.bytesWrittenToday += outcome.bytesWritten
         recordDrift(output.driftPaths, projectID: project.id)
-        statusValue.conflictCount = conflictValues.filter { $0.resolvedAt == nil }.count
         if outcome.requeuedPaths.isEmpty {
             await scheduler.complete(projectID: project.id)
         } else {
@@ -1174,10 +1498,11 @@ actor DevSyncPairEngine {
         }
         updateProject(project.id, state: outcome.projectState, output: output, error: outcome.error)
         if outcome.error == nil {
+            approvedDeletions[project.id] = nil
             if let index = projectValues.firstIndex(where: { $0.id == project.id }),
                projectValues[index].residency == .internalOnlyPendingMirror {
                 projectValues[index].residency = .mirrored
-                try? await stateStore.saveProjects(projectValues, pairID: pair.id)
+                await saveProjects()
                 emitProjects()
             }
             pair.lastSuccessAt = now()
@@ -1207,7 +1532,12 @@ actor DevSyncPairEngine {
         guard activeRunner == nil, lastRetentionAt.map({ now().timeIntervalSince($0) >= 3_600 }) ?? true else { return }
         let open = Set(await stateStore.loadOpenOperations(pairID: pair.id).map(\.id))
         let unresolved = Set(conflictValues.filter { $0.resolvedAt == nil }.map(\.id))
+        // Moving a project uses the partial folder too, so wait until nothing else changes this drive.
+        let gateKey = pair.externalRoot.volumeIdentifier
+        await DevVolumeMutationGate.shared.acquire(gateKey)
+        _ = try? await safetyStore.cleanStalePartials(openOperationIDs: open)
         _ = try? await safetyStore.runRetention(now: now(), safety: pair.configuration.safety, unresolvedConflictIDs: unresolved, openOperationIDs: open)
+        await DevVolumeMutationGate.shared.release(gateKey)
         lastRetentionAt = now()
         statusValue.safetyStoreBytes = await safetyStore.usageBytes(side: .internal) + safetyStore.usageBytes(side: .external)
         emitStatus()
@@ -1257,7 +1587,7 @@ actor DevSyncPairEngine {
     private func replaceProject(_ project: DevProject) {
         if let index = projectValues.firstIndex(where: { $0.id == project.id }) { projectValues[index] = project }
         else { projectValues.append(project) }
-        Task { try? await stateStore.saveProjects(projectValues, pairID: pair.id) }
+        queueProjectSave()
         emitProjects()
     }
 
@@ -1267,18 +1597,41 @@ actor DevSyncPairEngine {
         emit(.drift(pairID: pair.id, projectID: projectID, paths))
     }
 
-    private func updateProject(_ id: UUID, state: DevProjectState, output: DevPlannerOutput?, error: String?) {
+    private func updateProject(_ id: UUID, state: DevProjectState, output: DevPlannerOutput?, error: String?, pendingDeletions: Int? = nil) {
         guard let index = projectValues.firstIndex(where: { $0.id == id }) else { return }
+        projectValues[index].pendingDeletionCount = pendingDeletions
         projectValues[index].state = state
         projectValues[index].lastError = error
         projectValues[index].warnings = output?.warnings ?? projectValues[index].warnings
         if error == nil { projectValues[index].lastSuccessAt = now() }
-        Task { try? await stateStore.saveProjects(projectValues, pairID: pair.id) }
+        queueProjectSave()
         emitProjects()
     }
 
+    /// One save at a time, each with the newest values, so an older list never lands last.
+    private func queueProjectSave() {
+        let previous = projectSave
+        projectSave = Task {
+            await previous?.value
+            try? await stateStore.saveProjects(projectValues, pairID: pair.id)
+        }
+    }
+
+    private func saveProjects() async {
+        queueProjectSave()
+        await projectSave?.value
+    }
+
+    private func recordConflicts(_ added: [DevConflict]) async {
+        conflictValues = mergeConflicts(conflictValues, added)
+        try? await stateStore.saveConflicts(conflictValues, pairID: pair.id)
+        emit(.conflicts(pairID: pair.id, conflictValues))
+        statusValue.conflictCount = conflictValues.filter { $0.resolvedAt == nil }.count
+    }
+
     private func mergeConflicts(_ stored: [DevConflict], _ added: [DevConflict]) -> [DevConflict] {
-        var result = stored
+        // A conflict that comes back after it was resolved needs a new decision.
+        var result = stored.filter { known in known.resolvedAt == nil || !added.contains { $0.id == known.id } }
         for conflict in added where !result.contains(where: { $0.id == conflict.id || ($0.projectID == conflict.projectID && $0.relativePath == conflict.relativePath && $0.resolvedAt == nil) }) {
             result.append(conflict)
         }

@@ -6,8 +6,18 @@
 import Foundation
 import SwiftData
 
-@ModelActor
 actor LogPersistence {
+    private let modelContainer: ModelContainer
+    private lazy var modelContext = ModelContext(modelContainer)
+
+    init(modelContainer: ModelContainer) {
+        self.modelContainer = modelContainer
+    }
+
+    nonisolated static func open(_ container: ModelContainer) async -> LogPersistence {
+        LogPersistence(modelContainer: container)
+    }
+
     func persist(_ entries: [LogEntryData]) throws {
         for entry in entries {
             modelContext.insert(LogEntry(

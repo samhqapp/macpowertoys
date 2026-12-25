@@ -13,10 +13,14 @@ enum StatusItemIcon {
         if let image = symbols[name] { return image }
         if ToolGlyph.allCases.contains(where: { $0.isAsset && $0.symbol == name }) {
             guard let image = NSImage(named: name)?.copy() as? NSImage else { return nil }
-            image.size = NSSize(width: SamMenuMetrics.statusIconSize, height: SamMenuMetrics.statusIconSize)
-            image.isTemplate = true
-            symbols[name] = image
-            return image
+            if name == ToolGlyph.portman.symbol {
+                image.size = NSSize(width: SamMenuMetrics.statusIconSize, height: SamMenuMetrics.statusIconSize)
+                image.isTemplate = true
+                symbols[name] = image
+            } else {
+                symbols[name] = normalized(image)
+            }
+            return symbols[name]
         }
         guard let source = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: SamMenuMetrics.statusIconSize, weight: .regular))

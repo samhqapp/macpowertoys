@@ -60,6 +60,13 @@ final class DevSyncResidencyTests: XCTestCase {
     func testScenario70MoveToExternalCommitsCompleteProjectAndRetainsInternalCopy() async throws {
         try XCTSkipUnless(DevGit.isAvailable, "Git is unavailable")
         let project = try await makeInternalGitProject()
+        pair.configuration.policy.explicitExcludes = ["private_data"]
+        let folders = [".venv", "private_data"]
+        for folder in folders {
+            let directory = internalRoot.appendingPathComponent(project.relativePath).appendingPathComponent(folder)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try Data(folder.utf8).write(to: directory.appendingPathComponent("only_copy"))
+        }
         try await stateStore.saveProjects([project], pairID: pair.id)
 
         let result = try await DevResidencyConversion.moveToExternal(makeContext(project: project)) { _ in }
@@ -75,6 +82,14 @@ final class DevSyncResidencyTests: XCTestCase {
 
         let safetyRecords = await stateStore.loadSafetyRecords(pairID: pair.id)
         let retained = try XCTUnwrap(safetyRecords.first(where: { $0.kind == .projectRetired }))
+        XCTAssertNil(retained.expiresAt)
+        var safety = pair.configuration.safety
+        safety.maximumSafetyStoreBytes = 1
+        _ = try await safetyStore.runRetention(now: Date().addingTimeInterval(90 * 86400), safety: safety, unresolvedConflictIDs: [], openOperationIDs: [])
+        for folder in folders {
+            let saved = URL(fileURLWithPath: retained.safetyPath).appendingPathComponent(folder + "/only_copy")
+            XCTAssertEqual(try Data(contentsOf: saved), Data(folder.utf8))
+        }
         XCTAssertTrue(FileManager.default.fileExists(atPath: URL(fileURLWithPath: retained.safetyPath).appendingPathComponent("README.md").path))
         let savedOperation = await stateStore.loadOperation(id: result.operation.id, pairID: pair.id)
         XCTAssertEqual(savedOperation?.state, .committed)

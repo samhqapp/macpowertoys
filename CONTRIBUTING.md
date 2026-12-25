@@ -11,6 +11,8 @@ Thanks for helping improve MacPowerToys.
 ## Local setup
 
 Requirements are macOS 26.2, Xcode 26.2, and rclone for RSync UI integration tests.
+Sam UI and some other `samhqapp` packages are private for now. Without access to
+them, Xcode cannot resolve the packages and nothing builds.
 
 ```bash
 brew install rclone
@@ -27,7 +29,7 @@ account. Use these checks before you open a pull request:
 
 ```bash
 make build-for-testing DERIVED_DATA=/tmp/macpowertoys-build-tests
-TEST_SESSION=isolated make test DERIVED_DATA=/tmp/macpowertoys-tests
+TEST_SESSION=isolated make test ADHOC=1 DERIVED_DATA=/tmp/macpowertoys-tests
 make build ADHOC=1 DERIVED_DATA=/tmp/macpowertoys-release
 ```
 
@@ -50,8 +52,8 @@ npm run build
 
 ## Releases
 
-Follow [.agents/rules/release.md](.agents/rules/release.md) for local build
-checks, Developer ID packaging, notarization, and public release gates.
+The maintainer makes releases. [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#signing-install-and-release)
+lists what signing, installing, and releasing need.
 
 ## Pull requests
 

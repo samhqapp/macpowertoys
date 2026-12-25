@@ -8,13 +8,14 @@ enum TextRecognitionSpeed: String, CaseIterable, Codable, Identifiable, Sendable
 }
 
 struct TextExtractorSettings: Codable, Equatable, Sendable {
-    var speed: TextRecognitionSpeed = .fast
+    var speed: TextRecognitionSpeed = .accurate
     var languageCorrection = true
     var preferredLanguages: [String] = []
     var detectCodes = true
+    var keepHistory = true
 
     init(
-        speed: TextRecognitionSpeed = .fast,
+        speed: TextRecognitionSpeed = .accurate,
         languageCorrection: Bool = true,
         preferredLanguages: [String] = [],
         detectCodes: Bool = true
@@ -26,15 +27,16 @@ struct TextExtractorSettings: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case speed, languageCorrection, preferredLanguages, detectCodes
+        case speed, languageCorrection, preferredLanguages, detectCodes, keepHistory
     }
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
-        speed = try values.decodeIfPresent(TextRecognitionSpeed.self, forKey: .speed) ?? .fast
+        speed = try values.decodeIfPresent(TextRecognitionSpeed.self, forKey: .speed) ?? .accurate
         languageCorrection = try values.decodeIfPresent(Bool.self, forKey: .languageCorrection) ?? true
         preferredLanguages = try values.decodeIfPresent([String].self, forKey: .preferredLanguages) ?? []
         detectCodes = try values.decodeIfPresent(Bool.self, forKey: .detectCodes) ?? true
+        keepHistory = try values.decodeIfPresent(Bool.self, forKey: .keepHistory) ?? true
     }
 }
 

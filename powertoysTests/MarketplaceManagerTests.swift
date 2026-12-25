@@ -18,7 +18,7 @@ final class MarketplaceManagerTests: XCTestCase {
     }
 
     private static let builtInToolIDs: Set<String> = [
-        "rclone", "logs", "ruler", "awake", "color-picker", "text-extractor", "input-devices", "portman", "mac-tweaks"
+        "rclone", "logs", "ruler", "awake", "color-picker", "text-extractor", "input-devices", "portman"
     ]
 
     private static let host = HostEnvironment(
@@ -229,6 +229,9 @@ final class MarketplaceManagerTests: XCTestCase {
 
         let log = FetchLog()
         let restored = makeManager(responses: [:], log: log)
+        await restored.restoreInstalledTools()
+        XCTAssertEqual(restored.receipts.count, 1)
+        XCTAssertTrue(restored.catalogs.isEmpty)
         await restored.restore()
 
         XCTAssertTrue(log.calls.isEmpty)
@@ -417,9 +420,92 @@ final class MarketplaceManagerTests: XCTestCase {
         XCTAssertEqual(tools.first?.category, .system)
         XCTAssertNil(tools.first?.iconFileURL)
 
-        let icon = try await manager.store.saveIcon(Data([0, 1, 2]), toolID: "window-snapper")
+        let icon = try await manager.store.saveIcon(Data([0, 1, 2]), toolID: "window-snapper", source: Self.acmeURL,
+                                                    iconURL: URL(string: "https://example.com/icon.png")!)
         try await manager.recordInstall(try XCTUnwrap(manager.receipts.first))
         XCTAssertEqual(manager.installedTools.first?.iconFileURL, icon)
+    }
+
+    func testIconsBelongToTheirSourceAndFollowTheCatalog() async throws {
+        let changed = URL(string: "https://example.com/new.png")!, offline = URL(string: "https://example.com/offline.png")!
+        let acmeIcon = Data("acme".utf8), betaIcon = Data("beta".utf8), changedIcon = Data("changed".utf8)
+        let first = try MarketplaceCatalog.decode(acmeData(), reservedToolIDs: []).tools[0]
+        let other = try MarketplaceCatalog.decode(betaData, reservedToolIDs: []).tools[0]
+        XCTAssertEqual(first.id, other.id)
+        func with(_ iconURL: URL) -> MarketplaceToolManifest {
+            MarketplaceToolManifest(id: first.id, name: first.name, summary: first.summary, category: first.category, manual: first.manual,
+                                    iconURL: iconURL, version: first.version, build: first.build, minHostVersion: first.minHostVersion,
+                                    minHostBuild: first.minHostBuild, minMacOSVersion: first.minMacOSVersion, artifact: first.artifact,
+                                    settingsSync: first.settingsSync)
+        }
+        let log = FetchLog()
+        let manager = makeManager(responses: [
+            first.iconURL: .success(CatalogFetchResult(data: acmeIcon, etag: nil)),
+            other.iconURL: .success(CatalogFetchResult(data: betaIcon, etag: nil)),
+            changed: .success(CatalogFetchResult(data: changedIcon, etag: nil))
+        ], log: log)
+        try await manager.recordInstall(MarketplaceReceipt(manifest: first, sourceID: "acme-tools", sourceURL: Self.acmeURL, installedAt: Date()))
+
+        func icon(_ manifest: MarketplaceToolManifest, _ source: URL) async throws -> Data {
+            let file = await manager.fetchIconIfNeeded(for: manifest, source: source)
+            return try Data(contentsOf: XCTUnwrap(file))
+        }
+        var shown = try await icon(first, Self.acmeURL)
+        XCTAssertEqual(shown, acmeIcon)
+        let installedIcon = manager.installedTools.first?.iconFileURL
+        shown = try await icon(other, Self.betaURL)
+        XCTAssertEqual(shown, betaIcon)
+        XCTAssertEqual(manager.installedTools.first?.iconFileURL, installedIcon, "Another source's icon replaced the installed tool's")
+        shown = try await icon(first, Self.acmeURL)
+        XCTAssertEqual(shown, acmeIcon)
+        XCTAssertEqual(log.calls.count, 2, "A saved icon loads once")
+
+        shown = try await icon(with(changed), Self.acmeURL)
+        XCTAssertEqual(shown, changedIcon)
+        shown = try await icon(with(offline), Self.acmeURL)
+        XCTAssertEqual(shown, changedIcon, "The last icon stays when the new one cannot load")
+    }
+
+    func testOnlyStaleSourcesRefreshWhenThePageOpens() async throws {
+        let manager = try makeAcmeManager()
+        try await manager.addSource(Self.acmeURL)
+        var source = manager.sources[0]
+        let refreshed = try XCTUnwrap(source.lastRefreshed)
+        XCTAssertFalse(manager.needsRefresh(source, now: refreshed.addingTimeInterval(5 * 60 * 60)))
+        XCTAssertTrue(manager.needsRefresh(source, now: refreshed.addingTimeInterval(6 * 60 * 60)))
+        XCTAssertTrue(manager.needsRefresh(source, now: refreshed.addingTimeInterval(-60)))
+        source.lastError = "Server returned HTTP 500"
+        XCTAssertTrue(manager.needsRefresh(source, now: refreshed))
+    }
+
+    func testRefreshWithoutASavedCatalogAsksForAllOfIt() async throws {
+        let manager = try makeAcmeManager()
+        try await manager.addSource(Self.acmeURL)
+        await manager.store.deleteCatalogData(cacheKey: MarketplaceStore.cacheKey(for: Self.acmeURL))
+
+        let log = FetchLog()
+        let restored = try makeManager(
+            responses: [Self.acmeURL: .success(CatalogFetchResult(data: acmeData(), etag: "\"v1\""))], log: log)
+        await restored.restore()
+        XCTAssertTrue(restored.needsRefresh(restored.sources[0]))
+        await restored.refreshAll()
+        XCTAssertEqual(log.etags, [nil])
+        XCTAssertEqual(restored.catalogs.count, 1)
+    }
+
+    func testSyncedListKeepsASourceWithATokenOnThisMac() async throws {
+        let withToken = URL(string: "https://raw.githubusercontent.com/acme/private/main/catalog.json?token=secret")!
+        let manager = try makeManager(responses: [
+            withToken: .success(CatalogFetchResult(data: acmeData(), etag: nil)),
+            Self.betaURL: .success(CatalogFetchResult(data: betaData, etag: nil))
+        ])
+        try await manager.addSource(withToken)
+        try await manager.addSource(Self.betaURL)
+
+        let failed = await manager.applySyncedSourceURLs([Self.acmeURL.absoluteString])
+
+        XCTAssertEqual(failed, [Self.acmeURL.absoluteString])
+        XCTAssertEqual(manager.sources.map(\.url), [withToken])
     }
 
     func testRejectsOversizedCatalog() async throws {

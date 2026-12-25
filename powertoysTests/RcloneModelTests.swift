@@ -3,6 +3,19 @@ import XCTest
 
 @MainActor
 final class RcloneModelTests: XCTestCase {
+    func testListUploadedPrefersNewestFileThenLargestRegardlessOfListingOrder() {
+        func entry(_ size: Int64, _ time: Double?, directory: Bool = false) -> RemoteEntry {
+            RemoteEntry(path: "a", name: "a", size: size, modTime: time.map { Date(timeIntervalSince1970: $0) }, isDir: directory, mimeType: "")
+        }
+        let winner = entry(2, 10)
+        let entries = [entry(9, nil), entry(8, 1), winner, entry(1, 10), entry(4, 12, directory: true)]
+        for listing in [entries, Array(entries.reversed())] {
+            let index = RemoteEntry.destinationIndex(listing)
+            XCTAssertEqual(index, ["a": winner])
+            XCTAssertEqual(TransferFileStatus.resolve(source: winner, destination: index["a"]), .uploaded)
+        }
+    }
+
     func testOperationMetadataAndDestructiveClassification() {
         XCTAssertEqual(RcloneOperation.allCases.map(\.displayName), ["Copy", "Sync", "Move"])
         XCTAssertEqual(RcloneOperation.allCases.map(\.rcEndpoint), ["sync/copy", "sync/sync", "sync/move"])
@@ -314,6 +327,14 @@ final class RcloneModelTests: XCTestCase {
         XCTAssertEqual(restored.stats.transfers, 2)
     }
 
+    func testEachRunCountsInItsOwnGroup() {
+        let job = TransferJob(operation: .copy, sourceFs: "/source", destinationFs: "remote:", sourceDisplay: "/source", destinationDisplay: "remote:",
+                              excludePatterns: [], maxRetries: 0)
+        let first = job.statsGroup
+        job.runNumber += 1
+        XCTAssertNotEqual(job.statsGroup, first, "A stopped run's late error must not reach the resumed run")
+    }
+
     func testVolumeMountPointOnlyAcceptsMountedVolumePaths() {
         XCTAssertEqual(VolumeIdentity.mountPoint(forPath: "/Volumes/Backup/photos/2026"), "/Volumes/Backup")
         XCTAssertEqual(VolumeIdentity.mountPoint(forPath: "/Volumes/Backup"), "/Volumes/Backup")
@@ -329,6 +350,62 @@ final class RcloneModelTests: XCTestCase {
         XCTAssertTrue(IgnoreMatcher.matches(path: "app/node_modules", name: "node_modules", isDir: true, pattern: "node_modules/**"))
         XCTAssertTrue(IgnoreMatcher.matches(path: "app/node_modules/pkg/index.js", name: "index.js", isDir: false, pattern: "node_modules/**"))
         XCTAssertFalse(IgnoreMatcher.matches(path: "app/modules/index.js", name: "index.js", isDir: false, pattern: "node_modules/**"))
+    }
+
+    func testFileRulesNeverMatchFolders() {
+        for (name, pattern) in [("backup.tmp", "*.tmp"), ("._old", "._*"), ("Thumbs.db", "Thumbs.db")] {
+            XCTAssertTrue(IgnoreMatcher.matches(path: name, name: name, isDir: false, pattern: pattern))
+            XCTAssertFalse(IgnoreMatcher.matches(path: name, name: name, isDir: true, pattern: pattern), pattern)
+        }
+    }
+
+    func testAnchoredRuleMatchesOnlyItsOwnPath() {
+        let rule = IgnoreMatcher.anchoredRule(for: "trip/Photo [1].jpg", isDir: false)
+        XCTAssertEqual(rule, "/trip/Photo \\[1\\].jpg")
+        XCTAssertTrue(IgnoreMatcher.matches(path: "trip/Photo [1].jpg", name: "Photo [1].jpg", isDir: false, pattern: rule))
+        XCTAssertFalse(IgnoreMatcher.matches(path: "old/trip/Photo [1].jpg", name: "Photo [1].jpg", isDir: false, pattern: rule))
+
+        let folder = IgnoreMatcher.anchoredRule(for: "cache", isDir: true)
+        XCTAssertEqual(folder, "/cache/**")
+        XCTAssertTrue(IgnoreMatcher.matches(path: "cache", name: "cache", isDir: true, pattern: folder))
+        XCTAssertTrue(IgnoreMatcher.matches(path: "cache/a.txt", name: "a.txt", isDir: false, pattern: folder))
+        XCTAssertFalse(IgnoreMatcher.matches(path: "app/cache", name: "cache", isDir: true, pattern: folder))
+    }
+
+    func testCleanupKeepsFoldersUncheckedAndCountsTheirFiles() {
+        func item(_ path: String, isDir: Bool = false) -> RemoteEntry {
+            RemoteEntry(path: path, name: (path as NSString).lastPathComponent, size: 1, modTime: nil, isDir: isDir, mimeType: "")
+        }
+        let entries = [
+            item("app", isDir: true), item("app/node_modules", isDir: true), item("app/node_modules/a.js"),
+            item("app/node_modules/pkg", isDir: true), item("app/node_modules/pkg/b.tmp"),
+            item("app/node_modules/pkg/node_modules", isDir: true), item("app/node_modules-old.tmp"),
+            item("backup.tmp", isDir: true), item("backup.tmp/keep.txt"), item("secret.txt")
+        ]
+        let scan = CleanupScan(entries: entries, patterns: ["*.tmp", "node_modules/**", "/secret.txt"], limit: 10)
+
+        XCTAssertEqual(scan.matches.map(\.path), ["app/node_modules", "app/node_modules-old.tmp"])
+        XCTAssertEqual(scan.preselected, ["app/node_modules-old.tmp"])
+        XCTAssertEqual(scan.fileCounts, ["app/node_modules": 2])
+        XCTAssertEqual(CleanupScan(entries: entries, patterns: ["*.tmp", "node_modules/**"], limit: 1).total, 2)
+        XCTAssertEqual(
+            CleanupScan.deletionMessage(scope: "drive:", folders: ["a", "b", "c"], fileCounts: ["a": 1, "b": 2, "c": 3], shown: 1),
+            "This permanently deletes the selected items from drive:.\na: 1 file\n2 more folders: 5 files"
+        )
+    }
+
+    func testRunStartedBeforeAPauseIsNoLongerCurrent() {
+        let job = makeJob()
+        job.runNumber = 1
+        job.state = .running
+        XCTAssertTrue(job.isCurrent(run: 1))
+        job.state = .paused
+        XCTAssertFalse(job.isCurrent(run: 1))
+        // Resumed and submitted again while the first start was still on its way.
+        job.runNumber = 2
+        job.state = .running
+        XCTAssertFalse(job.isCurrent(run: 1))
+        XCTAssertTrue(job.isCurrent(run: 2))
     }
 
     func testRcloneSettingsBuildsRetryPolicy() {
@@ -353,6 +430,9 @@ final class RcloneModelTests: XCTestCase {
         }
         XCTAssertEqual(RcloneFormat.eta(nil), "Not available")
         XCTAssertEqual(RcloneFormat.eta(.infinity), "Not available")
+        XCTAssertEqual(RcloneFormat.eta(1e300), "Not available")
+        XCTAssertNil(RcloneFormat.knownETA(1e300))
+        XCTAssertTrue(RcloneFormat.speed(1e300).hasSuffix("/s"))
         XCTAssertEqual(RcloneFormat.eta(9), "9s")
         XCTAssertEqual(RcloneFormat.eta(65), "1m 5s")
         XCTAssertEqual(RcloneFormat.eta(3_661), "1h 1m")

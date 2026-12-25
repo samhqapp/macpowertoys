@@ -18,7 +18,7 @@ final class ToolActionRouterTests: XCTestCase {
             override func deminiaturize(_ sender: Any?) { deminiaturizations += 1 }
         }
         let tools = ["main", "rclone", "logs", "awake", "color-picker", "text-extractor",
-                     "input-devices", "mac-tweaks"]
+                     "input-devices"]
         for tool in tools {
             for existing in [false, true] {
                 let window = WindowSpy(contentRect: .zero, styleMask: [], backing: .buffered, defer: true)
@@ -57,9 +57,9 @@ final class ToolActionRouterTests: XCTestCase {
                 XCTAssertEqual(window.deminiaturizations, existing ? 1 : 0)
                 XCTAssertEqual(activations, 1)
                 ToolActionRouter.presentSingleWindow(id: tool, windows: [], activateApp: true,
-                    createWindow: { _ in XCTFail("Explicit cold opens use their scene"); return nil },
-                    activate: { activations += 1 }) { opened.append($0) }
-                XCTAssertEqual(opened, [tool])
+                    createWindow: { _ in window }, activate: { activations += 1 }) { opened.append($0) }
+                XCTAssertEqual(window.keyOrders, 2, "A cold explicit open uses the same window as a background one")
+                XCTAssertTrue(opened.isEmpty)
                 XCTAssertEqual(activations, 2)
             }
         }
@@ -119,9 +119,10 @@ final class ToolActionRouterTests: XCTestCase {
                 openWindow: { _ in XCTFail("Background reuse must not open a scene") })
             XCTAssertEqual(replacement.orders, 2, "Skip the stale scene before its replacement")
             ToolActionRouter.presentSingleWindow(id: tool, windows: [window], activateApp: true,
-                createWindow: { _ in XCTFail("Explicit reopen belongs to SwiftUI"); return nil },
+                createWindow: { _ in replacement },
                 activate: { activations += 1 }, openWindow: { opened.append($0) })
-            XCTAssertEqual(opened, [tool])
+            XCTAssertEqual(replacement.orders, 3, "An explicit reopen skips the closed scene too")
+            XCTAssertTrue(opened.isEmpty)
             XCTAssertEqual(activations, 1)
             manager.restoreState(for: window)
             XCTAssertFalse(manager.isClosedSceneWindow(window), "A new root attachment clears the close state")

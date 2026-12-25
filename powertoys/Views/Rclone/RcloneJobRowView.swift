@@ -5,7 +5,9 @@ struct TransferJobRow: View {
     @Environment(RcloneJobManager.self) private var manager
     let job: TransferJob
 
+    @Environment(\.rsyncIsNarrow) private var isNarrow
     @State private var showInfo = false
+    @State private var isConfirmingContinuous = false
 
     private var hasFiles: Bool { !job.stats.transferring.isEmpty }
     private var stateColor: Color {
@@ -20,10 +22,17 @@ struct TransferJobRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: SamLinearSpace.row) {
-            identityRow
+            if isNarrow { narrowRow } else { identityRow }
             SamLinearUsageBar(job.progressFraction, color: stateColor)
                 .frame(height: SamLinearMetrics.usageBar)
                 .accessibilityLabel("Transfer progress")
+            if isNarrow {
+                HStack(spacing: SamLinearSpace.small) {
+                    statusColumn
+                    Spacer(minLength: 0)
+                    sizeText
+                }
+            }
 
             if let message = job.errorMessage {
                 Label(message, systemImage: "exclamationmark.triangle.fill")
@@ -38,33 +47,61 @@ struct TransferJobRow: View {
         .linearGroupRowHover()
         .contextMenu { contextMenu }
         .sheet(isPresented: $showInfo) { TransferInfoSheet(job: job) }
+        .confirmationDialog("Turn on continuous \(job.operation.displayName)?", isPresented: $isConfirmingContinuous) {
+            Button("Turn On", role: .destructive) { manager.setContinuousSync(true, for: job) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(RcloneJobManager.continuousSyncWarning(for: job) ?? "")
+        }
         .accessibilityIdentifier("rclone.transfer.\(job.id)")
+    }
+
+    /// The paths and keys; the state, speed and size go under the bar.
+    private var narrowRow: some View {
+        HStack(spacing: SamLinearSpace.group) {
+            paths
+            Spacer(minLength: SamLinearSpace.small)
+            if job.kind == .file { priorityMenu }
+            keys
+        }
+    }
+
+    @ViewBuilder private var paths: some View {
+        Image(systemName: job.operation.icon)
+            .font(.system(size: SamLinearEditorialMetrics.rowGlyphSize))
+            .foregroundStyle(SamLinearColor.secondary)
+            .frame(width: SamLinearEditorialMetrics.rowGlyph)
+            .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: SamLinearSpace.hair) {
+            pathChip(job.sourceDisplay, color: SamLinearColor.ink)
+            pathChip(job.destinationDisplay, color: SamLinearColor.secondary)
+        }
+    }
+
+    @ViewBuilder private var keys: some View {
+        actionButtons
+            .frame(width: Self.keySlot * 3 + SamLinearSpace.tight * 2, alignment: .trailing)
+        disclosureButton
+            .opacity(hasFiles || job.isExpanded ? 1 : 0)
+            .disabled(!(hasFiles || job.isExpanded))
+            .accessibilityHidden(!(hasFiles || job.isExpanded))
     }
 
     private var identityRow: some View {
         HStack(spacing: SamLinearSpace.group) {
-            Image(systemName: job.operation.icon)
-                .font(.system(size: SamLinearEditorialMetrics.rowGlyphSize))
-                .foregroundStyle(SamLinearColor.secondary)
-                .frame(width: SamLinearEditorialMetrics.rowGlyph)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: SamLinearSpace.hair) {
-                pathChip(job.sourceDisplay, color: SamLinearColor.ink)
-                pathChip(job.destinationDisplay, color: SamLinearColor.secondary)
-            }
+            paths
             Spacer(minLength: SamLinearSpace.small)
             // Left of the size text, so the size, status, and key columns stay at one x in every row.
             if job.kind == .file { priorityMenu }
-            Text("\(RcloneFormat.bytes(job.progressBytes)) / \(RcloneFormat.bytes(job.effectiveTotalBytes))\(job.isSizing ? "~" : "") · \(job.progressFiles)/\(job.effectiveTotalFiles) files")
-                .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary).monospacedDigit().lineLimit(1)
+            sizeText
             statusColumn
-            actionButtons
-                .frame(width: Self.keySlot * 3 + SamLinearSpace.tight * 2, alignment: .trailing)
-            disclosureButton
-                .opacity(hasFiles || job.isExpanded ? 1 : 0)
-                .disabled(!(hasFiles || job.isExpanded))
-                .accessibilityHidden(!(hasFiles || job.isExpanded))
+            keys
         }
+    }
+
+    private var sizeText: some View {
+        Text("\(RcloneFormat.bytes(job.progressBytes)) / \(RcloneFormat.bytes(job.effectiveTotalBytes))\(job.isSizing ? "~" : "") · \(job.progressFiles)/\(job.effectiveTotalFiles) files")
+            .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary).monospacedDigit().lineLimit(1)
     }
 
     private static let keySlot = SamLinearMetrics.toolbarButton
@@ -162,9 +199,9 @@ struct TransferJobRow: View {
                     .padding(.top, SamLinearSpace.row)
             } else {
                 ForEach(job.stats.transferring) { file in
-                    TransferFileProgressRow(file: file) { global in
+                    TransferFileProgressRow(file: file, ignore: job.kind == .file ? nil : { global in
                         manager.ignoreFile(job, path: file.name, addToGlobalList: global)
-                    }
+                    })
                 }
             }
         }
@@ -194,7 +231,11 @@ struct TransferJobRow: View {
         if job.canCancel { Button("Cancel") { manager.cancel(job) } }
         if RcloneJobManager.supportsContinuousSync(job), job.state == .completed || job.continuousSync {
             Button(job.continuousSync ? "Turn Off Continuous Sync" : "Turn On Continuous Sync") {
-                manager.setContinuousSync(!job.continuousSync, for: job)
+                if !job.continuousSync, RcloneJobManager.continuousSyncWarning(for: job) != nil {
+                    isConfirmingContinuous = true
+                } else {
+                    manager.setContinuousSync(!job.continuousSync, for: job)
+                }
             }
         }
         if job.state.isTerminal { Button("Remove", role: .destructive) { manager.remove(job) } }
@@ -203,7 +244,8 @@ struct TransferJobRow: View {
 
 private struct TransferFileProgressRow: View {
     let file: FileProgress
-    let ignore: (Bool) -> Void
+    /// Nil for a single file transfer, which takes no ignore rules.
+    let ignore: ((Bool) -> Void)?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -222,10 +264,12 @@ private struct TransferFileProgressRow: View {
                 Text("\(file.percentage)%").linearText(SamLinearMetrics.control).monospacedDigit()
                 Text(RcloneFormat.speed(file.speed))
                     .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary).monospacedDigit()
-                SamMenuButton("Ignore this file", systemImage: "nosign", variant: .borderedIcon, items: [
-                    .item(.init("Ignore This Time") { ignore(false) }),
-                    .item(.init("Ignore and Add to Ignore List") { ignore(true) })
-                ])
+                if let ignore {
+                    SamMenuButton("Ignore this file", systemImage: "nosign", variant: .borderedIcon, items: [
+                        .item(.init("Ignore This Time") { ignore(false) }),
+                        .item(.init("Ignore and Add to Ignore List") { ignore(true) })
+                    ])
+                }
             }
             .frame(minHeight: SamTable.rowHeight(.regular))
             SamLinearColor.lineSoft.frame(height: 1)

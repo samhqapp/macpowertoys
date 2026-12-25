@@ -69,6 +69,10 @@ nonisolated struct InputDevicesSettings: Codable, Equatable, Sendable {
     var eventOverride = InputEventOverride.automatic
     var mouse = InputScrollProfile(smooth: true)
     var trackpad = InputScrollProfile()
+    /// Mice with scrolling of their own, by `InputDeviceDescriptor.mouseKey`. Optional, so older saved settings still load.
+    var mice: [String: InputScrollProfile]?
+    /// Middle click, button rules and the click filter. Optional for the same reason.
+    var buttons: InputButtonSettings?
 
     static func decoded(from data: Data?) -> InputDevicesSettings {
         guard let data, let decoded = try? JSONDecoder().decode(Self.self, from: data) else {
@@ -79,10 +83,13 @@ nonisolated struct InputDevicesSettings: Codable, Equatable, Sendable {
 
     var encoded: Data? { try? JSONEncoder().encode(self) }
 
+    /// Something is set that needs an event tap, and so Accessibility.
+    var needsInterception: Bool { tracksScrolling || buttons?.isActive == true }
+
     var tracksScrolling: Bool {
-        scrollControlEnabled && [InputDeviceDescriptor.Kind.mouse, .trackpad].contains {
+        scrollControlEnabled && ([InputDeviceDescriptor.Kind.mouse, .trackpad].contains {
             InputScrollPolicy.profile(for: $0, settings: self).enabled
-        }
+        } || mice?.values.contains(where: \.enabled) == true)
     }
 }
 
@@ -210,10 +217,12 @@ nonisolated enum InputScrollPolicy {
         isContinuous: Bool,
         isPhased: Bool = true,
         shiftHeld: Bool = false,
+        device: String? = nil,
         settings: InputDevicesSettings
     ) -> InputScrollResult? {
         // Trackpads always send a scroll or momentum phase; phase-less continuous events come from smooth wheels.
-        let profile = profile(for: isContinuous && isPhased ? .trackpad : .mouse, settings: settings)
+        let profile = device.flatMap { settings.mice?[$0] }
+            ?? profile(for: isContinuous && isPhased ? .trackpad : .mouse, settings: settings)
         // Native stepped sliders can save one ULP beyond their endpoints.
         guard vertical != 0 || horizontal != 0,
               settings.scrollControlEnabled, profile.enabled, profile.speed.isFinite,
@@ -296,6 +305,12 @@ nonisolated struct InputDeviceDescriptor: Identifiable, Equatable, Sendable {
         String(format: "%X.%02X", value >> 8, value & 0xFF)
     }
 
+    /// One name for the same mouse after a restart or a new connection: its serial number, else its port. Nil without either.
+    nonisolated static func mouseKey(vendor: Int, product: Int, serial: String?, location: Int) -> String? {
+        if let serial, !serial.isEmpty, serial != "0" { return "\(vendor)-\(product)-\(serial)" }
+        return location == 0 ? nil : "\(vendor)-\(product)-port\(location)"
+    }
+
     nonisolated static let knownVendors: [Int: String] = [
         0x046D: "Logitech", 0x05AC: "Apple", 0x004C: "Apple", 0x045E: "Microsoft", 0x1532: "Razer",
         0x1B1C: "Corsair", 0x1038: "SteelSeries", 0x3434: "Keychron", 0x04F2: "Chicony",
@@ -322,6 +337,32 @@ nonisolated struct InputDeviceDescriptor: Identifiable, Equatable, Sendable {
     }
 }
 
+/// The mouse that sent an event. Each connection is looked up once; nil falls back to the shared settings.
+nonisolated struct InputSenderCache {
+    private var senders: [Int64: String?] = [:]
+    /// The registry ID of the device that sent the event. The SDK has no name for this field.
+    private static let senderField = CGEventField(rawValue: 87)
+
+    mutating func mouse(behind event: CGEvent) -> String? {
+        guard let field = Self.senderField else { return nil }
+        let sender = event.getIntegerValueField(field)
+        guard sender > 0 else { return nil }
+        if let known = senders[sender] { return known }
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IORegistryEntryIDMatching(UInt64(sender)))
+        guard service != 0 else { return nil }
+        defer { IOObjectRelease(service) }
+        func property(_ key: String) -> Any? {
+            IORegistryEntrySearchCFProperty(service, kIOServicePlane, key as CFString, kCFAllocatorDefault,
+                                            IOOptionBits(kIORegistryIterateRecursively | kIORegistryIterateParents))
+        }
+        let key = InputDeviceDescriptor.mouseKey(vendor: property(kIOHIDVendorIDKey) as? Int ?? 0, product: property(kIOHIDProductIDKey) as? Int ?? 0,
+                                                 serial: property(kIOHIDSerialNumberKey) as? String, location: property(kIOHIDLocationIDKey) as? Int ?? 0)
+        if senders.count >= 32 { senders.removeAll() }
+        senders[sender] = .some(key)
+        return key
+    }
+}
+
 @Observable
 @MainActor
 final class InputDevicesManager {
@@ -336,7 +377,7 @@ final class InputDevicesManager {
     /// Device discovery belongs to visible lists. Only a saved scroll profile needs a tap at launch.
     static func startTrackingIfNeeded() {
         guard AppletHooks.find("input-devices") == nil, SettingsManager.shared.isToolEnabled("input-devices"),
-              InputDevicesSettings.decoded(from: UserDefaults.standard.data(forKey: settingsKey)).tracksScrolling
+              InputDevicesSettings.decoded(from: UserDefaults.standard.data(forKey: settingsKey)).needsInterception
         else { return }
         shared.applyInterceptionState()
     }
@@ -352,6 +393,7 @@ final class InputDevicesManager {
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
     private var screenObserver: NSObjectProtocol?
     private var permissionObserver: NSObjectProtocol?
     private var tapRetries = 0
@@ -364,6 +406,9 @@ final class InputDevicesManager {
     private static let permissionWatchID = UUID()
     nonisolated private static let scrollTap = ScrollEventTap()
     private var scrollTap: ScrollEventTap { Self.scrollTap }
+    nonisolated private static let buttonTap = InputButtonTap()
+
+    var blockedClicks: Int { Self.buttonTap.blockedClicks }
 
     private init() {
         settings = .decoded(from: UserDefaults.standard.data(forKey: Self.settingsKey))
@@ -386,6 +431,7 @@ final class InputDevicesManager {
     /// Disables the scroll tap at once from any thread; `stop()` later releases it on the main actor.
     nonisolated static func disableScrollTap() {
         scrollTap.disable()
+        buttonTap.disable()
     }
 
     func refresh() {
@@ -463,15 +509,37 @@ final class InputDevicesManager {
     }
 
     func update(_ change: (inout InputDevicesSettings) -> Void) {
+        let tracked = settings.tracksScrolling
         change(&settings)
-        if let data = settings.encoded {
-            UserDefaults.standard.set(data, forKey: Self.settingsKey)
-        }
+        // Launch and Pro read the saved on/off switch, so only the other changes, such as slider steps, wait.
+        if settings.tracksScrolling != tracked { saveSettings() } else { scheduleSave() }
         applyInterceptionState()
+    }
+
+    private func scheduleSave() {
+        saveTask?.cancel()
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            self?.saveSettings()
+        }
+    }
+
+    private func saveSettings() {
+        saveTask?.cancel()
+        saveTask = nil
+        guard let data = settings.encoded else { return }
+        UserDefaults.standard.set(data, forKey: Self.settingsKey)
+    }
+
+    /// Writes a change that still waits for its delayed save; quit and `stop()` call it.
+    func flushSettings() {
+        if saveTask != nil { saveSettings() }
     }
 
     func stop() {
         guard Self.current === self else { return }
+        flushSettings()
         Self.current = nil
         if let permissionObserver { NotificationCenter.default.removeObserver(permissionObserver) }
         deviceWatchers.removeAll()
@@ -480,6 +548,8 @@ final class InputDevicesManager {
         rescanQueued = false
         updateDeviceNotifier()
         PermissionCenter.shared.watch(Self.permissionWatchID, kind: nil)
+        Self.buttonTap.stop()
+        KeyboardCleaning.shared.unlock()
         stopInterception()
     }
 
@@ -488,13 +558,27 @@ final class InputDevicesManager {
         settings.tracksScrolling && SettingsManager.shared.isToolEnabled("input-devices")
     }
 
+    var wantsAccessibility: Bool {
+        settings.needsInterception && SettingsManager.shared.isToolEnabled("input-devices")
+    }
+
+    private func applyButtonTap() {
+        guard !DemoMode.isActive else { return }
+        let allowed = permissionGranted && SettingsManager.shared.isToolEnabled("input-devices")
+        if !Self.buttonTap.apply(allowed ? settings.buttons : nil) {
+            errorMessage = "macOS did not allow button control yet. Trying again."
+            scheduleTapRetry()
+        }
+    }
+
     private func applyInterceptionState() {
         guard Self.current === self else { return }
         let current = settings
         scrollTap.snapshot.withLockUnchecked { $0.settings = current }
         let wantsTap = wantsScrollTap
         // While scrolling waits for Accessibility, re-read it every 2 s even with no window open (only while missing).
-        PermissionCenter.shared.watch(Self.permissionWatchID, kind: wantsTap ? .accessibility : nil)
+        PermissionCenter.shared.watch(Self.permissionWatchID, kind: wantsAccessibility ? .accessibility : nil)
+        defer { applyButtonTap() }
         guard wantsTap, permissionGranted else {
             stopInterception()
             errorMessage = nil
@@ -554,7 +638,8 @@ final class InputDevicesManager {
         tapRetries += 1
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(1))
-            guard let self, eventTap == nil else { return }
+            // Either tap may be the one that failed, and applying again is safe.
+            guard let self else { return }
             permissionGranted = PermissionCenter.shared.isGranted(.accessibility)
             applyInterceptionState()
         }
@@ -702,6 +787,7 @@ nonisolated final class ScrollEventTap: NSObject, @unchecked Sendable {
     private var displayLinks: [(CGRect, CADisplayLink)] = []
     private weak var activeLink: CADisplayLink?
     private var syntheticFlags: CGEventFlags = []
+    private var senders = InputSenderCache()
 
     static let callback: CGEventTapCallBack = { _, type, event, userInfo in
         guard let userInfo else { return Unmanaged.passUnretained(event) }
@@ -758,6 +844,7 @@ nonisolated final class ScrollEventTap: NSObject, @unchecked Sendable {
             isContinuous: continuous,
             isPhased: phased,
             shiftHeld: event.flags.contains(.maskShift),
+            device: state.settings.mice?.isEmpty == false ? senders.mouse(behind: event) : nil,
             settings: state.settings
         ) else { return }
 

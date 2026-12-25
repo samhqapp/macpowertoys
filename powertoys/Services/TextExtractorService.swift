@@ -14,7 +14,21 @@ typealias ScreenCapturePermissionDecision = Answer
 @Observable
 @MainActor
 final class TextExtractorService {
-    static let shared = TextExtractorService()
+    private(set) static var current: TextExtractorService?
+    /// An open page keeps the service after the tool goes off. A second one would run beside it, so it is used again.
+    private static weak var last: TextExtractorService?
+    static var shared: TextExtractorService {
+        if let current { return current }
+        let service = last ?? TextExtractorService()
+        current = service
+        last = service
+        return service
+    }
+
+    static func disable() {
+        current?.stop()
+        current = nil
+    }
 
     private(set) var state: TextExtractorState = .idle
     private(set) var history: [TextExtraction]
@@ -33,6 +47,9 @@ final class TextExtractorService {
     private var accurateWarmupTask: Task<Void, Never>?
     private var didPrewarm = false
     private let toast = TextExtractorToast()
+
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    isolated deinit { observers.forEach(NotificationCenter.default.removeObserver) }
 
     init(
         defaults: UserDefaults = .standard,
@@ -55,13 +72,13 @@ final class TextExtractorService {
             .flatMap { try? JSONDecoder().decode([TextExtraction].self, from: $0) }
             ?? []
         history = decodedHistory
-        NotificationCenter.default.addObserver(forName: .toolActionRequested, object: nil, queue: .main) { [weak self] note in
+        observers.append(NotificationCenter.default.addObserver(forName: .toolActionRequested, object: nil, queue: .main) { [weak self] note in
             guard let self, let action = note.object as? ToolActionID, action == .textExtractorCapture else { return }
             Task { @MainActor [self] in self.begin() }
-        }
-        NotificationCenter.default.addObserver(forName: .permissionsChanged, object: nil, queue: .main) { [weak self] _ in
+        })
+        observers.append(NotificationCenter.default.addObserver(forName: .permissionsChanged, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.clearPermissionDeniedIfGranted() }
-        }
+        })
     }
 
     static func deniedMessage(_ reason: Reason?) -> String {
@@ -87,7 +104,7 @@ final class TextExtractorService {
         guard state != .recognizing else { return }
         switch screenCapturePermission() {
         case .granted:
-            break
+            prewarm()
         case .cancelled:
             state = .idle
             return
@@ -98,7 +115,10 @@ final class TextExtractorService {
         }
         toast.hide()
         state = .selecting
-        let displays = Task { try await Self.captureDisplays() }
+        let displays = Task {
+            try Task.checkCancellation()
+            return try await Self.captureDisplays()
+        }
         let selector = TextRegionSelector()
         self.selector = selector
         selector.begin(screens: selectionScreens()) { [weak self] selection, screen, previousApp in
@@ -123,13 +143,27 @@ final class TextExtractorService {
         let settings = settings
         // One task per level, so a Fast capture never waits for the much slower Accurate warmup.
         let fast: Task<Void, Never>? = settings.speed == .fast
-            ? Task.detached(priority: .userInitiated) { Self.prewarmRecognition(level: .fast, settings: settings) }
+            ? Task.detached(priority: .userInitiated) {
+                guard Self.recognitionLevel(settings) == .fast else { return }
+                Self.prewarmRecognition(level: .fast, settings: settings)
+            }
             : nil
         fastWarmupTask = fast
         accurateWarmupTask = Task.detached(priority: .userInitiated) {
             await fast?.value
+            guard !Task.isCancelled else { return }
             Self.prewarmRecognition(level: .accurate, settings: settings)
         }
+    }
+
+    /// The tool was turned off: an open selection closes, and the next turn on warms up again.
+    func stop() {
+        selector?.cancel()
+        fastWarmupTask?.cancel()
+        accurateWarmupTask?.cancel()
+        fastWarmupTask = nil
+        accurateWarmupTask = nil
+        didPrewarm = false
     }
 
     func dismissFailure() {
@@ -137,6 +171,7 @@ final class TextExtractorService {
     }
 
     func record(_ text: String, createdAt: Date = Date()) {
+        guard settings.keepHistory else { return }
         let extraction = TextExtraction(text: text, createdAt: createdAt)
         history.insert(extraction, at: 0)
         history = Array(history.prefix(maximumHistoryCount))
@@ -252,9 +287,11 @@ final class TextExtractorService {
 
     func recognize(_ image: CGImage, sourceScale: CGFloat = 2) async throws -> String {
         let settings = settings
+        let fastWarmup = fastWarmupTask
         let accurateWarmup = accurateWarmupTask
-        await (settings.speed == .accurate ? accurateWarmup : fastWarmupTask)?.value
         return try await Task.detached(priority: .userInitiated) {
+            let level = Self.recognitionLevel(settings)
+            await (level == .accurate ? accurateWarmup : fastWarmup)?.value
             let lowDensity = sourceScale < 2
             let recognitionImage = lowDensity
                 ? Self.enhancedImageForRecognition(image, sourceScale: sourceScale) ?? image
@@ -275,7 +312,6 @@ final class TextExtractorService {
                 return Self.extractedText(text, codePayload: codes.first?.payloadStringValue)
             }
 
-            let level: VNRequestTextRecognitionLevel = settings.speed == .accurate ? .accurate : .fast
             do {
                 let result = try recognize(level: level)
                 guard result.isEmpty, level == .fast else { return result }
@@ -334,7 +370,23 @@ final class TextExtractorService {
         level == .fast ? fastRecognitionLanguages : accurateRecognitionLanguages
     }
 
-    private nonisolated static func textRecognitionRequest(
+    /// Preferred languages that recognition skips at the chosen quality. The first call asks Vision, so keep it off main.
+    nonisolated static func unsupportedLanguages(_ settings: TextExtractorSettings, supported: [String]? = nil) -> [String] {
+        let supported = supported ?? supportedRecognitionLanguages(level: settings.speed == .accurate ? .accurate : .fast)
+        return settings.preferredLanguages.filter { !supported.contains($0) }
+    }
+
+    /// Fast cannot detect the language and drops accents without one it can read, so only Accurate runs then.
+    /// The first call with languages asks Vision, so keep it off main.
+    nonisolated static func recognitionLevel(
+        _ settings: TextExtractorSettings, fastLanguages: [String]? = nil
+    ) -> VNRequestTextRecognitionLevel {
+        guard settings.speed == .fast, !settings.preferredLanguages.isEmpty else { return .accurate }
+        let supported = fastLanguages ?? supportedRecognitionLanguages(level: .fast)
+        return settings.preferredLanguages.contains(where: supported.contains) ? .fast : .accurate
+    }
+
+    nonisolated static func textRecognitionRequest(
         level: VNRequestTextRecognitionLevel,
         settings: TextExtractorSettings,
         lowDensity: Bool
@@ -358,9 +410,8 @@ final class TextExtractorService {
     private nonisolated static func prewarmRecognition(level: VNRequestTextRecognitionLevel, settings: TextExtractorSettings) {
         _ = supportedRecognitionLanguages(level: level)
         guard let image = prewarmImage() else { return }
-        let configuredLevel: VNRequestTextRecognitionLevel = settings.speed == .accurate ? .accurate : .fast
         let text = textRecognitionRequest(level: level, settings: settings, lowDensity: false)
-        let barcode = settings.detectCodes && level == configuredLevel ? VNDetectBarcodesRequest() : nil
+        let barcode = settings.detectCodes && level == recognitionLevel(settings) ? VNDetectBarcodesRequest() : nil
         let requests: [VNRequest] = [text] + (barcode.map { [$0] } ?? [])
         try? VNImageRequestHandler(cgImage: image).perform(requests)
     }

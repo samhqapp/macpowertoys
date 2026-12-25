@@ -228,6 +228,8 @@ struct PortmanPanelView: View {
     /// Set once Forward has waited `forwardPlaceholderLimit` for its hosts to answer.
     @State private var forwardWaitOver = false
     @State private var overviewGeneration = 0
+    /// New rows rebuild an open right-click menu, and its Sort by submenu closes under the pointer. The list waits.
+    @State private var menuIsOpen = false
     @State private var overviewPresentation = PortmanOverviewPresentation.empty
     @State private var processIcons = SystemMonitorProcessIcons()
     /// Hosts whose chart tiles are open, one per line. The first-run value opens the first host.
@@ -295,7 +297,7 @@ struct PortmanPanelView: View {
 
     var body: some View {
         panelDialogs
-            .focusedValue(\.appOpenSettings) { ToolActionRouter.shared.openMainPage(toolID: "portman") }
+            .focusedValue(\.appOpenSettings) { ToolActionRouter.shared.open(toolID: "portman", page: "settings") }
             .onOpenToolPage("portman") { id in
                 if let destination = Page(panelID: id) { navigate(to: destination) }
             }
@@ -319,7 +321,7 @@ struct PortmanPanelView: View {
                 SamLinearIconTrack {
                     SamLinearIconButton(systemImage: "gearshape", help: "Portman settings", size: SamLinearMetrics.iconTab,
                                             busy: service.isLoadingRemote ? "Scanning" : nil) {
-                        ToolActionRouter.shared.openFromPanel(toolID: "main", page: "tool/portman")
+                        ToolActionRouter.shared.openFromPanel(toolID: "portman", page: "settings")
                     }
                     .accessibilityIdentifier("portman.settings")
                     SamLinearIconButton(systemImage: "arrow.up.right", help: "Open \(AppIdentity.displayName)", size: SamLinearMetrics.iconTab) {
@@ -394,9 +396,8 @@ struct PortmanPanelView: View {
         .task {
             let load = Task.detached(priority: .utility) {
                 let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".ssh/config")
-                let data = (try? Data(contentsOf: url)) ?? Data()
                 var hostNames: [String: String] = [:]
-                for entry in SSHConfigEditor.entries(in: data) {
+                for entry in SSHConfigEditor.entries(at: url) {
                     for alias in entry.aliases where PortmanSSHHost.isValid(alias) && hostNames[alias] == nil {
                         hostNames[alias] = entry.hostName
                     }
@@ -415,10 +416,16 @@ struct PortmanPanelView: View {
         }
         .task(id: overviewRequest) { await prepareOverview() }
         .onReceive(NotificationCenter.default.publisher(for: .portmanSnapshotChanged)) { _ in
+            if !menuIsOpen { overviewGeneration &+= 1 }
+        }
+        .onChange(of: service.metadata.count) { if !menuIsOpen { overviewGeneration &+= 1 } }
+        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in menuIsOpen = true }
+        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)) { _ in
+            menuIsOpen = false
             overviewGeneration &+= 1
         }
-        .onChange(of: service.metadata.count) { overviewGeneration &+= 1 }
         .onDisappear {
+            menuIsOpen = false
             serverMonitor.setPanel(open: false, forwardTab: false)
             if panelOwnsMonitoring { service.endMonitoring() }
             panelOwnsMonitoring = false
@@ -589,10 +596,10 @@ struct PortmanPanelView: View {
         } onCancel: {
             work.cancel()
         }
-        guard !Task.isCancelled, overviewRequest == request else { return }
+        guard !Task.isCancelled, !menuIsOpen, overviewRequest == request else { return }
         overviewPresentation = presentation
-        await processIcons.load(bundlePaths: Set(presentation.rows.compactMap(\.iconPath)
-            + presentation.rows.compactMap(\.port.origin.startedByAppPath)))
+        await processIcons.load(bundlePaths: presentation.rows.compactMap(\.iconPath)
+            + presentation.rows.compactMap(\.port.origin.startedByAppPath))
     }
 
     /// Servers page: the hero ring, then the two-line rows. Sort, Refresh, and Clean up live
@@ -1763,6 +1770,7 @@ final class PortmanMenuController: NSObject {
         observers.removeAll()
         popover.close()
         cachedHosting = nil
+        guard item != nil else { return }
         if let item { NSStatusBar.system.removeStatusItem(item) }
         item = nil
         PortmanService.shared.endMonitoring()
@@ -1810,7 +1818,6 @@ final class PortmanMenuController: NSObject {
     private func present(initialPage: PortmanPanelView.Page?, activateApp: Bool) -> Bool {
         guard let button = anchorView, button.window?.isVisible == true,
               !button.visibleRect.isEmpty, button.bounds.width > 0 else { return false }
-        if activateApp { NSApp.activate(ignoringOtherApps: true) }
         popover.appearance = NSApp.appearance
         let ceiling = (button.window?.screen?.visibleFrame.height ?? 800) * SamMenuMetrics.heightFraction
         let content = AnyView(ProPackage.gate("portman", panel: true, AnyView(PortmanPanelView(initialPage: initialPage))).utilityMotionPolicy()
@@ -1833,16 +1840,13 @@ final class PortmanMenuController: NSObject {
         hosting.view.layoutSubtreeIfNeeded()
         popover.contentViewController = hosting
         popover.contentSize = size
+        // The panel takes key without the app: activating the app switches to the Space of its other windows.
         if activateApp {
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         } else {
             popover.showInBackground(relativeTo: button.bounds, of: button)
         }
         popover.contentViewController?.view.window?.appearance = NSApp.appearance
-        if activateApp {
-            NSApp.activate(ignoringOtherApps: true)
-            popover.contentViewController?.view.window?.makeKey()
-        }
         if AppRuntime.isUITesting { NSLog("Portman popover shown: \(popover.isShown)") }
         return !activateApp || popover.isShown
     }
@@ -1909,7 +1913,7 @@ final class PortmanMenuController: NSObject {
             newItem.button?.action = #selector(toggle)
             newItem.button?.setAccessibilityIdentifier("portman.statusItem")
             newItem.button?.sendAction(on: StatusItemClick.actionMask)
-            PortmanService.shared.beginMonitoring()
+            PortmanService.shared.beginMonitoring(statusItemOnly: true)
             if !AppRuntime.isRunningTests {
                 PortmanServerMonitor.shared.start()
                 PortmanService.shared.startSavedForwards()

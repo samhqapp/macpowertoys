@@ -31,6 +31,14 @@ nonisolated struct ColorPickerHistoryRequest: Hashable, Sendable {
         let id: UUID
         let projectID: UUID?
         let isPinned: Bool
+        let components: [Double]
+
+        init(_ sample: ColorSample) {
+            id = sample.id
+            projectID = sample.projectID
+            isPinned = sample.isPinned
+            components = [sample.red, sample.green, sample.blue, sample.alpha]
+        }
     }
 
     let revisions: [Revision]
@@ -96,14 +104,14 @@ struct ColorHistoryView: View {
     @State private var projectCounts: [UUID: Int] = [:]
     @State private var unfiledCount = 0
 
-    init(service: ColorPickerService = .shared, page: ColorPickerPage = .history) {
-        _service = State(initialValue: service)
+    init(service: ColorPickerService? = nil, page: ColorPickerPage = .history) {
+        _service = State(initialValue: service ?? .shared)
         _page = State(initialValue: page)
     }
 
     private var historyRequest: ColorPickerHistoryRequest {
         ColorPickerHistoryRequest(
-            revisions: service.history.map { .init(id: $0.id, projectID: $0.projectID, isPinned: $0.isPinned) },
+            revisions: service.history.map { .init($0) },
             projectID: service.selectedProjectID,
             search: search,
             format: service.defaultFormat
@@ -211,8 +219,9 @@ struct ColorHistoryView: View {
                     .accessibilityIdentifier("color-picker.format")
             }
             if sampleRows.isEmpty {
-                SamLinearEmptyState(search.isEmpty ? "Pick a color for \(selectedProjectName)" : "No matching colors",
-                                        systemImage: search.isEmpty ? "eyedropper" : "magnifyingglass")
+                SamLinearEmptyState(search.isEmpty ? "No colors in \(selectedProjectName)" : "No matching colors",
+                                        systemImage: search.isEmpty ? "eyedropper" : "magnifyingglass",
+                                        message: search.isEmpty ? "Click Pick Color, then click any pixel on the screen." : "Try another name or value.")
                     .frame(maxHeight: .infinity)
             } else {
                 ScrollView {

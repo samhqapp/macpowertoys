@@ -3,7 +3,8 @@
 # A quit before make install leaves the build's minutes open, and any `open -g` in that gap
 # (another agent's check, a link click) starts the old app again, so the install refused.
 app=/Applications/MacPowerToys.app
-exe="^$app/Contents/MacOS/MacPowerToys\$"
+# With any arguments: after a permission change the app runs as `MacPowerToys --sam-permission-resume …`.
+exe="^$app/Contents/MacOS/MacPowerToys( .*)?\$"
 pgrep -f "$exe" >/dev/null || exit 0
 zsh "${0:A:h}/live-transfers.sh" || exit 1
 osascript -e "tell application \"$app\" to quit" >/dev/null

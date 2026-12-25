@@ -151,7 +151,110 @@ final class DevSyncPlannerTests: XCTestCase {
     func testBidirectionalUnreadableOrUnstableDefersDestructiveAction() {
         let output = plan(mode: .devBidirectional, baseline: signature(1), internalEntry: nil, externalEntry: signature(1), unstablePaths: [path])
         XCTAssertTrue(output.plan.actions.isEmpty)
-        XCTAssertFalse(output.plan.deletionsAllowed)
+        XCTAssertEqual(output.projectState, .dirtyBoth)
+    }
+
+    func testUnstableFileDefersOnlyItselfAndTheFoldersAboveIt() {
+        let folder = signature(1, kind: .directory)
+        let entries = ["cache": folder, "cache/app.db": signature(2), "gone.txt": signature(3)]
+        let output = plan(
+            mode: .devOneWay,
+            baselineEntries: entries,
+            internalEntries: [:],
+            externalEntries: entries,
+            unstablePaths: ["cache/app.db"]
+        )
+        assertKinds(output, [.stageExistingVersion, .deletePath])
+        XCTAssertEqual(output.plan.actions.map(\.relativePath), ["gone.txt", "gone.txt"])
+    }
+
+    func testDeletedFolderStagesOnceAndStaysWhileItHoldsOthers() {
+        let folder = signature(1, kind: .directory)
+        let entries = ["docs": folder, "docs/a.txt": signature(2), "docs/sub": folder]
+        let whole = plan(mode: .devOneWay, baselineEntries: entries, internalEntries: [:], externalEntries: entries)
+        XCTAssertEqual(
+            whole.plan.actions.filter { $0.kind == .stageExistingVersion }.map(\.relativePath),
+            ["docs"]
+        )
+        XCTAssertEqual(whole.plan.coveredDeletes?.count, 2)
+        XCTAssertEqual(whole.plan.summary.deletionCount, 1)
+        let reverse = plan(mode: .devBidirectional, baselineEntries: entries, internalEntries: entries, externalEntries: [:])
+        XCTAssertEqual(reverse.plan.actions.map(\.relativePath), ["docs", "docs"])
+        XCTAssertTrue(reverse.plan.actions.allSatisfy { $0.destinationSide == .internal })
+        let excluded = plan(mode: .devOneWay, baselineEntries: entries, internalEntries: [:], externalEntries: entries,
+                            externalExcluded: ["docs/private": .explicitUserExclude])
+        XCTAssertFalse(excluded.plan.actions.contains { $0.relativePath == "docs" })
+
+        let withOwnFile = entries.merging(["docs/notes.txt": signature(9)]) { old, _ in old }
+        for mode in [DevSyncMode.devOneWay, .devBidirectional] {
+            let output = plan(mode: mode, baselineEntries: entries, internalEntries: [:], externalEntries: withOwnFile)
+            XCTAssertEqual(
+                output.plan.actions.filter { $0.kind == .deletePath }.map(\.relativePath),
+                ["docs/a.txt", "docs/sub"],
+                mode.rawValue
+            )
+        }
+    }
+
+    func testFolderThatBecameItsOwnProjectIsNotDeletedFromTheParent() {
+        let folder = signature(1, kind: .directory)
+        let output = plan(
+            mode: .devOneWay,
+            baselineEntries: ["app": folder, "app/main.swift": signature(2)],
+            internalEntries: [:],
+            externalEntries: [:],
+            internalExcluded: ["app": .separateProject],
+            externalExcluded: ["app": .separateProject]
+        )
+        XCTAssertTrue(output.plan.actions.isEmpty)
+        XCTAssertEqual(output.projectState, .clean)
+    }
+
+    func testFileMovedOutOfARenamedFolderIsCopiedInsteadOfMovedTwice() {
+        let folder = signature(1, kind: .directory, resourceIdentifier: Data([4]))
+        let file = signature(2, resourceIdentifier: Data([5]))
+        let output = plan(
+            mode: .devOneWay,
+            baselineEntries: ["old": folder, "old/a.txt": file],
+            internalEntries: ["new": folder, "other.txt": file],
+            externalEntries: ["old": folder, "old/a.txt": file]
+        )
+        XCTAssertEqual(output.plan.actions.filter { $0.kind == .movePath }.map(\.relativePath), ["old"])
+        XCTAssertEqual(output.plan.manifestToExternal, ["other.txt"])
+        XCTAssertEqual(output.plan.actions.filter { $0.kind == .deletePath }.map(\.relativePath), ["new/a.txt"])
+    }
+
+    func testRenameOntoAPathTheDriveAlreadyHasIsNotPlannedAsAMove() {
+        let file = signature(1, resourceIdentifier: Data([4]))
+        let output = plan(
+            mode: .devOneWay,
+            baselineEntries: ["old.txt": file],
+            internalEntries: ["new.txt": file],
+            externalEntries: ["old.txt": file, "new.txt": file]
+        )
+        XCTAssertFalse(output.plan.actions.contains { $0.kind == .movePath })
+        XCTAssertEqual(output.plan.actions.filter { $0.kind == .deletePath }.map(\.relativePath), ["old.txt"])
+    }
+
+    func testLargeDeletionsNeedApproval() {
+        func deletion(of count: Int, from total: Int) -> Int? {
+            let entries = Dictionary(uniqueKeysWithValues: (0..<total).map { ("f\($0).txt", signature($0 + 1, contentHash: nil)) })
+            let kept = entries.filter { Int($0.key.dropFirst().dropLast(4))! >= count }
+            let output = plan(mode: .devOneWay, baselineEntries: entries, internalEntries: kept, externalEntries: entries)
+            return DevReconciliationPlanner.deletionsToApprove(output, baseline: makeBaseline(entries: entries))
+        }
+        XCTAssertNil(deletion(of: 1, from: 1))
+        XCTAssertEqual(deletion(of: 3, from: 3), 3)
+        XCTAssertNil(deletion(of: 19, from: 40))
+        XCTAssertEqual(deletion(of: 20, from: 40), 20)
+        XCTAssertNil(deletion(of: 100, from: 400))
+        XCTAssertEqual(deletion(of: 500, from: 3_000), 500)
+    }
+
+    func testLargeFileWarningFollowsTheSetting() {
+        let output = plan(mode: .devOneWay, baseline: nil, internalEntry: signature(2_000_000_000), externalEntry: nil)
+        XCTAssertTrue(output.warnings.contains(.largeFiles))
+        XCTAssertFalse(plan(mode: .devOneWay, baseline: nil, internalEntry: signature(2), externalEntry: nil).warnings.contains(.largeFiles))
     }
 
     func testFirstRunPresentIdenticalEstablishesBaseline() {
@@ -408,7 +511,23 @@ final class DevSyncPlannerTests: XCTestCase {
         XCTAssertEqual(output.projectState, .dirtyBoth)
     }
 
-    func testScenario49NewIgnoreRuleStagesAndDeletesMirroredPath() {
+    func testIdenticalRestoreAfterCommittedDeletionIsNewOnEitherSide() {
+        let original = signature(1)
+        var record = makeTombstone(signature: original)
+        for expiry in [now.addingTimeInterval(-1), now.addingTimeInterval(1)] {
+            record.expiresAt = expiry
+            for side in DevSyncSide.allCases {
+                let output = plan(mode: .devBidirectional, baseline: nil, internalEntry: side == .internal ? original : nil,
+                                  externalEntry: side == .external ? original : nil, tombstones: [record])
+                assertKinds(output, [.copyPath])
+                XCTAssertEqual(output.plan.actions.first?.destinationSide, side.opposite)
+            }
+            let oneWay = plan(mode: .devOneWay, baseline: nil, internalEntry: nil, externalEntry: original, tombstones: [record])
+            XCTAssertTrue(oneWay.plan.actions.isEmpty)
+        }
+    }
+
+    func testScenario49NewIgnoreRuleOnlyForgetsMirroredPath() {
         let baseline = signature(1, kind: .directory)
         let output = plan(
             mode: .devOneWay,
@@ -418,9 +537,19 @@ final class DevSyncPlannerTests: XCTestCase {
             internalExcluded: ["build": .gitIgnored],
             externalExcluded: ["build": .gitIgnored]
         )
-        assertKinds(output, [.stageExistingVersion, .deletePath])
+        assertKinds(output, [.forgetBaseline])
         XCTAssertEqual(output.plan.actions.last?.relativePath, "build")
         XCTAssertTrue(output.newTombstones.isEmpty)
+    }
+
+    func testAsymmetricExclusionLeavesDriveAndLocalCopiesAlone() {
+        let original = signature(1)
+        for exists in [true, false] {
+            let output = plan(mode: .devBidirectional, baselineEntries: [path: original], baselineExists: exists,
+                              internalEntries: [path: original], externalEntries: [:], externalExcluded: [path: .explicitUserExclude])
+            assertKinds(output, exists ? [.forgetBaseline] : [])
+            XCTAssertTrue(output.plan.manifestToExternal.isEmpty)
+        }
     }
 
     func testCatalogRealInternalMissingExternalPlansMirror() {

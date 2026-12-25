@@ -69,7 +69,10 @@ nonisolated final class DevSyncService: DevSyncEngine, @unchecked Sendable {
 
     func start() async {
         if DemoMode.blocks("devsync.start") { return }
-        guard let executable = DevRsyncLocator.locate(preferredPath: rsyncPreferredPath) else { return }
+        guard let executable = DevRsyncLocator.locate(preferredPath: rsyncPreferredPath) else {
+            await MainActor.run { LogManager.shared.warning(Self.missingRsyncMessage, source: "DevSync") }
+            return
+        }
         let pairs = await stateStore.loadPairs()
         lock.withLock { activePairCount = pairs.filter { $0.state != .disabled }.count }
         for pair in pairs where pair.state != .disabled {
@@ -99,7 +102,21 @@ nonisolated final class DevSyncService: DevSyncEngine, @unchecked Sendable {
     }
 
     func pairs() async -> [DevSyncPair] { await stateStore.loadPairs() }
-    func status(pairID: UUID) async -> DevPairStatus? { await engines.engine(pairID)?.status() }
+    func status(pairID: UUID) async -> DevPairStatus? {
+        if let engine = await engines.engine(pairID) { return await engine.status() }
+        return Self.idleStatus(pairID: pairID, hasRsync: DevRsyncLocator.locate(preferredPath: rsyncPreferredPath) != nil)
+    }
+
+    private static let missingRsyncMessage = "Dev Sync cannot start because rsync was not found. Run brew install rsync, then open Dev Sync again."
+
+    /// The status of a pair without a running engine.
+    static func idleStatus(pairID: UUID, hasRsync: Bool) -> DevPairStatus? {
+        guard !hasRsync else { return nil }
+        var status = DevPairStatus(pairID: pairID, state: .blocked)
+        status.phaseDetail = missingRsyncMessage
+        status.lastError = missingRsyncMessage
+        return status
+    }
     func projects(pairID: UUID) async -> [DevProject] {
         if let engine = await engines.engine(pairID) { return await engine.projects() }
         return await stateStore.loadProjects(pairID: pairID)
@@ -261,7 +278,7 @@ nonisolated final class DevSyncService: DevSyncEngine, @unchecked Sendable {
         if deleteSafetyStore {
             try await removeSafetyStore(pair: pair)
         }
-        try await stateStore.removePair(pairID)
+        try await stateStore.removePair(pairID, keepsSafetyFiles: !deleteSafetyStore)
         let remaining = pairs.filter { $0.id != pairID }
         try await stateStore.savePairs(remaining)
         lock.withLock { activePairCount = remaining.filter { $0.state != .disabled }.count }
@@ -291,6 +308,8 @@ nonisolated final class DevSyncService: DevSyncEngine, @unchecked Sendable {
     func decideMissingProject(pairID: UUID, projectID: UUID, decision: DevMissingProjectDecision) async throws { try await engines.require(pairID).decideMissingProject(projectID, decision: decision) }
     func resolveDrift(pairID: UUID, projectID: UUID, relativePath: String, resolution: DevDriftResolution) async throws { try await engines.require(pairID).resolveDrift(projectID: projectID, relativePath: relativePath, resolution: resolution) }
     func resolveConflict(pairID: UUID, conflictID: UUID, resolution: DevConflictResolution) async throws { try await engines.require(pairID).resolveConflict(conflictID, resolution: resolution) }
+    func resolveRecovery(pairID: UUID, recordID: UUID, restore: Bool) async throws { try await engines.require(pairID).resolveRecovery(recordID: recordID, restore: restore) }
+    func approveDeletions(pairID: UUID, projectID: UUID) async { await engines.engine(pairID)?.approveDeletions(projectID) }
     func explain(pairID: UUID, projectID: UUID, relativePath: String) async -> DevFilePolicyDecision? { await engines.engine(pairID)?.explain(projectID: projectID, relativePath: relativePath) }
     func mirrorDropCount(pairID: UUID, policy: DevSyncConfiguration.Policy) async -> Int? {
         await engines.engine(pairID)?.mirrorDropCount(policy: policy)

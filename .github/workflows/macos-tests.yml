@@ -1,14 +1,30 @@
 name: macOS unit tests
 
 on:
-  # Manual only: the owner runs builds and tests locally (2026-10-01).
+  push:
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  public-checks:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
+      - run: make version-guard
+      - run: uv run --script scripts/validate-marketplace-fixtures.py
+      - run: make props
+
   unit-tests:
+    if: &manual github.event_name == 'workflow_dispatch'
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -70,6 +86,7 @@ jobs:
           retention-days: 3
 
   sam-ui:
+    if: *manual
     runs-on: xcode-27
     timeout-minutes: 20
     env:
@@ -106,6 +123,7 @@ jobs:
           if-no-files-found: error
 
   portman-ui:
+    if: *manual
     runs-on: xcode-27
     timeout-minutes: 15
     steps:
@@ -135,37 +153,8 @@ jobs:
           path: ${{ runner.temp }}/portman-ui-renders
           if-no-files-found: warn
 
-  mac-tweaks-ui:
-    runs-on: xcode-27
-    timeout-minutes: 15
-    steps:
-      - *checkout
-      - *packages
-      - name: Exercise Mac Tweaks in a fresh hosted Mac session
-        run: |
-          xcodebuild -scmProvider system -project powertoys.xcodeproj -scheme powertoys-desktop-tests \
-            -derivedDataPath "$RUNNER_TEMP/macpowertoys-mac-tweaks-ui" \
-            -resultBundlePath "$RUNNER_TEMP/mac-tweaks-ui.xcresult" \
-            -destination 'platform=macOS' -parallel-testing-enabled NO \
-            -only-testing:powertoysUITests/MacTweaksUITests MPT_EXTRAS_CONDITION=MPT_EXTRAS \
-            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- \
-            CODE_SIGN_ENTITLEMENTS="$GITHUB_WORKSPACE/powertoys/Local.entitlements" \
-            MPT_SOURCE_COMMIT="$GITHUB_SHA" test
-      - name: Export Mac Tweaks captures
-        if: always()
-        run: |
-          if [ -d "$RUNNER_TEMP/mac-tweaks-ui.xcresult" ]; then
-            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/mac-tweaks-ui.xcresult" --output-path "$RUNNER_TEMP/mac-tweaks-ui-renders" --filter '*.png'
-          fi
-      - name: Save Mac Tweaks captures
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: mac-tweaks-ui-renders
-          path: ${{ runner.temp }}/mac-tweaks-ui-renders
-          if-no-files-found: warn
-
   tray-fan-ui:
+    if: *manual
     runs-on: xcode-27
     timeout-minutes: 15
     steps:
@@ -177,7 +166,9 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/macpowertoys-tray-fan-ui" \
             -resultBundlePath "$RUNNER_TEMP/tray-fan-ui.xcresult" \
             -destination 'platform=macOS' -parallel-testing-enabled NO \
-            -only-testing:powertoysUITests/TrayFanUITests MPT_EXTRAS_CONDITION=MPT_EXTRAS \
+            -only-testing:powertoysUITests/TrayFanUITests \
+            -only-testing:powertoysUITests/MainAppBehaviorUITests/testReopenedMainWindowKeepsItsMenuCommands \
+            MPT_EXTRAS_CONDITION=MPT_EXTRAS \
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- \
             CODE_SIGN_ENTITLEMENTS="$GITHUB_WORKSPACE/powertoys/Local.entitlements" \
             MPT_SOURCE_COMMIT="$GITHUB_SHA" test

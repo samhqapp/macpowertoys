@@ -3,10 +3,10 @@ import SamUI
 
 struct HomeView: View {
     @Environment(\.appearsActive) private var appearsActive
-    @AppStorage("main.page") private var storedPage = Companion.toolID ?? "all-tools"
+    @AppStorage("main.page") private var storedPage = "all-tools"
     @State private var selectedPage: String?
     private var selectedTool: String? {
-        get { selectedPage ?? storedPage }
+        get { MainPageRoute.page(selectedPage ?? storedPage) }
         nonmutating set { selectedPage = newValue ?? "all-tools" }
     }
     private var selectedToolBinding: Binding<String?> {
@@ -21,6 +21,8 @@ struct HomeView: View {
     @State private var shortcutTools: [any Tool] = []
     @State private var history = MainPageHistory()
     @State private var traversingHistory = false
+    /// The tool a click in All tools just showed. The second click of a double-click lands on that tool's page.
+    @State private var clickedTool: String?
 
     var body: some View {
         MainWindowShell {
@@ -36,6 +38,7 @@ struct HomeView: View {
                 .id(selectedToolID)
                 .accessibilityIdentifier("main.toolbar")
                 SamLinearPageSwitch(selectedTool) { content }
+                    .overlay { if let clickedTool { SecondClickCatcher(toolID: clickedTool) { self.clickedTool = nil }.id(clickedTool) } }
             }
         }
         .samLinearMotion(.spring)
@@ -74,11 +77,14 @@ struct HomeView: View {
         .onChange(of: selectedTool) { old, value in
             if value != "all-tools" { query = "" }
             focusedToolID = nil
+            clickedTool = old == "all-tools" ? selectedToolID : nil
             if traversingHistory { traversingHistory = false }
             else { history.record(from: old ?? "all-tools", to: value ?? "all-tools") }
         }
         .onReceive(NotificationCenter.default.publisher(for: .marketplaceReceiptsChanged)) { _ in
             refreshShortcutTools()
+            // The page of an app that was just uninstalled has nothing left to show.
+            if !MainPageRoute.canOpen(selectedTool ?? "") { selectedTool = "all-tools" }
         }
         .onAppear {
             if selectedPage == nil { selectedPage = storedPage }
@@ -100,7 +106,7 @@ struct HomeView: View {
             ProPackage.proPage(open: openPage)
         #if MPT_EXTRAS
         case FanPageView.pageID:
-            FanPageView()
+            ProPackage.gate(FanPageView.pageID, AnyView(FanPageView()))
         #endif
         case let toolID?:
             // One identity per tool: a reused pane keeps the last tool's scroll offset and tab key.
@@ -118,7 +124,9 @@ struct HomeView: View {
             SamLinearTextTabs(tabs: MainSettingsView.tabs, selection: settingsTab)
                 .accessibilityLabel("Settings page")
         case let id?:
-            if !Companion.isActive, let tool = ToolRegistry.tool(for: id) { MainToolEnableSwitch(tool: tool) }
+            if !Companion.isActive, let tool = ToolRegistry.tool(for: id) {
+                if let app = tool as? SeparateAppTool { SeparateAppSwitch(tool: app) } else { MainToolEnableSwitch(tool: tool) }
+            }
         default: EmptyView()
         }
     }
@@ -146,7 +154,11 @@ struct HomeView: View {
     }
 
     private func openPage(_ id: String) {
-        guard let route = MainPageRoute.resolve(id, toolIDs: ToolRegistry.allTools.map(\.id),
+        #if MPT_EXTRAS
+        if id == "settings", SeparateAppSettings.openInMacPowerToys(section: "app") { return }
+        #endif
+        let page = SeparateApps.shared.page(for: id)
+        guard let route = MainPageRoute.resolve(page, toolIDs: ToolRegistry.allTools.map(\.id),
                                                savedSettingsTab: storedSettingsTab) else { return }
         query = ""
         switch route {
@@ -207,6 +219,26 @@ struct HomeView: View {
 
     private func saveSelectedPage() {
         if let selectedPage, storedPage != selectedPage { storedPage = selectedPage }
+    }
+}
+
+/// Covers a tool's page for one double-click interval, so the second click on an All tools row opens the tool and never
+/// presses what the page shows at that spot.
+struct SecondClickCatcher: View {
+    let toolID: String
+    let done: () -> Void
+
+    var body: some View {
+        Color.clear.contentShape(Rectangle())
+            .onTapGesture {
+                done()
+                if NSApp.currentEvent?.clickCount == 2 { ToolActionRouter.shared.openFromRow(toolID: toolID) }
+            }
+            .accessibilityHidden(true)
+            .task {
+                try? await Task.sleep(for: .seconds(NSEvent.doubleClickInterval))
+                if !Task.isCancelled { done() }
+            }
     }
 }
 
