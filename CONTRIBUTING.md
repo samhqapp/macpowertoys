@@ -10,14 +10,26 @@ Thanks for helping improve MacPowerToys.
 
 ## Local setup
 
-Requirements are macOS 26.2, Xcode 26.2, and rclone for RSync UI integration tests.
-Sam UI and some other `samhqapp` packages are private for now. Without access to
-them, Xcode cannot resolve the packages and nothing builds.
+The app uses two private packages, so a public clone cannot build it or its Xcode
+tests. These checks work without them, on macOS 26.2 with Swift 6.2 and
+[uv](https://docs.astral.sh/uv/):
+
+```bash
+git clone https://github.com/samhqapp/macpowertoys.git
+cd macpowertoys
+make version-guard
+make props
+uv run --script scripts/validate-marketplace-fixtures.py
+```
+
+The Raycast extension also builds on its own, as shown below.
+[Packages](docs/DEVELOPMENT.md#packages) lists what is private.
+
+With access to the packages, install Xcode 26.2 and rclone (for the RSync UI
+integration tests), then compile everything:
 
 ```bash
 brew install rclone
-git clone https://github.com/samhqapp/macpowertoys.git
-cd macpowertoys
 make build-for-testing DERIVED_DATA=/tmp/macpowertoys-build-tests
 ```
 
@@ -25,11 +37,13 @@ make build-for-testing DERIVED_DATA=/tmp/macpowertoys-build-tests
 
 Hosted macOS workflows run the unit, package, and UI checks. On the owner's
 desktop, compile only. Run executable tests in hosted CI or a separate macOS
-account. Use these checks before you open a pull request:
+account. With access to the private packages, use these checks before you open a
+pull request. Run only the tests of the tools or modules you touched; the full
+suite runs for a release.
 
 ```bash
 make build-for-testing DERIVED_DATA=/tmp/macpowertoys-build-tests
-TEST_SESSION=isolated make test ADHOC=1 DERIVED_DATA=/tmp/macpowertoys-tests
+TEST_SESSION=isolated make test ADHOC=1 DERIVED_DATA=/tmp/macpowertoys-tests TEST_ARGS=-only-testing:powertoysTests/PortmanTests
 make build ADHOC=1 DERIVED_DATA=/tmp/macpowertoys-release
 ```
 
