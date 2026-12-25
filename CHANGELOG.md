@@ -24,6 +24,9 @@ Notable changes are documented here. The project follows semantic versioning aft
 - MacPowerToys no longer keeps a log of which apps were in front when one of
   its windows opened. The old log is deleted.
 - The iCloud sync switch is off, with a note, in builds that cannot use iCloud.
+- PRIVACY.md and the help in Settings list what the daily counts send. Crash
+  reports are sent only when you click Send.
+- The Ruler menus are in English, like the rest of the app's menus.
 - Dev Sync no longer shows "Protect destination changes", which had no effect.
 - The small sidebar and menu bar symbols now trace each tool's icon, and the
   sidebar and menu bar draw the same symbol.
