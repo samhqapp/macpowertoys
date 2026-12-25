@@ -112,7 +112,10 @@ final class TextExtractorService {
         }
         toast.hide()
         state = .selecting
-        let displays = Task { try await Self.captureDisplays() }
+        let displays = Task {
+            try Task.checkCancellation()
+            return try await Self.captureDisplays()
+        }
         let selector = TextRegionSelector()
         self.selector = selector
         selector.begin(screens: selectionScreens()) { [weak self] selection, screen, previousApp in
