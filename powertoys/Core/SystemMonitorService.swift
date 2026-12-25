@@ -739,10 +739,10 @@ final class SystemMonitorService {
 
     private let sampler = SystemMonitorSampler()
     private let samplingQueue = DispatchQueue(label: "com.surajmandal.macpowertoys.system-monitor", qos: .utility)
-    private var timer: DispatchSourceTimer?
-    private var wakeObserver: NSObjectProtocol?
-    private var detailedOwners: [String: (metrics: Set<SystemMonitorMetric>, interval: TimeInterval)] = [:]
-    private var generation = 0
+    @ObservationIgnored private var timer: DispatchSourceTimer?
+    @ObservationIgnored private var wakeObserver: NSObjectProtocol?
+    @ObservationIgnored private var detailedOwners: [String: (metrics: Set<SystemMonitorMetric>, interval: TimeInterval)] = [:]
+    @ObservationIgnored private var generation = 0
     /// Seconds between samples, or nil while no owner samples.
     private(set) var sampleInterval: TimeInterval?
 
