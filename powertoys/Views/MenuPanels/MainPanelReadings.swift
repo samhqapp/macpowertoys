@@ -96,8 +96,8 @@ struct MainPanelProcessDisplay {
     }
 }
 
-/// Home samples every second while visible. While the panel exists but Home is hidden, a background owner
-/// samples every 5 seconds, so the charts open with up to 5 minutes of history. Free disk space has no chart, and macOS
+/// Home samples every second while visible. For 5 minutes after it hides, a background owner samples every
+/// 5 seconds, so a reopen shows the recent history; before the first open and after that, nothing samples. Free disk space has no chart, and macOS
 /// counts its caches for each reading, so it is read only while Home is visible.
 struct MenuPanelMetricSampling: ViewModifier {
     static let metrics: Set<SystemMonitorMetric> = {
@@ -109,7 +109,24 @@ struct MenuPanelMetricSampling: ViewModifier {
     static let backgroundOwner = "main-panel-background"
     static let backgroundInterval: TimeInterval = 5
 
+    static let backgroundLinger: Duration = .seconds(300)
+    private(set) static var isSamplingInBackground = false
+    private static var backgroundStop: Task<Void, Never>?
+
+    /// Stops the background owner once Home has stayed hidden for `delay`.
+    static func stopBackground(after delay: Duration = backgroundLinger) {
+        backgroundStop?.cancel()
+        backgroundStop = Task {
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            setBackground(false)
+        }
+    }
+
     static func setBackground(_ enabled: Bool) {
+        backgroundStop?.cancel()
+        backgroundStop = nil
+        isSamplingInBackground = enabled
         if enabled {
             SystemMonitorService.shared.startDetailed(owner: backgroundOwner, metrics: backgroundMetrics, interval: backgroundInterval)
         } else {
@@ -125,11 +142,17 @@ struct MenuPanelMetricSampling: ViewModifier {
             .onChange(of: isVisible, initial: true) {
                 if isVisible {
                     SystemMonitorService.shared.startDetailed(owner: owner, metrics: Self.metrics)
+                    if !Companion.isActive { Self.setBackground(true) }
                 } else {
-                    SystemMonitorService.shared.stopDetailed(owner: owner)
+                    hide()
                 }
             }
-            .onDisappear { SystemMonitorService.shared.stopDetailed(owner: owner) }
+            .onDisappear { hide() }
+    }
+
+    private func hide() {
+        SystemMonitorService.shared.stopDetailed(owner: owner)
+        if Self.isSamplingInBackground { Self.stopBackground() }
     }
 }
 
