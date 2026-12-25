@@ -25,6 +25,16 @@ final class MainCatalogTests: XCTestCase {
         XCTAssertFalse(ToolPages.hasSettings("marketplace-example"))
     }
 
+    func testRarelyUsedRclonePagesComeLast() {
+        let settings = ToolPages.pages(for: "rclone").filter { ["Setup", "Advanced"].contains($0.caption) }
+        XCTAssertEqual(settings.map(\.id), ["limits", "ignore", "retries", "engine", "binary"])
+        XCTAssertEqual(settings.map(\.caption), ["Setup", "Setup", "Advanced", "Advanced", "Advanced"])
+    }
+
+    func testEveryAppBySamHasADownloadPage() {
+        for app in SamApp.all { XCTAssertNotNil(app.download, "\(app.name) has a Get button that does nothing") }
+    }
+
     func testMainNavigationKeepsToolPagesStable() throws {
         let home = try sourceFile("powertoys/Views/HomeView.swift")
         XCTAssertFalse(home.contains("publisher(for: UserDefaults.didChangeNotification)"))

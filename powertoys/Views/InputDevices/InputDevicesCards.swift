@@ -23,11 +23,11 @@ enum InputControlState {
 
     var title: String {
         switch self {
-        case .disabled: "Not controlled"
+        case .disabled: "Off"
         case .permissionNeeded: "No access"
-        case .passthrough: "Passthrough"
-        case .active: "Controlled"
-        case .unavailable: "Control inactive"
+        case .passthrough: "Not changed"
+        case .active: "On"
+        case .unavailable: "Not working"
         }
     }
 
@@ -54,6 +54,8 @@ struct InputDeviceCard: View {
     let profile: InputScrollProfile
     let state: InputControlState
     let eventOverride: InputEventOverride
+    @State private var showsAdvanced = false
+    private static let mainRows: Set = ["Model", "Connection", "Battery", "Scroll speed"]
 
     init(
         device: InputDeviceDescriptor?,
@@ -88,13 +90,21 @@ struct InputDeviceCard: View {
     private var deviceContent: some View {
         SamLinearAppletSection(device?.name ?? kind.rawValue) {
             let note = device?.scrollProfileNote(for: eventOverride)
-            SamLinearAppletRow(note == nil ? "Control" : "Mouse profile", detail: note) {
+            let rows = self.rows
+            SamLinearAppletRow(note == nil ? "Custom scrolling" : "Mouse profile", detail: note) {
                 InputStateLabel(state: state)
             }
-            ForEach(rows, id: \.label) { row in
+            ForEach(rows.filter { Self.mainRows.contains($0.label) }, id: \.label) { row in
                 SamLinearAppletRow(row.label, value: row.value)
             }
             SamLinearAppletRow("Scroll profile", value: profile.enabled ? "Enabled" : "Off")
+            let advanced = rows.filter { !Self.mainRows.contains($0.label) }
+            if !advanced.isEmpty {
+                AdvancedRow(isExpanded: $showsAdvanced)
+                if showsAdvanced {
+                    ForEach(advanced, id: \.label) { row in SamLinearAppletRow(row.label, value: row.value) }
+                }
+            }
         }
     }
 
@@ -216,7 +226,7 @@ struct InputScrollProfileRows: View {
 
     var body: some View {
         let name = title.lowercased()
-        row("Use this profile", "power", detail: detail, help: "Apply this profile to \(name) scroll events.",
+        row("Use this profile", "power", detail: detail, help: "Use these settings when you scroll with a \(name).",
             enabled: scrollControlEnabled) {
             Toggle("Use \(name) profile", isOn: $profile.enabled).toggleStyle(SamLinearSwitchStyle())
         }
@@ -225,16 +235,16 @@ struct InputScrollProfileRows: View {
                                    accessibilityLabel: "\(title) scroll direction", sizing: .fitted)
         }
         speedRow
-            .help("Multiply every scroll delta from this device type.")
+            .help("1 is the macOS speed. A higher number scrolls faster.")
             .disabled(!settingsEnabled)
+        switchRow("Smoothing", "water.waves", $profile.smooth,
+                  help: "Makes a mouse wheel scroll smoothly instead of in jumps.", enabled: settingsEnabled)
         switchRow("Horizontal scrolling", "arrow.left.arrow.right", $profile.horizontalEnabled,
-                  help: "Pass horizontal scroll events through.", enabled: settingsEnabled)
+                  help: "Lets this device scroll left and right.", enabled: settingsEnabled)
         switchRow("Reverse horizontal", "arrow.uturn.left", $profile.reverseHorizontal,
-                  help: "Invert left and right scrolling.", enabled: horizontalSettingsEnabled)
+                  help: "Swaps left and right.", enabled: horizontalSettingsEnabled)
         switchRow("Shift scrolls sideways", "shift", $profile.shiftScrollsHorizontally,
                   help: "Hold Shift and use the wheel to move sideways.", enabled: horizontalSettingsEnabled)
-        switchRow("Smoothing", "water.waves", $profile.smooth,
-                  help: "Split a coarse wheel notch into smaller steps.", enabled: settingsEnabled)
     }
 
     @ViewBuilder
