@@ -177,6 +177,12 @@ final class IndividualMenuBarController: NSObject {
     private let defaults = UserDefaults.standard
     private var statusItems: [IndividualMenuBarTool: NSStatusItem] = [:]
     private var popovers: [IndividualMenuBarTool: SamMenuPresenter] = [:]
+    private lazy var textDropTarget = ImageDropTarget(
+        openPanel: { [weak self] in
+            if self?.popovers[.textExtractor]?.isShown != true { self?.show(tool: .textExtractor) }
+        },
+        accept: { TextExtractorService.shared.extract($0) }
+    )
     private var observers: [NSObjectProtocol] = []
     private var pulseRays: NSImageView?
     private var pulseStyle: AwakeMenuBarStyle?
@@ -542,6 +548,7 @@ final class IndividualMenuBarController: NSObject {
         button.action = #selector(activate(_:))
         button.sendAction(on: StatusItemClick.actionMask)
         button.toolTip = tool.title
+        if tool == .textExtractor { textDropTarget.attach(to: button.window) }
         return item
     }
 

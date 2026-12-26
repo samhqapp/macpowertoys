@@ -17,14 +17,35 @@ Notable changes are documented here. The project follows semantic versioning aft
   filter for the double clicks of a worn mouse; and a keyboard cleaning lock.
 - Text Extractor has a Keep history setting. Turn it off and new texts are
   copied but not saved.
+- Text Extractor keeps the layout of the text it reads. Keep lines keeps
+  indents, gaps and paragraphs, Join lines joins wrapped lines, and Table
+  separates columns with tabs.
+- Text Extractor shows each capture on a small card in the corner, where you
+  can copy, pin, edit, or change the line breaks.
+- Text Extractor reads the image or PDF on the clipboard, and image and PDF
+  files that you drop on its menu bar panel or icon.
+- The Text Extractor menu bar panel has a search, pinned and recent texts, and
+  keys for the language, the quality and the line breaks.
+- Text Extractor can pin and edit texts, and filter them by pinned, links and
+  tables.
 - Awake can stop when an app you pick quits.
-- Text Extractor names the preferred languages that it cannot read.
 
 ### Changed
 
 - Segmented controls mark the current choice with a white key that glides to
   the next one.
 - The setting None for a menu bar icon is now called Hidden.
+- Text Extractor is one page in the main window, with the last text, the
+  settings and the history. The separate history window is gone.
+- Text Extractor deletes texts after 30 days, except pinned ones, and keeps the
+  history under 100 MB. You can choose 7 or 90 days under Advanced. Before, it
+  kept the last 50 texts.
+- Text Extractor has a new icon: a handwritten a in a blue selection. The
+  sidebar and the menu bar show the same shape.
+- Text Extractor languages are a list with a search, not a text field for
+  language codes.
+- Hold Shift while you drag to move the Text Extractor box. The box shows its
+  size.
 - Settings you rarely change now sit under Advanced at the bottom, in
   General, Awake, Ruler, Window Control, Input Control and Dev Sync.
 - Settings, empty pages and Dev Sync use plainer words. For example,
