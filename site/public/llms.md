@@ -14,12 +14,12 @@
 
 ## Tools
 
-- [Ruler](https://macpowertoys.samhq.app/ruler): measure anything on screen in pixels, millimeters, or inches. No permission needed.
+- [Ruler](https://macpowertoys.samhq.app/ruler): measure anything on screen in pixels, millimeters, or inches. Hold Shift and drag to mark the space between two edges and read its size. No permission needed.
 - [Awake](https://macpowertoys.samhq.app/awake): keep the Mac awake for a set time, until a set time, or while an app runs. No permission needed.
 - [Color Picker](https://macpowertoys.samhq.app/color-picker): pick any pixel, copy it in nine formats, and keep colors in projects. Shortcut: Command-Shift-3, which needs Accessibility access.
-- [Text Extractor](https://macpowertoys.samhq.app/text-extractor): select part of the screen and copy its text (OCR). The text is read on the Mac. Shortcut: Command-Shift-2. Needs Screen Recording access.
+- [Text Extractor](https://macpowertoys.samhq.app/text-extractor): select part of the screen and copy its text (OCR). The text is read on the Mac. It keeps lines, joins wrapped lines, or separates table columns with tabs. It also reads image and PDF files. Texts stay in a history you can search, for 30 days and under 100 MB. Shortcut: Command-Shift-2. Needs Screen Recording access.
 - [RSync UI](https://macpowertoys.samhq.app/rsync-ui): copy, sync, or move files to Google Drive, Amazon S3, and other clouds. Needs rclone, a free command-line tool.
-- [Input Control](https://macpowertoys.samhq.app/input-control): set scroll direction, speed, and smoothing for the mouse and the trackpad, each on its own. Needs Accessibility access.
+- [Input Control](https://macpowertoys.samhq.app/input-control): set scroll direction, speed, and smoothing for the mouse and the trackpad, each on its own. Give extra mouse buttons, from button 6 up, and wheel tilt an action, for all mice, one mouse, or one app. Also middle click on the trackpad and a keyboard cleaning lock. Needs Accessibility access.
 
 ## More
 
