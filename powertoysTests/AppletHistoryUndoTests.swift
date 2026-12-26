@@ -114,8 +114,6 @@ final class AppletHistoryUndoTests: XCTestCase {
         XCTAssertTrue(text.history.map(\.text) == ["After clear", "New arrival", "Third", "First"])
         manager.redo()
         XCTAssertTrue(text.history.map(\.text) == ["After clear"])
-        let reopened = TextExtractorService(defaults: defaults, screenCapturePermission: { .cancelled }, openTextExtractor: {})
-        XCTAssertTrue(reopened.history == text.history)
     }
 }
 

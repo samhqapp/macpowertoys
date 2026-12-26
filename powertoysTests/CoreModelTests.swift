@@ -54,40 +54,145 @@ final class CoreModelTests: XCTestCase {
         let service = TextExtractorService(defaults: defaults)
         service.record("Before")
         service.settings.keepHistory = false
-        service.record("After")
+        let after = service.record("After")
 
-        let restored = TextExtractorService(defaults: defaults)
-        XCTAssertFalse(restored.settings.keepHistory)
-        XCTAssertEqual(restored.history.map(\.text), ["Before"])
+        XCTAssertFalse(TextExtractorService(defaults: defaults).settings.keepHistory)
+        XCTAssertEqual(service.history.map(\.text), ["Before"])
+        XCTAssertEqual(service.lastText, after, "The page still shows the newest text")
+
+        service.togglePin(after.id)
+        XCTAssertEqual(service.history.map(\.text), ["After", "Before"], "A pin is a request to keep the text")
+        XCTAssertTrue(service.history[0].isPinned)
     }
 
-    func testTextExtractorPersistsAndMaintainsHistory() {
+    func testTextExtractorPersistsAndMaintainsHistory() async throws {
         let suiteName = "TextExtractorTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(suiteName).json")
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+            try? FileManager.default.removeItem(at: file)
+        }
 
-        let service = TextExtractorService(defaults: defaults)
+        let service = TextExtractorService(defaults: defaults, historyURL: file)
         service.settings.detectCodes = false
-        let firstDate = Date(timeIntervalSince1970: 100)
-        service.record("First", createdAt: firstDate)
-        service.record("Second", createdAt: Date(timeIntervalSince1970: 200))
+        // A text that arrives before the file is read must survive the read.
+        service.record("Early")
+        try await service.flushHistory()
+        service.record("Old", createdAt: Date(timeIntervalSinceNow: -31 * 86_400))
+        XCTAssertEqual(service.history.map(\.text), ["Early"], "A text past the time limit is dropped on save")
+        service.record("Late")
+        service.togglePin(service.history[1].id)
+        service.edit(service.history[0].id, text: "Late, edited")
+        try await service.flushHistory()
 
-        XCTAssertEqual(service.history.map(\.text), ["Second", "First"])
-
-        let restored = TextExtractorService(defaults: defaults)
+        let restored = TextExtractorService(defaults: defaults, historyURL: file)
+        try await restored.flushHistory()
         XCTAssertFalse(restored.settings.detectCodes)
         XCTAssertEqual(restored.history, service.history)
+        XCTAssertEqual(restored.history.map(\.text), ["Late, edited", "Early"])
+        XCTAssertEqual(restored.history.map(\.isPinned), [false, true])
+
+        for index in 0..<60 { restored.record("Item \(index)") }
+        XCTAssertEqual(restored.history.count, 62, "Only age and size limit the history")
         restored.remove(restored.history[0].id)
-        XCTAssertEqual(restored.history.map(\.text), ["First"])
+        XCTAssertEqual(restored.history.first?.text, "Item 58")
+        restored.record("Newer")
+        restored.undoRemove()
+        XCTAssertEqual(restored.history.prefix(3).map(\.text), ["Newer", "Item 59", "Item 58"])
+        XCTAssertNil(restored.removed)
         restored.clearHistory()
         XCTAssertTrue(restored.history.isEmpty)
+        try await restored.flushHistory()
+        XCTAssertEqual(try JSONDecoder().decode([TextExtraction].self, from: Data(contentsOf: file)), [])
+    }
 
-        for index in 0...50 {
-            restored.record("Item \(index)")
+    func testTextExtractorMovesTheHistoryOutOfThePreferencesOnce() async throws {
+        let suiteName = "TextExtractorMigration.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(suiteName).json")
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+            try? FileManager.default.removeItem(at: file)
         }
-        XCTAssertEqual(restored.history.count, 50)
-        XCTAssertEqual(restored.history.first?.text, "Item 50")
-        XCTAssertEqual(restored.history.last?.text, "Item 1")
+        let key = "text-extractor.history.v1"
+        let old = [TextExtraction(text: "Saved by an older version")]
+        defaults.set(try JSONEncoder().encode(old), forKey: key)
+
+        let service = TextExtractorService(defaults: defaults, historyURL: file)
+        try await service.flushHistory()
+
+        XCTAssertEqual(service.history, old)
+        XCTAssertEqual(try JSONDecoder().decode([TextExtraction].self, from: Data(contentsOf: file)), old)
+        XCTAssertNil(defaults.data(forKey: key), "The old copy goes only after the file is on disk")
+    }
+
+    func testTextExtractorKeepsADamagedHistoryFile() async throws {
+        let suiteName = "TextExtractorDamaged.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(suiteName).json")
+        let damaged = file.deletingPathExtension().appendingPathExtension("damaged.json")
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+            for url in [file, damaged] { try? FileManager.default.removeItem(at: url) }
+        }
+        try Data("not json".utf8).write(to: file)
+
+        let service = TextExtractorService(defaults: defaults, historyURL: file)
+        try await service.flushHistory()
+        service.record("New")
+        try await service.flushHistory()
+
+        XCTAssertEqual(try String(contentsOf: damaged, encoding: .utf8), "not json")
+        XCTAssertEqual(try JSONDecoder().decode([TextExtraction].self, from: Data(contentsOf: file)).map(\.text), ["New"])
+    }
+
+    func testTextExtractorReadsImagesAndPDFPages() async throws {
+        let suiteName = "TextExtractorImages.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name(suiteName))
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+            pasteboard.releaseGlobally()
+        }
+        let service = TextExtractorService(defaults: defaults, pasteboard: pasteboard)
+        func finished() async throws {
+            for _ in 0..<400 where service.state == .recognizing { try await Task.sleep(for: .milliseconds(50)) }
+        }
+
+        pasteboard.clearContents()
+        pasteboard.setString("only text", forType: .string)
+        service.extractFromClipboard()
+        XCTAssertEqual(service.state, .failed("There is no image on the clipboard."))
+        XCTAssertEqual(pasteboard.string(forType: .string), "only text")
+
+        let image = try XCTUnwrap(TextExtractorService.prewarmImage())
+        let png = try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+        pasteboard.clearContents()
+        pasteboard.setData(png, forType: .png)
+        service.extractFromClipboard()
+        try await finished()
+        XCTAssertTrue(service.history.first?.text.contains("warmup") == true, "\(service.state)")
+        XCTAssertEqual(pasteboard.string(forType: .string), service.history.first?.text)
+
+        let pdf = NSMutableData()
+        var box = CGRect(x: 0, y: 0, width: 512, height: 128)
+        let context = try XCTUnwrap(CGContext(consumer: XCTUnwrap(CGDataConsumer(data: pdf)), mediaBox: &box, nil))
+        for _ in 0..<2 {
+            context.beginPDFPage(nil)
+            context.draw(image, in: box)
+            context.endPDFPage()
+        }
+        context.closePDF()
+        let source = TextImageSource.data([pdf as Data])
+        let pages = await source.pages()
+        XCTAssertEqual(pages.map(\.pdfPage), [1, 2])
+        service.extract(source)
+        try await finished()
+        XCTAssertEqual(service.history.first?.text.components(separatedBy: "warmup").count, 3, "Both pages are read")
+
+        XCTAssertNil(TextImageSource(files: [URL(fileURLWithPath: "/tmp/notes.txt")]))
+        XCTAssertNotNil(TextImageSource(files: [URL(fileURLWithPath: "/tmp/a.HEIC")]))
     }
 
     func testDeniedScreenCapturePermissionOpensRecoveryWithoutStartingSelection() {
@@ -159,10 +264,54 @@ final class CoreModelTests: XCTestCase {
         XCTAssertEqual(service.state, .idle, "Turning the tool off closes an open selection.")
     }
 
-    func testPreferredLanguagesVisionCannotReadAreReported() {
-        let settings = TextExtractorSettings(preferredLanguages: ["en", "fr-FR", "xx-XX"])
-        XCTAssertEqual(TextExtractorService.unsupportedLanguages(settings, supported: ["en-US", "fr-FR"]), ["en", "xx-XX"])
-        XCTAssertEqual(TextExtractorService.unsupportedLanguages(TextExtractorSettings(), supported: ["en-US"]), [])
+    func testLanguagesHaveNamesAndSayWhichWorkInFast() {
+        let languages = TextExtractorService.languages
+        XCTAssertGreaterThan(languages.count, 5)
+        XCTAssertEqual(Set(languages.map(\.id)).count, languages.count)
+        XCTAssertTrue(languages.contains { $0.code == "en-US" && $0.worksInFast })
+        XCTAssertTrue(languages.contains { !$0.worksInFast })
+        XCTAssertEqual(TextLanguageChoice.title([]), "Automatic")
+        XCTAssertEqual(TextLanguageChoice.title(["en-US", "fr-FR"]), TextLanguageChoice.title(["en-US"]) + " + 1")
+    }
+
+    func testTheCardReformatsAndEditsOnlyItsOwnText() {
+        let suiteName = "TextExtractorCardTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name(suiteName))
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+            pasteboard.releaseGlobally()
+        }
+        let service = TextExtractorService(defaults: defaults, pasteboard: pasteboard)
+        let recognized = RecognizedText(fragments: [
+            TextFragment(text: "one long line that wraps", bounds: CGRect(x: 0, y: 20, width: 240, height: 16)),
+            TextFragment(text: "here", bounds: CGRect(x: 0, y: 0, width: 40, height: 16)),
+        ])
+        let card = TextResultCardModel()
+        XCTAssertTrue(card.isRecognizing)
+        card.show(service.finishRecognition(recognized.formatted(.keep)), recognized: recognized, lineBreaks: .keep, service: service)
+        XCTAssertFalse(card.isRecognizing)
+        XCTAssertEqual(card.note, "Copied 2 lines")
+
+        card.cycleLineBreaks()
+        XCTAssertEqual(card.lineBreaks, .join)
+        XCTAssertEqual(service.history.map(\.text), ["one long line that wraps here"])
+        XCTAssertEqual(pasteboard.string(forType: .string), "one long line that wraps here")
+        XCTAssertEqual(service.settings.lineBreaks, .keep, "The setting for later captures stays")
+        XCTAssertEqual(card.note, "Copied 1 line")
+
+        card.beginEditing()
+        card.draft = "dropped"
+        card.escape()
+        XCTAssertFalse(card.isEditing)
+        XCTAssertEqual(card.text, "one long line that wraps here", "Escape drops the edit")
+        card.beginEditing()
+        card.draft = "kept"
+        card.finishEditing()
+        XCTAssertEqual(service.history.map(\.text), ["kept"])
+        XCTAssertNil(card.recognized, "A new layout would drop the edit")
+        card.togglePin()
+        XCTAssertTrue(card.isPinned)
     }
 
     func testAToolTurnedOffAndOnKeepsTheServiceAnOpenPageShows() {
@@ -225,8 +374,8 @@ final class CoreModelTests: XCTestCase {
                     .font: NSFont.systemFont(ofSize: 32), .foregroundColor: NSColor.black,
                 ])
                 image.unlockFocus()
-                let text = try await service.recognize(
-                    XCTUnwrap(image.cgImage(forProposedRect: nil, context: nil, hints: nil)))
+                let text = try await service.recognizeText(
+                    XCTUnwrap(image.cgImage(forProposedRect: nil, context: nil, hints: nil))).formatted(.keep)
                 for word in words {
                     XCTAssertTrue(text.precomposedStringWithCanonicalMapping.contains(word), "\(speed): \(word) in \(text)")
                 }
@@ -275,7 +424,7 @@ final class CoreModelTests: XCTestCase {
         service.settings.preferredLanguages = ["xx-unsupported"]
         let cgImage = try XCTUnwrap(image.cgImage(forProposedRect: nil, context: nil, hints: nil))
 
-        let text = try await service.recognize(cgImage)
+        let text = try await service.recognizeText(cgImage).formatted(.keep)
 
         XCTAssertTrue(text.replacingOccurrences(of: " ", with: "").contains("PowerToys42"))
     }
@@ -291,36 +440,9 @@ final class CoreModelTests: XCTestCase {
         let image = try XCTUnwrap(CIContext().createCGImage(output, from: output.extent))
 
         let service = TextExtractorService(defaults: defaults)
-        let recognized = try await service.recognize(image)
+        let recognized = try await service.recognizeText(image).formatted(.keep)
 
         XCTAssertEqual(recognized, payload)
-    }
-
-    func testCodePayloadFollowsRecognizedText() {
-        let url = "https://example.com/powertoys"
-        XCTAssertEqual(TextExtractorService.extractedText("Scan to join", codePayload: url), "Scan to join\n" + url)
-        XCTAssertEqual(TextExtractorService.extractedText("", codePayload: url), url)
-        XCTAssertEqual(TextExtractorService.extractedText("Visit " + url, codePayload: url), "Visit " + url)
-        XCTAssertEqual(TextExtractorService.extractedText("Scan to join", codePayload: nil), "Scan to join")
-    }
-
-    func testTallSelectionKeepsAdjacentLinesInReadingOrder() {
-        let lineHeight = 0.007
-        let upperIndented = CGRect(x: 0.2, y: 0.5, width: 0.5, height: lineHeight)
-        let lower = CGRect(x: 0.05, y: 0.5 - 0.009, width: 0.5, height: lineHeight)
-        let sameRowRight = CGRect(x: 0.6, y: 0.5 + 0.001, width: 0.2, height: lineHeight)
-
-        XCTAssertEqual(TextExtractorService.readingOrder([lower, sameRowRight, upperIndented], bounds: \.self),
-                       [upperIndented, sameRowRight, lower])
-    }
-
-    func testOverlappingRowTolerancesDoNotChainAcrossLines() {
-        let top = CGRect(x: 20, y: 8, width: 5, height: 10)
-        let middle = CGRect(x: 10, y: 4, width: 5, height: 10)
-        let bottom = CGRect(x: 0, y: 0, width: 5, height: 10)
-        for lines in [[top, bottom, middle], [middle, top, bottom], [bottom, middle, top]] {
-            XCTAssertEqual(TextExtractorService.readingOrder(lines, bounds: \.self), [middle, top, bottom])
-        }
     }
 
     func testTextRecognitionReadsSmallTextFromOneXDisplay() async throws {
@@ -344,7 +466,7 @@ final class CoreModelTests: XCTestCase {
         let service = TextExtractorService(defaults: defaults)
         service.settings.detectCodes = false
 
-        let recognized = try await service.recognize(cgImage, sourceScale: 1)
+        let recognized = try await service.recognizeText(cgImage, sourceScale: 1).formatted(.keep)
 
         XCTAssertTrue(
             recognized.localizedCaseInsensitiveContains("MacPowerToys extracts small")
@@ -362,7 +484,7 @@ final class CoreModelTests: XCTestCase {
         service.settings.detectCodes = false
         service.settings.languageCorrection = false
 
-        let recognized = try await service.recognize(image)
+        let recognized = try await service.recognizeText(image).formatted(.keep)
 
         XCTAssertTrue(
             recognized.localizedCaseInsensitiveContains("MacPowerToys")
@@ -377,7 +499,7 @@ final class CoreModelTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let service = TextExtractorService(defaults: defaults)
         let image = try XCTUnwrap(TextExtractorService.prewarmImage())
-        let task = Task { @MainActor in try await service.recognize(image, sourceScale: 1) }
+        let task = Task { @MainActor in try await service.recognizeText(image, sourceScale: 1) }
         task.cancel()
         do {
             _ = try await task.value
@@ -442,10 +564,7 @@ final class CoreModelTests: XCTestCase {
         XCTAssertFalse(source.contains("override func mouseMoved"))
     }
 
-    func testLongTextExtractionNeedsExpandedView() {
-        XCTAssertFalse(TextExtraction(text: "Short text").needsExpandedView)
-        XCTAssertTrue(TextExtraction(text: String(repeating: "A", count: 181)).needsExpandedView)
-        XCTAssertTrue(TextExtraction(text: "One\nTwo\nThree\nFour\nFive").needsExpandedView)
+    func testOnlyWebLinksInATextOpen() {
         XCTAssertEqual(TextExtraction(text: " https://example.com/path ").openableURL?.absoluteString, "https://example.com/path")
         XCTAssertNil(TextExtraction(text: "file:///tmp/private").openableURL)
         XCTAssertNil(TextExtraction(text: "https://").openableURL)
