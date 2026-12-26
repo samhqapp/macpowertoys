@@ -470,6 +470,8 @@ final class RcloneJobManager {
         sourceWatchers.removeAll()
         for task in continuousSyncTasks.values { task.cancel() }
         continuousSyncTasks.removeAll()
+        for task in settingsApplyTasks.values { task.cancel() }
+        settingsApplyTasks.removeAll()
         stopVolumeWatch()
         for job in jobs where job.state.isActive && job.state != .paused {
             if job.state == .running { job.commitAttemptProgress() }
