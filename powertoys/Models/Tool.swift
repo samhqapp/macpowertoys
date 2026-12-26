@@ -147,7 +147,10 @@ struct RulerTool: Tool {
             Step("hand.draw", "Drag the ruler to move it."),
             Step("arrow.up.left.and.arrow.down.right", "Drag an end or a corner to make it longer or shorter."),
             Step("arrow.left.and.right", "Press the arrow keys to move 1 pixel. Hold Shift to move 10."),
+            Step("ruler", "Click a ruler, then hold Shift and drag between two edges to mark the space."),
+            Step("doc.on.doc", "Click the number on a mark to copy it. Drag an end to change it."),
         ], keys: [
+            Key(["⇧", "Drag"], "Mark the space between two edges"), Key(["⌫"], "Delete the selected mark"),
             Key(["⌘", "N"], "New ruler"), Key(["⌘", "`"], "Next ruler"),
             Key(["H"], "Hide or show the top wing"), Key(["V"], "Hide or show the side wing"),
             Key(["U"], "Change the unit"), Key(["G"], "Drag touching rulers together"),

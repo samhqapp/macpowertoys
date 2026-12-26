@@ -33,6 +33,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         SamFocusPolicy.shared.eventMonitorOwnerCount
             + (statusItemTimingMonitor == nil ? 0 : 1)
             + (freeRulerKeyMonitor == nil ? 0 : 1)
+            + (freeRulerModifierMonitor == nil ? 0 : 1)
     }
     var observerOwnerCount: Int {
         freeRulerObservers.count + (dockIconAppearanceObservation == nil ? 0 : 1)
@@ -66,6 +67,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var freeRulerRoutingDidInstall = false
     var freeRulerObservers: [NSKeyValueObservation] = []
     var freeRulerKeyMonitor: Any?
+    var freeRulerModifierMonitor: Any?
+    var rulerSpaceMarks = RulerSpaceMarks()
     lazy var rulerManager: RulerManager = {
         let manager = RulerManager()
         manager.onActiveControllerChanged = { [weak self] _ in self?.updateDisplay() }
@@ -98,6 +101,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         "rclone": "CloudSyncLogo",
         "logs": "LogsLogo",
         "ruler-window": "RulerLogo",
+        RulerSpaceMarkWindow.identifier: "RulerLogo",
         "color-picker": "ColorPickerLogo",
         "input-devices": "InputDevicesLogoA",
         // Pro art (OpenWithArt and ControlArt); a free build has none of these windows.
