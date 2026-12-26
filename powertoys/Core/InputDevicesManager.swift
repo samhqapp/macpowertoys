@@ -466,6 +466,11 @@ final class InputDevicesManager {
         buttonTap.disable()
     }
 
+    /// Undoes `disableScrollTap()` after a refused quit, also when Input Control owns the manager.
+    static func enableTaps() {
+        current?.applyInterceptionState()
+    }
+
     func refresh() {
         guard Self.current === self, SettingsManager.shared.isToolEnabled("input-devices") else { return }
         if DemoMode.blocks("input-devices.hardware-scan") { return }

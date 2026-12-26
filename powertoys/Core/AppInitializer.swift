@@ -29,7 +29,7 @@ final class AppInitializer {
     #if MPT_EXTRAS
     private let fanShutdown = AppShutdownStage()
     #endif
-    private let colorShutdown = AppShutdownStage()
+    let colorShutdown = AppShutdownStage()
     private let logShutdown = AppShutdownStage()
     private let cloudShutdown = AppShutdownStage()
     private(set) var formattingRevision = 0
@@ -187,8 +187,7 @@ final class AppInitializer {
             }
         } catch {
             isShuttingDown = false
-            // Restarts the scroll tap that shutdown stopped.
-            InputDevicesManager.startTrackingIfNeeded()
+            InputDevicesManager.enableTaps()
             initializationWaiter?.resume()
             initializationWaiter = nil
             restorationTask = Task {
