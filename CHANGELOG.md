@@ -15,6 +15,10 @@ Notable changes are documented here. The project follows semantic versioning aft
 - Input Control: middle click with a three-finger click or tap, a Force Click,
   or a held key; side button actions, per app and per mouse, including your own shortcut; a
   filter for the double clicks of a worn mouse; and a keyboard cleaning lock.
+- Input Control finds the extra buttons of your mouse, from button 6 up, and a
+  wheel that tilts, and lists each one with an action and a name you can change.
+  Each mouse has its own page of buttons with a drawing. When a mouse does not
+  report a button, press it under More options to add it.
 - Text Extractor has a Keep history setting. Turn it off and new texts are
   copied but not saved.
 - Text Extractor keeps the layout of the text it reads. Keep lines keeps
