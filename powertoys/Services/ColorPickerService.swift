@@ -73,7 +73,8 @@ final class ColorPickerService {
         self.pasteboard = pasteboard
         self.sampler = sampler
         history = defaults.data(forKey: historyKey)
-            .flatMap { try? JSONDecoder().decode([ColorSample].self, from: $0) } ?? []
+            .flatMap { try? JSONDecoder().decode([ColorSample].self, from: $0) }?
+            .compactMap(\.sanitized) ?? []
         // The move into projects runs in memory at every launch and is saved with the next change; it is the same
         // each time, so nothing is written here and undecodable saved data is never overwritten at launch.
         let moved = ColorLibrary(
@@ -124,18 +125,13 @@ final class ColorPickerService {
     }
 
     private func addPicked(_ color: NSColor) {
-        guard let converted = color.usingColorSpace(.sRGB),
-              let sample = ColorSample(
-                red: converted.redComponent,
-                green: converted.greenComponent,
-                blue: converted.blueComponent,
-                alpha: converted.alphaComponent
-              ).sanitized else { return }
-        add(sample)
+        guard let converted = color.usingColorSpace(.sRGB) else { return }
+        add(ColorSample(red: converted.redComponent, green: converted.greenComponent,
+                        blue: converted.blueComponent, alpha: converted.alphaComponent))
     }
 
     func add(_ sample: ColorSample) {
-        var latest = sample
+        guard var latest = sample.sanitized else { return }
         // A locked palette takes no new colors; the pick goes to Unfiled.
         latest.projectID = isLocked(selectedProjectID) ? nil : selectedProjectID
         let previous = history.first { $0.projectID == latest.projectID && $0.matches(latest) }
