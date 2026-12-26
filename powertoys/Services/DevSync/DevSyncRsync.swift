@@ -791,10 +791,10 @@ nonisolated final class DevRsyncTransfer: @unchecked Sendable {
 
     func cancel() {
         processLock.lock()
+        defer { processLock.unlock() }
+        guard !cancellationRequested else { return }
         cancellationRequested = true
-        let process = activeProcess
-        processLock.unlock()
-        if let process { terminate(process) }
+        if let activeProcess { terminate(activeProcess) }
     }
 
     private func runSynchronously(progress: @escaping @Sendable (DevRsyncProgress) -> Void) throws -> DevRsyncResult {
@@ -846,17 +846,18 @@ nonisolated final class DevRsyncTransfer: @unchecked Sendable {
                 stdoutLimit: 0,
                 stderrLimit: 8_192,
                 stdoutChunk: { itemizeCapture.append($0) },
-                configure: { [self] process in register(process) },
-                didStart: { [self] process in processDidStart(process) }
+                start: startProcess
             )
-        } catch {
-            clearProcess()
-            throw error
+        } catch is CancellationError {
+            return DevRsyncResult(
+                exitCode: 20, exitClass: .cancelled, itemizedPaths: [], stderrTail: "",
+                deferredPaths: validation.deferred, duration: Date().timeIntervalSince(start)
+            )
         }
-        clearProcess()
         itemizeCapture.finish()
         let itemizedPaths = itemizeCapture.paths
         processLock.lock()
+        activeProcess = nil
         let wasCancelled = cancellationRequested
         processLock.unlock()
         let exitClass = wasCancelled ? .cancelled : DevRsyncExitClass.classify(exitCode: output.status)
@@ -909,19 +910,13 @@ nonisolated final class DevRsyncTransfer: @unchecked Sendable {
         )
     }
 
-    private func register(_ process: Process) {
+    private func startProcess(_ process: Process) throws {
+        // Cancellation either prevents launch or sees a running process it can stop.
         processLock.lock()
+        defer { processLock.unlock() }
+        guard !cancellationRequested else { throw CancellationError() }
+        try process.run()
         activeProcess = process
-        let shouldCancel = cancellationRequested
-        processLock.unlock()
-        if shouldCancel { terminate(process) }
-    }
-
-    private func processDidStart(_ process: Process) {
-        processLock.lock()
-        let shouldCancel = cancellationRequested
-        processLock.unlock()
-        if shouldCancel { terminate(process) }
     }
 
     private func terminate(_ process: Process) {
@@ -931,12 +926,6 @@ nonisolated final class DevRsyncTransfer: @unchecked Sendable {
             guard process.isRunning else { return }
             kill(process.processIdentifier, SIGKILL)
         }
-    }
-
-    private func clearProcess() {
-        processLock.lock()
-        activeProcess = nil
-        processLock.unlock()
     }
 
     private static func writeManifest(_ paths: [String], to handle: FileHandle) throws {
@@ -1158,8 +1147,7 @@ nonisolated private enum DevRsyncProcessRunner {
         stdoutLimit: Int = 1_048_576,
         stderrLimit: Int = 65_536,
         stdoutChunk: (@Sendable (Data) -> Void)? = nil,
-        configure: ((Process) -> Void)? = nil,
-        didStart: ((Process) -> Void)? = nil
+        start: ((Process) throws -> Void)? = nil
     ) throws -> DevRsyncProcessOutput {
         let process = Process()
         process.executableURL = executable
@@ -1174,7 +1162,6 @@ nonisolated private enum DevRsyncProcessRunner {
         process.standardInput = inputPipe
         process.standardOutput = outputPipe
         process.standardError = errorPipe
-        configure?(process)
 
         let outputCapture = DevRsyncDataCapture(limit: stdoutLimit)
         let errorCapture = DevRsyncDataCapture(limit: stderrLimit, keepSuffix: true)
@@ -1194,8 +1181,8 @@ nonisolated private enum DevRsyncProcessRunner {
         }
 
         do {
-            try process.run()
-            didStart?(process)
+            if let start { try start(process) }
+            else { try process.run() }
         } catch {
             try? inputPipe.fileHandleForWriting.close()
             try? outputPipe.fileHandleForWriting.close()
@@ -1224,7 +1211,8 @@ nonisolated private enum DevRsyncProcessRunner {
 
     private static func readChunks(from handle: FileHandle, receive: (Data) -> Void) {
         while true {
-            let data = autoreleasepool { handle.readData(ofLength: 64 * 1_024) }
+            // Deliver progress as it arrives, even when the pipe has less than a full buffer.
+            let data = autoreleasepool { handle.availableData }
             guard !data.isEmpty else { return }
             receive(data)
         }
