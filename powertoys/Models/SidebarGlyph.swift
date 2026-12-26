@@ -5,16 +5,16 @@ import SwiftUI
 /// Template SVG assets `SidebarGlyph<Name>`; the sidebar tints them `secondary`, `ink` when selected.
 enum SidebarGlyph {
     static let allTools = "SidebarGlyphAllTools"
-    /// The Fan row's glyph.
-    static let fan = "SidebarGlyphFan"
+    /// The Fans SF Symbol, the same in the sidebar, the menu bar and every row.
+    static let fan = "fan"
     /// The Apps by Sam row's SF Symbol.
     static let appsBySam = "heart"
     /// The Pro tools row's SF Symbol.
     static let proTools = "star"
 
-    /// A 16 pt glyph as pixels for 1x and 2x screens, so a separate app can hand it to MacPowerToys.
-    static func pixels(_ asset: String) -> Data? {
-        guard let source = NSImage(named: asset) else { return nil }
+    /// A 16 pt glyph, an asset or an SF Symbol, as pixels for 1x and 2x screens, so a separate app can hand it to MacPowerToys.
+    static func pixels(_ name: String) -> Data? {
+        guard let source = NSImage(named: name) ?? StatusItemIcon.largeSymbol(name) else { return nil }
         let image = NSImage(size: NSSize(width: 16, height: 16))
         for scale in [1, 2] {
             guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 16 * scale, pixelsHigh: 16 * scale, bitsPerSample: 8,

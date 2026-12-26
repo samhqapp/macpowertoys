@@ -73,7 +73,7 @@ struct ToolAboutView: View {
         SamLinearEditorialBody {
             header(tool)
             ToolOffBanner(tool: tool)
-            // A separate app always has its own icon and no combined menu.
+            // A separate app sends this row with its own settings.
             if !Companion.isActive, !(tool is SeparateAppTool), let menuTool = IndividualMenuBarTool(rawValue: tool.id) {
                 SamLinearAppletGroup { MainMenuBarPlacement(tool: menuTool) }
                     .disabled(!SettingsManager.shared.isToolEnabled(tool.id))

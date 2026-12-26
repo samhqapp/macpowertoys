@@ -73,9 +73,9 @@ final class ToolOpenRoutingTests: XCTestCase {
         XCTAssertEqual(sent.count, ways.count + 2)
     }
 
-    /// The arrow of every panel shows a window, so the test above covers it. Portman's own panel is not a window.
+    /// The arrow of every panel shows a window, so the test above covers it. Portman's own panel and a ruler are not windows.
     func testOnlyWindowsMoveToMacPowerToys() {
-        for tab in IndividualMenuBarTool.allCases.map(\.id) + ["portman", FanPageView.pageID] {
+        for tab in IndividualMenuBarTool.allCases.map(\.id) + ["portman", FanPageView.pageID] where tab != "ruler" {
             XCTAssertTrue(ToolActionRouter.isWindow(ToolActionRouter.panelOpenTarget(for: tab, isEnabled: enabled)), tab)
         }
         XCTAssertFalse(ToolActionRouter.isWindow(.portmanPanel))
@@ -207,7 +207,8 @@ final class ToolOpenRoutingTests: XCTestCase {
         let separate: [IndividualMenuBarTool: ToolActionRouter.OpenTarget] = [
             .cloudSync: .window("rclone"), .colorPicker: .window("color-picker"),
             .textExtractor: .window("text-extractor"), .inputDevices: .window("input-devices"),
-            .awake: .mainPage("tool/awake"), .stageManager: .mainPage("tool/stage-manager")
+            .awake: .mainPage("tool/awake"), .stageManager: .mainPage("tool/stage-manager"),
+            .ruler: .ruler
         ]
         for tool in IndividualMenuBarTool.allCases {
             XCTAssertEqual(ToolActionRouter.panelOpenTarget(for: tool.id, isEnabled: enabled), separate[tool], tool.id)

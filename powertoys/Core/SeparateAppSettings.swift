@@ -117,6 +117,23 @@ final class SeparateAppSettings {
         return true
     }
 
+    /// Where this app stands in the menu bar. It may leave its icon out only while MacPowerToys is there to open it.
+    static var menuBarMode: MenuBarDisplayMode {
+        let mode = UserDefaults.standard.string(forKey: SeparateAppPage.menuBarID).flatMap(MenuBarDisplayMode.init(rawValue:)) ?? .separate
+        return mode.includes(.separate) || hasMacPowerToys ? mode : .separate
+    }
+
+    private static func place(_ mode: String) {
+        UserDefaults.standard.set(mode, forKey: SeparateAppPage.menuBarID)
+        switch Companion.toolID {
+        case "portman": PortmanMenuController.shared.refresh()
+        case FanPageView.pageID:
+            MainMenuBarController.shared.placementChanged()
+            FanMonitor.shared.setMenuBar(UserDefaults.standard.bool(forKey: FanMonitor.menuBarKey))
+        default: IndividualMenuBarController.shared.refresh()
+        }
+    }
+
     static var hasMacPowerToys: Bool { Companion.isActive && !AppRuntime.isRunningTests && macPowerToys != nil }
 
     private static var macPowerToys: URL? {
@@ -217,15 +234,12 @@ final class SeparateAppSettings {
     private var app: SeparateAppSettingGroup {
         let look = AppAppearance(rawValue: defaults.string(forKey: AppAppearance.storageKey) ?? "") ?? .dark
         let login = LoginItemStatus.shared.status
-        // Only a tool with one icon that is all its own can move it.
-        let applet = Companion.toolID.flatMap { AppletHooks.find($0) }
-        let movesIcon = applet?.panel != nil && applet?.hidesIcon == nil && Self.hasMacPowerToys
+        // Event Viewer has no menu bar icon to move.
+        let hasIcon = Companion.toolID.map { $0 == "portman" || $0 == FanPageView.pageID || AppletHooks.find($0)?.panel != nil } ?? false
+        let movesIcon = hasIcon && Self.hasMacPowerToys
         let menuBar = SeparateAppSetting.choice(
             SeparateAppPage.menuBarID, "Menu bar icon", detail: "Combined puts it in the MacPowerToys menu", symbol: "menubar.rectangle",
-            defaults.string(forKey: SeparateAppPage.menuBarID) ?? MenuBarDisplayMode.separate.rawValue, MenuBarDisplayMode.allCases.map { ($0.rawValue, $0.title) }) {
-            UserDefaults.standard.set($0, forKey: SeparateAppPage.menuBarID)
-            IndividualMenuBarController.shared.refresh()
-        }
+            Self.menuBarMode.rawValue, MenuBarDisplayMode.allCases.map { ($0.rawValue, $0.title) }, set: Self.place)
         return SeparateAppSettingGroup(id: "app", title: "App", settings: (movesIcon ? [menuBar] : []) + [
             .choice("app.appearance", "Appearance", symbol: "circle.lefthalf.filled", look.rawValue, AppAppearance.allCases.map { ($0.rawValue, $0.title) }) {
                 UserDefaults.standard.set($0, forKey: AppAppearance.storageKey)
@@ -326,7 +340,7 @@ final class SeparateAppSettings {
             curve, rpmRange: display.rpmRange ?? ranges.first, hold: fixed == nil ? hold : nil, isFixed: fixed != nil,
             noun: FanSensor.saved().noun, canReset: preset == .custom && defaults.data(forKey: FanCurve.storageKey) != nil)
         var speed: [SeparateAppSetting] = [
-            .choice("fan.run", "Fans run on", detail: "Auto leaves them to macOS", symbol: "fanblades", FanControlService.savedPreset.rawValue,
+            .choice("fan.run", "Fans run on", detail: "Auto leaves them to macOS", symbol: SidebarGlyph.fan, FanControlService.savedPreset.rawValue,
                     FanPreset.allCases.map { ($0.rawValue, $0.rawValue) }) { picked in FanPreset(rawValue: picked).map(service.select) },
             .choice("fan.mode", "Curve", symbol: "chart.xyaxis.line", fixed != nil ? "fixed" : hold != nil ? "hold" : preset.rawValue, modes) { picked in
                 if picked == "hold" { FanHold.save(hold ?? FanHold.defaultTarget) }
@@ -378,7 +392,7 @@ final class SeparateAppSettings {
             ]),
             SeparateAppSettingGroup(id: "menu-bar", title: "Menu bar", settings: [
                 .toggle(FanMonitor.menuBarKey, "Show in the menu bar", detail: "CPU temperature beside the fan icon", symbol: "menubar.rectangle",
-                        defaults.bool(forKey: FanMonitor.menuBarKey)) { FanMonitor.shared.setMenuBar($0) },
+                        isEnabled: Self.menuBarMode.includes(.separate), defaults.bool(forKey: FanMonitor.menuBarKey)) { FanMonitor.shared.setMenuBar($0) },
             ]),
         ]
     }
