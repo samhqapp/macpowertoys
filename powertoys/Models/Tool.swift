@@ -254,7 +254,7 @@ struct InputDevicesTool: Tool {
     let name = "Input Control"
     let summary = "Scrolling, buttons, and keyboard cleaning"
     let description = "Set scrolling and buttons, or lock the keyboard for cleaning."
-    let searchKeywords = ["mouse", "trackpad scrolling", "side buttons", "middle click"]
+    let searchKeywords = ["mouse", "trackpad scrolling", "side buttons", "extra buttons", "wheel tilt", "middle click"]
     let icon = ToolGlyph.inputDevices.symbol
     let logoAsset = "InputDevicesLogoA"
     let category = ToolCategory.system
@@ -272,7 +272,8 @@ struct InputDevicesTool: Tool {
             "Scrolling sent by other apps, such as mouse tools or remote control, stays as it is.",
         ]),
         ToolManualSection(title: "Buttons and clicks", steps: [
-            Step("cursorarrow.click", "Pick what each side button does. Add an app to change it there."),
+            Step("cursorarrow.click", "Pick a mouse, then what each button does. Add an app to change it there."),
+            Step("computermouse", "Button not in the list? Under More options, click Detect and press it."),
             Step("hand.tap", "Turn on three-finger click or tap, or Force Click, for a middle click on the trackpad."),
             Step("cursorarrow.click.2", "Under Advanced, block the double clicks of a worn mouse."),
         ], notes: [
