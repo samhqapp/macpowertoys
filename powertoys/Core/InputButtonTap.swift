@@ -63,7 +63,10 @@ nonisolated final class InputButtonTap: @unchecked Sendable {
             multitouch = nil
             touch.withLock { $0 = (0, InputTapDetector()) }
         }
-        if source != nil { return true }
+        if source != nil {
+            if let tap = snapshot.withLockUnchecked({ $0.tap }) { CGEvent.tapEnable(tap: tap, enable: true) }
+            return true
+        }
         if DemoMode.blocks("input.button-tap") { return false }
 
         seesTilt = settings.remapsTilt
