@@ -256,7 +256,7 @@ final class BackgroundToolWindow: NSWindow {
 
     private static func makeHost(id: String, canvas: SamWindowCanvas) -> NSViewController {
         let host = NSHostingController(rootView: MacPowerToysApp.windowContent(id: id)
-            .environment(\.toolWindowID, id).samFocusPolicy())
+            .environment(\.toolWindowID, id).samFocusPolicy().appSegments())
         host.sizingOptions = canvas.heightRange == nil ? [] : [.intrinsicContentSize]
         return host
     }

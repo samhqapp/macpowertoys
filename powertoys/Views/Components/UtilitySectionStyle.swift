@@ -22,7 +22,12 @@ extension View {
     }
 
     func utilityMotionPolicy() -> some View {
-        modifier(UtilityMotionPolicyModifier())
+        modifier(UtilityMotionPolicyModifier()).appSegments()
+    }
+
+    /// The one look of every segmented control in the app. Each window, panel and popover root sets it.
+    func appSegments() -> some View {
+        environment(\.samSegmentVariant, .whiteKey)
     }
 }
 

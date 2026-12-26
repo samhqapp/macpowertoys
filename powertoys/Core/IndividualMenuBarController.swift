@@ -4,18 +4,36 @@ import SamUI
 import SwiftUI
 
 enum MenuBarDisplayMode: String, CaseIterable, Identifiable {
-    case none
     case combined
     case separate
+    case both
+    /// Saved as "none" since the first version.
+    case none
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .none: "None"
         case .combined: "Combined"
         case .separate: "Separate"
+        case .both: "Both"
+        case .none: "Hidden"
         }
+    }
+
+    /// One line for the titlebar's drop-down and tooltip.
+    var detail: String {
+        switch self {
+        case .combined: "A row in the MacPowerToys menu"
+        case .separate: "Its own icon in the menu bar"
+        case .both: "A row and its own icon"
+        case .none: "Only in the MacPowerToys window"
+        }
+    }
+
+    /// Whether a tool with this setting stands in `place`. Both puts it in the menu and gives it an icon of its own.
+    nonisolated func includes(_ place: Self) -> Bool {
+        self == place || (self == .both && (place == .combined || place == .separate))
     }
 }
 
@@ -41,7 +59,10 @@ nonisolated struct IndividualMenuBarTool: RegisteredID, Identifiable, Sendable {
     static let textExtractor = Self("text-extractor")
     static let inputDevices = Self("input-devices")
     static let stageManager = Self("stage-manager")
-    private static let builtIns: [Self] = [.cloudSync, .awake, .colorPicker, .textExtractor, .inputDevices, .stageManager]
+    static let ruler = Self("ruler")
+    private static let builtIns: [Self] = [.cloudSync, .awake, .colorPicker, .textExtractor, .inputDevices, .stageManager, .ruler]
+    /// Tools that are in the combined menu until the user moves them.
+    private static let startsCombined: Set<String> = ["rclone", "awake", "ruler", "open-with"]
     static let allCases = builtIns + AppletHooks.all.filter { $0.panel != nil }
         .map { Self($0.id) }.filter { !builtIns.contains($0) }
 
@@ -52,11 +73,7 @@ nonisolated struct IndividualMenuBarTool: RegisteredID, Identifiable, Sendable {
 
     func displayMode(in defaults: UserDefaults = .standard) -> MenuBarDisplayMode {
         #if MPT_EXTRAS
-        // A separate app may leave its icon out only while MacPowerToys is there to open it.
-        if Companion.toolID == rawValue {
-            let mode = defaults.string(forKey: SeparateAppPage.menuBarID).flatMap(MenuBarDisplayMode.init(rawValue:)) ?? .separate
-            return mode != .separate && MainActor.assumeIsolated({ SeparateAppSettings.hasMacPowerToys }) ? mode : .separate
-        }
+        if Companion.toolID == rawValue { return MainActor.assumeIsolated { SeparateAppSettings.menuBarMode } }
         #endif
         if let rawValue = defaults.string(forKey: preferenceKey),
            let mode = MenuBarDisplayMode(rawValue: rawValue) {
@@ -65,7 +82,7 @@ nonisolated struct IndividualMenuBarTool: RegisteredID, Identifiable, Sendable {
         if defaults.bool(forKey: legacyPreferenceKey) {
             return .separate
         }
-        return self == .cloudSync || self == .awake ? .combined : .none
+        return Self.startsCombined.contains(rawValue) ? .combined : .none
     }
 
     func usesMenuBarMode(
@@ -73,7 +90,7 @@ nonisolated struct IndividualMenuBarTool: RegisteredID, Identifiable, Sendable {
         enabled: Bool,
         in defaults: UserDefaults = .standard
     ) -> Bool {
-        enabled && displayMode(in: defaults) == mode
+        enabled && displayMode(in: defaults).includes(mode)
     }
 
     @MainActor var title: String {
@@ -110,6 +127,7 @@ nonisolated struct IndividualMenuBarTool: RegisteredID, Identifiable, Sendable {
         case .textExtractor: "MenuBarGlyphTextExtractor"
         case .inputDevices: "MenuBarGlyphInputDevices"
         case .stageManager: "MenuBarGlyphStageManager"
+        case .ruler: "SidebarGlyphRuler"
         default: ""
         }
     }
@@ -132,6 +150,7 @@ nonisolated struct IndividualMenuBarTool: RegisteredID, Identifiable, Sendable {
         case .awake: .awakeToggle
         case .colorPicker: .colorPickerPick
         case .textExtractor: .textExtractorCapture
+        case .ruler: .rulerOpen
         default: nil
         }
     }
@@ -500,6 +519,17 @@ final class IndividualMenuBarController: NSObject {
         button.image = statusImage(for: tool)
     }
 
+    /// The icon the tool shows, or would show, in the menu bar now. It never starts a tool that is off.
+    func previewImage(for tool: IndividualMenuBarTool) -> NSImage? {
+        let isOn = SettingsManager.shared.isToolEnabled(tool.id)
+        if tool == .awake {
+            let style = AwakeMenuBarStyle(rawValue: defaults.string(forKey: AwakeMenuBarStyle.key) ?? "") ?? .eye
+            guard isOn, AwakeService.shared.isActive else { return StatusItemIcon.glyph(style.off) }
+            return StatusItemIcon.glyph(style.on, accent: style.accent, opacity: 1)
+        }
+        return isOn ? statusImage(for: tool) : StatusItemIcon.glyph(tool.menuBarGlyph) ?? StatusItemIcon.symbol(tool.symbol)
+    }
+
     private func statusImage(for tool: IndividualMenuBarTool) -> NSImage? {
         AppletHooks.find(tool.id)?.image?() ?? StatusItemIcon.glyph(tool.menuBarGlyph) ?? StatusItemIcon.symbol(tool.symbol)
     }
@@ -620,6 +650,7 @@ final class IndividualMenuBarController: NSObject {
         let width = TrayPopoverLayout.width(for: AppletHooks.find(tool.id))
         return AnyView(IndividualToolMenuPanel(tool: tool)
             .environment(\.samMenuMaximumHeight, maximumHeight)
+            .appSegments()
             .onSamMenuHeightChange { [weak popover] height in
                 let size = NSSize(width: width, height: height)
                 if popover?.contentSize != size { popover?.contentSize = size }

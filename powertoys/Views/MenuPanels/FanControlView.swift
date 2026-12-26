@@ -55,7 +55,7 @@ struct FanControlView: View {
 
     private var setupPopover: some View {
         VStack(alignment: .leading, spacing: SamLinearMetrics.appletRowGap) {
-            Label(!display.hasError ? "Enable fan control" : "Fan control issue", systemImage: "fanblades")
+            Label(!display.hasError ? "Enable fan control" : "Fan control issue", systemImage: SidebarGlyph.fan)
                 .linearText(SamLinearMetrics.body, weight: .semibold)
             Text(detail)
                 .linearText(SamLinearMetrics.caption, color: SamLinearColor.secondary)
@@ -148,7 +148,7 @@ struct MainPanelFanRow<Setup: View>: View {
 
     var body: some View {
         // No fixed title width: "Fan" is short, and the room keeps the RPM whole beside the fitted segments.
-        SamLinearControlRow("Fan", systemImage: "fanblades", status: status, titleWidth: nil) {
+        SamLinearControlRow("Fan", systemImage: SidebarGlyph.fan, status: status, titleWidth: nil) {
             HStack(spacing: SamLinearMetrics.rowGap) {
                 setup
                 if let cpuCelsius { CPUThermometer(celsius: cpuCelsius, name: inputName) }

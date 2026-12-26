@@ -197,12 +197,18 @@ actor StageWallpaperCache {
     private var images: [String: NSImage] = [:]
     private static let maxPixels = 640
 
-    func image(for cgDisplayID: CGDirectDisplayID) async -> NSImage? {
-        guard let url = await Self.wallpaperURL(for: cgDisplayID) else { return nil }
+    /// `quietly` leaves out a picture in a folder that macOS asks the user about first.
+    func image(for cgDisplayID: CGDirectDisplayID, quietly: Bool = false) async -> NSImage? {
+        guard let url = await Self.wallpaperURL(for: cgDisplayID), !quietly || Self.opensWithoutAsking(url) else { return nil }
         if let cached = images[url.path] { return cached }
         let image = await Task.detached(priority: .utility) { Self.downsample(url) }.value
         if let image { images[url.path] = image }
         return image
+    }
+
+    nonisolated static func opensWithoutAsking(_ url: URL) -> Bool {
+        let path = url.resolvingSymlinksInPath().path
+        return ["/System/", "/Library/", NSHomeDirectory() + "/Library/Application Support/com.apple."].contains { path.hasPrefix($0) }
     }
 
     @MainActor private static func wallpaperURL(for cgDisplayID: CGDirectDisplayID) -> URL? {

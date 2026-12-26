@@ -64,12 +64,9 @@ struct TrayPopoverView: View {
     }
 
     static func homeToolIDs() -> [String] {
-        return TrayPopoverLayout.homeToolIDs.dropLast().filter { id in
-            guard SettingsManager.shared.isToolEnabled(id),
-                  let tool = IndividualMenuBarTool(rawValue: id)
-            else { return false }
-            return tool.usesMenuBarMode(.combined, enabled: true)
-        } + (SettingsManager.shared.isToolEnabled("ruler") ? ["ruler"] : [])
+        TrayPopoverLayout.homeToolIDs.filter { id in
+            IndividualMenuBarTool(rawValue: id)?.usesMenuBarMode(.combined, enabled: SettingsManager.shared.isToolEnabled(id)) == true
+        }
     }
 
     private static func complexTabs(order: String) -> [TrayTab] {
@@ -388,6 +385,8 @@ struct IndividualToolMenuPanel: View {
             InputDevicesTrayView(showsOpenKey: false)
         case .stageManager:
             StageManagerTrayView()
+        case .ruler:
+            quickAction("Open Ruler", symbol: ToolGlyph.ruler.symbol, action: .rulerOpen)
         default: EmptyView()
         }
     }

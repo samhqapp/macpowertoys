@@ -9,6 +9,17 @@ enum StatusItemIcon {
     private static let mainInk: CGFloat = 13.6
     static let main = normalized(NSImage(named: "MenuBarIcon") ?? NSImage(), side: mainCanvas, inkSize: mainInk)
 
+    /// An SF Symbol in the size of the traced glyphs, such as the Fans blades.
+    static func largeSymbol(_ name: String) -> NSImage? {
+        let key = name + "@large"
+        if let image = symbols[key] { return image }
+        guard let source = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: mainCanvas, weight: .regular)) else { return nil }
+        let image = normalized(source, side: mainCanvas, inkSize: mainInk)
+        symbols[key] = image
+        return image
+    }
+
     static func symbol(_ name: String) -> NSImage? {
         if let image = symbols[name] { return image }
         if ToolGlyph.allCases.contains(where: { $0.isAsset && $0.symbol == name }) {
