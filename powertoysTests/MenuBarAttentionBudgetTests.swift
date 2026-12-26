@@ -1,5 +1,12 @@
+import Observation
 import XCTest
 @testable import powertoys
+
+@Observable
+@MainActor
+private final class FollowedValue {
+    var value = 0
+}
 
 final class MenuBarAttentionBudgetTests: XCTestCase {
     private let t0 = Date(timeIntervalSinceReferenceDate: 0)
@@ -87,5 +94,39 @@ final class MenuBarAttentionBudgetTests: XCTestCase {
         XCTAssertEqual(budget.update(.running(eta: nil), now: at(0), motionAllowed: false), .working)
         XCTAssertEqual(budget.update(.failed, now: at(5), motionAllowed: true), .error)
         XCTAssertEqual(budget.update(.idle, now: at(6), motionAllowed: false), .idle)
+    }
+
+    @MainActor
+    func testAnIconThatLeavesTheMenuBarAndComesBackIsFollowedOnce() async throws {
+        // Why once matters: a second update right after the last transfer ends cuts the finish animation.
+        var budget = MenuBarAttentionBudget()
+        _ = budget.update(.running(eta: nil), now: at(0), motionAllowed: true)
+        XCTAssertEqual(budget.update(.idle, now: at(60), motionAllowed: true), .finishing)
+        XCTAssertEqual(budget.update(.idle, now: at(60), motionAllowed: true), .idle)
+
+        let source = FollowedValue()
+        var changes = 0
+        let follower = ObservationFollower(reading: { _ = source.value }) {
+            changes += 1
+            return true
+        }
+        follower.start()
+        // Separate, Combined, Separate, twice: the icon leaves and comes back.
+        for _ in 0..<2 {
+            follower.stop()
+            follower.start()
+        }
+        source.value += 1
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(changes, 1, "one icon hears one change once")
+        source.value += 1
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(changes, 2, "and it goes on listening")
+
+        follower.stop()
+        source.value += 1
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(changes, 2, "an icon that is gone hears nothing")
+        XCTAssertFalse(follower.isOn)
     }
 }

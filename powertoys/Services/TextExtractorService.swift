@@ -250,17 +250,19 @@ final class TextExtractorService {
 
     func copy(_ extraction: TextExtraction) { copy(extraction.text) }
 
-    private func copy(_ text: String) {
+    /// `finishes` marks the capture's own result. Any other copy leaves a running capture's state alone: that state
+    /// is all that keeps a second capture from starting beside it, and turning the tool off cancels only one.
+    private func copy(_ text: String, finishes: Bool = false) {
         if !DemoMode.blocks("text-extractor.clipboard") {
             pasteboard.clearContents()
             pasteboard.setString(text, forType: .string)
         }
-        state = .copied(text)
+        if finishes || (state != .selecting && state != .recognizing) { state = .copied(text) }
     }
 
     @discardableResult
     func finishRecognition(_ text: String) -> TextExtraction {
-        copy(text)
+        copy(text, finishes: true)
         return record(text)
     }
 

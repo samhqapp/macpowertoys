@@ -192,8 +192,6 @@ final class IndividualMenuBarController: NSObject {
     private var cloudDraw: NSImageView?
     private var cloudTimer: Timer?
     private var screensAsleep = false
-    private(set) var tracksAwake = false
-    private(set) var tracksCloud = false
     static let animatedIconsKey = "menuBar.animatedIcons"
 
     var statusItemOwnerCount: Int { statusItems.count }
@@ -300,31 +298,24 @@ final class IndividualMenuBarController: NSObject {
             statusItems[tool] = makeStatusItem(for: tool)
         }
         for tool in plan.removals {
-            if tool == .awake { tracksAwake = false }
-            if tool == .cloudSync { tracksCloud = false }
+            if tool == .awake { awakeFollower.stop() }
+            if tool == .cloudSync { cloudFollower.stop() }
             popovers.removeValue(forKey: tool)?.performClose(nil)
             if let item = statusItems.removeValue(forKey: tool) {
                 NSStatusBar.system.removeStatusItem(item)
             }
         }
         // Awake and RSync UI are read, and so created, only for a menu bar item that exists.
-        if statusItems[.awake] != nil, !tracksAwake { trackAwake() }
-        if statusItems[.cloudSync] != nil, !tracksCloud { trackCloud() }
+        if statusItems[.awake] != nil { awakeFollower.start() }
+        if statusItems[.cloudSync] != nil { cloudFollower.start() }
         updateAwakeIcon()
         updateCloudIcon()
     }
 
-    private func trackCloud() {
-        tracksCloud = true
-        withObservationTracking { _ = RcloneJobManager.shared.jobs.map(\.state) } onChange: { [weak self] in
-            Task { @MainActor in
-                guard let self else { return }
-                self.tracksCloud = false
-                guard !self.observers.isEmpty, self.statusItems[.cloudSync] != nil else { return }
-                self.updateCloudIcon()
-                self.trackCloud()
-            }
-        }
+    private lazy var cloudFollower: ObservationFollower = ObservationFollower(reading: { _ = RcloneJobManager.shared.jobs.map(\.state) }) { [weak self] in
+        guard let self, !self.observers.isEmpty, self.statusItems[.cloudSync] != nil else { return false }
+        self.updateCloudIcon()
+        return true
     }
 
     private func cloudActivity() -> MenuBarAttentionBudget.Activity {
@@ -446,17 +437,10 @@ final class IndividualMenuBarController: NSObject {
         cloudDraw = nil
     }
 
-    private func trackAwake() {
-        tracksAwake = true
-        withObservationTracking { _ = AwakeService.shared.isActive } onChange: { [weak self] in
-            Task { @MainActor in
-                guard let self else { return }
-                self.tracksAwake = false
-                guard !self.observers.isEmpty, self.statusItems[.awake] != nil else { return }
-                self.updateAwakeIcon()
-                self.trackAwake()
-            }
-        }
+    private lazy var awakeFollower: ObservationFollower = ObservationFollower(reading: { _ = AwakeService.shared.isActive }) { [weak self] in
+        guard let self, !self.observers.isEmpty, self.statusItems[.awake] != nil else { return false }
+        self.updateAwakeIcon()
+        return true
     }
 
     private func animates(_ tool: IndividualMenuBarTool) -> Bool {
@@ -655,5 +639,41 @@ final class IndividualMenuBarController: NSObject {
                 let size = NSSize(width: width, height: height)
                 if popover?.contentSize != size { popover?.contentSize = size }
             })
+    }
+}
+
+/// Calls `changed` each time what `read` touches changes, from `start()` until `stop()` or until `changed` returns
+/// false. `withObservationTracking` cannot be cancelled, so each start gets a number and a registration from before
+/// the last stop ends itself. Without that, an icon that left the menu bar and came back was followed twice, and
+/// every later change ran twice.
+@MainActor
+final class ObservationFollower {
+    private let read: () -> Void
+    private let changed: () -> Bool
+    private var run = 0
+    private(set) var isOn = false
+
+    init(reading read: @escaping () -> Void, changed: @escaping () -> Bool) {
+        self.read = read
+        self.changed = changed
+    }
+
+    func start() {
+        guard !isOn else { return }
+        isOn = true
+        run += 1
+        let started = run
+        withObservationTracking { read() } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self, started == self.run else { return }
+                self.isOn = false
+                if self.changed() { self.start() }
+            }
+        }
+    }
+
+    func stop() {
+        isOn = false
+        run += 1
     }
 }
