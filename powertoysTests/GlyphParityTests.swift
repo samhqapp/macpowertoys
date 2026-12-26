@@ -12,6 +12,7 @@ final class GlyphParityTests: XCTestCase {
         ("SidebarGlyphFan", "MenuBarGlyphFan"),
         ("SidebarGlyphPortman", "PortmanStatusGlyph"),
         ("SidebarGlyphEventViewer", "EventViewerGlyph"),
+        ("SidebarGlyphSystemControl", "MenuBarGlyphSystemControl"),
     ]
 
     func testAwakeSidebarIsTheOpenEyeWithItsRays() throws {
