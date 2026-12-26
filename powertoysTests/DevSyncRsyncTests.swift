@@ -466,6 +466,43 @@ final class DevSyncRsyncTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: backup.appendingPathComponent("regular.txt")), Data("old content".utf8))
     }
 
+    func testCancellationBeforeRunSkipsLaunch() async throws {
+        let transfer = try cancellationTransfer(executable: temporaryRoot.appendingPathComponent("missing"))
+        transfer.cancel()
+        let result = try await transfer.run { _ in XCTFail("Cancelled transfer emitted progress") }
+        XCTAssertEqual(result.exitClass, .cancelled)
+    }
+
+    func testProgressCanCancelARunningProcessBeforeItExits() async throws {
+        let executable = temporaryRoot.appendingPathComponent("slow transfer")
+        try Data("#!/bin/sh\nprintf '>f+++++++++ file\\n'\nexec /bin/sleep 10\n".utf8).write(to: executable)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
+        let transfer = try cancellationTransfer(executable: executable)
+        let result = try await transfer.run { _ in transfer.cancel() }
+        XCTAssertEqual(result.itemizedPaths, ["file"])
+        XCTAssertEqual(result.exitClass, .cancelled)
+        XCTAssertLessThan(result.duration, 8)
+    }
+
+    private func cancellationTransfer(executable: URL) throws -> DevRsyncTransfer {
+        let source = temporaryRoot.appendingPathComponent("source", isDirectory: true)
+        let destination = temporaryRoot.appendingPathComponent("destination", isDirectory: true)
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        let capabilities = makeCapabilities()
+        let arguments = DevRsyncCommand.arguments(
+            capabilities: capabilities,
+            options: DevRsyncOptions(
+                preservePermissions: false, preserveXattrs: false, preserveHardLinks: false,
+                modifyWindowSeconds: nil, partialDirectory: temporaryRoot.appendingPathComponent("partial"),
+                backupDirectory: nil
+            ),
+            sourceRoot: source,
+            destinationRoot: destination
+        )
+        return DevRsyncTransfer(executable: executable, arguments: arguments, manifest: ["file"], capabilities: capabilities)
+    }
+
     func testScenario87CancelLeavesPartialDirectory() async throws {
         let fileManager = FileManager.default
         let source = temporaryRoot.appendingPathComponent("source", isDirectory: true)
