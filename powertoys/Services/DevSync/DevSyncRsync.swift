@@ -687,7 +687,13 @@ nonisolated enum DevRsyncCommand {
             arguments.append("--partial")
             arguments.append("--partial-dir=\(options.partialDirectory.path)")
         }
-        if capabilities.supportsItemizeChanges { arguments.append("--itemize-changes") }
+        if capabilities.supportsItemizeChanges {
+            arguments.append("--itemize-changes")
+            // Omit %L so arrows in filenames cannot be mistaken for link targets.
+            if capabilities.supportedLongOptions.contains("--out-format") {
+                arguments.append("--out-format=%i %n")
+            }
+        }
         if capabilities.supportsFilesFrom { arguments.append("--files-from=-") }
         if capabilities.supportsFrom0 {
             arguments.append(capabilities.supportedLongOptions.contains("--from0") ? "--from0" : "-0")
@@ -987,7 +993,7 @@ nonisolated final class DevRsyncTransfer: @unchecked Sendable {
     }
 }
 
-private nonisolated final class DevRsyncItemizeCapture: @unchecked Sendable {
+nonisolated final class DevRsyncItemizeCapture: @unchecked Sendable {
     private let manifest: Set<String>
     private let progress: @Sendable (DevRsyncProgress) -> Void
     private let lock = NSLock()
@@ -1019,7 +1025,7 @@ private nonisolated final class DevRsyncItemizeCapture: @unchecked Sendable {
         buffer.append(chunk)
         var lineStart = buffer.startIndex
         var newPaths: [String] = []
-        for index in buffer.indices where buffer[index] == 10 {
+        for index in buffer.indices where buffer[index] == 10 || buffer[index] == 13 {
             if let path = parseLine(buffer[lineStart..<index]) {
                 capturedPaths.append(path)
                 newPaths.append(path)
@@ -1045,24 +1051,34 @@ private nonisolated final class DevRsyncItemizeCapture: @unchecked Sendable {
     }
 
     private func parseLine(_ line: Data.SubSequence) -> String? {
-        guard let separator = line.firstIndex(of: 32) else { return nil }
-        let itemCode = line[..<separator]
-        guard itemCode.count >= 2 else { return nil }
-        let encodedPath = line[line.index(after: separator)...]
-        let outputPath = String(decoding: unescapeRsyncPath(encodedPath), as: UTF8.self)
-        guard !outputPath.isEmpty else { return nil }
+        // The first two columns of %i identify the update and file type.
+        guard let update = line.first, "<>ch.".utf8.contains(update),
+              let type = line.dropFirst().first, "fdLDS".utf8.contains(type) else { return nil }
+        // Apple openrsync uses nine columns, rsync 3 uses eleven. Attributes may be spaces.
+        for width in [9, 11] where line.dropFirst(width).first == 32 {
+            if let path = parsePath(line.dropFirst(width + 1), update: update, type: type) { return path }
+        }
+        return nil
+    }
+
+    private func parsePath(_ encodedPath: Data.SubSequence, update: UInt8, type: UInt8) -> String? {
+        guard let outputPath = String(validating: unescapeRsyncPath(encodedPath), as: UTF8.self),
+              !outputPath.isEmpty else { return nil }
         if manifest.contains(outputPath) { return outputPath }
         if outputPath.last == "/" {
             let directoryPath = String(outputPath.dropLast())
             if manifest.contains(directoryPath) { return directoryPath }
         }
-        guard itemCode[itemCode.index(after: itemCode.startIndex)] == 76 else { return nil }
-
+        // Older versions include link targets. Prefer the longest matching manifest name.
+        let arrow: String
+        if update == UInt8(ascii: "h") { arrow = " => " }
+        else if type == UInt8(ascii: "L") { arrow = " -> " }
+        else { return nil }
         var searchRange = outputPath.startIndex..<outputPath.endIndex
-        while let marker = outputPath.range(of: " -> ", range: searchRange) {
+        while let marker = outputPath.range(of: arrow, options: .backwards, range: searchRange) {
             let candidate = String(outputPath[..<marker.lowerBound])
             if manifest.contains(candidate) { return candidate }
-            searchRange = marker.upperBound..<outputPath.endIndex
+            searchRange = outputPath.startIndex..<marker.lowerBound
         }
         return nil
     }
@@ -1079,7 +1095,7 @@ private nonisolated final class DevRsyncItemizeCapture: @unchecked Sendable {
                 continue
             }
             let octal = input[(index + 2)...(index + 4)]
-            guard octal.allSatisfy({ $0 >= 48 && $0 <= 55 }) else {
+            guard input[index + 2] <= 51, octal.allSatisfy({ $0 >= 48 && $0 <= 55 }) else {
                 result.append(input[index])
                 index += 1
                 continue

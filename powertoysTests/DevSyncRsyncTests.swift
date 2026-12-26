@@ -393,6 +393,44 @@ final class DevSyncRsyncTests: XCTestCase {
         }
     }
 
+    func testItemizedProgressIgnoresStatisticsAndKeepsLiteralNamesAcrossChunks() {
+        let expected = ["  café\n", "folder", "a -> b", "copy => two", "\\#012", "last"]
+        let capture = DevRsyncItemizeCapture(
+            manifest: Set(expected + ["a", "copy", "file size: 1 bytes", "of files: 6", "100%", "\n", "\u{FFFD}"]),
+            progress: { update in
+                XCTAssertEqual(update.lastRelativePath, expected.dropFirst(update.itemizedLines - 1).first)
+            }
+        )
+        capture.append(Data(">f last\n>f+++++++++ \\#412\n>f+++++++++ \\#377\n".utf8))
+        capture.append(Data("Number of files: 6\nTotal file size: 1 bytes\n123 100%\r>f+++++++++   caf\\#30".utf8))
+        capture.append(Data("3\\#251\\#012\r\ncd+++++++++ folder/\ncL+++++++++ a -> b -> target\n".utf8))
+        capture.append(Data("hf+++++++++ copy => two => source\n>f+++++++++ \\#134#012\n>f+++++++++ last".utf8))
+        XCTAssertEqual(capture.paths, Array(expected.dropLast()))
+        capture.finish()
+        XCTAssertEqual(capture.paths, expected)
+    }
+
+    func testOpenRsyncProgressAllowsPaddedAttributesAndLiteralLeadingSpaces() {
+        let capture = DevRsyncItemizeCapture(manifest: ["  link", "file"], progress: { _ in })
+        capture.append(Data(">f+++++++ file\nhf          link => file\n".utf8))
+        XCTAssertEqual(capture.paths, ["file", "  link"])
+    }
+
+    func testItemizedOutputOmitsAmbiguousLinkTargetsWhenSupported() {
+        var capabilities = makeCapabilities()
+        capabilities.supportedLongOptions.insert("--out-format")
+        let arguments = DevRsyncCommand.arguments(
+            capabilities: capabilities,
+            options: DevRsyncOptions(
+                preservePermissions: false, preserveXattrs: false, preserveHardLinks: true,
+                modifyWindowSeconds: nil, partialDirectory: temporaryRoot, backupDirectory: nil
+            ),
+            sourceRoot: temporaryRoot.appendingPathComponent("from"),
+            destinationRoot: temporaryRoot.appendingPathComponent("to")
+        )
+        XCTAssertTrue(arguments.contains("--out-format=%i %n"))
+    }
+
     func testBackupDirectoryRetainsOverwrittenVersion() async throws {
         let fileManager = FileManager.default
         let source = temporaryRoot.appendingPathComponent("source", isDirectory: true)
