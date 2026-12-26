@@ -10,7 +10,7 @@ import SwiftUI
 
 /// The ruler measures a real demo window: Input Control opens, the ruler's zero corner snaps to its top left,
 /// and the ruler grows to the window's size while the mouse ticks follow the growing corner and read out width
-/// and height. The demo draws the ticks itself: the app never becomes active, and the owner's pointer is never read.
+/// and height. The demo draws the ticks itself: the app never becomes active, and the user's pointer is never read.
 @MainActor
 enum DemoRuler {
     private static let start = NSSize(width: 280, height: 200)

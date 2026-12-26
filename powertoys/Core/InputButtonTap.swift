@@ -230,8 +230,9 @@ nonisolated final class InputButtonTap: @unchecked Sendable {
         case .back: Self.press(key: 33, flags: .maskCommand)       // ⌘[
         case .forward: Self.press(key: 30, flags: .maskCommand)    // ⌘]
         case .shortcut(let text):
-            guard let shortcut = GlobalShortcut(text: text), shortcut.isSet else { return }
-            Self.press(key: CGKeyCode(shortcut.keyCode), flags: shortcut.eventFlags)
+            guard let shortcut = GlobalShortcut(text: text), shortcut.isSet,
+                  let key = CGKeyCode(exactly: shortcut.keyCode) else { return }
+            Self.press(key: key, flags: shortcut.eventFlags)
         case .missionControl:
             DispatchQueue.main.async {
                 NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/System/Applications/Mission Control.app"),

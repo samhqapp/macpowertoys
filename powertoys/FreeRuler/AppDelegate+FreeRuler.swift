@@ -459,7 +459,7 @@ extension AppDelegate {
         updateMouseTickTimer()
     }
 
-    // The tick timer runs only for a ruler the owner can see: on screen, on this Space, not occluded.
+    // The tick timer runs only for a ruler the user can see: on screen, on this Space, not occluded.
     private var hasVisibleRuler: Bool {
         rulerManager.controllers.contains {
             $0.isVisible && $0.rulerWindow.isOnActiveSpace
