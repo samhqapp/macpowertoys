@@ -62,6 +62,10 @@ final class DevSyncRsyncTests: XCTestCase {
         XCTAssertTrue(result.rejected.contains { if case .unsafePath("proj/.cloudsync-system/x") = $0.1 { return true }; return false })
         XCTAssertTrue(result.rejected.contains { if case .unsafePath("proj/.CloudSync-System/x") = $0.1 { return true }; return false })
         XCTAssertTrue(DevRsyncTransfer.validateManifest(["line\nbreak"], capabilities: makeCapabilities(supportsFrom0: true)).accepted.contains("line\nbreak"))
+
+        let combining = "\u{301}name"
+        let unsafe = ["/\(combining)", "../\(combining)", ".cloudsync-system/\(combining)"]
+        XCTAssertEqual(DevRsyncTransfer.validateManifest(unsafe, capabilities: unsupported).rejected.map(\.0), unsafe)
     }
 
     func testScenario74LocatorUsesOnlyPreferredAndKnownPaths() throws {
@@ -199,9 +203,9 @@ final class DevSyncRsyncTests: XCTestCase {
 
     func testScenario37Scenario38Scenario39Scenario41Scenario42PathMatrixCopiesSafely() async throws {
         let fileManager = FileManager.default
-        let source = temporaryRoot.appendingPathComponent("source", isDirectory: true)
-        let destination = temporaryRoot.appendingPathComponent("destination", isDirectory: true)
-        let partial = temporaryRoot.appendingPathComponent("partial", isDirectory: true)
+        let source = temporaryRoot.appendingPathComponent("-source's files", isDirectory: true)
+        let destination = temporaryRoot.appendingPathComponent("destination \"A\"", isDirectory: true)
+        let partial = temporaryRoot.appendingPathComponent("partial files", isDirectory: true)
         try fileManager.createDirectory(at: source, withIntermediateDirectories: true)
         try fileManager.createDirectory(at: destination, withIntermediateDirectories: true)
         try fileManager.createDirectory(at: partial, withIntermediateDirectories: true)
@@ -211,6 +215,10 @@ final class DevSyncRsyncTests: XCTestCase {
         try Data("emoji".utf8).write(to: source.appendingPathComponent("emoji 🚀.txt"))
         try Data("combining".utf8).write(to: source.appendingPathComponent("e\u{301}.txt"))
         try Data("dash".utf8).write(to: source.appendingPathComponent("-leading.txt"))
+        let literalNames = ["#notes", ";todo", "--delete", "Sam's \"draft\" 🚀.txt", "  padded  ", "\\#012"]
+        for name in literalNames {
+            try Data(name.utf8).write(to: source.appendingPathComponent(name))
+        }
         let longName = String(repeating: "a", count: 250) + ".txt"
         try Data("long".utf8).write(to: source.appendingPathComponent(longName))
         try Data("hidden".utf8).write(to: source.appendingPathComponent(".hidden"))
@@ -239,7 +247,9 @@ final class DevSyncRsyncTests: XCTestCase {
             sourceRoot: source,
             destinationRoot: destination
         )
-        let manifest = [
+        XCTAssertEqual(arguments.suffix(3), ["--", source.path + "/", destination.path + "/"])
+        XCTAssertTrue(arguments.contains("--partial-dir=\(partial.path)"))
+        let manifest = literalNames + [
             "space dir",
             "space dir/file name.txt",
             "emoji 🚀.txt",
@@ -256,6 +266,9 @@ final class DevSyncRsyncTests: XCTestCase {
         let result = try await transfer.run { _ in }
 
         XCTAssertEqual(result.exitClass, .success, result.stderrTail)
+        for name in literalNames {
+            XCTAssertEqual(try Data(contentsOf: destination.appendingPathComponent(name)), Data(name.utf8), name)
+        }
         XCTAssertEqual(try Data(contentsOf: destination.appendingPathComponent("space dir/file name.txt")), Data("space".utf8))
         for path in ["emoji 🚀.txt", "e\u{301}.txt", "-leading.txt", longName, ".hidden"] {
             XCTAssertTrue(fileManager.fileExists(atPath: destination.appendingPathComponent(path).path), path)
@@ -345,7 +358,10 @@ final class DevSyncRsyncTests: XCTestCase {
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
-        try Data("secret".utf8).write(to: outside.appendingPathComponent("secret.txt"))
+        let names = ["secret.txt", "\u{301}secret.txt"]
+        for name in names {
+            try Data("secret".utf8).write(to: outside.appendingPathComponent(name))
+        }
         try FileManager.default.createSymbolicLink(at: source.appendingPathComponent("linked"), withDestinationURL: outside)
         let capabilities = makeCapabilities(supportsFrom0: true)
         let arguments = DevRsyncCommand.arguments(
@@ -362,15 +378,57 @@ final class DevSyncRsyncTests: XCTestCase {
             destinationRoot: destination
         )
 
-        let result = try await DevRsyncTransfer(
-            executable: URL(fileURLWithPath: "/usr/bin/rsync"),
-            arguments: arguments,
-            manifest: ["linked/secret.txt"],
-            capabilities: capabilities
-        ).run { _ in }
+        for name in names {
+            let path = "linked/\(name)"
+            let result = try await DevRsyncTransfer(
+                executable: URL(fileURLWithPath: "/usr/bin/rsync"),
+                arguments: arguments,
+                manifest: [path],
+                capabilities: capabilities
+            ).run { _ in }
 
-        XCTAssertEqual(result.exitClass, .failure)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.appendingPathComponent("linked/secret.txt").path))
+            XCTAssertEqual(result.exitClass, .failure)
+            XCTAssertEqual(result.stderrTail, "Manifest path traverses a symbolic link")
+            XCTAssertFalse(FileManager.default.fileExists(atPath: destination.appendingPathComponent(path).path))
+        }
+    }
+
+    func testItemizedProgressIgnoresStatisticsAndKeepsLiteralNamesAcrossChunks() {
+        let expected = ["  café\n", "folder", "a -> b", "copy => two", "\\#012", "last"]
+        let capture = DevRsyncItemizeCapture(
+            manifest: Set(expected + ["a", "copy", "file size: 1 bytes", "of files: 6", "100%", "\n", "\u{FFFD}"]),
+            progress: { update in
+                XCTAssertEqual(update.lastRelativePath, expected.dropFirst(update.itemizedLines - 1).first)
+            }
+        )
+        capture.append(Data(">f last\n>f+++++++++ \\#412\n>f+++++++++ \\#377\n".utf8))
+        capture.append(Data("Number of files: 6\nTotal file size: 1 bytes\n123 100%\r>f+++++++++   caf\\#30".utf8))
+        capture.append(Data("3\\#251\\#012\r\ncd+++++++++ folder/\ncL+++++++++ a -> b -> target\n".utf8))
+        capture.append(Data("hf+++++++++ copy => two => source\n>f+++++++++ \\#134#012\n>f+++++++++ last".utf8))
+        XCTAssertEqual(capture.paths, Array(expected.dropLast()))
+        capture.finish()
+        XCTAssertEqual(capture.paths, expected)
+    }
+
+    func testOpenRsyncProgressAllowsPaddedAttributesAndLiteralLeadingSpaces() {
+        let capture = DevRsyncItemizeCapture(manifest: ["  link", "file"], progress: { _ in })
+        capture.append(Data(">f+++++++ file\nhf          link => file\n".utf8))
+        XCTAssertEqual(capture.paths, ["file", "  link"])
+    }
+
+    func testItemizedOutputOmitsAmbiguousLinkTargetsWhenSupported() {
+        var capabilities = makeCapabilities()
+        capabilities.supportedLongOptions.insert("--out-format")
+        let arguments = DevRsyncCommand.arguments(
+            capabilities: capabilities,
+            options: DevRsyncOptions(
+                preservePermissions: false, preserveXattrs: false, preserveHardLinks: true,
+                modifyWindowSeconds: nil, partialDirectory: temporaryRoot, backupDirectory: nil
+            ),
+            sourceRoot: temporaryRoot.appendingPathComponent("from"),
+            destinationRoot: temporaryRoot.appendingPathComponent("to")
+        )
+        XCTAssertTrue(arguments.contains("--out-format=%i %n"))
     }
 
     func testBackupDirectoryRetainsOverwrittenVersion() async throws {
@@ -406,6 +464,43 @@ final class DevSyncRsyncTests: XCTestCase {
         XCTAssertEqual(result.exitClass, .success, result.stderrTail)
         XCTAssertEqual(try Data(contentsOf: destination.appendingPathComponent("regular.txt")), Data("new content!".utf8))
         XCTAssertEqual(try Data(contentsOf: backup.appendingPathComponent("regular.txt")), Data("old content".utf8))
+    }
+
+    func testCancellationBeforeRunSkipsLaunch() async throws {
+        let transfer = try cancellationTransfer(executable: temporaryRoot.appendingPathComponent("missing"))
+        transfer.cancel()
+        let result = try await transfer.run { _ in XCTFail("Cancelled transfer emitted progress") }
+        XCTAssertEqual(result.exitClass, .cancelled)
+    }
+
+    func testProgressCanCancelARunningProcessBeforeItExits() async throws {
+        let executable = temporaryRoot.appendingPathComponent("slow transfer")
+        try Data("#!/bin/sh\nprintf '>f+++++++++ file\\n'\nexec /bin/sleep 10\n".utf8).write(to: executable)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
+        let transfer = try cancellationTransfer(executable: executable)
+        let result = try await transfer.run { _ in transfer.cancel() }
+        XCTAssertEqual(result.itemizedPaths, ["file"])
+        XCTAssertEqual(result.exitClass, .cancelled)
+        XCTAssertLessThan(result.duration, 8)
+    }
+
+    private func cancellationTransfer(executable: URL) throws -> DevRsyncTransfer {
+        let source = temporaryRoot.appendingPathComponent("source", isDirectory: true)
+        let destination = temporaryRoot.appendingPathComponent("destination", isDirectory: true)
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        let capabilities = makeCapabilities()
+        let arguments = DevRsyncCommand.arguments(
+            capabilities: capabilities,
+            options: DevRsyncOptions(
+                preservePermissions: false, preserveXattrs: false, preserveHardLinks: false,
+                modifyWindowSeconds: nil, partialDirectory: temporaryRoot.appendingPathComponent("partial"),
+                backupDirectory: nil
+            ),
+            sourceRoot: source,
+            destinationRoot: destination
+        )
+        return DevRsyncTransfer(executable: executable, arguments: arguments, manifest: ["file"], capabilities: capabilities)
     }
 
     func testScenario87CancelLeavesPartialDirectory() async throws {
