@@ -101,6 +101,20 @@ Notable changes are documented here. The project follows semantic versioning aft
   Accessibility, and its "Trying again" message goes away once it works.
 - When MacPowerToys cannot quit, for example because a save failed, every tool
   that is on keeps working. Before, some could stay off until the next start.
+- Turning Agent Control off or uninstalling it stops "Restart a stuck sandbox
+  service", also when Agent Control was already closed. Before, the helper
+  went on restarting the service.
+- Input Control: smooth scrolling also comes back when MacPowerToys cannot
+  quit. Before, it stayed off until the next start.
+- Text Extractor: copying an older text while a new one is read no longer
+  lets a second capture start beside it. Turning Text Extractor off now stops
+  all reading.
+- Ruler: a space marked along the top or right edge of a display stays on
+  that display and shows its number.
+- The RSync UI menu bar icon plays its finish animation again after you moved
+  the icon out of the menu bar and back.
+- The list of menu bar places keeps the row that you chose with the arrow
+  keys when the pointer leaves the list.
 - With two displays, a menu bar panel stays open when you click its icon on
   the other display. Before, it opened and closed at once.
 - A Marketplace source that cannot load no longer disappears from your other
