@@ -140,6 +140,7 @@ struct RulerTool: Tool {
     let icon = ToolGlyph.ruler.symbol
     let logoAsset = "RulerLogo"
     let category = ToolCategory.dev
+    let hasTrayTab = true
 
     let manual = [
         ToolManualSection(title: "Rulers", steps: [

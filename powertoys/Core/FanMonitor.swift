@@ -19,7 +19,8 @@ final class FanMonitor: NSObject {
     private var statusItem: NSStatusItem?
     private var lastCelsius: Double?
 
-    static var showsMenuBar: Bool { UserDefaults.standard.bool(forKey: menuBarKey) }
+    /// The temperature goes with the app's own icon, so Combined and Hidden take both away.
+    static var showsMenuBar: Bool { UserDefaults.standard.bool(forKey: menuBarKey) && SeparateAppSettings.menuBarMode.includes(.separate) }
 
     static func needsMonitoring(alert: Bool, menuBar: Bool) -> Bool {
         alert || menuBar

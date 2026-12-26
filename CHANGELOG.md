@@ -6,6 +6,12 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 ### Added
 
+- Every tool that can show in the menu bar has a control at the right of the
+  title bar: Combined, Separate, Both or Hidden, and On or Off. Its list
+  previews each choice in a small menu bar.
+- Both is a new place in the menu bar: a row in the MacPowerToys menu and an
+  icon of its own.
+- The Ruler can have its own menu bar icon.
 - Input Control: middle click with a three-finger click or tap, a Force Click,
   or a held key; side button actions, per app and per mouse, including your own shortcut; a
   filter for the double clicks of a worn mouse; and a keyboard cleaning lock.
@@ -26,6 +32,9 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 ### Changed
 
+- Segmented controls mark the current choice with a white key that glides to
+  the next one.
+- The setting None for a menu bar icon is now called Hidden.
 - Text Extractor is one page in the main window, with the last text, the
   settings and the history. The separate history window is gone.
 - Text Extractor deletes texts after 30 days, except pinned ones, and keeps the

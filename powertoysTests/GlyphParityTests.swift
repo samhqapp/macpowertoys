@@ -9,7 +9,6 @@ final class GlyphParityTests: XCTestCase {
         ("SidebarGlyphTextExtractor", "MenuBarGlyphTextExtractor"),
         ("SidebarGlyphInputDevices", "MenuBarGlyphInputDevices"),
         ("SidebarGlyphStageManager", "MenuBarGlyphStageManager"),
-        ("SidebarGlyphFan", "MenuBarGlyphFan"),
         ("SidebarGlyphPortman", "PortmanStatusGlyph"),
         ("SidebarGlyphEventViewer", "EventViewerGlyph"),
         ("SidebarGlyphSystemControl", "MenuBarGlyphSystemControl"),
@@ -26,6 +25,18 @@ final class GlyphParityTests: XCTestCase {
             XCTAssertFalse(shapes.isEmpty, sidebar)
             XCTAssertEqual(shapes, try self.shapes(menuBar), "\(sidebar) and \(menuBar) drew different shapes")
         }
+    }
+
+    /// Fans has no traced glyph: every place draws the SF Symbol `fan`, at the height of the traced ones in the menu bar.
+    @MainActor
+    func testFansDrawsOneSymbolEverywhere() throws {
+        XCTAssertEqual(SidebarGlyph.fan, "fan")
+        XCTAssertNil(NSImage(named: "SidebarGlyphFan"))
+        XCTAssertNil(NSImage(named: "MenuBarGlyphFan"))
+        let image = try XCTUnwrap(StatusItemIcon.largeSymbol(SidebarGlyph.fan))
+        XCTAssertTrue(image.isTemplate)
+        XCTAssertEqual(StatusItemIcon.rasterized(image).1.height, 13.6, accuracy: 0.6)
+        XCTAssertNotNil(NSImage(named: "FanLogo"), "the full icon stays")
     }
 
     /// Path data and basic shape geometry, without stroke widths.

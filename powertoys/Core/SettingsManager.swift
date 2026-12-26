@@ -62,7 +62,8 @@ final class SettingsManager {
     }
 
     private func applyLifecycle(enabled: Bool, toolID: String) {
-        if let applet = AppletHooks.find(toolID) {
+        // A Pro tool that registers only its menu bar panel still starts and stops through `ProPackage.setEnabled`.
+        if let applet = AppletHooks.find(toolID), applet.startTracking != nil || applet.stop != nil {
             if enabled { applet.startTracking?() }
             else { applet.stop?() }
             return

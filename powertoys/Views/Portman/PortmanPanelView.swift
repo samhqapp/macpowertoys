@@ -1742,6 +1742,10 @@ final class PortmanMenuController: NSObject {
     private var observers: [NSObjectProtocol] = []
     private var showTask: Task<Void, Never>?
     private var refreshTask: Task<Void, Never>?
+    /// Port scans and saved forwards run while Portman is on, with or without its icon.
+    private var isWorking = false
+    /// The panel hangs from the icon, so an icon that is placed elsewhere comes back while the panel is open.
+    private var isOpening = false
     var isShown: Bool { popover.isShown }
 
     private override init() {
@@ -1770,15 +1774,16 @@ final class PortmanMenuController: NSObject {
         observers.removeAll()
         popover.close()
         cachedHosting = nil
-        guard item != nil else { return }
-        if let item { NSStatusBar.system.removeStatusItem(item) }
-        item = nil
+        removeItem()
+        guard isWorking else { return }
+        isWorking = false
         PortmanService.shared.endMonitoring()
         PortmanService.shared.endSavedForwards()
         PortmanServerMonitor.shared.stop()
     }
 
     func show(initialPage: PortmanPanelView.Page? = nil, activateApp: Bool = true) {
+        isOpening = true
         start()
         showTask?.cancel()
         if popover.isShown {
@@ -1799,6 +1804,8 @@ final class PortmanMenuController: NSObject {
                 if self.present(initialPage: destination, activateApp: activateApp) { return }
             }
             SamPanelTimings.shared.cancel(panel: "portman")
+            self.isOpening = false
+            self.refresh()
             if AppRuntime.isUITesting { NSLog("Portman status item has no visible anchor") }
         }
     }
@@ -1859,6 +1866,8 @@ final class PortmanMenuController: NSObject {
             guard let self, !self.popover.isShown else { return }
             self.cachedHosting = nil
         }
+        isOpening = false
+        if !observers.isEmpty { refresh() }
     }
 
     func setHeight(_ height: CGFloat) {
@@ -1903,8 +1912,23 @@ final class PortmanMenuController: NSObject {
         NSWorkspace.shared.open(url)
     }
 
-    private func refresh() {
-        if SettingsManager.shared.isToolEnabled("portman") {
+    func refresh() {
+        let isOn = SettingsManager.shared.isToolEnabled("portman")
+        if isOn, !isWorking {
+            isWorking = true
+            PortmanService.shared.beginMonitoring(statusItemOnly: true)
+            if !AppRuntime.isRunningTests {
+                PortmanServerMonitor.shared.start()
+                PortmanService.shared.startSavedForwards()
+            }
+        } else if !isOn, isWorking {
+            isWorking = false
+            PortmanService.shared.endMonitoring()
+            PortmanService.shared.endSavedForwards()
+            PortmanService.shared.stopAll()
+            PortmanServerMonitor.shared.stop()
+        }
+        if isOn, isOpening || SeparateAppSettings.menuBarMode.includes(.separate) {
             guard item == nil else { return }
             let newItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
             newItem.autosaveName = "MacPowerToys.portman"
@@ -1913,21 +1937,18 @@ final class PortmanMenuController: NSObject {
             newItem.button?.action = #selector(toggle)
             newItem.button?.setAccessibilityIdentifier("portman.statusItem")
             newItem.button?.sendAction(on: StatusItemClick.actionMask)
-            PortmanService.shared.beginMonitoring(statusItemOnly: true)
-            if !AppRuntime.isRunningTests {
-                PortmanServerMonitor.shared.start()
-                PortmanService.shared.startSavedForwards()
-            }
             updateButton()
-        } else if let item {
-            popover.close()
-            NSStatusBar.system.removeStatusItem(item)
-            self.item = nil
-            PortmanService.shared.endMonitoring()
-            PortmanService.shared.endSavedForwards()
-            PortmanService.shared.stopAll()
-            PortmanServerMonitor.shared.stop()
+        } else {
+            removeItem()
         }
+    }
+
+    private func removeItem() {
+        guard let item else { return }
+        // Cleared first: closing the panel asks for a refresh.
+        self.item = nil
+        popover.close()
+        NSStatusBar.system.removeStatusItem(item)
     }
 
     private func updateButton() {

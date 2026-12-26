@@ -73,8 +73,7 @@ struct ToolAboutView: View {
         SamLinearEditorialBody {
             header(tool)
             ToolOffBanner(tool: tool)
-            // A separate app always has its own icon and no combined menu.
-            // Text Extractor keeps this row under Advanced.
+            // A separate app sends this row with its own settings. Text Extractor keeps this row under Advanced.
             if !Companion.isActive, !(tool is SeparateAppTool), let menuTool = IndividualMenuBarTool(rawValue: tool.id), menuTool != .textExtractor {
                 SamLinearAppletGroup { MainMenuBarPlacement(tool: menuTool) }
                     .disabled(!SettingsManager.shared.isToolEnabled(tool.id))
