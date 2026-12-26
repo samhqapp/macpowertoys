@@ -95,6 +95,11 @@ nonisolated struct ToolActionID: RegisteredID, Codable, Sendable {
     static let stageWindowLeft80 = Self("stage-manager.window.left-80")
     static let stageWindowRight80 = Self("stage-manager.window.right-80")
     static let stageWindowCenterHalf = Self("stage-manager.window.center-half")
+    static let stageWindowFirstThird = Self("stage-manager.window.first-third")
+    static let stageWindowCenterThird = Self("stage-manager.window.center-third")
+    static let stageWindowLastThird = Self("stage-manager.window.last-third")
+    static let stageWindowFirstTwoThirds = Self("stage-manager.window.first-two-thirds")
+    static let stageWindowLastTwoThirds = Self("stage-manager.window.last-two-thirds")
     static let stageWindowNextDisplay = Self("stage-manager.window.next-display")
 
     static let allCases: [Self] = {
@@ -105,7 +110,8 @@ nonisolated struct ToolActionID: RegisteredID, Codable, Sendable {
             .stageManagerPrevious, .stageWindowLeftHalf, .stageWindowRightHalf, .stageWindowTopHalf,
             .stageWindowBottomHalf, .stageWindowTopLeft, .stageWindowTopRight, .stageWindowBottomLeft,
             .stageWindowBottomRight, .stageWindowMaximize, .stageWindowCenter, .stageWindowLeft80,
-            .stageWindowRight80, .stageWindowCenterHalf, .stageWindowNextDisplay
+            .stageWindowRight80, .stageWindowCenterHalf, .stageWindowFirstThird, .stageWindowCenterThird,
+            .stageWindowLastThird, .stageWindowFirstTwoThirds, .stageWindowLastTwoThirds, .stageWindowNextDisplay
         ]
         #if MPT_EXTRAS
         ids.append(.portmanOpen)

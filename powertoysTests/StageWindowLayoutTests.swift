@@ -43,7 +43,7 @@ final class StageWindowLayoutTests: XCTestCase {
                 .left80: CGRect(x: area.minX, y: 38, width: min(1660, area.width), height: 1079),
                 .right80: CGRect(x: area.maxX - min(1660, area.width), y: 38, width: min(1660, area.width), height: 1079),
                 .centerHalf: CGRect(x: area.midX - halfWidth / 2, y: area.midY - 1079 * 0.3, width: halfWidth, height: 1079 * 0.6),
-            ]
+            ].merging(thirds(of: area)) { first, _ in first }
             for action in StageWindowAction.allCases where action != .nextDisplay {
                 let frame = try XCTUnwrap(StageWindowLayout.frame(for: action, window: window, in: area))
                 assertEqual(frame, try XCTUnwrap(expected[action]), "\(action) \(edge) band \(bandWidth)")
@@ -51,6 +51,117 @@ final class StageWindowLayoutTests: XCTestCase {
             }
             XCTAssertNil(StageWindowLayout.frame(for: .nextDisplay, window: window, in: area))
         }
+    }
+
+    func testThirdsAreExactOnNormalAndWideDisplays() throws {
+        // The x edges of the thirds with no strip, a strip on the left, and a strip on the right (152.35 points kept).
+        let displays: [(visible: CGRect, none: [CGFloat], left: [CGFloat], right: [CGFloat])] = [
+            (CGRect(x: 0, y: 25, width: 1440, height: 875), [0, 480, 960, 1440], [153, 582, 1011, 1440], [0, 429, 858, 1287]),
+            (CGRect(x: 0, y: 38, width: 1728, height: 1079), [0, 576, 1152, 1728], [153, 678, 1203, 1728], [0, 525, 1050, 1575]),
+            // A Dock on the left, and a display left of and above the main one.
+            (CGRect(x: 70, y: 25, width: 1370, height: 875), [70, 527, 983, 1440], [223, 629, 1034, 1440], [70, 476, 881, 1287]),
+            (CGRect(x: -2560, y: -1415, width: 2560, height: 1415), [-2560, -1707, -853, 0], [-2407, -1605, -802, 0],
+             [-2560, -1758, -955, -153]),
+            (CGRect(x: 0, y: 25, width: 3440, height: 1415), [0, 1147, 2293, 3440], [153, 1249, 2344, 3440], [0, 1096, 2191, 3287]),
+            (CGRect(x: 0, y: 25, width: 5120, height: 1345), [0, 1707, 3413, 5120], [153, 1809, 3464, 5120], [0, 1656, 3311, 4967]),
+        ]
+        let spans: [(StageWindowAction, Int, Int)] = [
+            (.firstThird, 0, 1), (.centerThird, 1, 2), (.lastThird, 2, 3), (.firstTwoThirds, 0, 2), (.lastTwoThirds, 1, 3),
+        ]
+        for (visible, none, left, right) in displays {
+            for (edge, bandWidth, x) in [(StageStripEdge.left, 0, none), (.left, band, left), (.right, band, right)] {
+                let area = StageWindowLayout.area(visible: visible, edge: edge, band: bandWidth)
+                for (action, from, to) in spans {
+                    let frame = try XCTUnwrap(StageWindowLayout.frame(for: action, window: .zero, in: area))
+                    XCTAssertEqual(frame, CGRect(x: x[from], y: visible.minY, width: x[to] - x[from], height: visible.height),
+                                   "\(action) on \(visible), strip \(edge) \(bandWidth)")
+                    XCTAssertTrue(area.contains(frame), "\(action) leaves the area")
+                }
+            }
+        }
+    }
+
+    func testNeighboringThirdsShareAnEdgeAtEveryWidth() throws {
+        for width in 800...5120 {
+            for (edge, bandWidth) in [(StageStripEdge.left, 0), (.left, band), (.right, band)] {
+                let area = StageWindowLayout.area(visible: CGRect(x: 0, y: 25, width: width, height: 875), edge: edge, band: bandWidth)
+                func frame(_ action: StageWindowAction) throws -> CGRect {
+                    try XCTUnwrap(StageWindowLayout.frame(for: action, window: .zero, in: area))
+                }
+                let first = try frame(.firstThird), center = try frame(.centerThird), last = try frame(.lastThird)
+                XCTAssertEqual(first.maxX, center.minX, "\(width)")
+                XCTAssertEqual(center.maxX, last.minX, "\(width)")
+                XCTAssertEqual(try frame(.firstTwoThirds), first.union(center), "\(width)")
+                XCTAssertEqual(try frame(.lastTwoThirds), center.union(last), "\(width)")
+                XCTAssertTrue([first, center, last].allSatisfy { $0 == $0.integral }, "\(width) is not on whole points")
+                let widths = [first, center, last].map(\.width)
+                XCTAssertLessThanOrEqual(widths.max()! - widths.min()!, 1, "\(width) has uneven thirds")
+                XCTAssertTrue(area.contains(first.union(last)), "\(width) leaves the area")
+                XCTAssertLessThan(area.width - first.union(last).width, 1, "\(width) leaves a gap at the edge")
+            }
+        }
+    }
+
+    func testThirdShortcutsStartEmptyAndCanBeRecordedChangedAndRemoved() throws {
+        let manager = GlobalShortcutManager.shared
+        let defaults = UserDefaults.standard
+        let wasOn = manager.windowShortcutsEnabled
+        // Off, so no key is taken from the system while the test runs.
+        manager.windowShortcutsEnabled = false
+        defer { manager.windowShortcutsEnabled = wasOn }
+
+        let thirds: [GlobalShortcutAction] = [.windowFirstThird, .windowCenterThird, .windowLastThird,
+                                              .windowFirstTwoThirds, .windowLastTwoThirds]
+        XCTAssertEqual(thirds.map(\.title), ["First Third", "Center Third", "Last Third", "First Two Thirds", "Last Two Thirds"])
+        XCTAssertEqual(thirds.map(\.defaultsName), ["first-third", "center-third", "last-third", "first-two-thirds", "last-two-thirds"]
+            .map { "stage-manager.window." + $0 })
+        for (index, action) in thirds.enumerated() {
+            let keys = ["keyCode", "modifiers", "keyLabel"].map { "shortcut.\(action.defaultsName).\($0)" }
+            let saved = manager.shortcut(for: action), savedValues = keys.map { defaults.object(forKey: $0) }
+            defer {
+                manager.setShortcut(saved, for: action)
+                for (key, value) in zip(keys, savedValues) { defaults.set(value, forKey: key) }
+            }
+            keys.forEach(defaults.removeObject)
+            XCTAssertEqual(GlobalShortcutManager.storedShortcut(for: action), .unset, "\(action.title) has a default key")
+
+            let digit = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5][index]
+            for flags in [NSEvent.ModifierFlags.control, [.control, .option]] {
+                let recorded = try XCTUnwrap(ShortcutRecorderField.shortcut(from: keyDown(digit, flags)))
+                XCTAssertTrue(recorded.isSet)
+                XCTAssertTrue(manager.setShortcut(recorded, for: action))
+                XCTAssertEqual(manager.shortcut(for: action), recorded)
+                XCTAssertEqual(GlobalShortcutManager.storedShortcut(for: action), recorded, "\(action.title) is lost at the next launch")
+            }
+
+            let removed = try XCTUnwrap(ShortcutRecorderField.shortcut(from: keyDown(kVK_Delete, [])))
+            XCTAssertTrue(manager.setShortcut(removed, for: action))
+            XCTAssertEqual(manager.shortcut(for: action).display, "Not set")
+            XCTAssertEqual(GlobalShortcutManager.storedShortcut(for: action), .unset, "\(action.title) comes back at the next launch")
+        }
+    }
+
+    func testOnlyDeleteAloneRemovesAShortcut() throws {
+        XCTAssertEqual(ShortcutRecorderField.shortcut(from: try keyDown(kVK_Delete, [])), .unset)
+        XCTAssertEqual(ShortcutRecorderField.shortcut(from: try keyDown(kVK_ForwardDelete, .function)), .unset)
+        XCTAssertEqual(ShortcutRecorderField.shortcut(from: try keyDown(kVK_Delete, .command))?.display, "⌘⌫")
+        XCTAssertNil(ShortcutRecorderField.shortcut(from: try keyDown(kVK_ANSI_1, [])), "a key alone is not a shortcut")
+    }
+
+    private func keyDown(_ keyCode: Int, _ flags: NSEvent.ModifierFlags) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0,
+                                       context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false,
+                                       keyCode: UInt16(keyCode)))
+    }
+
+    private func thirds(of area: CGRect) -> [StageWindowAction: CGRect] {
+        let left = ceil(area.minX), third = (floor(area.maxX) - left) / 3
+        func frame(_ from: CGFloat, _ to: CGFloat) -> CGRect {
+            let x = (left + from * third).rounded()
+            return CGRect(x: x, y: area.minY, width: (left + to * third).rounded() - x, height: area.height)
+        }
+        return [.firstThird: frame(0, 1), .centerThird: frame(1, 2), .lastThird: frame(2, 3),
+                .firstTwoThirds: frame(0, 2), .lastTwoThirds: frame(1, 3)]
     }
 
     func testWideWidthIsClampedOnASmallScreen() throws {

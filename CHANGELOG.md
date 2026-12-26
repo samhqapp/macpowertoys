@@ -38,6 +38,10 @@ Notable changes are documented here. The project follows semantic versioning aft
 - Text Extractor can pin and edit texts, and filter them by pinned, links and
   tables.
 - Awake can stop when an app you pick quits.
+- Window Control can move the front window to the first, center or last third of
+  the screen, or to the first or last two thirds. Set the keys under Window
+  shortcuts in its settings.
+- To remove a shortcut, click it and press Delete.
 
 ### Changed
 
