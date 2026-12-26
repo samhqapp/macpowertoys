@@ -491,6 +491,14 @@ class RuleView: NSView {
         unitLabelView?.needsDisplay = true
     }
 
+    func mouseTickMoved(from old: CGFloat, to new: CGFloat, in span: ClosedRange<CGFloat>) {
+        // Leaving the ruler needs one redraw to erase the tick. Further movement outside it does not.
+        guard showMouseTick, old != new, span.contains(old) || span.contains(new) else { return }
+        updateResizeHandleVisibility()
+        updateUnitLabelVisibility()
+        needsDisplay = true
+    }
+
     var showMouseTick: Bool = true {
         didSet {
             if showMouseTick != oldValue {

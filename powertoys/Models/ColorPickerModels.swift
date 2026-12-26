@@ -107,15 +107,16 @@ struct ColorSample: Codable, Identifiable, Equatable, Sendable {
         let g = Int((green * 255).rounded())
         let b = Int((blue * 255).rounded())
         let a = Int((alpha * 255).rounded())
-        let hsl = hslComponents
-        let hue = Int(hsl.h.rounded()) % 360
         switch format {
         case .hex: return String(format: "#%02X%02X%02X", r, g, b)
         case .hexa: return String(format: "#%02X%02X%02X%02X", r, g, b, a)
         case .rgb: return "rgb(\(r), \(g), \(b))"
         case .rgba: return "rgba(\(r), \(g), \(b), \(decimal(alpha)))"
-        case .hsl: return "hsl(\(hue), \(Int((hsl.s * 100).rounded()))%, \(Int((hsl.l * 100).rounded()))%)"
-        case .hsla: return "hsla(\(hue), \(Int((hsl.s * 100).rounded()))%, \(Int((hsl.l * 100).rounded()))%, \(decimal(alpha)))"
+        case .hsl, .hsla:
+            let hsl = hslComponents
+            let hue = Int(hsl.h.rounded()) % 360
+            let components = "\(hue), \(Int((hsl.s * 100).rounded()))%, \(Int((hsl.l * 100).rounded()))%"
+            return format == .hsl ? "hsl(\(components))" : "hsla(\(components), \(decimal(alpha)))"
         case .cssVariable: return "--color: \(string(.hexa));"
         case .swiftUI: return "Color(red: \(decimal(red)), green: \(decimal(green)), blue: \(decimal(blue)), opacity: \(decimal(alpha)))"
         case .nsColor: return "NSColor(srgbRed: \(decimal(red)), green: \(decimal(green)), blue: \(decimal(blue)), alpha: \(decimal(alpha)))"
@@ -128,7 +129,8 @@ struct ColorSample: Codable, Identifiable, Equatable, Sendable {
         let lightness = (maximum + minimum) / 2
         guard maximum != minimum else { return (0, 0, lightness) }
         let delta = maximum - minimum
-        let saturation = lightness > 0.5 ? delta / (2 - maximum - minimum) : delta / (maximum + minimum)
+        // Near white, subtracting the maximum from 2 first can round away its distance from 1.
+        let saturation = lightness > 0.5 ? delta / ((1 - maximum) + (1 - minimum)) : delta / (maximum + minimum)
         let hue: Double
         if maximum == red { hue = (green - blue) / delta + (green < blue ? 6 : 0) }
         else if maximum == green { hue = (blue - red) / delta + 2 }

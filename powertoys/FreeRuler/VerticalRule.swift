@@ -18,13 +18,7 @@ class VerticalRule: RuleView {
     }
 
     var mouseTickY: CGFloat = 0 {
-        didSet {
-            if mouseTickY != oldValue {
-                updateResizeHandleVisibility()
-                updateUnitLabelVisibility()
-                needsDisplay = true
-            }
-        }
+        didSet { mouseTickMoved(from: oldValue, to: mouseTickY, in: bounds.minY...bounds.maxY) }
     }
 
     var rulerWidth: CGFloat {

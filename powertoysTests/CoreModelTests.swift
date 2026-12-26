@@ -371,6 +371,20 @@ final class CoreModelTests: XCTestCase {
         )
     }
 
+    func testCancelledRecognitionDoesNotProcessTheCapture() async throws {
+        let suite = "TextExtractorCancellation.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let service = TextExtractorService(defaults: defaults)
+        let image = try XCTUnwrap(TextExtractorService.prewarmImage())
+        let task = Task { @MainActor in try await service.recognize(image, sourceScale: 1) }
+        task.cancel()
+        do {
+            _ = try await task.value
+            XCTFail("A cancelled capture should stop before upscaling or running Vision.")
+        } catch is CancellationError {}
+    }
+
     func testTextRecognitionEnhancesOnlyLowDensityCaptures() throws {
         let size = NSSize(width: 180, height: 60)
         let image = NSImage(size: size)

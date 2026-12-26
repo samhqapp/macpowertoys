@@ -183,6 +183,43 @@ final class ColorPickerTests: XCTestCase {
         XCTAssertEqual(service.currentWorkspaceID, client.id)
     }
 
+    func testNearWhiteSaturationUsesBothChannelDistancesFromWhite() {
+        let high = Double(1).nextDown
+        let sample = ColorSample(red: high, green: high.nextDown, blue: high.nextDown, alpha: 0.5)
+        XCTAssertEqual(sample.string(.hsl), "hsl(0, 33%, 100%)")
+        XCTAssertEqual(sample.string(.hsla), "hsla(0, 33%, 100%, 0.5)")
+        XCTAssertEqual(sample.string(.hexa), "#FFFFFF80")
+    }
+
+    func testHistoryAndNewColorsUseTheSameChannelLimits() throws {
+        let (_, defaults, suite) = makeService()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let sample = ColorSample(red: 1.2, green: -0.1, blue: 0.5, alpha: 2, name: "Violet")
+        defaults.set(try JSONEncoder().encode([sample]), forKey: "color-picker.history.v1")
+        let service = ColorPickerService(defaults: defaults, pasteboard: NSPasteboard(name: NSPasteboard.Name(suite)))
+        let restored = try XCTUnwrap(service.history.first)
+        XCTAssertEqual(restored.id, sample.id)
+        XCTAssertEqual(restored.name, sample.name)
+        XCTAssertEqual(restored.string(.hexa), "#FF0080FF")
+        service.add(sample)
+        XCTAssertEqual(service.history, [restored])
+    }
+
+    func testDisplayP3PickUsesConvertedSRGBChannels() async throws {
+        let sampler = ColorSamplerStub()
+        let (service, defaults, suite) = makeService(sampler: sampler)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let color = NSColor(displayP3Red: 0.8, green: 0.4, blue: 0.3, alpha: 0.5)
+        let srgb = try XCTUnwrap(color.usingColorSpace(.sRGB))
+        service.pick()
+        sampler.complete(with: color)
+        for _ in 0..<100 where service.isPicking { await Task.yield() }
+        let saved = try XCTUnwrap(service.history.first)
+        XCTAssertTrue(saved.matches(ColorSample(red: srgb.redComponent, green: srgb.greenComponent,
+                                                blue: srgb.blueComponent, alpha: 0.5)))
+        XCTAssertFalse(service.isPicking)
+    }
+
     func testWidePickIsClampedBeforeItIsSaved() async throws {
         let sampler = ColorSamplerStub()
         let (service, defaults, suite) = makeService(sampler: sampler)
@@ -249,7 +286,8 @@ final class ColorPickerTests: XCTestCase {
         let suite = "ColorPickerTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
-        return (ColorPickerService(defaults: defaults, sampler: sampler), defaults, suite)
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name(suite))
+        return (ColorPickerService(defaults: defaults, sampler: sampler, pasteboard: pasteboard), defaults, suite)
     }
 
     private func searchField(in view: NSView) -> NSSearchField? {

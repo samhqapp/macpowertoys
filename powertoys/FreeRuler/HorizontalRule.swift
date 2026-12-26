@@ -18,13 +18,7 @@ class HorizontalRule: RuleView {
     }
 
     var mouseTickX: CGFloat = 0 {
-        didSet {
-            if mouseTickX != oldValue {
-                updateResizeHandleVisibility()
-                updateUnitLabelVisibility()
-                needsDisplay = true
-            }
-        }
+        didSet { mouseTickMoved(from: oldValue, to: mouseTickX, in: bounds.minX...bounds.maxX) }
     }
 
     override func draw(_ dirtyRect: NSRect) {
