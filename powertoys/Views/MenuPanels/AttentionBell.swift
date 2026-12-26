@@ -1,7 +1,7 @@
 import SamUI
 import SwiftUI
 
-/// One thing that needs the owner, with the click that fixes it.
+/// One thing that needs the user, with the click that fixes it.
 struct AttentionItem: Identifiable {
     let id: String
     let title: String
@@ -55,7 +55,7 @@ struct AttentionItem: Identifiable {
     }
 }
 
-/// The header bell left of Settings (DESIGN.md "Attention bell"): a red dot while an item needs attention, and a
+/// The header bell left of Settings: a red dot while an item needs attention, and a
 /// popover with one plain line and a Fix key per item.
 struct AttentionBell: View {
     @State private var isOpen = false

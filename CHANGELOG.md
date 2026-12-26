@@ -45,6 +45,8 @@ Notable changes are documented here. The project follows semantic versioning aft
 - The open Home panel uses less CPU: its rolling numbers are drawn once, not
   again on every frame.
 
+- Input Control keeps trying for the full 30 seconds after you allow
+  Accessibility, and its "Trying again" message goes away once it works.
 - With two displays, a menu bar panel stays open when you click its icon on
   the other display. Before, it opened and closed at once.
 - A Marketplace source that cannot load no longer disappears from your other
