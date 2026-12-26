@@ -73,8 +73,8 @@ struct ToolAboutView: View {
         SamLinearEditorialBody {
             header(tool)
             ToolOffBanner(tool: tool)
-            // A separate app sends this row with its own settings.
-            if !Companion.isActive, !(tool is SeparateAppTool), let menuTool = IndividualMenuBarTool(rawValue: tool.id) {
+            // A separate app sends this row with its own settings. Text Extractor keeps this row under Advanced.
+            if !Companion.isActive, !(tool is SeparateAppTool), let menuTool = IndividualMenuBarTool(rawValue: tool.id), menuTool != .textExtractor {
                 SamLinearAppletGroup { MainMenuBarPlacement(tool: menuTool) }
                     .disabled(!SettingsManager.shared.isToolEnabled(tool.id))
             }
@@ -96,7 +96,7 @@ struct ToolAboutView: View {
             if let app = tool as? SeparateAppTool { SeparateAppUninstallButton(tool: app) }
             // A tool without a window (Mic Control) and a separate app are already open here.
             if SettingsManager.shared.isToolEnabled(tool.id), !(tool is SeparateAppTool), AppletHooks.find(tool.id).map({ $0.openWindow != nil }) ?? true {
-                MainLaunchTile(tool: tool)
+                if tool.id == TextExtractorTool.shared.id { TextExtractorLaunchTile() } else { MainLaunchTile(tool: tool) }
             }
         }
     }
@@ -170,7 +170,7 @@ struct ToolHowToUse: View {
     }
 }
 
-private struct MainMenuBarPlacement: View {
+struct MainMenuBarPlacement: View {
     let tool: IndividualMenuBarTool
     @AppStorage private var mode: MenuBarDisplayMode
 

@@ -138,7 +138,7 @@ final class TrayPopoverLayoutTests: XCTestCase {
 
         XCTAssertTrue(source.contains("@State private var showsError = false"))
         XCTAssertTrue(source.contains("if showsError, let error = job.errorMessage"))
-        XCTAssertTrue(source.contains("symbol: ToolGlyph.textExtractor.symbol"))
+        XCTAssertTrue(source.contains("TextExtractorPanel()"))
     }
 
     func testCorrectedSharedSurfacesHaveOneTrailingAndHoverGeometry() throws {

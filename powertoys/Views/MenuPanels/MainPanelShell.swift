@@ -325,6 +325,12 @@ struct IndividualToolMenuPanel: View {
     }
 
     var body: some View {
+        if tool == .textExtractor, SettingsManager.shared.isToolEnabled(tool.id) { panel.modifier(TextExtractorPanelOverlay()) }
+        else { panel }
+    }
+
+    @ViewBuilder
+    private var panel: some View {
         let applet = AppletHooks.find(tool.id)
         SamLinearMenuPanel(width: TrayPopoverLayout.width(for: applet)) {
             HStack(spacing: SamLinearMetrics.rowGap) {
@@ -374,7 +380,7 @@ struct IndividualToolMenuPanel: View {
                 quickAction("Pick Color", symbol: ToolGlyph.colorPicker.symbol, action: .colorPickerPick)
             }
         case .textExtractor:
-            quickAction("Extract Text", symbol: ToolGlyph.textExtractor.symbol, action: .textExtractorCapture)
+            TextExtractorPanel()
         case .inputDevices:
             InputDevicesTrayView(showsOpenKey: false)
         case .stageManager:

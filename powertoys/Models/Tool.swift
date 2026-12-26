@@ -233,10 +233,11 @@ struct TextExtractorTool: Tool {
         ToolManualSection(title: "Copy text", steps: [
             Step("command", "Press ⇧⌘2, or click Extract Text."),
             Step("rectangle.dashed", "Drag a box around the text on the screen."),
-            Step("doc.on.clipboard", "Let go. The text is copied."),
+            Step("doc.on.clipboard", "Let go. The text is copied, and a small card shows it."),
+            Step("photo", "For an image or a PDF, click From Clipboard, or drop the file on the menu bar icon."),
             Step("lock.shield", "Allow Screen Recording the first time macOS asks."),
         ], keys: [
-            Key(["⇧", "⌘", "2"], "Copy text from anywhere"), Key(["esc"], "Stop"),
+            Key(["⇧", "⌘", "2"], "Copy text from anywhere"), Key(["⇧"], "Move the box while you drag"), Key(["esc"], "Stop"),
         ], notes: [
             "The text is read on this Mac. The screen image is deleted right after.",
             "A box stays on one display. Copy text on each display separately.",

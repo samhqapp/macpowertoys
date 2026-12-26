@@ -89,7 +89,7 @@ final class ToolActionRouter {
             LogManager.shared.info("Ignored page route for tool: \(resolved)", source: "ToolActionRouter")
             return
         }
-        if resolved == "awake" || resolved == "stage-manager" || (page == "settings" && Self.mainPageSettingsToolIDs.contains(resolved)) {
+        if ["awake", "stage-manager", "text-extractor"].contains(resolved) || (page == "settings" && Self.mainPageSettingsToolIDs.contains(resolved)) {
             if page == "settings" { ToolPages.openSettings(for: resolved) }
             openMainPage(toolID: resolved, activateApp: activateApp)
             return
@@ -131,7 +131,7 @@ final class ToolActionRouter {
 
     /// The SwiftUI `Window` scene IDs. Keep in sync with `MacPowerToysApp.body`.
     nonisolated static let windowIDs: Set<String> = {
-        var ids: Set = ["main", "rclone", "color-picker", "text-extractor", "input-devices"]
+        var ids: Set = ["main", "rclone", "color-picker", "input-devices"]
         #if MPT_EXTRAS
         ids.insert("logs")
         #endif
@@ -154,6 +154,7 @@ final class ToolActionRouter {
         case "ruler": return .ruler
         case "awake": return .mainPage("tool/awake")
         case "stage-manager": return .mainPage("tool/stage-manager")
+        case "text-extractor": return .mainPage("tool/text-extractor")
         case _ where ProPackage.tools.contains { $0.id == resolved }: return .mainPage("tool/\(resolved)")
         #if MPT_EXTRAS
         case "portman": return .portmanPanel
