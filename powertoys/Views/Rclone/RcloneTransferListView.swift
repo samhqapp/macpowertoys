@@ -30,6 +30,10 @@ struct RcloneTransferListView: View {
                     Button("Dismiss") { manager.errorBanner = nil }
                 }
             }
+            if !manager.automaticAllowed, manager.jobs.contains(where: \.continuousSync) {
+                // The gate also starts the trial of someone who has such jobs and no trial yet.
+                ProPackage.gate("rclone", AnyView(EmptyView()), locked: AnyView(RSyncByHandBanner()))
+            }
             if manager.isGloballyPaused {
                 SamLinearBanner(.info, title: "All transfers are paused.", message: "Resume a transfer or choose Resume all.")
             }

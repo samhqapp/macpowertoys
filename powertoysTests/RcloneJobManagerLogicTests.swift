@@ -290,6 +290,33 @@ final class RcloneJobManagerLogicTests: XCTestCase {
             jobs: [],
             backgroundEnabled: true
         ))
+        XCTAssertFalse(RcloneJobManager.needsRuntime(
+            windowVisible: false,
+            jobs: [completed],
+            backgroundEnabled: false,
+            automaticAllowed: false
+        ))
+    }
+
+    func testContinuousJobWithoutProStaysAndRunsByHand() {
+        let manager = RcloneJobManager()
+        let job = makeJob()
+        job.state = .completed
+        job.continuousSync = true
+        manager.jobs = [job]
+        XCTAssertFalse(manager.canRunAgain(job))
+
+        manager.setAutomaticAllowed(false)
+        XCTAssertTrue(manager.canRunAgain(job))
+        manager.clearFinished()
+        XCTAssertEqual(manager.jobs.map(\.id), [job.id])
+        manager.retry(job)
+        XCTAssertNotEqual(job.state, .completed)
+        XCTAssertTrue(job.continuousSync)
+
+        let finished = makeJob()
+        finished.state = .completed
+        XCTAssertFalse(manager.canRunAgain(finished))
     }
 
     func testVolumeObserversReturnToBaselineAcrossRepeatedLifecycleCycles() async {

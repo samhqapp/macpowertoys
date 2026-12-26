@@ -33,7 +33,7 @@ struct ToolAboutView: View {
                         overview(tool)
                     } else if ToolPages.fillsPane(page.id, for: tool.id) {
                         if SettingsManager.shared.isToolEnabled(tool.id) {
-                            AppStorageContent(canvas: nil) { ProPackage.gate(tool.id, AnyView(RSyncMainPage(pageID: page.id))) }
+                            AppStorageContent(canvas: nil) { RSyncMainPage(pageID: page.id) }
                         } else {
                             SamLinearEditorialBody { ToolOffBanner(tool: tool) }
                         }

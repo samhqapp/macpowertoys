@@ -20,9 +20,10 @@ enum ProPackage {
     /// The Pro tools page of the main window (prices and Buy buttons) and its sidebar row.
     static let hasProPage = false
     static func proPage(open: @escaping (String) -> Void) -> AnyView? { nil }
-    /// A Pro tool that lives in this repo (RSync UI, Portman): its view, or its locked page without a license or trial.
-    @MainActor static func gate(_ toolID: String, canvas: SamWindowCanvas? = nil, panel: Bool = false, _ content: AnyView) -> AnyView { content }
-    /// True when that tool may run its work in the background. The free build has no Pro tools.
+    /// A Pro tool that lives in this repo: its view, or its locked page without a license or trial. `locked` replaces
+    /// that page. RSync UI gates only what syncs on its own.
+    @MainActor static func gate(_ toolID: String, canvas: SamWindowCanvas? = nil, panel: Bool = false, _ content: AnyView, locked: AnyView? = nil) -> AnyView { content }
+    /// True when that tool's Pro part may run. The free build has no Pro tools.
     static func allows(_ toolID: String) -> Bool { true }
     /// True when this build can download rclone itself.
     static let installsRclone = false
@@ -101,7 +102,7 @@ extension ProPackage: AppletProvider {
     static let proPageTitle = "Pro tools"
     static let settingsIDs = Set(tools.map(\.id) + AppletHooks.all.filter { $0.settings != nil }.map(\.id))
 
-    /// Every Pro tool, whether its code ships in Pro or is gated here (RSync UI, Portman).
+    /// Every Pro tool, whether its code ships in Pro or is gated here.
     @MainActor static func sells(_ toolID: String) -> Bool {
         #if MPT_PRO
         ProLicenseModel.toolIDs.contains(toolID)
