@@ -24,10 +24,11 @@ final class PlacementMenuSession {
     func hover(_ row: MenuBarDisplayMode, _ isInside: Bool) {
         leaving?.cancel()
         if isInside { highlighted = row; return }
-        // Waits a moment, so the picture does not jump back while the pointer moves between two rows.
+        // Waits a moment, so the picture does not jump back while the pointer moves between two rows. Only the row
+        // that the pointer left loses its highlight: the arrow keys or the next row may have moved it since.
         leaving = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(140))
-            if !Task.isCancelled { self?.highlighted = nil }
+            if !Task.isCancelled, self?.highlighted == row { self?.highlighted = nil }
         }
     }
 
