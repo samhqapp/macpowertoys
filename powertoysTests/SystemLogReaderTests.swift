@@ -102,6 +102,25 @@ final class SystemLogReaderTests: XCTestCase {
         XCTAssertEqual(after.map(\.message), ["first", "second"])
     }
 
+    /// The macOS 14 way to delete SwiftData history, checked with the history reader that macOS 15 added.
+    @MainActor func testCoreDataPurgeEmptiesTheHistoryAndKeepsTheRows() throws {
+        guard #available(macOS 15, *) else { throw XCTSkip("Reading SwiftData history needs macOS 15") }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("log-history-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let schema = Schema([LogEntry.self, TransferRecord.self])
+        let container = try ModelContainer(for: schema, configurations: ModelConfiguration(
+            schema: schema, url: folder.appendingPathComponent("MacPowerToys.store"), cloudKitDatabase: .none))
+        let context = ModelContext(container)
+        context.insert(LogEntry(id: UUID(), timestamp: .now, level: LogLevel.info.rawValue, source: "Fixture", message: "Kept"))
+        try context.save()
+        let history = HistoryDescriptor<DefaultHistoryTransaction>()
+        XCTAssertFalse(try context.fetchHistory(history).isEmpty)
+        try LogPersistence.purgeHistory(of: container, before: .distantFuture)
+        XCTAssertTrue(try context.fetchHistory(history).isEmpty)
+        XCTAssertEqual(try ModelContext(container).fetchCount(FetchDescriptor<LogEntry>()), 1)
+    }
+
     @MainActor func testCancelStopsDetachedSystemReadAndCloseDropsRows() async throws {
         let started = expectation(description: "Read started")
         let cancelled = expectation(description: "Detached read cancelled")
