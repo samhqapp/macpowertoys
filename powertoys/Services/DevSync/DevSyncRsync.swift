@@ -936,10 +936,13 @@ nonisolated final class DevRsyncTransfer: @unchecked Sendable {
     private static func writeManifest(_ paths: [String], to handle: FileHandle) throws {
         var data = Data(capacity: 64 * 1_024)
         for path in paths {
-            if data.count + path.utf8.count + 1 > 64 * 1_024, !data.isEmpty {
+            // Even with --from0, rsync treats a leading # or ; as a comment.
+            let needsPrefix = path.utf8.first == 35 || path.utf8.first == 59
+            if data.count + path.utf8.count + (needsPrefix ? 3 : 1) > 64 * 1_024, !data.isEmpty {
                 try handle.write(contentsOf: data)
                 data.removeAll(keepingCapacity: true)
             }
+            if needsPrefix { data.append(contentsOf: "./".utf8) }
             data.append(contentsOf: path.utf8)
             data.append(0)
         }

@@ -1474,13 +1474,14 @@ nonisolated enum DevRelativePath {
     }
 
     static func isSafe(_ path: String) -> Bool {
-        guard !path.isEmpty, !path.hasPrefix("/"), !path.contains("\0") else { return false }
-        let components = path.split(separator: "/", omittingEmptySubsequences: false)
-        return !components.contains { $0 == ".." || $0 == "." || $0.isEmpty }
+        guard !path.isEmpty, !path.utf8.contains(0) else { return false }
+        // A combining mark can join "/" into one Swift Character. Filesystems still see a separator.
+        let components = path.unicodeScalars.split(separator: "/", omittingEmptySubsequences: false)
+        return !components.contains { $0.isEmpty || $0.elementsEqual(".".unicodeScalars) || $0.elementsEqual("..".unicodeScalars) }
     }
 
     static func components(_ path: String) -> [String] {
-        path.split(separator: "/").map(String.init)
+        path.unicodeScalars.split(separator: "/").map(String.init)
     }
 
     static func isCloudSyncSystemPath(_ path: String) -> Bool {
