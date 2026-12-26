@@ -1,6 +1,7 @@
 /* One style set, dark only. Spacing scale: 8 16 24 32 48 72 96. */
 :root{
-  --base:#050507;--ink:#f5f5f7;--muted:#a1a1aa;--soft:#6e6e76;
+  /* --muted keeps 4.5:1 on the brightest spot of the wallpaper, about rgb(87,86,89). A pill is lighter still, so its text uses --ink. */
+  --base:#050507;--ink:#f5f5f7;--muted:#cdcdd3;--soft:#6e6e76;
   --fill:rgba(255,255,255,.06);--fill-hi:rgba(255,255,255,.1);
   --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif;
   --mono:ui-monospace,"SF Mono",Menlo,monospace;
@@ -25,8 +26,15 @@ h2{font-size:var(--t-h2);line-height:1.05;letter-spacing:-.03em}
 h3{font-size:var(--t-h3);line-height:1.12;letter-spacing:-.025em}
 p{margin:0;text-wrap:pretty}
 figure{margin:0}
+/* Keyboard focus: a solid light fill with dark text, no ring. It must win over every link and button style below. */
 :focus,:focus-visible{outline:none}
-a:focus-visible,button:focus-visible{background-color:var(--fill-hi)}
+a:focus-visible,button:focus-visible{background:var(--ink)!important;color:var(--base)!important}
+button:focus-visible .ok{color:inherit!important}
+@media (forced-colors:active){a:focus-visible,button:focus-visible{forced-color-adjust:none;background:Highlight!important;color:HighlightText!important}}
+.skip{position:fixed;z-index:60;top:12px;left:var(--g);padding:10px 18px;border-radius:999px;font-size:15px;font-weight:600}
+.skip:not(:focus){transform:translateY(-200%)}
+/* Text for screen readers only */
+.vh{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .wrap{width:100%;max-width:1336px;margin:0 auto;padding:0 var(--g)}
 /* Above 1440 px the page parts scale as one (site.js sets --z = width / 1440), so wide screens keep the same layout. */
 header.nav,.hero,.foot{zoom:var(--z,1)}
@@ -58,7 +66,7 @@ header.nav,.hero,.foot{zoom:var(--z,1)}
 .gh-cta svg{flex:none;display:block}
 .gh-cta .gh{width:16px;height:16px;fill:currentColor}
 .gh-cta .sep{width:1px;height:16px;background:rgba(255,255,255,.14)}
-.gh-cta .n{color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums}
+.gh-cta .n{font-weight:500;font-variant-numeric:tabular-nums}
 .stars{position:relative;width:15px;height:15px}
 .stars svg{position:absolute;inset:0;width:15px;height:15px}
 .stars .full{fill:#ffc24a;opacity:0;transition:opacity .2s}
@@ -73,12 +81,11 @@ header.nav,.hero,.foot{zoom:var(--z,1)}
   background:linear-gradient(rgba(255,255,255,.17),rgba(255,255,255,.08));-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);
   box-shadow:0 12px 28px -12px rgba(0,0,0,.8),0 1px 2px rgba(0,0,0,.4);transition:background .2s}
 .dl:hover{background:linear-gradient(rgba(255,255,255,.22),rgba(255,255,255,.12))}
-.dl:focus-visible{background:linear-gradient(rgba(255,255,255,.24),rgba(255,255,255,.14))}
 .apple{flex:none;width:15px;height:18px;background:currentColor;-webkit-mask:url(assets/menubar/apple.png) center/contain no-repeat;mask:url(assets/menubar/apple.png) center/contain no-repeat;transform:translateY(-1px)}
-.brew{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 4px 0 12px;border-radius:8px;background:var(--fill);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);font:400 13px/1 var(--mono);color:var(--muted);letter-spacing:0;white-space:nowrap;transition:background-color .15s,box-shadow .15s}
+.brew{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 4px 0 12px;border-radius:8px;background:var(--fill);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);font:400 13px/1 var(--mono);color:var(--ink);letter-spacing:0;white-space:nowrap;transition:background-color .15s,box-shadow .15s}
 .brew:hover{background:rgba(255,255,255,.09)}
 .brew code{font:inherit}
-.brew button{display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer;transition:background .15s,color .15s}
+.brew button{flex:none;display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer;transition:background .15s,color .15s}
 .brew button:hover{background:var(--fill-hi);color:var(--ink)}
 .brew svg{grid-area:1/1;width:14px;height:14px;transition:opacity .15s}
 .brew .ok{opacity:0;color:#5ad27a}
@@ -100,7 +107,7 @@ header.nav,.hero,.foot{zoom:var(--z,1)}
 .doc .lead{margin-top:var(--s2)}
 .doc .fine{margin-top:var(--s1)}
 .doc h2{margin-top:var(--s5);font-size:24px;line-height:1.2;letter-spacing:-.02em}
-.doc p,.doc li{font-size:17px;color:#c7c7cc}
+.doc p,.doc li{font-size:17px;color:var(--muted)}
 .doc p{margin-top:var(--s1)}
 .doc ul{margin:var(--s1) 0 0;padding-left:20px}
 .doc li+li{margin-top:var(--s1)}
@@ -114,7 +121,7 @@ header.nav,.hero,.foot{zoom:var(--z,1)}
 .doc h3{margin-top:var(--s3);font-size:17px;line-height:1.4;letter-spacing:-.01em}
 .doc h2+h3{margin-top:var(--s2)}
 .doc figure{margin-top:var(--s4)}
-.doc table{width:100%;margin-top:var(--s2);border-collapse:collapse;font-size:15px;line-height:1.45;color:#c7c7cc}
+.doc table{width:100%;margin-top:var(--s2);border-collapse:collapse;font-size:15px;line-height:1.45;color:var(--muted)}
 .doc th,.doc td{padding:12px 16px 12px 0;text-align:left;vertical-align:top;border-bottom:1px solid rgba(255,255,255,.1)}
 .doc th{color:var(--ink);font-weight:600}
 .doc table a:not(.dl){overflow-wrap:normal}
@@ -134,8 +141,8 @@ header.nav,.hero,.foot{zoom:var(--z,1)}
 .ln:hover{color:var(--ink)}
 .cmd{display:inline-flex;align-items:center;gap:4px;max-width:100%;height:32px;padding:0 4px 0 12px;border-radius:9px;background:var(--fill);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);transition:background-color .15s}
 .cmd:hover{background:var(--fill-hi)}
-.cmd code{font:400 13px/1 var(--mono);color:#d4d4d8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.cmd code::before{content:"$ ";color:var(--muted)}
+.cmd code{font:400 13px/1 var(--mono);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.cmd code::before{content:"$ "}
 .cmd button{flex:none;display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer;transition:background-color .15s,color .15s}
 .cmd button:hover{background:var(--fill-hi);color:var(--ink)}
 .cmd svg{width:15px;height:15px}
@@ -148,7 +155,7 @@ header.nav,.hero,.foot{zoom:var(--z,1)}
 @media (max-width:860px){
   :root{--gap:72px}
   .nav nav a:not(.gh-cta){display:none}
-  .hero{grid-template-columns:1fr;gap:48px;padding:40px var(--g) 88px}
+  .hero{grid-template-columns:minmax(0,1fr);gap:48px;padding:40px var(--g) 88px}
   .hero-demo{height:500px}
   .brew{font-size:12px}
   .foot-top{grid-template-columns:minmax(0,1fr)}
@@ -156,8 +163,14 @@ header.nav,.hero,.foot{zoom:var(--z,1)}
 }
 @media (max-width:760px){.cmd code{font-size:11px}.cmd code::before{content:none}}
 @media (max-width:430px){
-  .brew code{font-size:11px}
+  .brew{max-width:100%}
+  .brew code{min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:11px}
   .cols{grid-template-columns:repeat(3,auto)}
   .doc table{font-size:13px}
   .doc th,.doc td{padding-right:10px}
+}
+/* Under 375 px the GitHub button shows its icon and star only; its full name stays for screen readers. */
+@media (max-width:374px){
+  .mark img{flex:none}
+  .gh-cta .long{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 }
