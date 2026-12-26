@@ -158,7 +158,7 @@ The build needs two private packages, so a public clone cannot build the app. Th
 
 </details>
 
-<details>
+<details id="credits">
 <summary><b>Credits</b></summary>
 
 <br>
