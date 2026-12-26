@@ -241,8 +241,8 @@ final class RulerQuietRaisedSliderCell: NSSliderCell {
     }
 }
 
-/// Segmented control, drawn like `SamLinearSegmented`: a flat `fillTrack` well, one flat `fillThumb` thumb
-/// 2 pt inside it that slides in 140 ms, and a `pressed` shade on the hovered segment.
+/// Segmented control, drawn like `SamLinearSegmented` with the app's White key: a white key 2 pt inside the well
+/// that glides to the picked segment.
 final class RulerQuietRaisedSegmentedControl: NSSegmentedControl {
     @objc dynamic var thumbPosition: CGFloat = 0 { didSet { needsDisplay = true } }
     private(set) var hoveredSegment: Int? { didSet { if hoveredSegment != oldValue { needsDisplay = true } } }
@@ -296,8 +296,60 @@ final class RulerQuietRaisedSegmentedControl: NSSegmentedControl {
         guard abs(thumbPosition - target) > 0.001 else { return }
         guard window?.isVisible == true, !RulerQuietRaised.reducesMotion else { thumbPosition = target; return }
         RulerQuietRaised.run({ [weak self] in self?.animator().thumbPosition = target }, animated: true,
-                             duration: SamMotion.segment)
+                             duration: SamMotion.segmentGlide)
     }
+}
+
+/// Sam UI's White key for the AppKit control, in the same colors. Sam UI draws it only in SwiftUI.
+enum RulerWhiteKey {
+    private static func color(_ name: String, _ light: UInt32, _ dark: UInt32, lightAlpha: Double = 1, darkAlpha: Double = 1) -> NSColor {
+        SamLinearColor.dynamic("ruler.key.\(name)", light: light, lightAlpha: lightAlpha, dark: dark, darkAlpha: darkAlpha)
+    }
+    static let word = color("word", 0x4C4C54, 0xB9B9C1), wordHover = color("wordHover", 0x18181B, 0xF4F4F6), wordOn = color("wordOn", 0x18181B, 0x18181B)
+    static let hover = color("hover", 0xCBCBD1, 0x3A3A40), pressed = color("pressed", 0xC1C1C7, 0x45454B)
+    private static let well = (color("wellTop", 0xD3D3D8, 0x29292D), color("wellBottom", 0xDADADF, 0x303035))
+    private static let key = (color("keyTop", 0xFFFFFF, 0xEFEFF2), color("keyBottom", 0xFCFCFD, 0xDCDCE1))
+    private static let wellShade = color("wellShade", 0, 0, lightAlpha: 0.11, darkAlpha: 0.45)
+    private static let keyShade = color("keyShade", 0, 0, lightAlpha: 0.22, darkAlpha: 0.45)
+
+    private static func fill(_ rect: NSRect, _ colors: (NSColor, NSColor), isFlipped: Bool) {
+        NSGradient(starting: colors.0, ending: colors.1)?.draw(in: rect, angle: isFlipped ? 90 : -90)
+    }
+
+    private static func shade(_ color: NSColor, blur: CGFloat, y: CGFloat) -> NSShadow {
+        let shadow = NSShadow()
+        shadow.shadowColor = color
+        shadow.shadowOffset = NSSize(width: 0, height: -y)
+        shadow.shadowBlurRadius = blur
+        return shadow
+    }
+
+    static func drawWell(_ rect: NSRect, radius: CGFloat, isFlipped: Bool) {
+        let path = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
+        NSGraphicsContext.saveGraphicsState()
+        path.addClip()
+        fill(rect, well, isFlipped: isFlipped)
+        // The shadow of everything around the well falls into it.
+        let around = NSBezierPath(rect: rect.insetBy(dx: -4, dy: -4))
+        around.append(path)
+        around.windingRule = .evenOdd
+        shade(wellShade, blur: 1, y: 0.5).set()
+        NSColor.black.setFill()
+        around.fill()
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+    /// The key's shape and shadow. `fillKey` and the words go over it.
+    static func drawKey(_ rect: NSRect, radius: CGFloat) {
+        let path = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
+        NSGraphicsContext.saveGraphicsState()
+        shade(keyShade, blur: 2, y: 0.75).set()
+        key.1.setFill()
+        path.fill()
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+    static func fillKey(_ rect: NSRect, isFlipped: Bool) { fill(rect, key, isFlipped: isFlipped) }
 }
 
 final class RulerQuietRaisedSegmentedCell: NSSegmentedCell {
@@ -315,25 +367,36 @@ final class RulerQuietRaisedSegmentedCell: NSSegmentedCell {
         }
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current?.cgContext.setAlpha(alpha)
-        RulerQuietRaised.fill(track, radius: look.radius, RulerQuietRaised.fillTrack)
+        let isFlipped = controlView.isFlipped
         let control = controlView as? RulerQuietRaisedSegmentedControl
-        if selectedSegment >= 0 {
-            let thumb = segmentRect(control?.thumbPosition ?? CGFloat(selectedSegment))
-            RulerQuietRaised.fill(thumb, radius: radius, RulerQuietRaised.fillThumb)
-            if isHighlighted { RulerQuietRaised.fill(thumb, radius: radius, RulerQuietRaised.pressed) }
-        }
+        RulerWhiteKey.drawWell(track, radius: radius + inset, isFlipped: isFlipped)
         if let hovered = control?.hoveredSegment, hovered != selectedSegment {
-            RulerQuietRaised.fill(segmentRect(CGFloat(hovered)), radius: radius, RulerQuietRaised.pressed)
+            RulerQuietRaised.fill(segmentRect(CGFloat(hovered)), radius: radius, isHighlighted ? RulerWhiteKey.pressed : RulerWhiteKey.hover)
         }
+        let key = selectedSegment >= 0 ? segmentRect(control?.thumbPosition ?? CGFloat(selectedSegment)) : nil
+        if let key { RulerWhiteKey.drawKey(key, radius: radius) }
         if controlView.window?.firstResponder === controlView, SamFocusPolicy.shared.showsFocus {
             RulerQuietRaised.drawFocus(track, radius: look.radius)
         }
         NSGraphicsContext.restoreGraphicsState()
+        drawWords(track, segmentWidth, controlView, alpha) { $0 == control?.hoveredSegment ? RulerWhiteKey.wordHover : RulerWhiteKey.word }
+        // The same words in the key's color, cut to the key, so a letter changes color where the key's edge crosses it.
+        if let key {
+            NSGraphicsContext.saveGraphicsState()
+            NSBezierPath(roundedRect: key, xRadius: radius, yRadius: radius).addClip()
+            NSGraphicsContext.current?.cgContext.setAlpha(alpha)
+            RulerWhiteKey.fillKey(key, isFlipped: isFlipped)
+            drawWords(track, segmentWidth, controlView, 1) { _ in RulerWhiteKey.wordOn }
+            NSGraphicsContext.restoreGraphicsState()
+        }
+    }
+
+    private func drawWords(_ track: NSRect, _ segmentWidth: CGFloat, _ controlView: NSView, _ alpha: CGFloat, color: (Int) -> NSColor) {
+        let inset = RulerQuietRaised.wellInset
         for segment in 0..<segmentCount {
-            let selected = segment == selectedSegment
             let attributes: [NSAttributedString.Key: Any] = [
-                .font: NSFont.systemFont(ofSize: SamLinearMetrics.body, weight: selected ? .medium : .regular),
-                .foregroundColor: (selected ? RulerQuietRaised.ink : RulerQuietRaised.label).withAlphaComponent(alpha),
+                .font: NSFont.systemFont(ofSize: SamLinearMetrics.body, weight: .medium),
+                .foregroundColor: color(segment).withAlphaComponent(alpha),
             ]
             let label = self.label(forSegment: segment) ?? ""
             let size = (label as NSString).size(withAttributes: attributes)
