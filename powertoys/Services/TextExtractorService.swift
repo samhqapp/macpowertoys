@@ -43,6 +43,7 @@ final class TextExtractorService {
     private let openTextExtractor: () -> Void
     private let selectionScreens: () -> [NSScreen]
     private var selector: TextRegionSelector?
+    @ObservationIgnored private var captureTask: Task<Void, Never>?
     private var fastWarmupTask: Task<Void, Never>?
     private var accurateWarmupTask: Task<Void, Never>?
     private var didPrewarm = false
@@ -125,7 +126,8 @@ final class TextExtractorService {
             guard let self else { return }
             self.selector = nil
             self.state = .recognizing
-            Task {
+            self.captureTask = Task(priority: .userInitiated) {
+                defer { if !Task.isCancelled { self.captureTask = nil } }
                 await self.captureAndRecognize(selection: selection, screen: screen, previousApp: previousApp,
                                                prepared: (try? await displays.value) ?? [])
             }
@@ -144,7 +146,7 @@ final class TextExtractorService {
         // One task per level, so a Fast capture never waits for the much slower Accurate warmup.
         let fast: Task<Void, Never>? = settings.speed == .fast
             ? Task.detached(priority: .userInitiated) {
-                guard Self.recognitionLevel(settings) == .fast else { return }
+                guard !Task.isCancelled, Self.recognitionLevel(settings) == .fast else { return }
                 Self.prewarmRecognition(level: .fast, settings: settings)
             }
             : nil
@@ -159,6 +161,10 @@ final class TextExtractorService {
     /// The tool was turned off: an open selection closes, and the next turn on warms up again.
     func stop() {
         selector?.cancel()
+        captureTask?.cancel()
+        captureTask = nil
+        if state == .recognizing { state = .idle }
+        toast.hide()
         fastWarmupTask?.cancel()
         accurateWarmupTask?.cancel()
         fastWarmupTask = nil
@@ -250,12 +256,14 @@ final class TextExtractorService {
     private func captureAndRecognize(selection: CGRect, screen: NSScreen, previousApp: NSRunningApplication?,
                                      prepared: [SCDisplay]) async {
         do {
+            try Task.checkCancellation()
             guard let displayID = screen.displayID,
                   let display = try await Self.selectedDisplay(
                     in: prepared, matching: { $0.displayID == displayID }, refresh: Self.captureDisplays
                   )
             else { throw ExtractorError.displayUnavailable }
 
+            try Task.checkCancellation()
             let filter = SCContentFilter(display: display, excludingApplications: [], exceptingWindows: [])
             let localRect = Self.captureRect(selection: selection, screenFrame: screen.frame)
             guard localRect.width >= 3, localRect.height >= 3 else {
@@ -269,11 +277,13 @@ final class TextExtractorService {
             configuration.showsCursor = false
             configuration.colorSpaceName = CGColorSpace.sRGB
             let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
+            try Task.checkCancellation()
             // Handed back only now: reactivating the app earlier can reshow its panels inside the image.
             TextRegionSelector.returnActivation(to: previousApp)
             // Shown only after the capture, so it can never appear in the image.
             toast.show(copied: false, below: selection, on: screen)
             let text = try await recognize(image, sourceScale: screen.backingScaleFactor)
+            try Task.checkCancellation()
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 fail("No text was found. The clipboard was not changed.")
                 return
@@ -281,6 +291,7 @@ final class TextExtractorService {
             finishRecognition(text)
             toast.show(copied: true, below: selection, on: screen)
         } catch {
+            guard !Task.isCancelled else { return }
             fail(error.localizedDescription)
         }
     }
@@ -289,20 +300,24 @@ final class TextExtractorService {
         let settings = settings
         let fastWarmup = fastWarmupTask
         let accurateWarmup = accurateWarmupTask
-        return try await Task.detached(priority: .userInitiated) {
+        try Task.checkCancellation()
+        let work = Task.detached(priority: .userInitiated) {
             let level = Self.recognitionLevel(settings)
             await (level == .accurate ? accurateWarmup : fastWarmup)?.value
+            try Task.checkCancellation()
             let lowDensity = sourceScale < 2
             let recognitionImage = lowDensity
                 ? Self.enhancedImageForRecognition(image, sourceScale: sourceScale) ?? image
                 : image
 
             func recognize(level: VNRequestTextRecognitionLevel) throws -> String {
+                try Task.checkCancellation()
                 let textRequest = Self.textRecognitionRequest(level: level, settings: settings, lowDensity: lowDensity)
                 let barcodeRequest = settings.detectCodes ? VNDetectBarcodesRequest() : nil
                 let requests: [VNRequest] = [textRequest] + (barcodeRequest.map { [$0] } ?? [])
                 let handler = VNImageRequestHandler(cgImage: recognitionImage, options: [:])
                 try handler.perform(requests)
+                try Task.checkCancellation()
                 let codes = (barcodeRequest?.results ?? []).filter { $0.payloadStringValue?.isEmpty == false }
                 // OCR reads noise inside a code's modules; only text outside every code counts.
                 let observations = (textRequest.results ?? [])
@@ -312,15 +327,13 @@ final class TextExtractorService {
                 return Self.extractedText(text, codePayload: codes.first?.payloadStringValue)
             }
 
-            do {
-                let result = try recognize(level: level)
-                guard result.isEmpty, level == .fast else { return result }
-            } catch where level == .accurate {
-                throw error
-            }
+            // Drain Vision's temporary objects before a possible second pass.
+            let result = try autoreleasepool { try recognize(level: level) }
+            guard result.isEmpty, level == .fast else { return result }
             await accurateWarmup?.value
-            return try recognize(level: .accurate)
-        }.value
+            return try autoreleasepool { try recognize(level: .accurate) }
+        }
+        return try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
     }
 
     // Anchor each row to its highest fragment. Pairwise vertical tolerance isn't transitive.
@@ -358,7 +371,8 @@ final class TextExtractorService {
 
     private nonisolated static let fastRecognitionLanguages: [String] = loadSupportedRecognitionLanguages(level: .fast)
     private nonisolated static let accurateRecognitionLanguages: [String] = loadSupportedRecognitionLanguages(level: .accurate)
-    private nonisolated static let recognitionContext = CIContext(options: [.useSoftwareRenderer: false])
+    // Each selection has different pixels. Keep the context, but discard the intermediate upscale buffers.
+    private nonisolated static let recognitionContext = CIContext(options: [.useSoftwareRenderer: false, .cacheIntermediates: false])
 
     private nonisolated static func loadSupportedRecognitionLanguages(level: VNRequestTextRecognitionLevel) -> [String] {
         let request = VNRecognizeTextRequest()
