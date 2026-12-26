@@ -33,6 +33,11 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 ### Fixed
 
+- Turning off Text Extractor during recognition stops the result from
+  replacing the clipboard.
+- Color Picker keeps saved colors in range and calculates HSL saturation
+  more accurately for colors close to white.
+- Ruler skips redraws when the mouse tick stays hidden or outside the ruler.
 - Less runs in the background: the menu panel graphs sample only for 5 minutes
   after you close the panel, Awake and RSync UI are not started for menu bar
   items you do not use, saved transfers are not read while RSync UI is off, and
