@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import powertoys
 
@@ -30,7 +31,7 @@ final class IndividualMenuBarControllerTests: XCTestCase {
     @MainActor
     func testSupportedToolsHaveStableUniquePreferencesAndActions() throws {
         let tools = IndividualMenuBarTool.allCases
-        let builtIns = ["rclone", "awake", "color-picker", "text-extractor", "input-devices", "stage-manager"]
+        let builtIns = ["rclone", "awake", "color-picker", "text-extractor", "input-devices", "stage-manager", "ruler"]
         // Compiled-in applets follow the built-ins; the free build has none.
         let added = AppletHooks.all.filter { $0.panel != nil && !builtIns.contains($0.id) }.map(\.id)
 
@@ -41,7 +42,8 @@ final class IndividualMenuBarControllerTests: XCTestCase {
 
         // A one-action item runs it on left click and opens its panel on right click.
         var oneAction: [String: ToolActionID] = [
-            "awake": .awakeToggle, "color-picker": .colorPickerPick, "text-extractor": .textExtractorCapture
+            "awake": .awakeToggle, "color-picker": .colorPickerPick, "text-extractor": .textExtractorCapture,
+            "ruler": .rulerOpen
         ]
         for applet in AppletHooks.all {
             guard let action = applet.actions.first(where: \.onClick) else { continue }
@@ -112,7 +114,46 @@ final class IndividualMenuBarControllerTests: XCTestCase {
         })
     }
 
-    func testEveryModeUsesOnePlacementAndDisabledToolsUseNone() {
+    func testTheFourPlacesAndWhatEachShows() {
+        XCTAssertEqual(MenuBarDisplayMode.allCases.map(\.title), ["Combined", "Separate", "Both", "Hidden"])
+        // Saved values: "none" is older than the name Hidden, and a saved choice must keep working.
+        XCTAssertEqual(MenuBarDisplayMode.allCases.map(\.rawValue), ["combined", "separate", "both", "none"])
+        XCTAssertEqual(MenuBarDisplayMode.allCases.map { $0.includes(.combined) }, [true, false, true, false])
+        XCTAssertEqual(MenuBarDisplayMode.allCases.map { $0.includes(.separate) }, [false, true, true, false])
+    }
+
+    /// The titlebar and the page's "Menu bar icon" row save one key, and the menu and the icons read it.
+    @MainActor
+    func testTheTitlebarPlaceReachesTheMenuAndTheIcons() {
+        let tool = IndividualMenuBarTool.ruler, defaults = UserDefaults.standard, old = defaults.string(forKey: tool.preferenceKey)
+        defer { defaults.set(old, forKey: tool.preferenceKey) }
+        let menu = PlacementMenuSession(modes: MenuBarDisplayMode.allCases, mode: .combined,
+                                        desk: MenuBarDesk(tool: .init(id: "ruler", name: "Ruler", image: nil), summary: "", logo: AnyView(EmptyView())))
+        @AppStorage(tool.preferenceKey) var page = MenuBarDisplayMode.combined
+        menu.pick = { page = $0 }
+        for mode in MenuBarDisplayMode.allCases {
+            menu.pick(mode)
+            XCTAssertEqual(tool.displayMode(), mode)
+            XCTAssertEqual(tool.usesMenuBarMode(.combined, enabled: true), mode.includes(.combined))
+            XCTAssertEqual(tool.usesMenuBarMode(.separate, enabled: true), mode.includes(.separate))
+        }
+    }
+
+    @MainActor
+    func testArrowKeysPreviewAPlaceWithoutPickingIt() {
+        let menu = PlacementMenuSession(modes: MenuBarDisplayMode.allCases, mode: .both,
+                                        desk: MenuBarDesk(tool: .init(id: "awake", name: "Awake", image: nil), summary: "", logo: AnyView(EmptyView())))
+        XCTAssertEqual(menu.shown, .both)
+        menu.move(1)
+        XCTAssertEqual(menu.shown, .none)
+        menu.move(1)
+        XCTAssertEqual(menu.shown, .combined)
+        menu.move(-1)
+        XCTAssertEqual(menu.shown, .none)
+        XCTAssertEqual(menu.mode, .both)
+    }
+
+    func testEveryModeUsesItsPlacementsAndDisabledToolsUseNone() {
         let suiteName = "IndividualMenuBarPlacementTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -123,7 +164,7 @@ final class IndividualMenuBarControllerTests: XCTestCase {
                 for placement in MenuBarDisplayMode.allCases {
                     XCTAssertEqual(
                         tool.usesMenuBarMode(placement, enabled: true, in: defaults),
-                        placement == mode,
+                        placement == mode || (mode == .both && placement != .none),
                         "\(tool.id): \(mode.id) -> \(placement.id)"
                     )
                     XCTAssertFalse(tool.usesMenuBarMode(placement, enabled: false, in: defaults))

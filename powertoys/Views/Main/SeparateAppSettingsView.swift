@@ -71,8 +71,8 @@ struct SeparateAppSettingsView: View {
             Toggle(row.title, isOn: Binding(get: { value.wrappedValue == "true" }, set: { value.wrappedValue = String($0) }))
                 .labelsHidden().toggleStyle(SamLinearSwitchStyle())
         case .choice(let selected, let choices):
-            // Up to three short words fit beside the title; more go in a menu.
-            if choices.count <= 3, choices.map(\.title.count).reduce(0, +) <= 24 {
+            // Up to three short words fit beside the title; more go in a menu. The menu bar row looks the same on every page.
+            if row.id == SeparateAppPage.menuBarID || (choices.count <= 3 && choices.map(\.title.count).reduce(0, +) <= 24) {
                 SamLinearSegmented(choices: choices.map { ($0.id, $0.title) }, selection: current(row, selected), accessibilityLabel: row.title)
             } else {
                 SamLinearSelect(choices: choices.map { ($0.id, $0.title) }, selection: current(row, selected),

@@ -133,12 +133,20 @@ nonisolated struct SeparateAppPage: Codable, Equatable, Sendable {
     /// The query on a link that a separate app passes on from the background: MacPowerToys opens it behind the front app.
     static let quiet = "quiet"
 
-    /// The row where the user picks None, Combined or Separate for the app's menu bar icon, and the row for its login item.
+    /// The row where the user picks a `MenuBarDisplayMode` for the app's menu bar icon, and the row for its login item.
     static let menuBarID = "app.menu-bar", loginID = "app.login"
-    /// The app has no icon of its own; the MacPowerToys menu holds a row for it.
-    var isInCombinedMenu: Bool {
-        sections.contains { $0.rows.contains { if $0.id == Self.menuBarID, case .choice("combined", _) = $0.control { true } else { false } } }
+    /// The saved value of the menu bar row and the values the app knows. Nil when the app cannot move its icon.
+    var menuBar: (value: String, choices: [String])? {
+        for case .choice(let value, let choices) in sections.flatMap(\.rows).filter({ $0.id == Self.menuBarID }).map(\.control) {
+            return (value, choices.map(\.id))
+        }
+        return nil
     }
+    /// The row of an app that can show its live reading beside its icon.
+    static let menuBarReadingID = "fan.menuBarTemperature"
+    var showsReading: Bool { sections.contains { $0.rows.contains { $0.id == Self.menuBarReadingID && $0.control == .toggle(true) } } }
+    /// The MacPowerToys menu holds a row for the app.
+    var isInCombinedMenu: Bool { menuBar.flatMap { MenuBarDisplayMode(rawValue: $0.value) }?.includes(.combined) == true }
     var opensAtLogin: Bool { sections.contains { $0.rows.contains { $0.id == Self.loginID && $0.control == .toggle(true) } } }
     /// The first thing the page can open, such as a list of all processes.
     var firstButton: Row? {

@@ -95,7 +95,7 @@ struct ToolSidebarView: View {
                 #if MPT_EXTRAS
                 // Fan is the first item in System.
                 if FanPageView.isAvailable, group.category == .system, searchText.isEmpty || FanPageView.title.localizedCaseInsensitiveContains(searchText) {
-                    SamLinearNavRow(FanPageView.title, glyph: Image(SidebarGlyph.fan),
+                    SamLinearNavRow(FanPageView.title, glyph: Image(systemName: SidebarGlyph.fan), symbol: true,
                                         selected: selectedTool == FanPageView.pageID) {
                         selectedTool = FanPageView.pageID
                     }
