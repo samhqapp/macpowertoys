@@ -32,7 +32,7 @@ for package in sam-ui samhq-telemetry-swift; do
   ssh-add -q -D
   if [[ "$package" == sam-ui && -n "${SAM_UI_REF:-}" ]]; then
     bash .github/pin_local_package.sh sam-ui
-  elif [[ $(git -C "$checkout" rev-parse HEAD) !="$(jq -er .revision <<< "$pin")" ]]; then
+  elif [[ $(git -C "$checkout" rev-parse HEAD) != "$(jq -er .revision <<< "$pin")" ]]; then
     echo "::error::$package tag $tag differs from Package.resolved"
     exit 1
   fi
