@@ -202,27 +202,25 @@ jobs:
   windows-build:
     if: github.event_name == 'workflow_dispatch'
     runs-on: xcode-27
-    timeout-minutes: 30
-    strategy:
-      matrix:
-        build: [app, older-paths]
+    timeout-minutes: 60
     steps:
       - *checkout
       - *packages
-      - name: Take the paths for older systems
-        if: matrix.build == 'older-paths'
-        run: bash .github/older_system_paths.sh
       - name: Build the app
-        env:
-          EXTRAS: ${{ matrix.build == 'older-paths' && 'MPT_EXTRAS_CONDITION=MPT_EXTRAS' || '' }}
         run: |
-          ADHOC=1 make build SCM_FLAGS="-scmProvider system $EXTRAS" DERIVED_DATA="$RUNNER_TEMP/macpowertoys-derived"
-          ditto -c -k --keepParent "$RUNNER_TEMP/macpowertoys-derived/Build/Products/Release/MacPowerToys.app" "$RUNNER_TEMP/MacPowerToys.app.zip"
-      - name: Save the app for the window runs
+          ADHOC=1 make build SCM_FLAGS="-scmProvider system" DERIVED_DATA="$RUNNER_TEMP/app-derived"
+          mkdir "$RUNNER_TEMP/builds"
+          ditto -c -k --keepParent "$RUNNER_TEMP/app-derived/Build/Products/Release/MacPowerToys.app" "$RUNNER_TEMP/builds/app.zip"
+      - name: Build it with the code for older systems
+        run: |
+          bash .github/older_system_paths.sh
+          ADHOC=1 make build SCM_FLAGS="-scmProvider system MPT_EXTRAS_CONDITION=MPT_EXTRAS" DERIVED_DATA="$RUNNER_TEMP/older-derived"
+          ditto -c -k --keepParent "$RUNNER_TEMP/older-derived/Build/Products/Release/MacPowerToys.app" "$RUNNER_TEMP/builds/older-paths.zip"
+      - name: Save both apps for the window runs
         uses: actions/upload-artifact@v4
         with:
-          name: windows-build-${{ matrix.build }}
-          path: ${{ runner.temp }}/MacPowerToys.app.zip
+          name: windows-builds
+          path: ${{ runner.temp }}/builds
           if-no-files-found: error
           retention-days: 1
 
@@ -240,13 +238,14 @@ jobs:
       - *checkout
       - uses: actions/download-artifact@v4
         with:
-          name: windows-build-${{ matrix.build }}
-          path: ${{ runner.temp }}/app
+          name: windows-builds
+          path: ${{ runner.temp }}/builds
       - name: Open every window
         env:
+          BUILD: ${{ matrix.build }}
           WITH_EXTRAS: ${{ matrix.build == 'older-paths' }}
         run: |
-          ditto -x -k "$RUNNER_TEMP/app/MacPowerToys.app.zip" "$RUNNER_TEMP/app"
+          ditto -x -k "$RUNNER_TEMP/builds/$BUILD.zip" "$RUNNER_TEMP/app"
           bash .github/open_app_windows.sh "$RUNNER_TEMP/app/MacPowerToys.app" "$RUNNER_TEMP/windows"
       - name: Save the pictures
         if: always()

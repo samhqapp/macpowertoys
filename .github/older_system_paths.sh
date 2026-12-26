@@ -16,3 +16,5 @@ older "$package/Sources"
 
 git -C "$package" -c user.name=ci -c user.email=ci@localhost commit --quiet -am "Take the paths for older systems"
 bash .github/pin_local_package.sh sam-ui
+# SwiftPM keeps each version's first revision and refuses another one.
+rm -rf "$HOME/Library/Caches/org.swift.swiftpm" "$HOME/Library/org.swift.swiftpm/security" "$HOME/.swiftpm/security"
