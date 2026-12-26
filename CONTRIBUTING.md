@@ -5,7 +5,7 @@ Thanks for helping improve MacPowerToys.
 ## Before starting
 
 1. Search existing issues and pull requests.
-2. Open an issue before a large feature or architecture change.
+2. Open an issue before you start, unless one already covers the change.
 3. Keep changes focused and avoid unrelated formatting or generated files.
 
 ## Local setup
