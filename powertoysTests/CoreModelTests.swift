@@ -493,6 +493,50 @@ final class CoreModelTests: XCTestCase {
         )
     }
 
+    func testCopyingAnOlderTextDuringACaptureKeepsItTheOnlyCapture() throws {
+        let suiteName = "TextExtractorBusy.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name(suiteName))
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+            pasteboard.releaseGlobally()
+        }
+        let service = TextExtractorService(
+            defaults: defaults,
+            pasteboard: pasteboard,
+            screenCapturePermission: { .granted },
+            openTextExtractor: {},
+            selectionScreens: { [] }
+        )
+        let image = try XCTUnwrap(TextExtractorService.prewarmImage())
+        let png = try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+
+        service.extract(TextImageSource.data([png]))
+        XCTAssertEqual(service.state, .recognizing)
+        service.copy(TextExtraction(text: "An older text"))
+        XCTAssertEqual(pasteboard.string(forType: .string), "An older text", "the row is still copied")
+        XCTAssertEqual(service.state, .recognizing)
+        service.edit(UUID(), text: "An edited text")
+        XCTAssertEqual(service.state, .recognizing)
+        // A second capture must not start beside the first: turning the tool off cancels only one.
+        service.extract(nil)
+        XCTAssertEqual(service.state, .recognizing, "a drop during a capture starts nothing")
+        service.begin()
+        XCTAssertEqual(service.state, .recognizing, "and neither does the shortcut")
+        service.stop()
+        XCTAssertEqual(service.state, .idle)
+
+        service.begin()
+        XCTAssertEqual(service.state, .selecting)
+        service.copy(TextExtraction(text: "An older text"))
+        XCTAssertEqual(service.state, .selecting)
+        service.begin()
+        XCTAssertEqual(service.state, .idle, "the second press still closes the open selection")
+
+        service.copy(TextExtraction(text: "An older text"))
+        XCTAssertEqual(service.state, .copied("An older text"), "with no capture, a copy shows as copied")
+    }
+
     func testCancelledRecognitionDoesNotProcessTheCapture() async throws {
         let suite = "TextExtractorCancellation.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!

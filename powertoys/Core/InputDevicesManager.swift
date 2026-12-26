@@ -468,6 +468,7 @@ final class InputDevicesManager {
 
     /// Undoes `disableScrollTap()` after a refused quit, also when Input Control owns the manager.
     static func enableTaps() {
+        scrollTap.enable()
         current?.applyInterceptionState()
     }
 
@@ -890,6 +891,12 @@ nonisolated final class ScrollEventTap: NSObject, @unchecked Sendable {
             return state.tap
         }
         if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
+    }
+
+    /// Undoes `disable()` after a refused quit. A cancelled poster refuses every frame for good, so smooth scrolling
+    /// gets a new one. The manager turns the tap itself back on.
+    func enable() {
+        snapshot.withLockUnchecked { $0.poster = ScrollPoster() }
     }
 
     private func processScroll(_ event: CGEvent, state: Snapshot) {

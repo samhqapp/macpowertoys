@@ -8,6 +8,8 @@ import SwiftUI
 final class RulerSpaceMarks {
     private struct Draft {
         let origin: NSPoint
+        /// The display under `origin`.
+        let display: NSRect?
         var window: RulerSpaceMarkWindow?
     }
 
@@ -43,13 +45,13 @@ final class RulerSpaceMarks {
         updateCapture()
     }
 
-    func beginDrag(at point: NSPoint) {
-        draft = Draft(origin: point)
+    func beginDrag(at point: NSPoint, screenFrames: [NSRect] = NSScreen.screens.map(\.frame)) {
+        draft = Draft(origin: point, display: RulerSpaceMark.display(holding: point, in: screenFrames))
     }
 
     func drag(to point: NSPoint) {
         guard let draft else { return }
-        let mark = RulerSpaceMark(from: draft.origin, to: point)
+        let mark = RulerSpaceMark(from: draft.origin, to: point, display: draft.display)
         if let window = draft.window {
             window.mark = mark
         } else if hypot(point.x - draft.origin.x, point.y - draft.origin.y) >= Self.dragThreshold {

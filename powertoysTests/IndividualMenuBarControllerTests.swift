@@ -153,6 +153,30 @@ final class IndividualMenuBarControllerTests: XCTestCase {
         XCTAssertEqual(menu.mode, .both)
     }
 
+    @MainActor
+    func testARowThatThePointerLeavesTakesOnlyItsOwnHighlightAway() async throws {
+        let menu = PlacementMenuSession(modes: MenuBarDisplayMode.allCases, mode: .both,
+                                        desk: MenuBarDesk(tool: .init(id: "awake", name: "Awake", image: nil), summary: "", logo: AnyView(EmptyView())))
+        // The pointer rests on Combined, the Down key moves on to Separate, then the pointer leaves the list.
+        menu.hover(.combined, true)
+        menu.move(1)
+        menu.hover(.combined, false)
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(menu.shown, .separate, "Return must pick the row that the arrow keys chose")
+
+        // The next row may hear the pointer before the last row loses it.
+        menu.hover(.none, true)
+        menu.hover(.separate, false)
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(menu.highlighted, MenuBarDisplayMode.none)
+
+        // A row that still has the highlight loses it, and the picture goes back to the saved place.
+        menu.hover(.none, false)
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertNil(menu.highlighted)
+        XCTAssertEqual(menu.shown, .both)
+    }
+
     func testEveryModeUsesItsPlacementsAndDisabledToolsUseNone() {
         let suiteName = "IndividualMenuBarPlacementTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
