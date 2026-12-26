@@ -201,6 +201,7 @@ final class MarketplaceManager {
     private let installerAdapters: InstallerAdapters
     private let terminateRunningApplications: (@MainActor @Sendable (String) async throws -> Void)?
     private let uninstallHandler: (@MainActor (MarketplaceReceipt) async throws -> Void)?
+    private let stopSandboxRecovery: @Sendable () async -> String
     private var installerInstance: MarketplaceInstaller?
 
     init(
@@ -210,8 +211,10 @@ final class MarketplaceManager {
         fetch: CatalogFetcher? = nil,
         installerAdapters: InstallerAdapters = .live,
         terminateRunningApplications: (@MainActor @Sendable (String) async throws -> Void)? = nil,
-        uninstall: (@MainActor (MarketplaceReceipt) async throws -> Void)? = nil
+        uninstall: (@MainActor (MarketplaceReceipt) async throws -> Void)? = nil,
+        stopSandboxRecovery: (@Sendable () async -> String)? = nil
     ) {
+        self.stopSandboxRecovery = stopSandboxRecovery ?? { await SeparateAppLeftovers.stopSandboxRecovery() }
         store = MarketplaceStore(
             root: rootDirectory
                 ?? AppDataLocation.directory.appendingPathComponent("Marketplace", isDirectory: true)
@@ -517,6 +520,21 @@ final class MarketplaceManager {
         guard runningCopies().isEmpty else { throw MarketplaceInstallError.toolStillRunning }
     }
 
+    /// Off and Uninstall: quits the app, then stops what it left on in the root helper.
+    func shutDown(_ url: URL, bundleID: String) async throws {
+        try await quit(url)
+        await stopLeftovers(of: bundleID)
+    }
+
+    /// An app that was already closed runs none of its own code, so it cannot stop this itself. A helper that does
+    /// not answer never holds up Off or Uninstall.
+    private func stopLeftovers(of bundleID: String) async {
+        guard bundleID == SeparateAppLeftovers.companionOne else { return }
+        let message = await stopSandboxRecovery()
+        guard !message.isEmpty else { return }
+        LogManager.shared.warning("Sandbox recovery may still be on: \(message)", source: "MarketplaceManager")
+    }
+
     func uninstall(_ receipt: MarketplaceReceipt) async throws {
         if DemoMode.blocks("marketplace.uninstall") { throw CocoaError(.featureUnsupported) }
         if let uninstallHandler {
@@ -525,6 +543,7 @@ final class MarketplaceManager {
             try await quitInstalledTool(receipt.toolID, bundleID: receipt.bundleID)
         }
         try Task.checkCancellation()
+        await stopLeftovers(of: receipt.bundleID)
         try await store.deleteInstalled(toolID: receipt.toolID)
         receipts.removeAll { $0.toolID == receipt.toolID }
         installedIconURLs[receipt.toolID] = nil
