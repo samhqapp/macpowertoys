@@ -33,6 +33,10 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 ### Fixed
 
+- Dev Sync now copies files whose names start with `#` or `;`, checks
+  symlink parents even when filenames start with combining marks, and
+  reports progress for hard links. Cancelling before rsync starts now
+  prevents the transfer from launching.
 - Turning off Text Extractor during recognition stops the result from
   replacing the clipboard.
 - Color Picker keeps saved colors in range and calculates HSL saturation
