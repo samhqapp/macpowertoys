@@ -18,6 +18,8 @@ for package in sam-ui samhq-telemetry-swift; do
   pin=$(jq -er --arg id "$package" '.pins[] | select(.identity == $id) | .state' "$lock")
   tag=$(jq -er .version <<< "$pin")
   if [[ "$package" == sam-ui ]]; then
+    # A manual run can test a branch of the package before its next version is tagged and pinned.
+    tag=${SAM_UI_REF:-$tag}
     ssh-add -q - <<< "$SAM_UI_DEPLOY_KEY"
   else
     tag="v$tag"
@@ -28,7 +30,9 @@ for package in sam-ui samhq-telemetry-swift; do
   git -c advice.detachedHead=false clone --quiet --single-branch --branch "$tag" \
     "git@github.com:samhqapp/$package.git" "$checkout"
   ssh-add -q -D
-  if [[ $(git -C "$checkout" rev-parse HEAD) != "$(jq -er .revision <<< "$pin")" ]]; then
+  if [[ "$package" == sam-ui && -n "${SAM_UI_REF:-}" ]]; then
+    bash .github/pin_local_package.sh sam-ui
+  elif [[ $(git -C "$checkout" rev-parse HEAD) !="$(jq -er .revision <<< "$pin")" ]]; then
     echo "::error::$package tag $tag differs from Package.resolved"
     exit 1
   fi

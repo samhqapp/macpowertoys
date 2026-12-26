@@ -4,6 +4,18 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      only_windows:
+        description: Only open the app's windows on macOS 15 and 26
+        type: boolean
+        default: false
+      sam_ui_ref:
+        description: Test a branch of the UI package instead of its pinned version
+        type: string
+        default: ""
+
+env:
+  SAM_UI_REF: ${{ inputs.sam_ui_ref }}
 
 permissions:
   contents: read
@@ -24,7 +36,7 @@ jobs:
       - run: make props
 
   unit-tests:
-    if: &manual github.event_name == 'workflow_dispatch'
+    if: &manual github.event_name == 'workflow_dispatch' && !inputs.only_windows
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -185,3 +197,62 @@ jobs:
           name: tray-fan-ui-renders
           path: ${{ runner.temp }}/tray-fan-ui-renders
           if-no-files-found: warn
+
+  # `app` is the app people get. `older-paths` runs the code for macOS 14 on every system, and has the separate tools.
+  windows-build:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: xcode-27
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        build: [app, older-paths]
+    steps:
+      - *checkout
+      - *packages
+      - name: Take the paths for older systems
+        if: matrix.build == 'older-paths'
+        run: bash .github/older_system_paths.sh
+      - name: Build the app
+        env:
+          EXTRAS: ${{ matrix.build == 'older-paths' && 'MPT_EXTRAS_CONDITION=MPT_EXTRAS' || '' }}
+        run: |
+          ADHOC=1 make build SCM_FLAGS="-scmProvider system $EXTRAS" DERIVED_DATA="$RUNNER_TEMP/macpowertoys-derived"
+          ditto -c -k --keepParent "$RUNNER_TEMP/macpowertoys-derived/Build/Products/Release/MacPowerToys.app" "$RUNNER_TEMP/MacPowerToys.app.zip"
+      - name: Save the app for the window runs
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-build-${{ matrix.build }}
+          path: ${{ runner.temp }}/MacPowerToys.app.zip
+          if-no-files-found: error
+          retention-days: 1
+
+  # GitHub removed its macOS 14 image on November 2, 2026.
+  windows:
+    needs: windows-build
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [macos-15, macos-15-intel, macos-26]
+        build: [app, older-paths]
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-build-${{ matrix.build }}
+          path: ${{ runner.temp }}/app
+      - name: Open every window
+        env:
+          WITH_EXTRAS: ${{ matrix.build == 'older-paths' }}
+        run: |
+          ditto -x -k "$RUNNER_TEMP/app/MacPowerToys.app.zip" "$RUNNER_TEMP/app"
+          bash .github/open_app_windows.sh "$RUNNER_TEMP/app/MacPowerToys.app" "$RUNNER_TEMP/windows"
+      - name: Save the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-${{ matrix.system }}-${{ matrix.build }}
+          path: ${{ runner.temp }}/windows
+          if-no-files-found: error
+          retention-days: 14
