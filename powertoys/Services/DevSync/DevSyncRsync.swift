@@ -1051,8 +1051,10 @@ nonisolated final class DevRsyncItemizeCapture: @unchecked Sendable {
     }
 
     private func parsePath(_ encodedPath: Data.SubSequence, update: UInt8, type: UInt8) -> String? {
-        guard let outputPath = String(validating: unescapeRsyncPath(encodedPath), as: UTF8.self),
-              !outputPath.isEmpty else { return nil }
+        let bytes = unescapeRsyncPath(encodedPath)
+        let outputPath = String(decoding: bytes, as: UTF8.self)
+        // Decoding repairs invalid bytes, so a changed name was not valid UTF-8.
+        guard !outputPath.isEmpty, outputPath.utf8.elementsEqual(bytes) else { return nil }
         if manifest.contains(outputPath) { return outputPath }
         if outputPath.last == "/" {
             let directoryPath = String(outputPath.dropLast())
