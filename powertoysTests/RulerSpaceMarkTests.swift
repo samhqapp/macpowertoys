@@ -132,6 +132,33 @@ final class RulerSpaceMarkTests: XCTestCase {
         marks.removeAll()
     }
 
+    func testAMarkAlongTheTopOrRightEdgeStaysOnItsDisplay() throws {
+        let screen = NSRect(x: 0, y: 0, width: 1512, height: 982)
+        // A pointer pushed against the top edge reports the edge itself, and against the right edge a hair less.
+        let pulls = [(NSPoint(x: 100, y: 982), NSPoint(x: 300, y: 982)), (NSPoint(x: 1511.996, y: 400), NSPoint(x: 1511.996, y: 100))]
+        for (origin, end) in pulls {
+            let marks = makeMarks()
+            marks.beginDrag(at: origin, screenFrames: [screen])
+            marks.drag(to: end)
+            marks.endDrag()
+            let mark = try XCTUnwrap(marks.windows.first?.mark)
+            XCTAssertTrue(screen.contains(mark.line), "\(mark.line)")
+            let layout = RulerSpaceMarkLayout(mark: mark, labelSize: CGSize(width: 60, height: 20), screen: screen)
+            XCTAssertTrue(screen.contains(layout.label), "the number is on the display too: \(layout.label)")
+            marks.screensDidChange(screenFrames: [screen])
+            XCTAssertEqual(marks.windows.count, 1, "a display change keeps the mark")
+            marks.removeAll()
+        }
+        XCTAssertEqual(RulerSpaceMark(from: pulls[0].0, to: pulls[0].1, display: screen).length, 200)
+
+        // Away from those edges nothing moves. With a display above, the top edge is that display's first row.
+        XCTAssertEqual(RulerSpaceMark(from: CGPoint(x: 10, y: 500.4), to: CGPoint(x: 90, y: 500), display: screen).cross, 500)
+        let above = screen.offsetBy(dx: 0, dy: 982)
+        XCTAssertEqual(RulerSpaceMark.display(holding: pulls[0].0, in: [screen, above]), above)
+        XCTAssertEqual(RulerSpaceMark.display(holding: pulls[0].0, in: [screen]), screen)
+        XCTAssertNil(RulerSpaceMark.display(holding: CGPoint(x: -5, y: 10), in: [screen]))
+    }
+
     func testCaptureCoversEveryDisplayOnlyWhileShiftIsHeld() {
         let marks = makeMarks()
         XCTAssertTrue(marks.captureWindows.isEmpty)
