@@ -30,6 +30,8 @@ Notable changes are documented here. The project follows semantic versioning aft
 - Dev Sync no longer shows "Protect destination changes", which had no effect.
 - The small sidebar and menu bar symbols now trace each tool's icon, and the
   sidebar and menu bar draw the same symbol.
+- System Control has a new icon, a heartbeat line on plum. Its sidebar, menu
+  bar and combined menu symbols show the same line.
 
 ### Fixed
 

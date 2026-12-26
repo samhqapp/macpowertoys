@@ -59,7 +59,7 @@ struct SeparateAppMenuRows: View {
 
     var body: some View {
         ForEach(apps.tools.filter { $0.page?.isInCombinedMenu == true }, id: \.id) { tool in
-            SamLinearControlRow(tool.name, systemImage: tool.icon, status: apps.isRunning(tool) ? nil : "Off", titleWidth: nil) {
+            SamLinearControlRow(tool.name, systemImage: tool.glyph == nil ? tool.icon : "", status: apps.isRunning(tool) ? nil : "Off", titleWidth: nil) {
                 if let button = tool.page?.firstButton {
                     Button(button.title) {
                         DiagnosticsMenuPanels.shared.closeMenuPanels()
@@ -68,6 +68,12 @@ struct SeparateAppMenuRows: View {
                     .buttonStyle(SamLinearKeyButtonStyle.compact)
                 }
                 Button("Settings") { ToolActionRouter.shared.openFromPanel(toolID: tool.id) }.buttonStyle(SamLinearKeyButtonStyle.compact)
+            }
+            // The row takes only an SF Symbol, so the app's own glyph goes over that empty 14 pt slot.
+            .overlay(alignment: .leading) {
+                tool.glyph?.renderingMode(.template).resizable().scaledToFit().foregroundStyle(SamLinearColor.panelMuted)
+                    .frame(width: 14, height: 14).padding(.leading, SamLinearMetrics.panelRowInset)
+                    .allowsHitTesting(false).accessibilityHidden(true)
             }
             .accessibilityIdentifier("tray.separate.\(tool.id)")
         }
