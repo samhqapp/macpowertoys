@@ -22,6 +22,8 @@ Notable changes are documented here. The project follows semantic versioning aft
   wheel that tilts, and lists each one with an action and a name you can change.
   Each mouse has its own page of buttons with a drawing. When a mouse does not
   report a button, press it under More options to add it.
+- Input Control: a mouse can have its own scroll settings, apart from the
+  other mice.
 - Text Extractor has a Keep history setting. Turn it off and new texts are
   copied but not saved.
 - Text Extractor keeps the layout of the text it reads. Keep lines keeps
@@ -39,6 +41,9 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 ### Changed
 
+- Input Devices is now called Input Control.
+- Ruler: the F and S keys no longer change floating and shadow. Use the menu
+  instead.
 - Segmented controls mark the current choice with a white key that glides to
   the next one.
 - The setting None for a menu bar icon is now called Hidden.
