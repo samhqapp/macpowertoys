@@ -147,7 +147,6 @@ final class WindowStateManager {
         "rclone",
         "logs",
         "color-picker",
-        "text-extractor",
         "input-devices",
         "portman",
         "open-with"

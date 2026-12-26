@@ -236,8 +236,7 @@ final class AppDelegateTests: XCTestCase {
     @MainActor
     func testQuitCommandClosesEachNativeSubAppScope() {
         for toolID in [
-            "rclone", "logs", "awake", "color-picker",
-            "text-extractor", "input-devices",
+            "rclone", "logs", "awake", "color-picker", "input-devices",
         ] {
             let toolWindow = CloseTrackingWindow(identifier: toolID)
             let settingsWindow = CloseTrackingWindow(identifier: "\(toolID)-settings")
