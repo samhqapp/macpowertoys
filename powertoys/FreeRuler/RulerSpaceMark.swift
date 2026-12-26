@@ -10,11 +10,23 @@ struct RulerSpaceMark: Equatable {
     private(set) var first: CGFloat
     private(set) var second: CGFloat
 
-    init(from origin: CGPoint, to point: CGPoint) {
-        axis = abs(point.x - origin.x) >= abs(point.y - origin.y) ? .horizontal : .vertical
-        cross = Self.snapped(axis == .horizontal ? origin.y : origin.x)
+    /// `display` is the display under `origin`. The line is one point thick, so at that display's top or right edge it
+    /// moves in by that point. Without this it would lie on no display, or on the next one.
+    init(from origin: CGPoint, to point: CGPoint, display: CGRect? = nil) {
+        let axis: Orientation = abs(point.x - origin.x) >= abs(point.y - origin.y) ? .horizontal : .vertical
+        self.axis = axis
+        let last = display.map { axis == .horizontal ? $0.maxY - 1 : $0.maxX - 1 } ?? .infinity
+        cross = min(Self.snapped(axis == .horizontal ? origin.y : origin.x), last)
         first = Self.snapped(Self.position(of: origin, along: axis))
         second = Self.snapped(Self.position(of: point, along: axis))
+    }
+
+    /// The display that holds `point`. A pointer pushed against a top or right edge reports the edge itself, which
+    /// `contains` leaves out.
+    static func display(holding point: CGPoint, in frames: [CGRect]) -> CGRect? {
+        frames.first { $0.contains(point) } ?? frames.first {
+            $0.minX <= point.x && point.x <= $0.maxX && $0.minY <= point.y && point.y <= $0.maxY
+        }
     }
 
     var length: CGFloat { abs(second - first) }
