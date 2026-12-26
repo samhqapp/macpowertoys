@@ -145,12 +145,6 @@ struct MacPowerToysApp: App {
                     .samFixedCanvas(.colorPicker)
                     .onToolWindowURL("color-picker")
             }
-        case "text-extractor":
-            TextExtractorView()
-                .utilityMotionPolicy()
-                .background(WindowAccessor(identifier: "text-extractor"))
-                .samFixedCanvas(.textExtractor)
-                .onToolWindowURL("text-extractor")
         case "input-devices":
             if AppletHooks.find("input-devices") == nil, SettingsManager.shared.isToolEnabled("input-devices") {
                 InputDevicesWindowView()
@@ -206,18 +200,6 @@ struct MacPowerToysApp: App {
             width: ProPackage.colorPickerCanvas?.size.width ?? SamWindowCanvas.colorPicker.size.width,
             height: ProPackage.colorPickerCanvas?.size.height
                 ?? ColorPickerLayout.historyBaseHeight + UtilityLayout.compactTitlebarHeight
-        )
-        .windowResizability(.contentSize)
-        .windowStyle(.hiddenTitleBar)
-        .handlesExternalEvents(matching: [])
-        .restorationBehavior(.disabled)
-
-        Window("Text Extractor", id: "text-extractor") {
-            SamWindowContent { Self.windowContent(id: "text-extractor") }
-        }
-        .defaultSize(
-            width: SamWindowCanvas.textExtractor.size.width,
-            height: TextExtractorLayout.historyBaseHeight + UtilityLayout.compactTitlebarHeight
         )
         .windowResizability(.contentSize)
         .windowStyle(.hiddenTitleBar)

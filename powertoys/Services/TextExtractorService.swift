@@ -19,7 +19,8 @@ final class TextExtractorService {
     private static weak var last: TextExtractorService?
     static var shared: TextExtractorService {
         if let current { return current }
-        let service = last ?? TextExtractorService()
+        let service = last ?? TextExtractorService(
+            historyURL: AppDataLocation.directory.appendingPathComponent("text-extractor-history.json"))
         current = service
         last = service
         return service
@@ -31,12 +32,35 @@ final class TextExtractorService {
     }
 
     private(set) var state: TextExtractorState = .idle
-    private(set) var history: [TextExtraction]
-    var settings: TextExtractorSettings { didSet { saveSettings() } }
+    /// Newest first.
+    private(set) var history: [TextExtraction] = [] { didSet { historyBytes = TextHistoryRetention.bytes(history) } }
+    private(set) var historyBytes = 0
+    /// The newest text while Keep history is off. It is never saved.
+    private var unsaved: TextExtraction?
+    var lastText: TextExtraction? { unsaved ?? history.first }
+    /// The text whose full view the tool page shows.
+    var openedText: TextExtraction?
+    /// The text that was just deleted, for the few seconds that Undo is offered.
+    private(set) var removed: Removal?
+    var settings: TextExtractorSettings {
+        didSet {
+            saveSettings()
+            if settings.retentionDays != oldValue.retentionDays { saveHistory() }
+        }
+    }
+
+    typealias Removal = (entries: [(offset: Int, element: TextExtraction)], remainingCount: Int)
 
     private let settingsKey = "text-extractor.settings.v1"
-    private let historyKey = "text-extractor.history.v1"
-    private let maximumHistoryCount = 50
+    /// Older versions kept the history in the preferences.
+    private let legacyHistoryKey = "text-extractor.history.v1"
+    private let historyURL: URL?
+    private let historyWriter = OrderedAtomicFileWriter()
+    private var historyRevision = 0
+    private var isHistoryLoaded = false
+    @ObservationIgnored private var historyLoad: Task<Void, Never>?
+    @ObservationIgnored private var historySave: Task<Void, any Error>?
+    @ObservationIgnored private var removedExpiry: Task<Void, Never>?
     private let defaults: UserDefaults
     private let pasteboard: NSPasteboard
     private let screenCapturePermission: () -> ScreenCapturePermissionDecision
@@ -47,13 +71,15 @@ final class TextExtractorService {
     private var fastWarmupTask: Task<Void, Never>?
     private var accurateWarmupTask: Task<Void, Never>?
     private var didPrewarm = false
-    private let toast = TextExtractorToast()
+    private let card = TextResultCard()
 
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     isolated deinit { observers.forEach(NotificationCenter.default.removeObserver) }
 
+    /// Without a `historyURL` the history stays in memory.
     init(
         defaults: UserDefaults = .standard,
+        historyURL: URL? = nil,
         pasteboard: NSPasteboard = .general,
         screenCapturePermission: (() -> ScreenCapturePermissionDecision)? = nil,
         openTextExtractor: (() -> Void)? = nil,
@@ -69,10 +95,8 @@ final class TextExtractorService {
         settings = defaults.data(forKey: settingsKey)
             .flatMap { try? JSONDecoder().decode(TextExtractorSettings.self, from: $0) }
             ?? TextExtractorSettings()
-        let decodedHistory = defaults.data(forKey: historyKey)
-            .flatMap { try? JSONDecoder().decode([TextExtraction].self, from: $0) }
-            ?? []
-        history = decodedHistory
+        self.historyURL = historyURL
+        if let historyURL { historyLoad = Task { [weak self] in await self?.loadHistory(from: historyURL) } }
         observers.append(NotificationCenter.default.addObserver(forName: .toolActionRequested, object: nil, queue: .main) { [weak self] note in
             guard let self, let action = note.object as? ToolActionID, action == .textExtractorCapture else { return }
             Task { @MainActor [self] in self.begin() }
@@ -114,7 +138,7 @@ final class TextExtractorService {
             openTextExtractor()
             return
         }
-        toast.hide()
+        card.hide()
         state = .selecting
         let displays = Task {
             try Task.checkCancellation()
@@ -164,7 +188,7 @@ final class TextExtractorService {
         captureTask?.cancel()
         captureTask = nil
         if state == .recognizing { state = .idle }
-        toast.hide()
+        card.hide()
         fastWarmupTask?.cancel()
         accurateWarmupTask?.cancel()
         fastWarmupTask = nil
@@ -176,36 +200,117 @@ final class TextExtractorService {
         if case .failed = state { state = .idle }
     }
 
-    func record(_ text: String, createdAt: Date = Date()) {
-        guard settings.keepHistory else { return }
-        let extraction = TextExtraction(text: text, createdAt: createdAt)
-        history.insert(extraction, at: 0)
-        history = Array(history.prefix(maximumHistoryCount))
-        saveHistory()
+    /// Reads the image or PDF on the clipboard, copies its text and adds it to the history.
+    func extractFromClipboard() {
+        extract(TextImageSource(pasteboard: pasteboard), missing: "There is no image on the clipboard.")
     }
 
-    func copy(_ extraction: TextExtraction) {
-        if !DemoMode.blocks("text-extractor.clipboard") {
-            pasteboard.clearContents()
-            pasteboard.setString(extraction.text, forType: .string)
+    /// The same for an image or PDF that was dropped. The page or panel that asked shows a failure, so nothing opens.
+    func extract(_ source: TextImageSource?, missing: String = "Only images and PDF files can be read.") {
+        if DemoMode.blocks("text-extractor.capture") { return }
+        guard state != .selecting, state != .recognizing else { return }
+        guard let source else { state = .failed(missing); return }
+        card.hide()
+        state = .recognizing
+        captureTask = Task(priority: .userInitiated) {
+            defer { if !Task.isCancelled { captureTask = nil } }
+            do {
+                var texts: [String] = []
+                for page in await source.pages() {
+                    guard let image = await page.image() else { continue }
+                    try Task.checkCancellation()
+                    // A small picture gets the same help as a capture from a 1x display.
+                    let recognized = try await recognizeText(image, sourceScale: image.width * image.height < 2_000_000 ? 1 : 2)
+                    texts.append(recognized.formatted(settings.lineBreaks))
+                }
+                try Task.checkCancellation()
+                let text = texts.filter { !$0.isEmpty }.joined(separator: "\n\n")
+                if texts.isEmpty { state = .failed(missing) }
+                else if text.isEmpty { state = .failed(Self.nothingFound) }
+                else { finishRecognition(text) }
+            } catch {
+                guard !Task.isCancelled else { return }
+                state = .failed(error.localizedDescription)
+            }
         }
-        state = .copied(extraction.text)
     }
 
-    func finishRecognition(_ text: String) {
+    @discardableResult
+    func record(_ text: String, createdAt: Date = Date()) -> TextExtraction {
+        let extraction = TextExtraction(text: text, createdAt: createdAt)
+        guard settings.keepHistory else {
+            unsaved = extraction
+            return extraction
+        }
+        unsaved = nil
+        history.insert(extraction, at: 0)
+        saveHistory()
+        return extraction
+    }
+
+    func copy(_ extraction: TextExtraction) { copy(extraction.text) }
+
+    private func copy(_ text: String) {
         if !DemoMode.blocks("text-extractor.clipboard") {
             pasteboard.clearContents()
             pasteboard.setString(text, forType: .string)
         }
-        record(text)
         state = .copied(text)
     }
 
+    @discardableResult
+    func finishRecognition(_ text: String) -> TextExtraction {
+        copy(text)
+        return record(text)
+    }
+
+    func extraction(_ id: UUID) -> TextExtraction? {
+        unsaved?.id == id ? unsaved : history.first { $0.id == id }
+    }
+
+    /// Changes a text and copies the new version.
+    func edit(_ id: UUID, text: String) {
+        if unsaved?.id == id { unsaved?.text = text }
+        if let index = history.firstIndex(where: { $0.id == id }) {
+            history[index].text = text
+            saveHistory()
+        }
+        copy(text)
+    }
+
+    /// Pinning is a request to keep the text, so it also saves one that Keep history left out.
+    func togglePin(_ id: UUID) {
+        if var extraction = unsaved, extraction.id == id {
+            extraction.isPinned = true
+            unsaved = nil
+            history.insert(extraction, at: 0)
+        } else if let index = history.firstIndex(where: { $0.id == id }) {
+            history[index].isPinned.toggle()
+        } else { return }
+        saveHistory()
+    }
+
     func remove(_ id: UUID, undoManager: UndoManager? = nil) {
+        if unsaved?.id == id { unsaved = nil }
+        let entries = history.enumerated().filter { $0.element.id == id }.map { (offset: $0.offset, element: $0.element) }
+        guard !entries.isEmpty else { return }
         removeExtractions([id], undoManager: undoManager, actionName: "Delete Extraction")
+        removed = (entries, history.count)
+        removedExpiry?.cancel()
+        removedExpiry = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            if !Task.isCancelled { self?.removed = nil }
+        }
+    }
+
+    func undoRemove() {
+        guard let removed else { return }
+        self.removed = nil
+        restoreExtractions(removed.entries, remainingCount: removed.remainingCount, undoManager: nil, actionName: "")
     }
 
     func clearHistory(undoManager: UndoManager? = nil) {
+        unsaved = nil
         removeExtractions(Set(history.map(\.id)), undoManager: undoManager, actionName: "Clear Extractions")
     }
 
@@ -280,23 +385,30 @@ final class TextExtractorService {
             try Task.checkCancellation()
             // Handed back only now: reactivating the app earlier can reshow its panels inside the image.
             TextRegionSelector.returnActivation(to: previousApp)
-            // Shown only after the capture, so it can never appear in the image.
-            toast.show(copied: false, below: selection, on: screen)
-            let text = try await recognize(image, sourceScale: screen.backingScaleFactor)
+            // Shown only after the capture, so it can never appear in the image, and only when the text takes a moment.
+            let waiting = Task {
+                try await Task.sleep(for: .milliseconds(80))
+                card.showRecognizing(on: screen)
+            }
+            defer { waiting.cancel() }
+            let recognized = try await recognizeText(image, sourceScale: screen.backingScaleFactor)
+            waiting.cancel()
             try Task.checkCancellation()
+            let text = recognized.formatted(settings.lineBreaks)
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                fail("No text was found. The clipboard was not changed.")
+                fail(Self.nothingFound)
                 return
             }
-            finishRecognition(text)
-            toast.show(copied: true, below: selection, on: screen)
+            card.show(finishRecognition(text), recognized: recognized, lineBreaks: settings.lineBreaks, service: self, on: screen)
         } catch {
             guard !Task.isCancelled else { return }
             fail(error.localizedDescription)
         }
     }
 
-    func recognize(_ image: CGImage, sourceScale: CGFloat = 2) async throws -> String {
+    private static let nothingFound = "No text was found. The clipboard was not changed."
+
+    func recognizeText(_ image: CGImage, sourceScale: CGFloat = 2) async throws -> RecognizedText {
         let settings = settings
         let fastWarmup = fastWarmupTask
         let accurateWarmup = accurateWarmupTask
@@ -310,7 +422,9 @@ final class TextExtractorService {
                 ? Self.enhancedImageForRecognition(image, sourceScale: sourceScale) ?? image
                 : image
 
-            func recognize(level: VNRequestTextRecognitionLevel) throws -> String {
+            let size = CGSize(width: recognitionImage.width, height: recognitionImage.height)
+
+            func recognize(level: VNRequestTextRecognitionLevel) throws -> RecognizedText {
                 try Task.checkCancellation()
                 let textRequest = Self.textRecognitionRequest(level: level, settings: settings, lowDensity: lowDensity)
                 let barcodeRequest = settings.detectCodes ? VNDetectBarcodesRequest() : nil
@@ -322,41 +436,43 @@ final class TextExtractorService {
                 // OCR reads noise inside a code's modules; only text outside every code counts.
                 let observations = (textRequest.results ?? [])
                     .filter { line in !codes.contains { $0.boundingBox.contains(CGPoint(x: line.boundingBox.midX, y: line.boundingBox.midY)) } }
-                let text = Self.readingOrder(observations, bounds: \.boundingBox)
-                    .compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
-                return Self.extractedText(text, codePayload: codes.first?.payloadStringValue)
+                return RecognizedText(fragments: observations.flatMap { Self.fragments(of: $0, imageSize: size) },
+                                      codePayload: codes.first?.payloadStringValue)
             }
 
             // Drain Vision's temporary objects before a possible second pass.
             let result = try autoreleasepool { try recognize(level: level) }
-            guard result.isEmpty, level == .fast else { return result }
+            guard result.fragments.isEmpty, result.codePayload == nil, level == .fast else { return result }
             await accurateWarmup?.value
             return try autoreleasepool { try recognize(level: .accurate) }
         }
         return try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
     }
 
-    // Anchor each row to its highest fragment. Pairwise vertical tolerance isn't transitive.
-    nonisolated static func readingOrder<Line>(_ lines: [Line], bounds: (Line) -> CGRect) -> [Line] {
-        var ordered = lines.sorted { bounds($0).midY > bounds($1).midY }
-        var start = 0
-        while start < ordered.count {
-            let anchor = bounds(ordered[start])
-            var end = start + 1
-            while end < ordered.count {
-                let next = bounds(ordered[end])
-                guard anchor.midY - next.midY < min(anchor.height, next.height) / 2 else { break }
-                end += 1
+    /// Vision joins neighbor columns into one line when they are close, so a line is split where a gap between two
+    /// words is wider than two characters.
+    private nonisolated static func fragments(of line: VNRecognizedTextObservation, imageSize: CGSize) -> [TextFragment] {
+        guard let candidate = line.topCandidates(1).first else { return [] }
+        let text = candidate.string
+        func pixels(_ box: CGRect) -> CGRect { VNImageRectForNormalizedRect(box, Int(imageSize.width), Int(imageSize.height)) }
+        let whole = pixels(line.boundingBox)
+        let words = text.split(whereSeparator: \.isWhitespace)
+        guard words.count > 1 else { return [TextFragment(text: text, bounds: whole)] }
+        let widest = 2 * whole.width / CGFloat(text.count)
+        var parts: [(range: Range<String.Index>, bounds: CGRect)] = []
+        for word in words {
+            guard let box = try? candidate.boundingBox(for: word.startIndex..<word.endIndex)?.boundingBox else {
+                return [TextFragment(text: text, bounds: whole)]
             }
-            ordered[start..<end].sort { bounds($0).minX < bounds($1).minX }
-            start = end
+            let bounds = pixels(box)
+            if let last = parts.last, bounds.minX - last.bounds.maxX <= widest {
+                parts[parts.count - 1] = (last.range.lowerBound..<word.endIndex, last.bounds.union(bounds))
+            } else {
+                parts.append((word.startIndex..<word.endIndex, bounds))
+            }
         }
-        return ordered
-    }
-
-    nonisolated static func extractedText(_ text: String, codePayload: String?) -> String {
-        guard let codePayload, !codePayload.isEmpty, !text.contains(codePayload) else { return text }
-        return text.isEmpty ? codePayload : text + "\n" + codePayload
+        return parts.count == 1 ? [TextFragment(text: text, bounds: whole)]
+            : parts.map { TextFragment(text: String(text[$0.range]), bounds: $0.bounds) }
     }
 
     nonisolated static func captureRect(selection: CGRect, screenFrame: CGRect) -> CGRect {
@@ -384,11 +500,18 @@ final class TextExtractorService {
         level == .fast ? fastRecognitionLanguages : accurateRecognitionLanguages
     }
 
-    /// Preferred languages that recognition skips at the chosen quality. The first call asks Vision, so keep it off main.
-    nonisolated static func unsupportedLanguages(_ settings: TextExtractorSettings, supported: [String]? = nil) -> [String] {
-        let supported = supported ?? supportedRecognitionLanguages(level: settings.speed == .accurate ? .accurate : .fast)
-        return settings.preferredLanguages.filter { !supported.contains($0) }
-    }
+    /// Every language Accurate can read, the ones this Mac uses first, then by name. The first call asks Vision, so keep it off main.
+    nonisolated static let languages: [TextLanguage] = {
+        let used = Locale.preferredLanguages.map { Locale(identifier: $0).language.languageCode }
+        func rank(_ language: TextLanguage) -> Int { used.firstIndex(of: Locale(identifier: language.code).language.languageCode) ?? .max }
+        return accurateRecognitionLanguages.map { code in
+            TextLanguage(code: code, name: Locale.current.localizedString(forIdentifier: code) ?? code,
+                         worksInFast: fastRecognitionLanguages.contains(code))
+        }.sorted {
+            let first = rank($0), second = rank($1)
+            return first == second ? $0.name.localizedStandardCompare($1.name) == .orderedAscending : first < second
+        }
+    }()
 
     /// Fast cannot detect the language and drops accents without one it can read, so only Accurate runs then.
     /// The first call with languages asks Vision, so keep it off main.
@@ -476,7 +599,7 @@ final class TextExtractorService {
     }
 
     private func fail(_ message: String) {
-        toast.hide()
+        card.hide()
         state = .failed(message)
         openTextExtractor()
     }
@@ -485,9 +608,66 @@ final class TextExtractorService {
         defaults.set(try? JSONEncoder().encode(settings), forKey: settingsKey)
     }
 
-    private func saveHistory() {
-        defaults.set(try? JSONEncoder().encode(history), forKey: historyKey)
+    private func loadHistory(from url: URL) async {
+        let legacy = defaults.data(forKey: legacyHistoryKey)
+        // Nil when the file is there but cannot be read, so nothing writes over it.
+        let loaded: [TextExtraction]? = await Task.detached(priority: .userInitiated) {
+            func decode(_ data: Data) -> [TextExtraction]? { try? JSONDecoder().decode([TextExtraction].self, from: data) }
+            guard FileManager.default.fileExists(atPath: url.path) else { return legacy.flatMap(decode) ?? [] }
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            if let history = decode(data) { return history }
+            let damaged = url.deletingPathExtension().appendingPathExtension("damaged.json")
+            try? FileManager.default.removeItem(at: damaged)
+            return (try? FileManager.default.moveItem(at: url, to: damaged)) == nil ? nil : []
+        }.value
+        guard let loaded else {
+            LogManager.shared.error("The saved texts could not be read. New texts are kept until the app quits.", source: "TextExtractor")
+            return
+        }
+        isHistoryLoaded = true
+        let kept = TextHistoryRetention.kept(history + loaded, days: settings.retentionDays)
+        let isChanged = legacy != nil || kept.map(\.id) != loaded.map(\.id)
+        history = kept
+        if isChanged { saveHistory() }
     }
+
+    /// Drops texts past the time limit when a page or panel opens, for an app that runs for weeks.
+    func removeExpired() {
+        if TextHistoryRetention.kept(history, days: settings.retentionDays).count != history.count { saveHistory() }
+    }
+
+    // shortcut: every change writes the whole file (usually under 1 MB); move to one file per day if that gets slow.
+    private func saveHistory() {
+        history = TextHistoryRetention.kept(history, days: settings.retentionDays)
+        guard let historyURL, isHistoryLoaded else { return }
+        historyRevision += 1
+        historySave = Task.detached(priority: .userInitiated) { [history, historyRevision, historyWriter, weak self] in
+            do {
+                try await historyWriter.write(JSONEncoder().encode(history), revision: historyRevision, to: historyURL)
+                await self?.forgetLegacyHistory()
+            } catch {
+                await LogManager.shared.error("Could not save the texts: \(error.localizedDescription)", source: "TextExtractor")
+                throw error
+            }
+        }
+    }
+
+    private func forgetLegacyHistory() {
+        if defaults.object(forKey: legacyHistoryKey) != nil { defaults.removeObject(forKey: legacyHistoryKey) }
+    }
+
+    /// Waits until the saved history is read and the newest change is on disk.
+    func flushHistory() async throws {
+        await historyLoad?.value
+        try await historySave?.value
+    }
+}
+
+nonisolated struct TextLanguage: Identifiable, Sendable {
+    let code: String
+    let name: String
+    let worksInFast: Bool
+    var id: String { code }
 }
 
 extension NSScreen {
@@ -583,53 +763,6 @@ private final class TextRegionSelector {
     }
 }
 
-@MainActor
-private final class TextExtractorToast {
-    private static let copiedDuration: Duration = .seconds(1)
-    private var panel: NSPanel?
-    private var hideTask: Task<Void, Never>?
-
-    func show(copied: Bool, below selection: CGRect, on screen: NSScreen) {
-        hideTask?.cancel()
-        let host = NSHostingView(rootView: copied ? SamToast("Copied") : SamToast("Recognizing text…", systemImage: "text.viewfinder"))
-        let size = host.fittingSize
-        let visible = screen.visibleFrame
-        let origin = CGPoint(x: min(max(selection.midX - size.width / 2, visible.minX), visible.maxX - size.width),
-                             y: max(selection.minY - size.height, visible.minY))
-        let panel = panel ?? Self.makePanel()
-        self.panel = panel
-        panel.contentView = host
-        panel.setFrame(CGRect(origin: origin, size: size), display: true)
-        panel.orderFrontRegardless()
-        guard copied else { return }
-        hideTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.copiedDuration)
-            guard !Task.isCancelled else { return }
-            self?.hide()
-        }
-    }
-
-    func hide() {
-        hideTask?.cancel()
-        hideTask = nil
-        panel?.orderOut(nil)
-    }
-
-    private static func makePanel() -> NSPanel {
-        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
-        panel.level = .floating
-        panel.ignoresMouseEvents = true
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.sharingType = .none
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
-        return panel
-    }
-}
-
 private final class TextRegionSelectionPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
@@ -660,7 +793,8 @@ enum TextSelectionCursor {
     }()
 }
 
-private final class TextRegionSelectionView: NSView {
+final class TextRegionSelectionView: NSView {
+    private static let cornerRadius: CGFloat = 6
     private let completion: (CGRect) -> Void
     private let cancellation: () -> Void
     private var start: CGPoint?
@@ -687,14 +821,34 @@ private final class TextRegionSelectionView: NSView {
         NSColor.black.withAlphaComponent(0.2).setFill()
         bounds.fill()
         guard !selection.isEmpty else { return }
+        let radius = min(Self.cornerRadius, selection.width / 2, selection.height / 2)
+        let outline = NSBezierPath(roundedRect: selection, xRadius: radius, yRadius: radius)
         NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current?.compositingOperation = .copy
         NSColor.clear.setFill()
-        selection.fill(using: .copy)
+        outline.fill()
         NSGraphicsContext.restoreGraphicsState()
         NSColor.controlAccentColor.setStroke()
-        let outline = NSBezierPath(rect: selection)
         outline.lineWidth = 2
         outline.stroke()
+        drawSize()
+    }
+
+    /// The selection's size in points, under its bottom right corner, or above that corner at the screen's edge.
+    private func drawSize() {
+        let size = NSAttributedString(string: "\(Int(selection.width.rounded())) × \(Int(selection.height.rounded()))", attributes: [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: SamLinearMetrics.caption, weight: .medium),
+            .foregroundColor: NSColor(SamLinearColor.ink),
+        ])
+        let text = size.size()
+        let gap = SamLinearSpace.small
+        var pill = CGRect(x: 0, y: 0, width: (text.width + 2 * SamLinearSpace.row).rounded(.up), height: (text.height + gap).rounded(.up))
+        pill.origin = CGPoint(x: max(selection.maxX - pill.width, bounds.minX + gap), y: selection.minY - gap - pill.height)
+        if pill.minY < bounds.minY + gap { pill.origin.y = selection.minY + gap }
+        let shape = NSBezierPath(roundedRect: pill, xRadius: Self.cornerRadius, yRadius: Self.cornerRadius)
+        NSColor(SamLinearColor.fillGroup).setFill()
+        shape.fill()
+        size.draw(at: CGPoint(x: pill.midX - text.width / 2, y: pill.midY - text.height / 2))
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -708,7 +862,10 @@ private final class TextRegionSelectionView: NSView {
         guard let start else { return }
         let point = convert(event.locationInWindow, from: nil)
         if !shiftWasDownAtMouseDown, event.modifierFlags.contains(.shift), !selection.isEmpty, let lastPoint {
-            selection = selection.offsetBy(dx: point.x - lastPoint.x, dy: point.y - lastPoint.y)
+            let move = CGVector(dx: point.x - lastPoint.x, dy: point.y - lastPoint.y)
+            selection = selection.offsetBy(dx: move.dx, dy: move.dy)
+            // The fixed corner moves too, so letting go of Shift goes on resizing from the new place.
+            self.start = CGPoint(x: start.x + move.dx, y: start.y + move.dy)
         } else {
             selection = CGRect(x: min(start.x, point.x), y: min(start.y, point.y), width: abs(point.x - start.x), height: abs(point.y - start.y))
         }
@@ -735,6 +892,10 @@ extension TextExtractorService {
     func demoCapture(_ text: String) {
         history.insert(TextExtraction(text: text), at: 0)
         state = .copied(text)
+        if let screen = NSScreen.main {
+            card.show(history[0], recognized: RecognizedText(fragments: [TextFragment(text: text, bounds: CGRect(x: 0, y: 0, width: 400, height: 16))]),
+                      lineBreaks: .keep, service: self, on: screen)
+        }
     }
 
     func demoDeny() { state = .permissionDenied(Self.deniedMessage(.notAllowed)) }

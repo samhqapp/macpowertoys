@@ -180,8 +180,9 @@ final class AppInitializer {
                 try await RcloneJobManager.current?.shutdownForTermination()
             }
             LogManager.shared.info("Quit finished (\(reason))", source: "AppInitializer")
-            // Logs are not user data: a failed or slow log save never blocks quit.
+            // A failed or slow save of the logs or the extracted texts never blocks quit.
             try await runShutdownStep(.logs, on: logShutdown, timeout: .seconds(10), systemQuit: systemQuit) {
+                try? await TextExtractorService.current?.flushHistory()
                 await LogManager.shared.flushPending()
             }
         } catch {
