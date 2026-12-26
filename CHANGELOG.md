@@ -90,6 +90,8 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 - Input Control keeps trying for the full 30 seconds after you allow
   Accessibility, and its "Trying again" message goes away once it works.
+- When MacPowerToys cannot quit, for example because a save failed, every tool
+  that is on keeps working. Before, some could stay off until the next start.
 - With two displays, a menu bar panel stays open when you click its icon on
   the other display. Before, it opened and closed at once.
 - A Marketplace source that cannot load no longer disappears from your other
