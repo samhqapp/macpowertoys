@@ -7,11 +7,20 @@
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-copy]');
     if (!b) return;
-    if (navigator.clipboard) navigator.clipboard.writeText(b.getAttribute('data-copy')).catch(function () {});
-    var box = b.closest('.brew,.cmd');
-    box.classList.add('done');
-    setTimeout(function () { box.classList.remove('done'); }, 1400);
+    var write = navigator.clipboard ? navigator.clipboard.writeText(b.getAttribute('data-copy')) : Promise.reject();
+    write.then(function () { report(b, true); }, function () { report(b, false); });
   });
+
+  // The check mark shows a copy on screen, and the status line says it to a screen reader. When the browser blocks the
+  // copy, the command gets selected instead, so the reader can copy it by hand.
+  var status = document.createElement('p');
+  status.className = 'vh'; status.setAttribute('role', 'status');
+  function report(b, ok) {
+    var box = b.closest('.brew,.cmd');
+    if (ok) box.classList.add('done'); else getSelection().selectAllChildren(box.querySelector('code'));
+    status.textContent = ok ? 'Copied' : 'Could not copy. The command is selected.';
+    setTimeout(function () { box.classList.remove('done'); status.textContent = ''; }, 1400);
+  }
 
   // Film grain: one value per device pixel from a hash of the pixel position, never a repeating tile.
   // Four uniform samples make it roughly Gaussian; a 2 px value-noise layer adds clumps, like film.
@@ -93,6 +102,7 @@
   }
 
   document.addEventListener('DOMContentLoaded', function () {
+    document.body.appendChild(status);
     var zoom = function () { document.documentElement.style.setProperty('--z', Math.max(1, innerWidth / 1440)); };
     zoom(); addEventListener('resize', zoom);
     try { grain(); } catch (e) {}

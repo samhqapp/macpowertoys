@@ -17,6 +17,8 @@
 .t::after{z-index:3;padding:1px;background:radial-gradient(280px circle at var(--mx) var(--my),rgba(255,255,255,.5),transparent 70%);
   -webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
 .t:hover::before,.t:hover::after{opacity:1}
+/* The light lifts the card under the text, so the gray line lifts with it and stays readable. */
+.t:hover{--sub:#cdcdd3}
 .t .ic{display:block;width:56px;height:56px;flex:none;filter:drop-shadow(0 6px 14px rgba(0,0,0,.45))}
 .t .txt{margin:16px 0 0;font-size:24px;font-weight:600;letter-spacing:-.018em;line-height:1.2;max-width:15em;text-wrap:balance;color:var(--sub)}
 .t .txt b{font-weight:inherit;color:var(--ink)}
