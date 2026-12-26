@@ -2,7 +2,7 @@ import SamUI
 import SwiftUI
 
 /// The first open of each panel tab after launch counts numbers up, grows bars, and draws charts in; later opens
-/// show values as is (DESIGN.md "Panel motion").
+/// show values as is.
 struct MainPanelReveal: ViewModifier {
     @MainActor static var pending: Set<String> = Set(TrayTab.allCases.map(\.panelID))
     let tab: TrayTab

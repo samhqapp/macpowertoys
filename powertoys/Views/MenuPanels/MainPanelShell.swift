@@ -44,7 +44,7 @@ nonisolated struct TrayTab: RegisteredID, Identifiable, Sendable {
     }
 }
 
-/// The combined menu panel (DESIGN.md v15): the toolbar with the tab icons, Settings, and Open App, then the
+/// The combined menu panel: the toolbar with the tab icons, Settings, and Open App, then the
 /// selected tab's body. Only the selected tab is mounted; Quit lives in the status item's context menu.
 struct TrayPopoverView: View {
     private let diagnostic: Bool
