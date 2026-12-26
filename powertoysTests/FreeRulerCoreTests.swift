@@ -35,29 +35,38 @@ final class FreeRulerCoreTests: XCTestCase {
     }
 
     func testMouseTickRedrawsOnlyWhenItsVisiblePositionChanges() {
-        func check(_ rule: RuleView, move: (CGFloat) -> Void) {
-            func redraws(at position: CGFloat) -> Bool {
-                rule.needsDisplay = false
-                move(position)
-                return rule.needsDisplay
-            }
-            XCTAssertTrue(redraws(at: 150))
-            XCTAssertFalse(redraws(at: 150))
-            XCTAssertTrue(redraws(at: -1), "Erase the old tick on exit")
-            XCTAssertFalse(redraws(at: -2))
-            XCTAssertFalse(redraws(at: 301))
-            XCTAssertTrue(redraws(at: 300), "The far edge is inclusive")
-            XCTAssertTrue(redraws(at: 0))
-            rule.showMouseTick = false
-            XCTAssertFalse(redraws(at: 42))
-            rule.showMouseTick = true
-            XCTAssertTrue(rule.needsDisplay)
-            XCTAssertFalse(redraws(at: 42), "Hidden ticks still track the pointer")
+        // AppKit never sets `needsDisplay` on a view with no window and never clears it on one in a window, so the
+        // rules count the redraws they ask for.
+        final class CountingHorizontalRule: HorizontalRule {
+            var requests = 0
+            override var needsDisplay: Bool { didSet { requests += 1 } }
         }
-        let horizontal = HorizontalRule(frame: NSRect(x: 0, y: 0, width: 300, height: 40))
-        let vertical = VerticalRule(frame: NSRect(x: 0, y: 0, width: 40, height: 300))
-        check(horizontal) { horizontal.mouseTickX = $0 }
-        check(vertical) { vertical.mouseTickY = $0 }
+        final class CountingVerticalRule: VerticalRule {
+            var requests = 0
+            override var needsDisplay: Bool { didSet { requests += 1 } }
+        }
+        func check(_ rule: RuleView, requests: () -> Int, move: (CGFloat) -> Void) {
+            func redraws(_ change: () -> Void) -> Bool {
+                let before = requests()
+                change()
+                return requests() > before
+            }
+            XCTAssertTrue(redraws { move(150) })
+            XCTAssertFalse(redraws { move(150) })
+            XCTAssertTrue(redraws { move(-1) }, "Erase the old tick on exit")
+            XCTAssertFalse(redraws { move(-2) })
+            XCTAssertFalse(redraws { move(301) })
+            XCTAssertTrue(redraws { move(300) }, "The far edge is inclusive")
+            XCTAssertTrue(redraws { move(0) })
+            rule.showMouseTick = false
+            XCTAssertFalse(redraws { move(42) })
+            XCTAssertTrue(redraws { rule.showMouseTick = true })
+            XCTAssertFalse(redraws { move(42) }, "Hidden ticks still track the pointer")
+        }
+        let horizontal = CountingHorizontalRule(frame: NSRect(x: 0, y: 0, width: 300, height: 40))
+        let vertical = CountingVerticalRule(frame: NSRect(x: 0, y: 0, width: 40, height: 300))
+        check(horizontal, requests: { horizontal.requests }) { horizontal.mouseTickX = $0 }
+        check(vertical, requests: { vertical.requests }) { vertical.mouseTickY = $0 }
     }
 
     func testWindowAlphaValueConvertsPercentToAlpha() {
