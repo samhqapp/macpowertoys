@@ -273,6 +273,12 @@ nonisolated struct InputDeviceDescriptor: Identifiable, Equatable, Sendable {
     let systemTrackingSpeed: Double?
     var modelNumber: String? = nil
     var batteryPercent: Int? = nil
+    /// Extra buttons and wheel tilt; nil when the device reports no buttons.
+    var controls: InputMouseControls? = nil
+
+    var mouseKey: String? {
+        kind == .mouse ? Self.mouseKey(vendor: vendorID, product: productID, serial: serialNumber, location: locationID) : nil
+    }
 
     var vendorName: String? {
         if let manufacturer, !manufacturer.isEmpty { return manufacturer }
@@ -361,6 +367,23 @@ nonisolated struct InputSenderCache {
         senders[sender] = .some(key)
         return key
     }
+
+    /// The wheel tilt an event carries, on any thread. macOS flips the numbers when natural scrolling is on.
+    static func tilt(of event: CGEvent) -> Int? {
+        func value(_ line: CGEventField, _ point: CGEventField) -> Double {
+            let lines = Double(event.getIntegerValueField(line))
+            return lines == 0 ? event.getDoubleValueField(point) : lines
+        }
+        let horizontal = value(.scrollWheelEventDeltaAxis2, .scrollWheelEventPointDeltaAxis2)
+        guard horizontal != 0 else { return nil }
+        return InputButtonSettings.tilt(
+            horizontal: horizontal,
+            vertical: value(.scrollWheelEventDeltaAxis1, .scrollWheelEventPointDeltaAxis1),
+            hasPhase: event.getIntegerValueField(.scrollWheelEventScrollPhase) != 0
+                || event.getIntegerValueField(.scrollWheelEventMomentumPhase) != 0,
+            isInverted: NSEvent(cgEvent: event)?.isDirectionInvertedFromDevice == true
+        )
+    }
 }
 
 @Observable
@@ -410,6 +433,14 @@ final class InputDevicesManager {
     nonisolated private static let buttonTap = InputButtonTap()
 
     var blockedClicks: Int { Self.buttonTap.blockedClicks }
+
+    /// The settings page waits for a button press, so the rules and custom scrolling pause.
+    func setListening(_ listening: Bool) {
+        Self.buttonTap.setListening(listening)
+        var current = settings
+        if listening { current.scrollControlEnabled = false }
+        scrollTap.snapshot.withLockUnchecked { $0.settings = current }
+    }
 
     private init() {
         settings = .decoded(from: UserDefaults.standard.data(forKey: Self.settingsKey))
@@ -613,6 +644,9 @@ final class InputDevicesManager {
             return
         }
         tapRetries = 0
+        // The newest tap gets events first. The button tap must see a wheel tilt before scrolling changes it, so
+        // `applyButtonTap` makes a new one after this.
+        Self.buttonTap.stop()
 
         let source: CFRunLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
         scrollTap.snapshot.withLockUnchecked {
@@ -743,10 +777,28 @@ final class InputDevicesManager {
                 ) as? NSNumber)?.doubleValue,
                 modelNumber: (property("ModelNumber", on: device) as? String).flatMap { $0.isEmpty ? nil : $0 },
                 batteryPercent: ((property("BatteryPercent", on: device) as? NSNumber)
-                    ?? (ancestorProperty("BatteryPercent", on: device) as? NSNumber))?.intValue
+                    ?? (ancestorProperty("BatteryPercent", on: device) as? NSNumber))?.intValue,
+                controls: kind == .mouse ? controls(of: device) : nil
             )
         }
         .sorted { ($0.kind.rawValue, $0.name) < ($1.kind.rawValue, $1.name) }
+    }
+
+    /// Reads the element list macOS already has. This does not open the device, so it needs no permission.
+    nonisolated private static func controls(of device: IOHIDDevice) -> InputMouseControls? {
+        guard let elements = IOHIDDeviceCopyMatchingElements(device, nil, IOOptionBits(kIOHIDOptionsTypeNone)) as? [IOHIDElement]
+        else { return nil }
+        var usages = Set<Int>(), pan = false
+        for element in elements {
+            let usage = Int(IOHIDElementGetUsage(element))
+            switch Int(IOHIDElementGetUsagePage(element)) {
+            case kHIDPage_Button: usages.insert(usage)
+            // An array element is a list of media keys that only happens to include this number.
+            case kHIDPage_Consumer where usage == kHIDUsage_Csmr_ACPan && !IOHIDElementIsArray(element): pan = true
+            default: break
+            }
+        }
+        return usages.isEmpty ? nil : InputMouseControls(usages: usages, pan: pan)
     }
 
     nonisolated private static func property(_ key: String, on device: IOHIDDevice) -> Any? {
