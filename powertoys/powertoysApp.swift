@@ -158,7 +158,22 @@ struct MacPowerToysApp: App {
 
     var body: some Scene {
         let _ = configureApplication()
+        scenes
+    }
 
+    /// The app opens its own windows (`makeBackgroundWindow`). Before macOS 15 SwiftUI also shows the first `Window` at
+    /// every launch and nothing turns that off, so there the only scene carries the menus.
+    private var scenes: some Scene {
+        if #available(macOS 15, *) { return windows }
+        return Settings { EmptyView() }
+            .commands {
+                AppCommands()
+                FreeRulerCommands()
+            }
+    }
+
+    @available(macOS 15, *) @SceneBuilder
+    private var windows: some Scene {
         Window("MacPowerToys", id: "main") {
             SamWindowContent { Self.windowContent(id: "main") }
         }
