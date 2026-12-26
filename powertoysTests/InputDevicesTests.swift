@@ -142,6 +142,16 @@ final class InputDevicesTests: XCTestCase {
         XCTAssertTrue(returned.takeUnretainedValue() === event)
     }
 
+    func testARefusedQuitBringsSmoothScrollingBack() {
+        let tap = ScrollEventTap()
+        let poster = { tap.snapshot.withLockUnchecked { $0.poster.state() } }
+        XCTAssertEqual(poster(), .ready)
+        tap.disable()
+        XCTAssertEqual(poster(), .refused, "a quit stops every frame that is on its way")
+        tap.enable()
+        XCTAssertEqual(poster(), .ready, "the app stayed open, so scrolling is smooth again")
+    }
+
     func testScrollFieldsKeepFractionsCarryLinesAndPassEmptyEvents() throws {
         let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1,
                                           wheel1: 1, wheel2: 0, wheel3: 0))
