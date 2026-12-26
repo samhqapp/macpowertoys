@@ -397,6 +397,7 @@ final class InputDevicesManager {
     private var screenObserver: NSObjectProtocol?
     private var permissionObserver: NSObjectProtocol?
     private var tapRetries = 0
+    @ObservationIgnored private var tapRetryTask: Task<Void, Never>?
     private var deviceWatchers = Set<UUID>()
     private var watchesDevices = false
     private var rescanQueued = false
@@ -545,6 +546,8 @@ final class InputDevicesManager {
         deviceWatchers.removeAll()
         refreshTask?.cancel()
         refreshTask = nil
+        tapRetryTask?.cancel()
+        tapRetryTask = nil
         rescanQueued = false
         updateDeviceNotifier()
         PermissionCenter.shared.watch(Self.permissionWatchID, kind: nil)
@@ -586,6 +589,7 @@ final class InputDevicesManager {
         }
         if let eventTap {
             CGEvent.tapEnable(tap: eventTap, enable: true)
+            errorMessage = nil
             return
         }
         stopInterception()
@@ -631,15 +635,18 @@ final class InputDevicesManager {
     /// A grant can reach `AXIsProcessTrusted` a moment before the window server accepts a new tap, so a failed
     /// create retries every second for 30 s instead of waiting for the next permission change.
     private func scheduleTapRetry() {
+        // The scroll and button taps can both fail in one pass; they share one retry.
+        guard tapRetryTask == nil else { return }
         guard tapRetries < 30 else {
             errorMessage = "macOS did not allow scroll control. Click Fix in Accessibility, then try again."
             return
         }
         tapRetries += 1
-        Task { @MainActor [weak self] in
+        tapRetryTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(1))
             // Either tap may be the one that failed, and applying again is safe.
-            guard let self else { return }
+            guard let self, !Task.isCancelled else { return }
+            tapRetryTask = nil
             permissionGranted = PermissionCenter.shared.isGranted(.accessibility)
             applyInterceptionState()
         }

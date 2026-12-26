@@ -43,7 +43,7 @@ struct RSyncSwitchRow: View {
 }
 
 enum RSyncPaneMetrics {
-    /// The owner's minimum search width when the bar has room.
+    /// The minimum search width when the bar has room.
     static let searchWidth: CGFloat = 300
 }
 

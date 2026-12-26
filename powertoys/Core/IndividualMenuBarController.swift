@@ -123,7 +123,7 @@ nonisolated struct IndividualMenuBarTool: RegisteredID, Identifiable, Sendable {
         }
     }
 
-    /// On/off tools run their action on left click and open the panel on right click (DESIGN.md "Status icon").
+    /// On/off tools run their action on left click and open the panel on right click.
     var quickAction: ToolActionID? {
         if let action = AppletHooks.find(id)?.actions.first(where: \.onClick) {
             return ToolActionID(rawValue: "\(id).\(action.name)")
@@ -310,7 +310,7 @@ final class IndividualMenuBarController: NSObject {
         return manager.hasUnseenFailure ? .failed : .idle
     }
 
-    /// RSync UI's cloud draws and erases only inside the attention budget's play window (DESIGN.md "Motion").
+    /// RSync UI's cloud draws and erases only inside the attention budget's play window.
     private func updateCloudIcon() {
         cloudTimer?.invalidate()
         cloudTimer = nil
@@ -533,7 +533,7 @@ final class IndividualMenuBarController: NSObject {
                 StatusItemClick.showMenu(menu, for: statusItems[tool])
             }
         case .togglePanel:
-            // Pro: the Color Picker panel is the quick panel in the chosen theme (owner, 2026-12-07).
+            // Pro: the Color Picker panel is the quick panel in the chosen theme.
             if tool == .colorPicker, showColorPickerQuick() { return }
             if let popover = popovers[tool], popover.isShown {
                 popover.performClose(nil)
@@ -550,7 +550,7 @@ final class IndividualMenuBarController: NSObject {
         case appMenu
     }
 
-    /// DESIGN.md "Status icon": a one-action item runs its action on left click and opens its panel on right
+    /// A one-action item runs its action on left click and opens its panel on right
     /// click; a panel-only item toggles its panel on left click and shows the app menu on right click.
     nonisolated static func clickResult(for tool: IndividualMenuBarTool, secondary: Bool) -> ClickResult {
         switch (tool.quickAction, secondary) {

@@ -50,7 +50,7 @@ private nonisolated final class DevGitProcessHandle: @unchecked Sendable {
 nonisolated enum DevGit {
     private static let maximumTextBytes = 1_048_576
     private static let textReadChunkBytes = 64 * 1_024
-    // ponytail: Git capture is capped at 64 MiB; stream manifests if repositories exceed it.
+    // shortcut: Git capture is capped at 64 MiB; stream manifests if repositories exceed it.
     private static let maximumCommandOutputBytes = 64 * 1_024 * 1_024
 
     private static let developerDirectoryPath: URL? = {
