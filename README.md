@@ -40,7 +40,7 @@ MacPowerToys gives you small tools that macOS does not have, all in one menu bar
 
 | | Tool | What it does |
 |:--:|---|---|
-| <img src="site/public/assets/tools/ruler.webp" width="28" alt=""> | **Ruler** | Measure anything on screen in pixels, millimeters, or inches. |
+| <img src="site/public/assets/tools/ruler.webp" width="28" alt=""> | **Ruler** | Measure anything on screen in pixels, millimeters, or inches, and mark the space between two edges. |
 | <img src="site/public/assets/tools/awake.webp" width="28" alt=""> | **Awake** | Keep the Mac awake for a time, until a time, or while an app runs. |
 | <img src="site/public/assets/tools/color-picker.webp" width="28" alt=""> | **Color Picker** | Pick any pixel, copy it in nine formats, and keep colors in projects. |
 | <img src="site/public/assets/tools/text-extractor.webp" width="28" alt=""> | **Text Extractor** | Select part of the screen and copy its text. |
@@ -107,6 +107,8 @@ RSync UI, Color Picker, Text Extractor, Input Control, and Ruler. Click one to s
 | --- | --- |
 | Command-Shift-3 | Pick a color, in any app |
 | Command-Shift-2 | Copy text from part of the screen, in any app |
+| Shift-drag | Ruler: mark and measure the space between two edges, anywhere on screen. Click a ruler first. |
+| Delete | Ruler: remove the selected mark |
 | Command-1 to Command-9 | Open launcher pages: All tools, then the first eight tools |
 | Command-O | Open the selected tool |
 | Command-F | Search in the current window |
