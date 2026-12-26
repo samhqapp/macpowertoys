@@ -67,6 +67,7 @@ typeset -A guards=(
   Services/RcloneDaemon.swift           'DemoMode.blocks("'
   Services/RcloneJobManager.swift       'sandbox: preview cache in the temporary folder'
   Services/ColorPickerService.swift     'DemoMode.blocks("'
+  Services/TextExtractorService.swift   'sandbox: sets a damaged history file aside, next to the history in AppDataLocation'
   Views/Logs/LogsWindowView.swift       'DemoMode.blocks("'
   Views/Rclone/RemoteBrowserView.swift  'DemoMode.blocks("'
   StageManager/StageParkingEngine.swift 'DemoMode.blocks("'
