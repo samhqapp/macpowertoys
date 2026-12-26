@@ -38,11 +38,20 @@ shoot() { # picture name, link, link that closes it
   wait_for closed 10 || echo "::warning::A window stays after $3"
 }
 
+bundle=$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")
+tools="rclone awake color-picker text-extractor input-devices stage-manager ruler"
+# A tool's own menu panel needs its own icon.
+for tool in $tools; do defaults write "$bundle" "tool.$tool.menuBarDisplayMode" both; done
+
 sw_vers | tee "$out/system.txt"
 open -g "$app"
-sleep 10
-pid=$(pgrep -x MacPowerToys)
-[[ -n $pid ]] || { fail "MacPowerToys did not start"; }
+# The first start on an Intel runner takes longer than ten seconds.
+for _ in $(seq 120); do
+  pid=$(pgrep -x MacPowerToys) && break
+  sleep 1
+done
+if [[ -z $pid ]]; then fail "MacPowerToys did not start"; else wait_for open 60; fi
+sleep 5
 windows > "$out/00-launch.txt"
 screencapture -x "$out/00-launch.png"
 echo "Windows after a background launch: $(wc -l < "$out/00-launch.txt")"
@@ -51,34 +60,35 @@ wait_for closed 5
 
 if [[ -n $pid ]]; then
   for page in all-tools favorites settings-general settings-marketplace settings-about apps-by-sam \
-    tool/rclone tool/ruler tool/awake tool/color-picker tool/text-extractor tool/input-devices tool/stage-manager; do
+    tool/ruler tool/awake tool/color-picker tool/text-extractor; do
     shoot "main-${page//\//-}" "open/main/$page" diagnostics/close-window/main
   done
-  for page in stage-manager window-manager appearance shortcuts app-rules; do
-    shoot "window-control-$page" "open/stage-manager/$page" diagnostics/close-window/main
+  # These tools have pages of their own in the main window. The app reads the saved page.
+  for place in stage-manager/{stage-manager,window-manager,appearance,shortcuts,app-rules,overview} \
+    rclone/{transfers,remotes,dev-sync,activity,log,limits,ignore,retries,engine,binary,overview} \
+    input-devices/{mouse,trackpad,device,buttons,cleaning,overview}; do
+    defaults write "$bundle" "main.tool.${place%/*}.page" "${place#*/}"
+    shoot "main-${place//\//-}" "open/main/tool/${place%/*}" diagnostics/close-window/main
   done
-  for page in transfers remotes dev-sync activity log limits; do
+  for page in transfers dev-sync activity; do
     shoot "rclone-$page" "open/rclone/$page" diagnostics/close-window/rclone
   done
-  for page in mouse trackpad device buttons cleaning; do
-    shoot "input-devices-$page" "open/input-devices/$page" diagnostics/close-window/input-devices
-  done
+  shoot input-devices open/input-devices diagnostics/close-window/input-devices
   shoot color-picker open/color-picker diagnostics/close-window/color-picker
   shoot ruler open/ruler diagnostics/close-window/ruler
-  for tab in home rclone input-devices stage-manager; do
+  for tab in home cloud-sync input-devices stage-manager; do
     shoot "menu-$tab" "diagnostics/open-panel/main?tab=$tab" diagnostics/close-panels
   done
-  for tool in rclone awake color-picker text-extractor input-devices stage-manager ruler; do
+  for tool in $tools; do
     shoot "menu-tool-$tool" "diagnostics/open-tool-panel/$tool" diagnostics/close-panels
   done
   if [[ ${WITH_EXTRAS:-} == true ]]; then
     shoot logs open/logs diagnostics/close-window/logs
-    shoot portman open/portman diagnostics/close-window/portman
+    shoot portman open/portman diagnostics/close-panels
     shoot main-fan open/main/fan diagnostics/close-window/main
-    shoot menu-portman diagnostics/open-panel/portman diagnostics/close-panels
   fi
-  link diagnostics/appearance/dark
-  shoot dark-all-tools open/main/all-tools diagnostics/close-window/main
+  link diagnostics/appearance/light
+  shoot light-all-tools open/main/all-tools diagnostics/close-window/main
   link open/main/all-tools
   wait_for open 20
   osascript "$(dirname "$0")/menu_titles.applescript" 2>&1 | tee "$out/menus.txt"
@@ -89,6 +99,6 @@ for folder in "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticRep
   find "$folder" -name 'MacPowerToys*' -exec cp {} "$out/" \; 2>/dev/null
 done
 if ls "$out" | grep -qE '^MacPowerToys.*\.(ips|crash|hang)$'; then fail "macOS wrote a crash report"; fi
-log show --process MacPowerToys --last 15m --style compact --predicate 'messageType == error OR messageType == fault' \
-  > "$out/errors.log" 2>/dev/null
+log show --last 30m --style compact \
+  --predicate 'process == "MacPowerToys" AND (messageType == error OR messageType == fault)' > "$out/errors.log" 2>/dev/null
 exit "$failed"
