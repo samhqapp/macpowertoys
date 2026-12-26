@@ -30,7 +30,7 @@ struct ShortcutRecorderField: View {
         recorderButton
         .samNeutralControls()
         .environment(\.samControlState, isRecording ? .focus : .rest)
-        .help(registrationError ?? (isRecording ? "Press the new keys, or Escape to cancel" : "Click, then press the new shortcut"))
+        .help(registrationError ?? (isRecording ? "Press the new keys, Delete to remove the shortcut, or Escape to cancel" : "Click, then press the new shortcut"))
         .accessibilityLabel("\(registrationError == nil ? "Record" : "Change") \(separate?.title ?? action?.title ?? "") shortcut")
         .accessibilityValue(shown)
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { notification in
@@ -104,8 +104,10 @@ struct ShortcutRecorderField: View {
         return event.windowNumber == windowNumber
     }
 
+    /// Delete on its own means no shortcut.
     static func shortcut(from event: NSEvent) -> GlobalShortcut? {
         let modifiers = carbonModifiers(from: event.modifierFlags)
+        if modifiers == 0, [kVK_Delete, kVK_ForwardDelete].contains(Int(event.keyCode)) { return .unset }
         let required = UInt32(cmdKey | controlKey | optionKey)
         guard modifiers & required != 0, let label = keyLabel(for: event) else { return nil }
         return GlobalShortcut(
