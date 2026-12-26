@@ -119,7 +119,7 @@ final class SeparateApps {
     func isRunning(_ tool: SeparateAppTool) -> Bool { running.contains(tool.bundleID) }
 
     /// On starts the app. Off quits it and takes it out of Login Items; On puts it back there.
-    func setRunning(_ on: Bool, _ tool: SeparateAppTool) async throws {
+    func setRunning(_ on: Bool, _ tool: SeparateAppTool, marketplace: MarketplaceManager? = nil) async throws {
         guard switching.insert(tool.id).inserted else { return }
         defer { switching.remove(tool.id) }
         let defaults = UserDefaults.standard, key = "separate.\(tool.id).loginWhenOn"
@@ -133,7 +133,7 @@ final class SeparateApps {
                 send("false", row: SeparateAppPage.loginID, tool: tool.id)
                 for _ in 0..<30 where changes[tool.id]?.isEmpty == false { try? await Task.sleep(for: .milliseconds(100)) }
             }
-            try await MarketplaceManager.shared.quit(tool.app)
+            try await (marketplace ?? .shared).shutDown(tool.app, bundleID: tool.bundleID)
         }
         readRunning()
     }
@@ -150,7 +150,7 @@ final class SeparateApps {
         if let receipt = marketplace.receipts.first(where: { $0.toolID == tool.id }), !tool.app.path.hasPrefix("/Applications/") {
             try await marketplace.uninstall(receipt)
         } else {
-            try await marketplace.quit(tool.app)
+            try await marketplace.shutDown(tool.app, bundleID: tool.bundleID)
             try FileManager.default.trashItem(at: tool.app, resultingItemURL: nil)
         }
         LogManager.shared.info("Uninstalled \(tool.name)", source: "SeparateApps")
