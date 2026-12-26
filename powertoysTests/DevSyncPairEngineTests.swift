@@ -49,6 +49,21 @@ final class DevSyncPairEngineTests: XCTestCase {
         XCTAssertEqual(healthyLinks, ["linked"])
     }
 
+    func testPairWithoutAutomaticSyncCopiesOnlyOnSyncNow() async throws {
+        let fixture = try await makeFixture()
+        let changed = Data("changed content".utf8)
+        let copy = fixture.externalProject.appendingPathComponent("source.swift")
+        await fixture.engine.setAutomatic(false)
+        await fixture.engine.start()
+        try changed.write(to: fixture.internalProject.appendingPathComponent("source.swift"))
+        await fixture.engine.noteEvents(side: .internal, relativePaths: ["app/source.swift"])
+        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertNotEqual(try Data(contentsOf: copy), changed)
+
+        await fixture.engine.syncNow()
+        try await waitUntil { (try? Data(contentsOf: copy)) == changed }
+    }
+
     func testExternalResidentGenerationNeverStarvesMirroredProjects() async throws {
         let fixture = try await makeFixture()
         let linked = fixture.externalProject.deletingLastPathComponent().appendingPathComponent("linked", isDirectory: true)

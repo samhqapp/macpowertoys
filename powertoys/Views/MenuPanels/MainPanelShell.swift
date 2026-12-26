@@ -129,11 +129,11 @@ struct TrayPopoverView: View {
         case .home:
             TrayHomeView(toolIDs: preparedHomeTools)
         case .cloudSync:
-            ProPackage.gate("rclone", panel: true, AnyView(CloudSyncTrayView(jobs: $cloudJobs)))
+            CloudSyncTrayView(jobs: $cloudJobs)
         case .inputDevices:
             InputDevicesTrayView()
         case .stageManager:
-            StageManagerTrayView()
+            ProPackage.gate("stage-manager", panel: true, AnyView(StageManagerTrayView()))
         case .openWith:
             ProPackage.trayView(for: TrayTab.openWith.rawValue)
         default: EmptyView()
@@ -370,7 +370,7 @@ struct IndividualToolMenuPanel: View {
     private var content: some View {
         switch tool {
         case .cloudSync:
-            ProPackage.gate("rclone", panel: true, AnyView(CloudSyncTrayView(jobs: $cloudJobs, showsOpenKey: false)))
+            CloudSyncTrayView(jobs: $cloudJobs, showsOpenKey: false)
         case .awake:
             AwakeTrayRow()
         case .colorPicker:
@@ -384,7 +384,7 @@ struct IndividualToolMenuPanel: View {
         case .inputDevices:
             InputDevicesTrayView(showsOpenKey: false)
         case .stageManager:
-            StageManagerTrayView()
+            ProPackage.gate("stage-manager", panel: true, AnyView(StageManagerTrayView()))
         case .ruler:
             quickAction("Open Ruler", symbol: ToolGlyph.ruler.symbol, action: .rulerOpen)
         default: EmptyView()

@@ -112,6 +112,12 @@ struct DevSyncPage: View {
     }
 
     var body: some View {
+        // Without Pro, pairs set up earlier stay here with Sync Now. With none, the locked page shows.
+        ProPackage.gate("rclone", AnyView(page), locked: manager.hasLoaded && manager.pairs.isEmpty ? nil : AnyView(page))
+            .task { await manager.loadIfNeeded() }
+    }
+
+    private var page: some View {
         @Bindable var manager = manager
 
         return Group {
@@ -166,7 +172,6 @@ struct DevSyncPage: View {
                     .keyboardShortcut(.defaultAction)
             }
         }
-        .task { await manager.loadIfNeeded() }
     }
 
     private var emptyState: some View {
@@ -212,6 +217,7 @@ private struct DevSyncPairPage: View {
             if let banner = manager.errorBanner {
                 DevSyncErrorBanner(message: banner) { manager.errorBanner = nil }
             }
+            if !RcloneJobManager.shared.automaticAllowed { RSyncByHandBanner() }
 
             DevSyncStatusCard(pair: pair, status: status)
 
@@ -369,7 +375,10 @@ private struct DevSyncPairActions: View {
             .item(.init("Repair Links") { Task { await manager.repairLinks(pairID: pair.id) } }),
             .separator(),
             .item(.init("Pair Settings") { manager.isShowingPairSettings = true }),
-            .item(.init("New Pair…") { manager.isPresentingSetup = true }),
+            .item(.init("New Pair…") {
+                if RcloneJobManager.shared.automaticAllowed { manager.isPresentingSetup = true }
+                else { ToolActionRouter.shared.openMainPage(toolID: ProPackage.proPageID) }
+            }),
             .item(.init("Remove Pair…", role: .destructive) { isConfirmingRemoval = true })
         ])
 
@@ -420,7 +429,7 @@ private struct DevSyncStatusCard: View {
                     tint: status.state.tint
                 )
                 DevSyncValueRow(label: "Last sync", value: DevSyncFormat.relative(status.lastSuccessAt))
-                DevSyncValueRow(label: "Next sync", value: DevSyncFormat.relative(status.nextCheckpointAt, fallback: "On change"))
+                DevSyncValueRow(label: "Next sync", value: DevSyncFormat.relative(status.nextCheckpointAt, fallback: RcloneJobManager.shared.automaticAllowed ? "On change" : "When you start it"))
                 DevSyncValueRow(
                     label: "Pending",
                     value: "\(DevSyncFormat.count(status.pendingProjectCount, singular: "project", plural: "projects")) · \(RcloneFormat.bytes(status.pendingBytes))"
@@ -472,6 +481,17 @@ struct DevSyncProgressCapsule: View {
                     .fill(tint)
                     .frame(width: max(0, min(1, fraction)) * geo.size.width)
             }
+        }
+    }
+}
+
+/// Without Pro, over jobs and pairs that would sync on their own.
+struct RSyncByHandBanner: View {
+    var body: some View {
+        SamLinearBanner(.info, title: "With Pro, these folders sync on their own.",
+                        message: "Their settings are kept. Click Sync Now to copy the changes yourself.") {
+            Button("Get Pro") { ToolActionRouter.shared.openMainPage(toolID: ProPackage.proPageID) }
+                .buttonStyle(SamLinearButtonStyle(.soft))
         }
     }
 }

@@ -127,8 +127,9 @@ final class StageManagerService {
     // MARK: - Lifecycle
 
     static func startTrackingIfNeeded() {
-        guard SettingsManager.shared.isToolEnabled("stage-manager"),
-              !StageManagerPersistence.load().enabledDisplayIDs.isEmpty || StageParkingEngine.needsRecovery else { return }
+        // Windows that a crash left in a corner come back also without a license.
+        guard SettingsManager.shared.isToolEnabled("stage-manager"), StageParkingEngine.needsRecovery
+                || (ProPackage.allows("stage-manager") && !StageManagerPersistence.load().enabledDisplayIDs.isEmpty) else { return }
         shared.startIfNeeded()
     }
 
@@ -146,7 +147,7 @@ final class StageManagerService {
         Task {
             await recovery.value
             await restoring?.value
-            guard SettingsManager.shared.isToolEnabled("stage-manager"), hasAnyEnabledDisplay else {
+            guard SettingsManager.shared.isToolEnabled("stage-manager"), ProPackage.allows("stage-manager"), hasAnyEnabledDisplay else {
                 stop()
                 return
             }
