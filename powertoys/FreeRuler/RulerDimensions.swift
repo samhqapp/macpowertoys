@@ -1,5 +1,14 @@
 import AppKit
 
+/// The number a ruler and a mark show for a length, without its unit.
+func rulerReading(_ length: CGFloat, unit: Unit, dpmm: CGFloat) -> String {
+    switch unit {
+    case .pixels: String(format: "%d", Int(length))
+    case .millimeters: String(format: "%.1f", length / dpmm)
+    case .inches: String(format: "%.3f", length / (mmPerIn * dpmm))
+    }
+}
+
 func rulerDimensionValue(fromPixelLength pixelLength: CGFloat, unit: Unit, screen: NSScreen?) -> CGFloat {
     switch unit {
     case .pixels:

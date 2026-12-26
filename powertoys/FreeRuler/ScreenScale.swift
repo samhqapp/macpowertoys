@@ -1,6 +1,6 @@
 import AppKit
 
-fileprivate let mmPerIn: CGFloat = 25.4
+let mmPerIn: CGFloat = 25.4
 private var displayScales: [CGDirectDisplayID: CGSize] = [:]
 
 public extension NSScreen {

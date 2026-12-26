@@ -12,6 +12,9 @@ Notable changes are documented here. The project follows semantic versioning aft
 - Both is a new place in the menu bar: a row in the MacPowerToys menu and an
   icon of its own.
 - The Ruler can have its own menu bar icon.
+- Ruler: hold Shift and drag to mark the space between two edges and read its
+  size. Click the number to copy it, drag an end to change it, and press Delete
+  to remove it.
 - Input Control: middle click with a three-finger click or tap, a Force Click,
   or a held key; side button actions, per app and per mouse, including your own shortcut; a
   filter for the double clicks of a worn mouse; and a keyboard cleaning lock.
