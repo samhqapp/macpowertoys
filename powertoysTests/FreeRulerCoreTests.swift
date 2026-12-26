@@ -34,6 +34,32 @@ final class FreeRulerCoreTests: XCTestCase {
         XCTAssertTrue(NSApp.keyWindow === keyWindow)
     }
 
+    func testMouseTickRedrawsOnlyWhenItsVisiblePositionChanges() {
+        func check(_ rule: RuleView, move: (CGFloat) -> Void) {
+            func redraws(at position: CGFloat) -> Bool {
+                rule.needsDisplay = false
+                move(position)
+                return rule.needsDisplay
+            }
+            XCTAssertTrue(redraws(at: 150))
+            XCTAssertFalse(redraws(at: 150))
+            XCTAssertTrue(redraws(at: -1), "Erase the old tick on exit")
+            XCTAssertFalse(redraws(at: -2))
+            XCTAssertFalse(redraws(at: 301))
+            XCTAssertTrue(redraws(at: 300), "The far edge is inclusive")
+            XCTAssertTrue(redraws(at: 0))
+            rule.showMouseTick = false
+            XCTAssertFalse(redraws(at: 42))
+            rule.showMouseTick = true
+            XCTAssertTrue(rule.needsDisplay)
+            XCTAssertFalse(redraws(at: 42), "Hidden ticks still track the pointer")
+        }
+        let horizontal = HorizontalRule(frame: NSRect(x: 0, y: 0, width: 300, height: 40))
+        let vertical = VerticalRule(frame: NSRect(x: 0, y: 0, width: 40, height: 300))
+        check(horizontal) { horizontal.mouseTickX = $0 }
+        check(vertical) { vertical.mouseTickY = $0 }
+    }
+
     func testWindowAlphaValueConvertsPercentToAlpha() {
         XCTAssertEqual(windowAlphaValue(0), 0.0)
         XCTAssertEqual(windowAlphaValue(50), 0.5)
