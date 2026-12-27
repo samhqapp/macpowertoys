@@ -274,6 +274,28 @@ final class CoreModelTests: XCTestCase {
         XCTAssertEqual(TextLanguageChoice.title(["en-US", "fr-FR"]), TextLanguageChoice.title(["en-US"]) + " + 1")
     }
 
+    func testLateProgressCannotReplaceAResultOrReopenAClosedCard() async {
+        let card = TextResultCard()
+        let service = TextExtractorService()
+        var presentations = 0
+        let pending = card.scheduleProgress(wait: {
+            // The timer fired, but the result reached the main actor first.
+            card.model.show(TextExtraction(text: "Done"), recognized: RecognizedText(fragments: []),
+                            lineBreaks: .keep, service: service)
+        }, present: { presentations += 1 })
+        pending.cancel()
+        await pending.value
+        XCTAssertEqual(presentations, 0)
+        XCTAssertEqual(card.model.text, "Done")
+
+        let closing = card.scheduleProgress(wait: { card.hide() }, present: { presentations += 1 })
+        await closing.value
+        XCTAssertEqual(presentations, 0)
+        let active = card.scheduleProgress(wait: {}, present: { presentations += 1 })
+        await active.value
+        XCTAssertEqual(presentations, 1)
+    }
+
     func testTheCardReformatsAndEditsOnlyItsOwnText() {
         let suiteName = "TextExtractorCardTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!

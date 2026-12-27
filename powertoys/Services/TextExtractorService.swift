@@ -388,13 +388,9 @@ final class TextExtractorService {
             // Handed back only now: reactivating the app earlier can reshow its panels inside the image.
             TextRegionSelector.returnActivation(to: previousApp)
             // Shown only after the capture, so it can never appear in the image, and only when the text takes a moment.
-            let waiting = Task {
-                try await Task.sleep(for: .milliseconds(80))
-                card.showRecognizing(on: screen)
-            }
+            let waiting = card.showRecognizing(on: screen)
             defer { waiting.cancel() }
             let recognized = try await recognizeText(image, sourceScale: screen.backingScaleFactor)
-            waiting.cancel()
             try Task.checkCancellation()
             let text = recognized.formatted(settings.lineBreaks)
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
