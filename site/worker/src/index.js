@@ -30,9 +30,12 @@ async function githubFacts(ctx) {
   const [release, repo] = await Promise.all([ghJSON('/releases/latest'), ghJSON('')]);
   if (release) {
     const tag = String(release.tag_name || '');
-    if (/^v?\d+\.\d+\.\d+$/.test(tag)) facts.version = tag.replace(/^v/, '');
     const dmg = (release.assets || []).find((a) => /\.dmg$/i.test(a.name || ''));
-    if (dmg && /^https:\/\/github\.com\//.test(dmg.browser_download_url)) facts.dmg = dmg.browser_download_url;
+    // Both or neither: a new version next to the download of the old one misleads.
+    if (/^v?\d+\.\d+\.\d+$/.test(tag) && dmg && /^https:\/\/github\.com\//.test(dmg.browser_download_url)) {
+      facts.version = tag.replace(/^v/, '');
+      facts.dmg = dmg.browser_download_url;
+    }
   }
   const stars = starLabel(repo && repo.stargazers_count);
   if (stars) facts.stars = stars;
@@ -68,10 +71,12 @@ export default {
     if (type.startsWith('video/') && res.status === 200) return filmPart(request, res);
     if (!type.includes('text/html')) return res;
     const { version, dmg, stars } = await githubFacts(ctx);
-    if (!version && !dmg && !stars) return res;
+    if (!version && !stars) return res;
     const page = new HTMLRewriter();
-    if (version) page.on('[data-version]', { element(el) { el.setInnerContent(version); } });
-    if (dmg) page.on('a[data-download]', { element(el) { el.setAttribute('href', dmg); } });
+    if (version) {
+      page.on('[data-version]', { element(el) { el.setInnerContent(version); } });
+      page.on('a[data-download]', { element(el) { el.setAttribute('href', dmg); } });
+    }
     if (stars) page.on('[data-stars]', { element(el) { el.setInnerContent(stars); } });
     return page.transform(res);
   },
