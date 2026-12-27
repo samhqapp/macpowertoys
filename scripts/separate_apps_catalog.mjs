@@ -12,19 +12,19 @@ const [appsDir, out] = process.argv.slice(2).map((p) => path.resolve(p));
 if (!appsDir || !out) throw new Error('Usage: separate_apps_catalog.mjs <apps folder> <output folder>');
 const repo = 'https://github.com/samhqapp/releases';
 const raw = 'https://raw.githubusercontent.com/samhqapp/releases/main/macpowertoys';
-const apps = {
+const apps = { // name, category, summary, and the file name where it is not the name
   portman: ['Portman', 'developer', 'See and stop processes that hold ports'],
   fan: ['Fans', 'system', 'Fan speed, temperature and presets'],
   logs: ['Event Viewer', 'developer', 'Read app and system logs in one place'],
   'cable-tester': ['Cable Tester', 'system', 'See what a USB-C cable can do'],
   'agent-lock': ['Agent Control', 'developer', 'Watch coding agents and lock your Mac while they work'],
-  'system-control': ['System Control', 'system', 'See what your Mac is busy with and quit what you do not need'],
+  'system-control': ['System Stats', 'system', 'See what your Mac is busy with and quit what you do not need', 'System Control'],
 };
 const run = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
 fs.mkdirSync(path.join(out, 'icons'), { recursive: true });
-const tools = Object.entries(apps).map(([id, [name, category, summary]]) => {
-  const app = path.join(appsDir, `${name}.app`);
+const tools = Object.entries(apps).map(([id, [name, category, summary, file = name]]) => {
+  const app = path.join(appsDir, `${file}.app`);
   const info = JSON.parse(run('plutil', ['-convert', 'json', '-o', '-', path.join(app, 'Contents/Info.plist')]));
   if (info.MPTCompanionTool !== id) throw new Error(`${app} is not the ${id} app`);
   run('xcrun', ['stapler', 'validate', app]); // Marketplace refuses an app that is not notarized.

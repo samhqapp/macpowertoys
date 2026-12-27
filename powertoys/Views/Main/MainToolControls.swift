@@ -156,7 +156,7 @@ struct MainLaunchTile: View {
                                 name: tool.name) {
             // Awake and Stage Manager have no standalone window.
             if isAwake { MainMenuBarController.shared.showAwakeRow() }
-            else if isStageManager { StageManagerService.shared.toggleCurrentMonitor() }
+            else if isStageManager { ToolActionRouter.shared.execute(ToolActionRequest(action: .stageManagerToggle)) }
             else { ToolActionRouter.shared.open(toolID: tool.id) }
         }
         .disabled(!settings.isToolEnabled(tool.id) || settings.isToolTransitioning(tool.id))
