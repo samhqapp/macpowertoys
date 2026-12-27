@@ -628,7 +628,8 @@
 				MPT_HOST_INFO_PLIST = powertoys/Info.plist;
 				INFOPLIST_FILE = "$(MPT_HOST_INFO_PLIST)";
 				MPT_APP_NAME = "MacPowerToys$(MPT_DEMO_NAME_SUFFIX)";
-				INFOPLIST_KEY_CFBundleDisplayName = "$(MPT_APP_NAME)";
+				MPT_APP_LABEL = "$(MPT_APP_NAME)";
+				INFOPLIST_KEY_CFBundleDisplayName = "$(MPT_APP_LABEL)";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -638,7 +639,9 @@
 				MARKETING_VERSION = 2.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.surajmandal.macpowertoys$(MPT_DEMO_BUNDLE_SUFFIX)";
 				PRODUCT_MODULE_NAME = powertoys;
-				PRODUCT_NAME = "$(MPT_APP_NAME)";
+				PRODUCT_NAME = "$(MPT_APP_LABEL)";
+				EXECUTABLE_NAME = "$(MPT_APP_NAME)";
+				WRAPPER_NAME = "$(MPT_APP_NAME).app";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(MPT_DEMO_CONDITION) $(MPT_PRO_CONDITION) $(MPT_EXTRAS_CONDITION)";
 				REGISTER_APP_GROUPS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -667,7 +670,8 @@
 				MPT_HOST_INFO_PLIST = powertoys/Info.plist;
 				INFOPLIST_FILE = "$(MPT_HOST_INFO_PLIST)";
 				MPT_APP_NAME = "MacPowerToys$(MPT_DEMO_NAME_SUFFIX)";
-				INFOPLIST_KEY_CFBundleDisplayName = "$(MPT_APP_NAME)";
+				MPT_APP_LABEL = "$(MPT_APP_NAME)";
+				INFOPLIST_KEY_CFBundleDisplayName = "$(MPT_APP_LABEL)";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -677,7 +681,9 @@
 				MARKETING_VERSION = 2.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.surajmandal.macpowertoys$(MPT_DEMO_BUNDLE_SUFFIX)";
 				PRODUCT_MODULE_NAME = powertoys;
-				PRODUCT_NAME = "$(MPT_APP_NAME)";
+				PRODUCT_NAME = "$(MPT_APP_LABEL)";
+				EXECUTABLE_NAME = "$(MPT_APP_NAME)";
+				WRAPPER_NAME = "$(MPT_APP_NAME).app";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(MPT_DEMO_CONDITION) $(MPT_PRO_CONDITION) $(MPT_EXTRAS_CONDITION)";
 				REGISTER_APP_GROUPS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;

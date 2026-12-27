@@ -169,12 +169,14 @@ struct TransferJobRow: View {
         HStack(spacing: SamLinearSpace.tight) {
             if job.canPause { iconButton("pause", "Pause") { manager.pause(job) } }
             if job.canResume { iconButton("play", "Resume") { manager.resume(job) } }
-            if job.canRetry { iconButton("arrow.clockwise", "Retry") { manager.retry(job) } }
+            if manager.canRunAgain(job) { iconButton("arrow.clockwise", runAgainTitle) { manager.retry(job) } }
             iconButton("info.circle", "Transfer info") { showInfo = true }
             if job.canCancel { iconButton("xmark", "Cancel") { manager.cancel(job) } }
             if job.state.isTerminal { iconButton("trash", "Remove") { manager.remove(job) } }
         }
     }
+
+    private var runAgainTitle: String { job.canRetry ? "Retry" : "Sync Now" }
 
     private func iconButton(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
         SamLinearIconButton(systemImage: symbol, help: label, size: SamLinearMetrics.toolbarButton, action: action)
@@ -227,11 +229,13 @@ struct TransferJobRow: View {
         }
         if job.canPause { Button("Pause") { manager.pause(job) } }
         if job.canResume { Button("Resume") { manager.resume(job) } }
-        if job.canRetry { Button("Retry") { manager.retry(job) } }
+        if manager.canRunAgain(job) { Button(runAgainTitle) { manager.retry(job) } }
         if job.canCancel { Button("Cancel") { manager.cancel(job) } }
         if RcloneJobManager.supportsContinuousSync(job), job.state == .completed || job.continuousSync {
             Button(job.continuousSync ? "Turn Off Continuous Sync" : "Turn On Continuous Sync") {
-                if !job.continuousSync, RcloneJobManager.continuousSyncWarning(for: job) != nil {
+                if !job.continuousSync, !manager.automaticAllowed {
+                    ToolActionRouter.shared.openMainPage(toolID: ProPackage.proPageID)
+                } else if !job.continuousSync, RcloneJobManager.continuousSyncWarning(for: job) != nil {
                     isConfirmingContinuous = true
                 } else {
                     manager.setContinuousSync(!job.continuousSync, for: job)

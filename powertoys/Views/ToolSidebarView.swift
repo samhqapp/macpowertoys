@@ -99,6 +99,7 @@ struct ToolSidebarView: View {
                                         selected: selectedTool == FanPageView.pageID) {
                         selectedTool = FanPageView.pageID
                     }
+                    .overlay(alignment: .trailing) { proTag(FanPageView.pageID) }
                     .accessibilityIdentifier("main.sidebar.fan")
                 }
                 #endif
@@ -119,17 +120,19 @@ struct ToolSidebarView: View {
             if selectedTool != tool.id { clicked = tool.id }
             selectedTool = tool.id
         }
-        .overlay(alignment: .trailing) {
-            if ProPackage.sells(tool.id) {
-                Text("Pro").linearText(SamLinearMetrics.caption, color: SamLinearColor.muted)
-                    .padding(.trailing, SamLinearMetrics.navPadding)
-                    .allowsHitTesting(false)
-            }
-        }
+        .overlay(alignment: .trailing) { proTag(tool.id) }
         .accessibilityIdentifier("main.sidebar.\(tool.id)")
         .accessibilityValue(settings.isToolEnabled(tool.id) ? "Enabled" : "Disabled")
         .simultaneousGesture(TapGesture(count: 2).onEnded { ToolActionRouter.shared.openFromRow(toolID: tool.id) })
         .contextMenu { MainToolContextMenu(tool: tool) { selectedTool = tool.id } }
+    }
+
+    @ViewBuilder private func proTag(_ toolID: String) -> some View {
+        if ProPackage.sells(toolID) {
+            Text("Pro").linearText(SamLinearMetrics.caption, color: SamLinearColor.muted)
+                .padding(.trailing, SamLinearMetrics.navPadding)
+                .allowsHitTesting(false)
+        }
     }
 
     private func refreshVisibleTools() {

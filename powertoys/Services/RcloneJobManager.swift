@@ -104,6 +104,8 @@ final class RcloneJobManager {
     private(set) var providers: [RcloneProvider] = []
     private(set) var isLoadingProviders = false
     private(set) var providerLoadError: String?
+    /// Folders sync on their own (continuous jobs and Dev Sync). False without Pro: they stay as they are and run by hand.
+    private(set) var automaticAllowed = ProPackage.allows("rclone")
     var jobs: [TransferJob] = []
     var filter: JobFilter = .all
     var errorBanner: String?
@@ -231,8 +233,38 @@ final class RcloneJobManager {
             windowVisible: !windowOwners.isEmpty,
             jobs: jobs,
             backgroundEnabled: UserDefaults.standard.bool(forKey: "tool.rclone.startAtLaunch"),
-            hasActivePairs: DevSyncService.shared.hasActivePairs
+            hasActivePairs: DevSyncService.shared.hasActivePairs,
+            automaticAllowed: automaticAllowed
         )
+    }
+
+    /// The license changed: starts what syncs on its own, or stops it and keeps every job.
+    static func automaticAccessChanged(_ allowed: Bool) {
+        if let current { return current.setAutomaticAllowed(allowed) }
+        guard allowed, SettingsManager.shared.isToolEnabled("rclone") else { return }
+        Task { if await hasPersistedContinuousJobs() { await shared.start() } }
+    }
+
+    func setAutomaticAllowed(_ allowed: Bool) {
+        guard automaticAllowed != allowed else { return }
+        automaticAllowed = allowed
+        if allowed {
+            restoreSourceWatchers()
+        } else {
+            for job in jobs where job.state.isTerminal { stopSourceWatcher(for: job, discardPendingChanges: false) }
+        }
+        Task {
+            await DevSyncService.shared.setAutomatic(allowed)
+            if allowed, runtimeIsNeeded, SettingsManager.shared.isToolEnabled("rclone") { await start() } else { stopIfUnneededSoon() }
+        }
+    }
+
+    /// The job copies again whenever its source folder changes.
+    private func runsOnItsOwn(_ job: TransferJob) -> Bool { job.continuousSync && automaticAllowed }
+
+    /// Failed and cancelled jobs, and without Pro also a finished continuous job, which then waits for the user.
+    func canRunAgain(_ job: TransferJob) -> Bool {
+        job.canRetry || (job.state == .completed && job.continuousSync && !automaticAllowed)
     }
 
     var filteredJobs: [TransferJob] {
@@ -253,9 +285,11 @@ final class RcloneJobManager {
         windowVisible: Bool,
         jobs: [TransferJob],
         backgroundEnabled: Bool,
-        hasActivePairs: Bool = false
+        hasActivePairs: Bool = false,
+        automaticAllowed: Bool = true
     ) -> Bool {
-        windowVisible || backgroundEnabled || hasActivePairs || jobs.contains { $0.state.isActive || $0.continuousSync }
+        windowVisible || backgroundEnabled || hasActivePairs
+            || jobs.contains { $0.state.isActive || ($0.continuousSync && automaticAllowed) }
     }
 
     static let acknowledgedFailureKey = "tool.rclone.acknowledgedFailure"
@@ -288,7 +322,7 @@ final class RcloneJobManager {
     }
 
     func backgroundPreferenceDidChange(enabled: Bool) async {
-        if enabled, SettingsManager.shared.isToolEnabled("rclone"), ProPackage.allows("rclone") {
+        if enabled, SettingsManager.shared.isToolEnabled("rclone") {
             await start()
         } else {
             stopIfUnneededSoon()
@@ -309,6 +343,7 @@ final class RcloneJobManager {
                   SettingsManager.shared.isToolEnabled("rclone") else { return }
             modelContext = AppInitializer.shared.modelStore.container?.mainContext
         }
+        await DevSyncService.shared.setAutomatic(automaticAllowed)
         await DevSyncService.shared.start()
         guard startupID == id, !isShuttingDown, !Task.isCancelled else { return }
         await loadPersistedJobs()
@@ -496,8 +531,7 @@ final class RcloneJobManager {
             await self.shutdown()
             self.idleShutdownTask = nil
             // A window or background owner may have arrived while the idle shutdown was saving.
-            if !Task.isCancelled, self.runtimeIsNeeded, SettingsManager.shared.isToolEnabled("rclone"),
-               ProPackage.allows("rclone") {
+            if !Task.isCancelled, self.runtimeIsNeeded, SettingsManager.shared.isToolEnabled("rclone") {
                 await self.start()
             }
         }
@@ -1041,7 +1075,7 @@ final class RcloneJobManager {
     }
 
     func setContinuousSync(_ enabled: Bool, for job: TransferJob) {
-        guard Self.supportsContinuousSync(job), job.continuousSync != enabled else { return }
+        guard Self.supportsContinuousSync(job), job.continuousSync != enabled, automaticAllowed || !enabled else { return }
         job.continuousSync = enabled
 
         if enabled {
@@ -1063,9 +1097,9 @@ final class RcloneJobManager {
     }
 
     private func restoreSourceWatchers() {
-        for job in jobs where !job.state.isTerminal || job.continuousSync {
+        for job in jobs where !job.state.isTerminal || runsOnItsOwn(job) {
             startSourceWatcher(for: job)
-            if job.continuousSync, job.state == .completed {
+            if runsOnItsOwn(job), job.state == .completed {
                 jobsWithPendingChanges.insert(job.id)
                 scheduleContinuousSync(for: job)
             }
@@ -1136,7 +1170,7 @@ final class RcloneJobManager {
     }
 
     private func scheduleContinuousSync(for job: TransferJob) {
-        guard job.continuousSync, job.state == .completed else { return }
+        guard runsOnItsOwn(job), job.state == .completed else { return }
         continuousSyncTasks[job.id]?.cancel()
         continuousSyncTasks[job.id] = Task { [weak self, weak job] in
             guard let self, let job else { return }
@@ -1148,7 +1182,7 @@ final class RcloneJobManager {
     }
 
     private func queueContinuousSync(for job: TransferJob) {
-        guard job.continuousSync,
+        guard runsOnItsOwn(job),
               job.state == .completed,
               jobsWithPendingChanges.remove(job.id) != nil else { return }
 
@@ -1297,7 +1331,7 @@ final class RcloneJobManager {
             resume(job)
             LogManager.shared.info("Auto-resumed (drive reconnected): \(job.sourceDisplay) → \(job.destinationDisplay)", source: "RcloneJobManager")
         }
-        for job in jobs where Self.jobUsesVolume(job, volumePath) && (!job.state.isTerminal || job.continuousSync) {
+        for job in jobs where Self.jobUsesVolume(job, volumePath) && (!job.state.isTerminal || runsOnItsOwn(job)) {
             startSourceWatcher(for: job)
             if job.continuousSync, job.state == .completed, jobsWithPendingChanges.contains(job.id) {
                 scheduleContinuousSync(for: job)
@@ -1359,7 +1393,7 @@ final class RcloneJobManager {
 
 
     func retry(_ job: TransferJob) {
-        guard job.canRetry else { return }
+        guard canRunAgain(job) else { return }
         isGloballyPaused = false
         if job.kind == .directory && !job.bypassGlobalIgnores {
             var excludes = settings.ignorePatterns
@@ -1549,9 +1583,9 @@ final class RcloneJobManager {
             LogManager.shared.error("Failed: \(job.sourceDisplay) → \(job.destinationDisplay): \(error ?? "")", source: "RcloneJobManager")
         }
         insertRecord(for: job)
-        if success, job.continuousSync, jobsWithPendingChanges.contains(job.id) {
+        if success, runsOnItsOwn(job), jobsWithPendingChanges.contains(job.id) {
             scheduleContinuousSync(for: job)
-        } else if !job.continuousSync {
+        } else if !runsOnItsOwn(job) {
             stopSourceWatcher(for: job, discardPendingChanges: false)
         }
         persistJobsSoon()

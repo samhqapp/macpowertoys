@@ -29,7 +29,7 @@ struct ToolSettingsContent: View {
     @ViewBuilder
     private var builtInSettings: some View {
         switch toolID {
-        case "rclone": ProPackage.gate(toolID, AnyView(RcloneSettingsView()))
+        case "rclone": RcloneSettingsView()
         case "ruler": RulerLauncherSettingsView()
         case "awake": AwakeSettingsView()
         case "color-picker": ColorPickerSettingsView()
@@ -39,7 +39,8 @@ struct ToolSettingsContent: View {
         case "logs": LogsSettingsView()
         #endif
         case "input-devices": InputDevicesSettingsContent()
-        case "stage-manager": StageManagerSettingsView(page: WindowControlPage(rawValue: pageID) ?? .stageManager)
+        case "stage-manager":
+            ProPackage.gate(toolID, AnyView(StageManagerSettingsView(page: WindowControlPage(rawValue: pageID) ?? .stageManager)))
         default:
             if SeparateApps.shared.tool(toolID) != nil { SeparateAppSettingsView(toolID: toolID) }
             else if let settings = ProPackage.settingsView(for: toolID) { settings }

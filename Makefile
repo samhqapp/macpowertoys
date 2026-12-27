@@ -98,6 +98,9 @@ COMPANION_companion-two := Companion Two
 COMPANION_companion-one := Companion One
 COMPANION_system-control := System Control
 COMPANION_NAME = $(COMPANION_$(TOOL))
+# The name people see, where it is not the file name: a renamed .app would leave its old copy in /Applications on update.
+LABEL_system-control := System Stats
+COMPANION_LABEL = $(or $(LABEL_$(TOOL)),$(COMPANION_NAME))
 COMPANION_ID = $(if $(filter companion-one,$(TOOL)),companion-one,$(TOOL))
 COMPANION_APP = $(DERIVED_DATA)/Build/Products/Release/$(COMPANION_NAME).app
 COMPANION_INFO = $(abspath $(DERIVED_DATA))/Companion-Info.plist
@@ -105,10 +108,10 @@ COMPANION_INFO = $(abspath $(DERIVED_DATA))/Companion-Info.plist
 companion: PRO = $(if $(filter logs,$(TOOL)),0,1)
 companion: pro-sources
 	@test -n "$(COMPANION_NAME)" || (echo "TOOL must be portman, fan, logs, companion-two, companion-one or system-control." && exit 1)
-	@zsh scripts/companion.zsh "$(TOOL)" "$(COMPANION_NAME)" "$(COMPANION_INFO)"
+	@zsh scripts/companion.zsh "$(TOOL)" "$(COMPANION_LABEL)" "$(COMPANION_INFO)"
 	@rm -rf "$(COMPANION_APP)"
 	$(XCODEBUILD) -scheme $(SCHEME) -configuration Release $(SIGNING) MPT_EXTRAS_CONDITION=MPT_EXTRAS MPT_HOST_INFO_PLIST="$(COMPANION_INFO)" \
-		MPT_APP_NAME="$(COMPANION_NAME)" MPT_DEMO_BUNDLE_SUFFIX=.$(COMPANION_ID) $(if $(filter 1,$(PRO)),MPT_PRO_CONDITION=MPT_PRO) \
+		MPT_APP_NAME="$(COMPANION_NAME)" MPT_APP_LABEL="$(COMPANION_LABEL)" MPT_DEMO_BUNDLE_SUFFIX=.$(COMPANION_ID) $(if $(filter 1,$(PRO)),MPT_PRO_CONDITION=MPT_PRO) \
 		ASSETCATALOG_COMPILER_APPICON_NAME="AppIcon-$(TOOL)" $(if $(filter fan companion-one,$(TOOL)),,$(NO_ROOT_HELPER)) build
 	@test -f "$(COMPANION_APP)/Contents/Resources/AppIcon-$(TOOL).icns" || (echo "$(COMPANION_NAME) has no icon of its own: add powertoys/CompanionIcons/AppIcon-$(TOOL).icon." && exit 1)
 	@if [ "$(TOOL)" = companion-one ]; then zsh "$(PRO_AGENT)/embed.zsh" "$(COMPANION_APP)" \
