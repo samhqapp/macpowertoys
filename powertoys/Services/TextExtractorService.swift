@@ -205,16 +205,31 @@ final class TextExtractorService {
         extract(TextImageSource(pasteboard: pasteboard), missing: "There is no image on the clipboard.")
     }
 
-    /// The same for an image or PDF that was dropped. The page or panel that asked shows a failure, so nothing opens.
-    func extract(_ source: TextImageSource?, missing: String = "Only images and PDF files can be read.") {
-        if DemoMode.blocks("text-extractor.capture") { return }
-        guard state != .selecting, state != .recognizing else { return }
-        guard let source else { state = .failed(missing); return }
+    var canExtract: Bool { state != .selecting && state != .recognizing }
+
+    @discardableResult
+    func extract(_ source: TextImageSource?, missing: String = "Only images and PDF files can be read.") -> Bool {
+        guard canExtract else { return false }
+        guard let source else {
+            if !DemoMode.blocks("text-extractor.capture") { state = .failed(missing) }
+            return false
+        }
+        return extractDrop(missing: missing) { source }
+    }
+
+    /// Reserve the extraction before returning to the drag source, even if loading the file takes time.
+    func extractDrop(missing: String = "Only images and PDF files can be read.",
+                     load: @escaping @MainActor () async -> TextImageSource?) -> Bool {
+        guard canExtract, !DemoMode.blocks("text-extractor.capture") else { return false }
         card.hide()
         state = .recognizing
         captureTask = Task(priority: .userInitiated) {
             defer { if !Task.isCancelled { captureTask = nil } }
             do {
+                try Task.checkCancellation()
+                let loaded = await load()
+                try Task.checkCancellation()
+                guard let source = loaded else { state = .failed(missing); return }
                 var texts: [String] = []
                 for page in await source.pages() {
                     guard let image = await page.image() else { continue }
@@ -233,6 +248,7 @@ final class TextExtractorService {
                 state = .failed(error.localizedDescription)
             }
         }
+        return true
     }
 
     @discardableResult

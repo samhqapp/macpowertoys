@@ -4,11 +4,13 @@ import UniformTypeIdentifiers
 /// Lets a menu bar icon take images and PDF files. A drag that rests on the icon opens the panel, because a click
 /// in Finder to start the drag closes a panel that is already open.
 final class ImageDropTarget: NSObject, NSWindowDelegate, NSDraggingDestination {
+    private let canAccept: () -> Bool
     private let openPanel: () -> Void
-    private let accept: (TextImageSource?) -> Void
+    private let accept: (TextImageSource?) -> Bool
     private var opening: Task<Void, Never>?
 
-    init(openPanel: @escaping () -> Void, accept: @escaping (TextImageSource?) -> Void) {
+    init(canAccept: @escaping () -> Bool, openPanel: @escaping () -> Void, accept: @escaping (TextImageSource?) -> Bool) {
+        self.canAccept = canAccept
         self.openPanel = openPanel
         self.accept = accept
     }
@@ -26,17 +28,17 @@ final class ImageDropTarget: NSObject, NSWindowDelegate, NSDraggingDestination {
     }
 
     func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        guard Self.canRead(sender.draggingPasteboard) else { return [] }
         opening?.cancel()
-        opening = Task { [openPanel] in
+        guard canAccept(), Self.canRead(sender.draggingPasteboard) else { return [] }
+        opening = Task { [canAccept, openPanel] in
             try? await Task.sleep(for: .milliseconds(300))
-            if !Task.isCancelled { openPanel() }
+            if !Task.isCancelled, canAccept() { openPanel() }
         }
         return .copy
     }
 
     func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        Self.canRead(sender.draggingPasteboard) ? .copy : []
+        canAccept() && Self.canRead(sender.draggingPasteboard) ? .copy : []
     }
 
     func draggingExited(_ sender: NSDraggingInfo?) { opening?.cancel() }
@@ -47,9 +49,9 @@ final class ImageDropTarget: NSObject, NSWindowDelegate, NSDraggingDestination {
 
     func performDrop(from pasteboard: NSPasteboard) -> Bool {
         opening?.cancel()
+        guard canAccept() else { return false }
         // A quick drop beats the hover timer. The panel shows both success and failure.
         openPanel()
-        accept(TextImageSource(pasteboard: pasteboard))
-        return true
+        return accept(TextImageSource(pasteboard: pasteboard))
     }
 }
