@@ -147,6 +147,48 @@ final class CoreModelTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode([TextExtraction].self, from: Data(contentsOf: file)).map(\.text), ["New"])
     }
 
+    func testQuickIconDropOpensThePanelBeforeReadingTheFile() {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        // An unreadable image can fail immediately, before a hover would open the panel.
+        pasteboard.clearContents()
+        pasteboard.setData(Data([1]), forType: .png)
+        var events: [String] = []
+        let target = ImageDropTarget(canAccept: { true }, openPanel: { events.append("open") }, accept: { source in
+            XCTAssertNotNil(source)
+            events.append("read")
+            return true
+        })
+        XCTAssertTrue(target.performDrop(from: pasteboard))
+        XCTAssertEqual(events, ["open", "read"])
+    }
+
+    func testIconAndPanelRefuseDropsWhileLoadingOrReading() {
+        let service = TextExtractorService()
+        defer { service.stop() }
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        pasteboard.setData(Data([1]), forType: .png)
+        var opens = 0
+        let icon = ImageDropTarget(canAccept: { service.canExtract }, openPanel: { opens += 1 },
+                                   accept: { service.extract($0) })
+
+        XCTAssertTrue(service.extractDrop { .data([]) })
+        XCTAssertEqual(service.state, .recognizing, "Reserve the drop before loading the provider")
+        XCTAssertFalse(icon.performDrop(from: pasteboard))
+        XCTAssertEqual(opens, 0)
+        XCTAssertFalse(service.extractDrop { .data([]) })
+        XCTAssertEqual(service.state, .recognizing)
+
+        service.stop()
+        XCTAssertTrue(icon.performDrop(from: pasteboard))
+        XCTAssertEqual(opens, 1)
+        XCTAssertFalse(service.extractDrop { .data([]) })
+        XCTAssertFalse(service.extract(nil))
+        XCTAssertEqual(service.state, .recognizing)
+    }
+
     func testTextExtractorReadsImagesAndPDFPages() async throws {
         let suiteName = "TextExtractorImages.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
@@ -272,6 +314,28 @@ final class CoreModelTests: XCTestCase {
         XCTAssertTrue(languages.contains { !$0.worksInFast })
         XCTAssertEqual(TextLanguageChoice.title([]), "Automatic")
         XCTAssertEqual(TextLanguageChoice.title(["en-US", "fr-FR"]), TextLanguageChoice.title(["en-US"]) + " + 1")
+    }
+
+    func testLateProgressCannotReplaceAResultOrReopenAClosedCard() async {
+        let card = TextResultCard()
+        let service = TextExtractorService()
+        var presentations = 0
+        let pending = card.scheduleProgress(wait: {
+            // The timer fired, but the result reached the main actor first.
+            card.model.show(TextExtraction(text: "Done"), recognized: RecognizedText(fragments: []),
+                            lineBreaks: .keep, service: service)
+        }, present: { presentations += 1 })
+        pending.cancel()
+        await pending.value
+        XCTAssertEqual(presentations, 0)
+        XCTAssertEqual(card.model.text, "Done")
+
+        let closing = card.scheduleProgress(wait: { card.hide() }, present: { presentations += 1 })
+        await closing.value
+        XCTAssertEqual(presentations, 0)
+        let active = card.scheduleProgress(wait: {}, present: { presentations += 1 })
+        await active.value
+        XCTAssertEqual(presentations, 1)
     }
 
     func testTheCardReformatsAndEditsOnlyItsOwnText() {

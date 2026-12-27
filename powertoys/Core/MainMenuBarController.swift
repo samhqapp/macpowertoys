@@ -13,16 +13,15 @@ final class MainMenuBarController: NSObject {
     private var hosting: NSHostingController<AnyView>?
     private var maximumHeight: CGFloat?
 
-    private var isWanted = false
-
-    /// Adds or removes the Fans icon after its "Menu bar icon" setting changed.
-    func placementChanged() {
-        if let content { configure(isInserted: isWanted, content: content) }
+    /// Choosing a Fans icon in MacPowerToys also turns it back on in Fans' own settings.
+    func placementChanged(_ mode: MenuBarDisplayMode, defaults: UserDefaults = .standard) {
+        let showIcon = mode.includes(.separate)
+        if showIcon { defaults.set(true, forKey: "app.showTray") }
+        if let content { configure(isInserted: showIcon, content: content) }
     }
 
     func configure(isInserted: Bool, content: @escaping () -> AnyView) {
         self.content = content
-        isWanted = isInserted
         #if MPT_EXTRAS
         let isInserted = isInserted && SeparateAppSettings.menuBarMode.includes(.separate)
         #endif
