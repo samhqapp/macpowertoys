@@ -7,8 +7,6 @@ repo=${0:A:h:h}
 mkdir -p "${out:h}"
 cp "$repo/powertoys/Info.plist" "$out"
 plutil -insert MPTCompanionTool -string "$tool" "$out"
-plutil -insert CFBundleName -string "$name" "$out"
-plutil -insert CFBundleDisplayName -string "$name" "$out"
 # macOS starts it on its own, so nothing else tells a process list that it belongs to MacPowerToys.
 plutil -insert SamParentBundleIdentifier -string com.surajmandal.macpowertoys "$out"
 # The privacy questions name the app that asks.
