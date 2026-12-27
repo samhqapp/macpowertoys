@@ -228,7 +228,7 @@ jobs:
   windows:
     needs: windows-build
     runs-on: ${{ matrix.system }}
-    timeout-minutes: 30
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:

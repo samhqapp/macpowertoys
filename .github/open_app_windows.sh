@@ -43,13 +43,17 @@ tools="rclone awake color-picker text-extractor input-devices stage-manager rule
 # A tool's own menu panel needs its own icon.
 for tool in $tools; do defaults write "$bundle" "tool.$tool.menuBarDisplayMode" both; done
 
+start() {
+  open -g "$app"
+  # The first start on an Intel runner takes longer than ten seconds.
+  for _ in $(seq 120); do
+    pid=$(pgrep -x MacPowerToys) && return
+    sleep 1
+  done
+}
+
 sw_vers | tee "$out/system.txt"
-open -g "$app"
-# The first start on an Intel runner takes longer than ten seconds.
-for _ in $(seq 120); do
-  pid=$(pgrep -x MacPowerToys) && break
-  sleep 1
-done
+start
 if [[ -z $pid ]]; then fail "MacPowerToys did not start"; else wait_for open 60; fi
 sleep 5
 windows > "$out/00-launch.txt"
@@ -63,11 +67,16 @@ if [[ -n $pid ]]; then
     tool/ruler tool/awake tool/color-picker tool/text-extractor; do
     shoot "main-${page//\//-}" "open/main/$page" diagnostics/close-window/main
   done
-  # These tools have pages of their own in the main window. The app reads the saved page.
+  # These tools have pages of their own in the main window. The app reads the saved page when it starts.
   for place in stage-manager/{stage-manager,window-manager,appearance,shortcuts,app-rules,overview} \
     rclone/{transfers,remotes,dev-sync,activity,log,limits,ignore,retries,engine,binary,overview} \
     input-devices/{mouse,trackpad,device,buttons,cleaning,overview}; do
+    [[ $(pgrep -x MacPowerToys) == "$pid" ]] || fail "MacPowerToys ended before $place"
+    pkill -x MacPowerToys
+    while pgrep -x MacPowerToys > /dev/null; do sleep 0.5; done
     defaults write "$bundle" "main.tool.${place%/*}.page" "${place#*/}"
+    start
+    wait_for open 30
     shoot "main-${place//\//-}" "open/main/tool/${place%/*}" diagnostics/close-window/main
   done
   for page in transfers dev-sync activity; do
