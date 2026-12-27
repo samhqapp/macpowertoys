@@ -106,8 +106,9 @@ struct TextExtractorPanel: View {
         .onChange(of: isVisible) { _, isVisible in
             if !isVisible { model.reset(); query = "" }
         }
-        .onChange(of: service.state) { old, state in
-            guard isVisible else { return }
+        // A dropped file can fail before the panel receives its first visibility update.
+        .onChange(of: isVisible ? service.state : nil, initial: true) { old, state in
+            guard let state else { return }
             switch state {
             // A copied row says so itself.
             case .copied where old == .recognizing: model.show("Copied", symbol: "checkmark")

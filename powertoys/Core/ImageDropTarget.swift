@@ -42,8 +42,14 @@ final class ImageDropTarget: NSObject, NSWindowDelegate, NSDraggingDestination {
     func draggingExited(_ sender: NSDraggingInfo?) { opening?.cancel() }
 
     func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        performDrop(from: sender.draggingPasteboard)
+    }
+
+    func performDrop(from pasteboard: NSPasteboard) -> Bool {
         opening?.cancel()
-        accept(TextImageSource(pasteboard: sender.draggingPasteboard))
+        // A quick drop beats the hover timer. The panel shows both success and failure.
+        openPanel()
+        accept(TextImageSource(pasteboard: pasteboard))
         return true
     }
 }

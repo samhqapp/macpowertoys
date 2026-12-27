@@ -147,6 +147,21 @@ final class CoreModelTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode([TextExtraction].self, from: Data(contentsOf: file)).map(\.text), ["New"])
     }
 
+    func testQuickIconDropOpensThePanelBeforeReadingTheFile() {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        // An unreadable image can fail immediately, before a hover would open the panel.
+        pasteboard.clearContents()
+        pasteboard.setData(Data([1]), forType: .png)
+        var events: [String] = []
+        let target = ImageDropTarget(openPanel: { events.append("open") }, accept: { source in
+            XCTAssertNotNil(source)
+            events.append("read")
+        })
+        XCTAssertTrue(target.performDrop(from: pasteboard))
+        XCTAssertEqual(events, ["open", "read"])
+    }
+
     func testTextExtractorReadsImagesAndPDFPages() async throws {
         let suiteName = "TextExtractorImages.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
