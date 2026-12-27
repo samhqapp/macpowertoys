@@ -354,17 +354,18 @@ actor DevDirtyScheduler {
         pending[projectID] = item
     }
 
-    func due(at date: Date? = nil) -> [DevDirtyGeneration] {
+    /// `byHandOnly` leaves out everything the user did not ask for with Sync Now.
+    func due(at date: Date? = nil, byHandOnly: Bool = false) -> [DevDirtyGeneration] {
         let currentDate = date ?? now()
         return pending.values
-            .filter { isDue($0, at: currentDate) }
+            .filter { (!byHandOnly || $0.generation.reason == .userRequested) && isDue($0, at: currentDate) }
             .map { $0.generation }
             .sorted(by: generationPrecedes)
     }
 
-    func nextDueDate() -> Date? {
+    func nextDueDate(byHandOnly: Bool = false) -> Date? {
         let currentDate = now()
-        return pending.values.compactMap { nextDueDate(for: $0, now: currentDate) }.min()
+        return pending.values.filter { !byHandOnly || $0.generation.reason == .userRequested }.compactMap { nextDueDate(for: $0, now: currentDate) }.min()
     }
 
     func begin(projectID: UUID) -> DevDirtyGeneration? {

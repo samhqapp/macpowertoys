@@ -431,13 +431,13 @@ struct MainPanelBento: View {
 
 #if MPT_EXTRAS
 /// One card with the Fan row and the Awake row. A Mac without fans shows a Temperature row in the Fan row's place,
-/// decided at launch, so the first frame already has it.
+/// decided at launch, so the first frame already has it. A locked Fans tool shows that row too.
 struct MainPanelControlCard: View {
     let showsAwake: Bool
 
     var body: some View {
         SamLinearList(style: .panel) {
-            if FanControlService.shared.hasNoFans {
+            if FanControlService.shared.hasNoFans || !ProPackage.allows(FanPageView.pageID) {
                 FanTemperatureRow(owner: TrayHomeView.owner)
             } else {
                 FanControlView(owner: TrayHomeView.owner)

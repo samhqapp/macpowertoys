@@ -124,9 +124,10 @@ final class AppInitializer {
         if cloudEnabled {
             let hasContinuousJobs = await RcloneJobManager.hasPersistedContinuousJobs()
             guard !Task.isCancelled else { return }
-            shouldStartRclone = UserDefaults.standard.bool(forKey: "tool.rclone.startAtLaunch") || hasContinuousJobs
+            shouldStartRclone = UserDefaults.standard.bool(forKey: "tool.rclone.startAtLaunch")
+                || (hasContinuousJobs && ProPackage.allows("rclone"))
         }
-        if shouldStartRclone && ProPackage.allows("rclone") {
+        if shouldStartRclone {
             guard !Task.isCancelled, !isShuttingDown, SettingsManager.shared.isToolEnabled("rclone") else { return }
             await RcloneJobManager.shared.start()
         }

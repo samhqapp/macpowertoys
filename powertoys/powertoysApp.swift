@@ -114,7 +114,7 @@ struct MacPowerToysApp: App {
                 .onToolWindowURL("main")
         case "rclone":
             AppStorageContent {
-                ProPackage.gate("rclone", canvas: .rclone.linear, AnyView(RcloneWindowView().utilityMotionPolicy()))
+                RcloneWindowView().utilityMotionPolicy()
             }
             .onToolWindowURL("rclone")
         #if MPT_EXTRAS
