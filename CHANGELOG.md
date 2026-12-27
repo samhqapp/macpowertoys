@@ -45,6 +45,7 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 ### Changed
 
+- MacPowerToys runs on macOS 14 and later. It needed macOS 26.2.
 - Input Devices is now called Input Control.
 - Ruler: the F and S keys no longer change floating and shadow. Use the menu
   instead.

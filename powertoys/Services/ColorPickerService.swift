@@ -386,7 +386,7 @@ final class ColorPickerService {
         if DemoMode.blocks("color-picker.export") { return }
         let content = Self.css(for: samples(in: project.id))
         let panel = NSSavePanel()
-        panel.allowedContentTypes = [.css]
+        panel.allowedContentTypes = [UTType(filenameExtension: "css") ?? .plainText]
         panel.nameFieldStringValue = "\(project.name).css"
         panel.message = "Export \(project.name) colors as CSS"
         let completion: (NSApplication.ModalResponse) -> Void = { [weak self] response in

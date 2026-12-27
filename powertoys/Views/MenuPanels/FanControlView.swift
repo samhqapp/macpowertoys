@@ -188,7 +188,7 @@ struct CPUThermometer: View {
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
-        .pointerStyle(.link)
+        .samLinkPointer()
         .help(reading)
         .accessibilityLabel(reading)
         .accessibilityIdentifier("fan-control.thermometer")
