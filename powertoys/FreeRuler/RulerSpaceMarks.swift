@@ -6,6 +6,10 @@ import SwiftUI
 /// The marks on the screen. Shift opens a clear window over each display that takes the drag; without Shift, only
 /// the marks themselves take clicks.
 final class RulerSpaceMarks {
+    typealias Display = (id: CGDirectDisplayID?, frame: NSRect)
+    private let displays: () -> [Display]
+    private var previousDisplays: [Display] = []
+
     private struct Draft {
         let origin: NSPoint
         /// The display under `origin`.
@@ -25,8 +29,11 @@ final class RulerSpaceMarks {
     private let pasteboard: NSPasteboard
     private let present: (NSWindow) -> Void
 
-    init(pasteboard: NSPasteboard = .general, present: @escaping (NSWindow) -> Void = { $0.orderFrontRegardless() }) {
+    init(displays: @escaping () -> [Display] = { NSScreen.screens.map { ($0.displayID, $0.frame) } },
+         pasteboard: NSPasteboard = .general,
+         present: @escaping (NSWindow) -> Void = { $0.orderFrontRegardless() }) {
         self.pasteboard = pasteboard
+        self.displays = displays
         self.present = present
     }
 
@@ -45,8 +52,10 @@ final class RulerSpaceMarks {
         updateCapture()
     }
 
-    func beginDrag(at point: NSPoint, screenFrames: [NSRect] = NSScreen.screens.map(\.frame)) {
-        draft = Draft(origin: point, display: RulerSpaceMark.display(holding: point, in: screenFrames))
+    func beginDrag(at point: NSPoint, screenFrames: [NSRect]? = nil) {
+        if windows.isEmpty { previousDisplays = displays() }
+        let frames = screenFrames ?? previousDisplays.map { $0.frame }
+        draft = Draft(origin: point, display: RulerSpaceMark.display(holding: point, in: frames))
     }
 
     func drag(to point: NSPoint) {
@@ -96,13 +105,29 @@ final class RulerSpaceMarks {
         AppDelegate.current?.rulerManager.activeController?.rulerWindow.makeKey()
     }
 
-    /// A mark on a display that is gone measures nothing, so it goes too.
-    func screensDidChange(screenFrames: [NSRect] = NSScreen.screens.map(\.frame)) {
-        guard !screenFrames.isEmpty else { return }
+    func screensDidChange(screenFrames: [NSRect]? = nil) {
+        let next = screenFrames?.map { frame -> Display in (nil, frame) } ?? displays()
+        guard !next.isEmpty else { return }
+        let oldFrames = previousDisplays.map { $0.frame }
+        let frames = next.map { $0.frame }
+        let hasIDs = next.allSatisfy { $0.id != nil }
         for window in windows {
-            if RuleView.largestOverlap(of: window.mark.line, in: screenFrames) == nil { remove(window) }
+            // Locate the mark before moving it. Another display may now occupy the same coordinates.
+            var mark = window.mark
+            if hasIDs, let index = RuleView.largestOverlap(of: mark.line, in: oldFrames),
+               let id = previousDisplays[index].id {
+                guard let display = next.first(where: { $0.id == id }) else {
+                    remove(window)
+                    continue
+                }
+                let old = oldFrames[index]
+                mark.translate(dx: display.frame.minX - old.minX, dy: display.frame.minY - old.minY)
+            }
+            if RuleView.largestOverlap(of: mark.line, in: frames) == nil { remove(window) }
+            else if window.mark != mark { window.mark = mark }
             else { window.refresh() }
         }
+        previousDisplays = next
         guard draft == nil, !captureWindows.isEmpty else { return }
         closeCaptureWindows()
         updateCapture()

@@ -6,7 +6,7 @@ struct RulerSpaceMark: Equatable {
 
     let axis: Orientation
     /// The line's place on the other axis.
-    let cross: CGFloat
+    private(set) var cross: CGFloat
     private(set) var first: CGFloat
     private(set) var second: CGFloat
 
@@ -34,6 +34,14 @@ struct RulerSpaceMark: Equatable {
     var line: CGRect { rect(from: min(first, second), length: max(length, 1), cross: cross, thickness: 1) }
 
     func position(of end: End) -> CGFloat { end == .first ? first : second }
+
+    /// Keep the axis and the order of the handles, even when the ends have crossed.
+    mutating func translate(dx: CGFloat, dy: CGFloat) {
+        let along = axis == .horizontal ? dx : dy
+        first += along
+        second += along
+        cross += axis == .horizontal ? dy : dx
+    }
 
     mutating func move(_ end: End, to position: CGFloat) {
         switch end {
