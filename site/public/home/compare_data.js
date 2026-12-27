@@ -1,0 +1,50 @@
+// design (1 to 5, shown as 2 to 10 dots) is our own rating, count is the number of separate tools.
+// The facts of the comparison. From the makers' own pages, checked 2026-12-26.
+// A cell is [state, words]. yes = the maker says it does this, part = limited, no = ruled out. A feature that is missing here is "Not listed": the maker's pages do not mention it.
+export const FEATURES = [
+  {"id":"ruler","label":"Screen ruler"},
+  {"id":"measure","label":"Measures elements for you"},
+  {"id":"color","label":"Color picker"},
+  {"id":"contrast","label":"Color contrast check"},
+  {"id":"text","label":"Copy screen text"},
+  {"id":"awake","label":"Keep Mac awake"},
+  {"id":"scroll","label":"Separate mouse scroll direction"},
+  {"id":"buttons","label":"Mouse side buttons"},
+  {"id":"windows","label":"Window layout shortcuts"},
+  {"id":"dragsnap","label":"Drag to snap windows"},
+  {"id":"cloud","label":"Copy files to cloud"},
+  {"id":"notes","label":"Quick notes"},
+  {"id":"clipboard","label":"Clipboard history"}
+];
+export const US = {"id":"us","design":5,"count":8,"name":"MacPowerToys","tag":"Free*","price":"Free, with paid Pro tools, coming soon","macos":"macOS 26.2 or later","license":"MIT for the free tools","better":"Smooth animations and one design for all tools.","cells":{"ruler":["yes","Pixels, millimeters and inches"],"measure":["part","With a drag, coming soon"],"color":["yes","Loupe, nine formats, saved colors"],"contrast":["part","Coming soon"],"text":["yes","Any part of the screen"],"awake":["yes","Timer, until a time"],"scroll":["yes","Direction, speed and smoothing"],"buttons":["part","Coming soon"],"windows":["part","Coming soon in Pro"],"dragsnap":["no","Shortcuts only"],"cloud":["yes","Many clouds, pause and continue"],"notes":["part","Coming soon"],"clipboard":["no","Not included"]}};
+export const RIVALS = [
+  {"id":"raycast","design":5,"count":20,"name":"Raycast","price":"Free; Pro $10 a month","macos":"macOS 26, Apple silicon","license":"Closed source, open add‑ons","better":"App launcher, clipboard history and text snippets.","cells":{"color":["yes","With a free add‑on"],"contrast":["part","In an add‑on"],"text":["yes","With a free add‑on"],"awake":["yes","With a free add‑on"],"windows":["yes","Halves, thirds, saved layouts"],"dragsnap":["part","Snaps by shortcut"],"notes":["yes","Floating notes with Markdown"],"clipboard":["yes","3 months on the free plan"]}},
+  {"id":"vorssaint","design":3,"count":49,"name":"Vorssaint","price":"Free","macos":"macOS 14 or later, Apple silicon","license":"GPL-3.0 or later","better":"Many more tools, such as an app switcher and screen recording.","cells":{"color":["yes","HEX, RGB, HSL and SwiftUI"],"text":["yes","Offline, reads QR codes too"],"awake":["yes","Timer, lid closed, chosen apps"],"scroll":["yes","Separate from the trackpad"],"buttons":["yes","Shortcuts and drag gestures"],"windows":["yes","Layouts by shortcut"],"dragsnap":["yes","Screen edges or modifier drag"],"notes":["yes","Notes in tabs, with Markdown"],"clipboard":["yes","Text, images and files"]}},
+  {"id":"bettertouchtool","design":3,"count":17,"name":"BetterTouchTool","price":"$15 one time with 2 years of updates","macos":"macOS 12 or later","license":"Not listed","better":"Custom gestures, snap areas and more than 650 actions.","cells":{"text":["yes","Select an area to copy"],"awake":["yes","Set minutes or until stopped"],"scroll":["yes","Rules for each device type"],"buttons":["yes","Any action, per app"],"windows":["yes","Halves, quarters, custom areas"],"dragsnap":["yes","Edges, corners, custom areas"],"clipboard":["yes","With search and favorites"]}},
+  {"id":"protoys","design":3,"count":18,"name":"ProToys","price":"$14.99 one time for 2 Macs, 3-day trial","macos":"macOS 13 or later","license":"Not listed","better":"The ruler finds edges by itself. Also batch rename.","cells":{"ruler":["yes","Pixels, four measuring modes"],"measure":["yes","Snaps to detected edges"],"color":["yes","HEX, RGB, HSL and HSB"],"text":["yes","Draw a box to copy"],"awake":["yes","Timer or until a time"],"windows":["part","Shortcut changes the zone layout"],"dragsnap":["yes","Ten layouts and custom zones"]}},
+  {"id":"cleanshot","design":5,"count":11,"name":"CleanShot X","price":"$35 one time with 1 year of updates","macos":"macOS 13 or later","license":"Not listed","better":"Screen recording, scrolling screenshots, annotation.","cells":{"color":["part","Inside its screenshot editor"],"text":["yes","On the Mac, 30+ languages"],"cloud":["part","Captures only, to its own cloud"]}},
+  {"id":"shottr","design":3,"count":8,"name":"Shottr","tag":"Free or $12","price":"Free; $12 for commercial use","macos":"macOS 12 or later","license":"Not listed","better":"Measures gaps on a screenshot. Also annotation.","cells":{"ruler":["yes","On a screenshot"],"measure":["yes","Gaps on a screenshot"],"color":["yes","On a screenshot"],"contrast":["yes","WCAG and APCA"],"text":["yes","Reads QR codes too"],"cloud":["part","Uploads screenshots to S3"]}},
+  {"id":"pixelsnap","design":4,"count":2,"name":"PixelSnap 2","price":"$39 one time for 1 Mac","macos":"macOS 12 or later","license":"Not listed","better":"Finds gaps and object sizes by itself.","cells":{"ruler":["yes","Distances, objects and guides"],"measure":["yes","Gaps and object sizes"]}},
+  {"id":"xscope","design":2,"count":10,"name":"xScope 4","price":"$49.99 one time for 1 user","macos":"macOS 12.3 or later","license":"Not listed","better":"Shows the size of the element under the pointer.","cells":{"ruler":["yes","Scales, rotates, snaps to edges"],"measure":["yes","Element size under the pointer"],"color":["yes","Copies colors from the loupe"]}},
+  {"id":"sip","design":4,"count":1,"name":"Sip","price":"$29.99 one time with 1 year of updates","macos":"macOS 15 or later","license":"Not listed","better":"Shares palettes with a team, and runs on macOS 15.","cells":{"color":["yes","Palettes, dock and many formats"],"contrast":["yes","With a one-click fix"]}},
+  {"id":"pika","design":4,"count":1,"name":"Pika","price":"Free","macos":"macOS 14 or later","license":"MIT","better":"Picks a text and a background color in one go.","cells":{"color":["yes","Eight formats, live loupe"],"contrast":["yes","WCAG and APCA"]}},
+  {"id":"textsniper","design":3,"count":2,"name":"TextSniper","price":"$9.99 one time on the Mac App Store","macos":"macOS 12 or later","license":"Not listed","better":"Reads text aloud, and copies text with an iPhone.","cells":{"text":["yes","Reads QR codes and barcodes"]}},
+  {"id":"rectangle","design":3,"count":1,"name":"Rectangle","price":"Free; Rectangle Pro $9.99","macos":"macOS 14 or later","license":"MIT (Pro: not listed)","better":"Drag to an edge to snap, and many more window sizes.","cells":{"buttons":["part","For window actions only"],"windows":["yes","Halves, thirds, quarters"],"dragsnap":["yes","Screen edges and corners"]}},
+  {"id":"magnet","design":3,"count":1,"name":"Magnet","price":"$4.99 one time","macos":"macOS 13 or later","license":"Not listed","better":"Drag to snap, custom commands and sync with iCloud.","cells":{"windows":["yes","Shortcuts and custom commands"],"dragsnap":["yes","Areas you can customize"]}},
+  {"id":"linearmouse","design":3,"count":1,"name":"LinearMouse","price":"Free","macos":"macOS 10.15 or later","license":"MIT","better":"Separate settings for each display.","cells":{"scroll":["yes","Per device, app and display"],"buttons":["yes","Shortcuts, media, Mission Control"]}},
+  {"id":"macmousefix","design":4,"count":1,"name":"Mac Mouse Fix","price":"$2.99 one time; 30 days of use free","macos":"macOS 11 or later","license":"MMF License (source on GitHub)","better":"Hold a side button and drag to scroll or go back.","cells":{"scroll":["yes","Separate from the trackpad"],"buttons":["yes","Click, hold, drag and scroll"]}},
+  {"id":"amphetamine","design":2,"count":1,"name":"Amphetamine","price":"Free","macos":"macOS 10.13 or later","license":"Not listed","better":"Starts by itself, such as on a chosen Wi‑Fi network.","cells":{"awake":["yes","Timer, apps, automatic start"]}},
+  {"id":"keepingyouawake","design":3,"count":1,"name":"KeepingYouAwake","price":"Free","macos":"macOS 10.13 or later","license":"MIT","better":"Can turn itself off when the battery is low.","cells":{"awake":["yes","Set times or until off"]}},
+  {"id":"lungo","design":3,"count":1,"name":"Lungo","price":"$4 one time","macos":"macOS 26 or later","license":"Not listed","better":"Works with Apple Shortcuts, and can stop on battery.","cells":{"awake":["yes","Set times or until off"]}},
+  {"id":"sidenotes","design":4,"count":1,"name":"SideNotes","price":"$19.99 one time for each major version","macos":"macOS 13 or later","license":"Not listed","better":"Folders, sync with iCloud, and a paid iPhone app.","cells":{"notes":["yes","Slides in from the side"]}},
+  {"id":"googledrive","design":3,"count":1,"name":"Google Drive for desktop","short":"Google Drive","price":"Free, up to 15 GB of storage","macos":"macOS 13 or later","license":"Not listed","better":"Opens cloud files without full copies on the Mac.","cells":{"cloud":["yes","To Google Drive, with pause"]}},
+  {"id":"rcloneui","design":4,"count":4,"name":"Rclone UI","price":"Free","macos":"macOS 12 or later","license":"Apache-2.0","better":"Copies on a schedule, and shows a cloud as a folder.","cells":{"cloud":["yes","More than 70 storage types"]}}
+];
+// The buttons above the table switch these.
+export const SETS = [
+  { name: 'Best of each kind', ids: ['raycast', 'vorssaint', 'pixelsnap', 'sip', 'textsniper', 'rectangle', 'linearmouse', 'amphetamine', 'googledrive'] },
+  { name: 'All 21 apps', ids: RIVALS.map((r) => r.id) },
+  { name: 'All-in-one apps', ids: ['raycast', 'vorssaint', 'bettertouchtool', 'protoys', 'cleanshot'] },
+  { name: 'One app for one job', ids: ['pixelsnap', 'sip', 'textsniper', 'amphetamine', 'linearmouse', 'magnet', 'sidenotes', 'googledrive'] },
+  { name: 'Free apps', ids: ['raycast', 'vorssaint', 'rectangle', 'pika', 'linearmouse', 'amphetamine', 'keepingyouawake', 'rcloneui'] }
+];
