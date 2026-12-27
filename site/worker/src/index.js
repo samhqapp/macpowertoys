@@ -41,10 +41,32 @@ async function githubFacts(ctx) {
   return facts;
 }
 
+// Safari plays a film only when the server answers byte ranges. The asset store always sends the whole file.
+// shortcut: reads the whole film into memory for each part, move films to a media host when one is over 25 MB.
+async function filmPart(request, res) {
+  const headers = new Headers(res.headers);
+  headers.set('Accept-Ranges', 'bytes');
+  const [, from, to] = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get('Range') || '') || [];
+  if (request.method !== 'GET' || (!from && !to)) return new Response(res.body, { status: res.status, headers });
+  const film = await res.arrayBuffer(), size = film.byteLength;
+  const first = from ? Number(from) : Math.max(0, size - Number(to));
+  const last = from && to ? Math.min(Number(to), size - 1) : size - 1;
+  if (first > last) {
+    headers.set('Content-Range', `bytes */${size}`);
+    headers.set('Content-Length', '0');
+    return new Response(null, { status: 416, headers });
+  }
+  headers.set('Content-Range', `bytes ${first}-${last}/${size}`);
+  headers.set('Content-Length', String(last - first + 1));
+  return new Response(film.slice(first, last + 1), { status: 206, headers });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const res = await env.ASSETS.fetch(request);
-    if (!(res.headers.get('Content-Type') || '').includes('text/html')) return res;
+    const type = res.headers.get('Content-Type') || '';
+    if (type.startsWith('video/') && res.status === 200) return filmPart(request, res);
+    if (!type.includes('text/html')) return res;
     const { version, dmg, stars } = await githubFacts(ctx);
     if (!version && !dmg && !stars) return res;
     const page = new HTMLRewriter();

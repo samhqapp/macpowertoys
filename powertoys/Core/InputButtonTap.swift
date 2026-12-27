@@ -11,6 +11,7 @@ nonisolated final class InputButtonTap: @unchecked Sendable {
         var frontmost: String?
         var tap: CFMachPort?
         var blocked = 0
+        var listening = false
     }
 
     private let snapshot = OSAllocatedUnfairLock(uncheckedState: Snapshot())
@@ -19,6 +20,7 @@ nonisolated final class InputButtonTap: @unchecked Sendable {
     // Tap-thread state.
     private var engine = InputButtonEngine()
     private var senders = InputSenderCache()
+    private var tilts = InputTiltGate()
     private var autoscroll: (anchor: CGPoint, timer: CFRunLoopTimer)?
     private var swallowRelease: Int?
     /// Where the left button went down, while that press can still become a force click.
@@ -33,8 +35,13 @@ nonisolated final class InputButtonTap: @unchecked Sendable {
     @MainActor private var source: CFRunLoopSource?
     @MainActor private var observers: [NSObjectProtocol] = []
     @MainActor private var multitouch: InputMultitouch?
+    /// The tap gets scroll events only while a wheel tilt has an action, so other scrolls never wait for it.
+    @MainActor private var seesTilt = false
 
     var blockedClicks: Int { snapshot.withLockUnchecked { $0.blocked } }
+
+    /// While the settings page waits for a button, every press goes through as the mouse sent it.
+    func setListening(_ listening: Bool) { snapshot.withLockUnchecked { $0.listening = listening } }
 
     /// Starts, updates or (with nil or nothing set) removes the tap. False when macOS refused to create it.
     @MainActor @discardableResult
@@ -43,6 +50,7 @@ nonisolated final class InputButtonTap: @unchecked Sendable {
             stop()
             return true
         }
+        if source != nil, seesTilt != settings.remapsTilt { stop() }
         snapshot.withLockUnchecked { $0.settings = settings }
         if settings.usesTrackpadFingers {
             if multitouch == nil {
@@ -55,12 +63,17 @@ nonisolated final class InputButtonTap: @unchecked Sendable {
             multitouch = nil
             touch.withLock { $0 = (0, InputTapDetector()) }
         }
-        if source != nil { return true }
+        if source != nil {
+            if let tap = snapshot.withLockUnchecked({ $0.tap }) { CGEvent.tapEnable(tap: tap, enable: true) }
+            return true
+        }
         if DemoMode.blocks("input.button-tap") { return false }
 
-        let types: [CGEventType] = [.leftMouseDown, .leftMouseUp, .leftMouseDragged,
+        seesTilt = settings.remapsTilt
+        var types: [CGEventType] = [.leftMouseDown, .leftMouseUp, .leftMouseDragged,
                                     .rightMouseDown, .rightMouseUp, .rightMouseDragged,
                                     .otherMouseDown, .otherMouseUp, .otherMouseDragged]
+        if seesTilt { types.append(.scrollWheel) }
         let mask = types.reduce(CGEventMask(1) << Self.pressure) { $0 | CGEventMask(1) << $1.rawValue }
         guard let tap = CGEvent.tapCreate(
             tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap, eventsOfInterest: mask,
@@ -149,6 +162,10 @@ nonisolated final class InputButtonTap: @unchecked Sendable {
             return forced ? nil : unchanged
         }
 
+        var state = snapshot.withLockUnchecked { $0 }
+        if state.listening { state.settings = InputButtonSettings() }
+        if type == .scrollWheel { return runTilt(event, state: state) ? nil : unchanged }
+
         let phase: InputButtonEngine.Phase
         switch type {
         case .leftMouseDown, .rightMouseDown, .otherMouseDown: phase = .press
@@ -167,7 +184,6 @@ nonisolated final class InputButtonTap: @unchecked Sendable {
             swallowRelease = nil
             return nil
         }
-        let state = snapshot.withLockUnchecked { $0 }
         let fingers = touch.withLock { touch in
             if phase == .press { touch.detector.clicked() }
             return touch.fingers
@@ -215,6 +231,18 @@ nonisolated final class InputButtonTap: @unchecked Sendable {
         }
     }
 
+    /// True when the scroll was a wheel tilt with an action, which must then not scroll as well.
+    private func runTilt(_ event: CGEvent, state: Snapshot) -> Bool {
+        guard state.settings.remapsTilt, let tilt = InputSenderCache.tilt(of: event) else { return false }
+        let mouse = state.settings.mice.isEmpty ? nil : senders.mouse(behind: event)
+        let action = state.settings.action(button: tilt, app: state.frontmost, mouse: mouse)
+        guard action != .system else { return false }
+        if tilts.starts(tilt, at: CACurrentMediaTime()) {
+            if action == .middleClick { Self.clickMiddle(at: event.location) } else { perform(action, at: event.location) }
+        }
+        return true
+    }
+
     private static func flag(for modifier: InputClickModifier) -> CGEventFlags? {
         switch modifier {
         case .off: nil
@@ -230,8 +258,9 @@ nonisolated final class InputButtonTap: @unchecked Sendable {
         case .back: Self.press(key: 33, flags: .maskCommand)       // ⌘[
         case .forward: Self.press(key: 30, flags: .maskCommand)    // ⌘]
         case .shortcut(let text):
-            guard let shortcut = GlobalShortcut(text: text), shortcut.isSet else { return }
-            Self.press(key: CGKeyCode(shortcut.keyCode), flags: shortcut.eventFlags)
+            guard let shortcut = GlobalShortcut(text: text), shortcut.isSet,
+                  let key = CGKeyCode(exactly: shortcut.keyCode) else { return }
+            Self.press(key: key, flags: shortcut.eventFlags)
         case .missionControl:
             DispatchQueue.main.async {
                 NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/System/Applications/Mission Control.app"),
@@ -293,6 +322,10 @@ nonisolated final class InputButtonTap: @unchecked Sendable {
         }
         guard tapped, snapshot.withLockUnchecked({ $0.settings.threeFingerTap }),
               let point = CGEvent(source: nil)?.location else { return }
+        Self.clickMiddle(at: point)
+    }
+
+    private static func clickMiddle(at point: CGPoint) {
         for type in [CGEventType.otherMouseDown, .otherMouseUp] {
             guard let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point,
                                       mouseButton: .center) else { return }

@@ -11,12 +11,9 @@ final class CompactAppletRedesignTests: XCTestCase {
     func testHistoryWindowsStayWithinTheirCanvasForEmptyAndLargeHistories() {
         for count in [0, 1, 2, 5, 1000] {
             XCTAssertTrue(SamWindowCanvas.colorPicker.heightRange!.contains(ColorPickerLayout.historyHeight(count: count)))
-            XCTAssertTrue(SamWindowCanvas.textExtractor.heightRange!.contains(TextExtractorLayout.historyHeight(count: count)))
         }
         XCTAssertEqual(ColorPickerLayout.historyHeight(count: 1000), 460)
-        XCTAssertEqual(TextExtractorLayout.historyHeight(count: 1000), 462)
         XCTAssertEqual(ColorPickerLayout.historyHeight(count: 5), 324)
-        XCTAssertEqual(TextExtractorLayout.historyHeight(count: 5), 270)
     }
 
     func testColorProjectsWindowGrowsUntilItsMaximumHeight() {
@@ -56,11 +53,13 @@ final class CompactAppletRedesignTests: XCTestCase {
             createdAt: now.addingTimeInterval(-120)
         )
 
-        let row = try XCTUnwrap(textExtractionPresentations([extraction], now: now).first)
+        let row = try XCTUnwrap(TextExtractionItem.list([extraction], now: now).first)
 
         XCTAssertEqual(row.id, extraction.id)
-        XCTAssertEqual(row.openableURL?.absoluteString, extraction.text)
+        XCTAssertEqual(row.link?.absoluteString, extraction.text)
+        XCTAssertEqual(row.symbol, "link")
         XCTAssertFalse(row.timestamp.isEmpty)
+        XCTAssertEqual(TextExtractionItem(TextExtraction(text: "a\tb\nc"), now: now).preview, "a b c", "A row shows one line")
     }
 
     @MainActor
@@ -120,12 +119,15 @@ final class CompactAppletRedesignTests: XCTestCase {
     }
 
     @MainActor
-    func testAppletTitlebarGearRendersForTextExtractor() async throws {
+    func testTextExtractorPanelAndCardRender() async throws {
         let directory = captures
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let width = SamWindowCanvas.textExtractor.size.width
+        let card = TextResultCardModel()
+        card.show(TextExtraction(text: "Captured text"), recognized: RecognizedText(fragments: []), lineBreaks: .keep, service: .shared)
         let applets: [(String, AnyView)] = [
-            ("text-extractor-history", AnyView(TextExtractorView())),
+            ("text-extractor-panel", AnyView(IndividualToolMenuPanel(tool: .textExtractor))),
+            ("text-extractor-card", AnyView(TextResultCardView(model: card))),
         ]
         for (name, view) in applets {
             for scheme in [ColorScheme.dark, .light] {

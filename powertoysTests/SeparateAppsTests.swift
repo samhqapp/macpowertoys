@@ -25,6 +25,36 @@ final class SeparateAppsTests: XCTestCase {
         XCTAssertFalse(SeparateAppPage.key.contains(".") || SeparateAppPage.changesKey.contains("."), "macOS sends no change of a key with a dot to another app")
     }
 
+    func testChoosingAFansIconRestoresTheHiddenMenuBarSwitch() throws {
+        let suite = "FansPlacement.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let controller = MainMenuBarController()
+        for mode in [MenuBarDisplayMode.separate, .both] {
+            defaults.set(false, forKey: "app.showTray")
+            controller.placementChanged(.combined, defaults: defaults)
+            controller.placementChanged(.none, defaults: defaults)
+            XCTAssertFalse(defaults.bool(forKey: "app.showTray"))
+            controller.placementChanged(mode, defaults: defaults)
+            XCTAssertTrue(defaults.bool(forKey: "app.showTray"), "Fans must still appear on the next launch")
+        }
+    }
+
+    func testTheMenuBarRowDecidesWhereAnAppStands() {
+        let page = { (value: String, modes: [MenuBarDisplayMode]) in
+            SeparateAppPage(name: "Fans", summary: "", category: ToolCategory.system.rawValue, sections: [.init(id: "app", title: "App", rows: [
+                .init(id: SeparateAppPage.menuBarID, title: "Menu bar icon", control: .choice(value, modes.map { .init(id: $0.rawValue, title: $0.title) })),
+            ])])
+        }
+        for mode in MenuBarDisplayMode.allCases {
+            XCTAssertEqual(page(mode.rawValue, MenuBarDisplayMode.allCases).isInCombinedMenu, mode.includes(.combined), mode.id)
+        }
+        XCTAssertEqual(SeparateAppSwitch.modes(page("both", MenuBarDisplayMode.allCases)), MenuBarDisplayMode.allCases)
+        // An app from before Both offers only what it knows, and an app with no icon offers nothing.
+        XCTAssertEqual(SeparateAppSwitch.modes(page("separate", [.none, .combined, .separate])), [.combined, .separate, .none])
+        XCTAssertEqual(SeparateAppSwitch.modes(SeparateAppPage(name: "Event Viewer", summary: "", category: "", sections: [])), [])
+    }
+
     private static let chart = SeparateAppPage.Chart(
         id: "line", title: "Line", valueName: "Load", levelName: "Speed", points: [.init(x: 40, level: 0), .init(x: 60, level: 0.4)],
         end: .init(x: 80, level: 1), endCaption: "", endHelp: "", minimum: 30, maximum: 90, ceiling: 79, maxPoints: 8, ticks: [40, 80],
@@ -50,7 +80,7 @@ final class SeparateAppsTests: XCTestCase {
 
     /// Owner, 2026-12-24: the sidebar shows one-color glyphs, never an app icon.
     func testEverySeparateAppHasAOneColorSidebarGlyph() throws {
-        for id in ["fan", "portman", "logs"] {
+        for id in ["fan", "portman", "logs", "system-control"] {
             let asset = try XCTUnwrap(id == "fan" ? SidebarGlyph.fan : SidebarGlyph.assetName(for: id))
             let image = try XCTUnwrap(SidebarGlyph.pixels(asset).flatMap(NSImage.init(data:)), id)
             XCTAssertEqual(image.size, NSSize(width: 16, height: 16), id)

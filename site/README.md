@@ -2,37 +2,65 @@
 
 Static site for macpowertoys.samhq.app. No build step and no dependencies.
 
-- `public/` is the whole site: `index.html`, `site.css` (page, hero, footer), `mid.css` (tool tiles), `site.js` (grain, scroll bar, copy), `bento.js` (tool tiles), `privacy.html` and `terms.html` (text pages, `.doc` in `site.css`), a page for each released tool (`ruler.html`, `awake.html`, `color-picker.html`, `text-extractor.html`, `rsync-ui.html`, `input-control.html`), `powertoys-for-mac.html` (comparison), `404.html`, `_headers`, and `assets/`.
+- `public/` is the whole site. The home page is `index.html` with its own styles and scripts in `home/` and its pictures, films and fonts in `assets/home/`. The other pages share `site.css` and `site.js`: `privacy.html` and `terms.html` (text pages, `.doc` in `site.css`), a page for each released tool (`ruler.html`, `awake.html`, `color-picker.html`, `text-extractor.html`, `rsync-ui.html`, `input-control.html`), `powertoys-for-mac.html` (comparison) and `404.html`. `_headers` and `assets/` belong to both.
 - Preview: `python3 site/preview.py` and open http://127.0.0.1:4831.
 - Check: `python3 site/check.py` after every edit. It compares titles, descriptions, canonical URLs, alt text, JSON-LD, links, `sitemap.xml`, and `llms.md` with the pages.
-- Search files: `llms.md` is the text that the live site serves at `/llms.txt`. The deploy adds `/patchnotes` to the sitemap and the download URL to the home page's `SoftwareApplication`, and it removes `softwareVersion`, so leave these out here. Every question in a `FAQPage` block is also an `h3` and a `p` on the page, word for word.
+- Verify: `node site/scripts/verify_site.mjs` after every edit. It checks landmarks, skip links, accessible names, text and focus contrast, page and anchor links, JSON-LD, script syntax, unused files, small-screen overflow rules, and file sizes. It reads files only, so look at the home page in a browser from 320 to 2560 px wide too: nothing may scroll sideways. `node --test 'site/scripts/*.test.mjs'` proves that each check still finds its defect and that the worker answers byte ranges.
+- Keyboard focus is a fill, never a ring. On the text pages it is a solid light fill with dark text. On the home page every control that lights up under the pointer lights up for the keyboard too.
+- Search files: `llms.md` is the text that the live site serves at `/llms.txt`. The deploy adds `/patchnotes` to the sitemap and the download URL to the home page's `SoftwareApplication`, and it removes `softwareVersion`, so leave these out here. Every question in a `FAQPage` block is also an `h3` and a `p` on the page, word for word. On the home page they stand in `#faq`.
 - Deploy: commit, then run the samhq website deploy (`deploy.zsh`), after the owner approves. It ships the committed `public/` and runs `worker/src/index.js`.
-- Version: the worker (`worker/src/index.js`) writes the latest GitHub release into every `[data-version]` span and its `.dmg` asset into every `a[data-download]` link, cached for an hour. It also fills the star count into `[data-stars]`, so no visitor calls api.github.com. The HTML keeps the last known release as the fallback, so a release needs no site edit. The site goes live only with a notarized release, and the home page says so under "Is it safe to install?".
+- Version: the worker (`worker/src/index.js`) writes the latest GitHub release into every `[data-version]` span and its `.dmg` asset into every `a[data-download]` link, cached for an hour. It also fills the star count into `[data-stars]` on the text pages, so no visitor calls api.github.com. The HTML keeps the last known release as the fallback. The words around the version (the macOS version, "coming soon", the number of versions) are plain text, so read them again for a large release.
+- Films: Safari plays a film only from a server that answers byte ranges, so the worker answers them for `video/*`. `preview.py` does not, so check films there in another browser.
 
-Every tool tile has a stable id for links, such as `/#ruler` and `/#color-picker`. Keep the ids when you edit a tile.
+These ids are in links: `/#tools`, `/#notes`, `/#color`, `/#ruler`, `/#text`, `/#input`, `/#rsync`, `/#window`, `/#awake`, `/#about`, `/#compare`, `/#install`, `/#faq`, `/#pro`, `/#source`. `home/home.js` sends the older `/#color-picker`, `/#text-extractor`, `/#input-devices` and `/#pricing` to the new ones.
 
 The site names only tools that are in MacPowerToys itself. Tools that ship as their own apps (`powertoys/Core/Companion.swift`) never appear here, in words, icons, or pictures.
 
+## Home page files
+
+| File | What it holds |
+| --- | --- |
+| `home/base.css`, `home/page.css` | Reset, colors, type, buttons, cards, section heads, hero list |
+| `home/hero.css`, `home/hero.js` | The hero: film, tool list, the picture that takes the shape of each tool |
+| `home/page.js` | Short names for all scripts, the sound button of the film, copy buttons, scroll bar |
+| `home/home.js` | Starts the script of each part, sends old links to the new ids, loads backgrounds near the screen |
+| `home/<part>.css`, `home/<part>.js` | One part: `nav`, `notes`, `color`, `ruler`, `text`, `input`, `rsync`, `window`, `awake`, `about`, `compare`, `install`, `faq`, `pro`, `source`, `footer` |
+| `home/mac.js`, `home/mac_*.js`, `home/mac*.css` | Mac windows drawn in HTML, used by Ruler, Text Extractor and Window Control |
+| `home/keys.js`, `home/play.js` | Key caps, and the Pause and Play button of every film |
+
+Each part stands in `<div class="part p-<part>">`, and its script exports `mount(root)`. Link the sheets in the order of `index.html`: later ones win over earlier ones.
+
+Only the hero loads at once. A picture below it has `loading="lazy"`. A large background gets its address from `.part.near` in `page.css`, which `home.js` sets one screen ahead. The launch film has `preload="none"` and loads when it plays, so never with reduced motion until the visitor presses Play. The licenses of the fonts are in `assets/home/fonts/LICENSES.txt`.
+
 ## Design picks
 
-The owner picked these from real renders. Change them only with a new pick.
+These picks are settled. Change them only with a new pick.
 
-- Dark only, one style set: no Light branch anywhere. App captures always show the Dark app. `site.css` forces the body transparent, its color and font, and `color-scheme:dark`, so the page also survives the claude.ai artifact host style block.
-- Page: hero, one tool section, one plain-text section ("What MacPowerToys does.", `.doc` style, for search engines and readers), footer. No scroll snap, no tool count anywhere. Every word on the page is static HTML, never added by JS.
-- Hero: headline, one short line, the Download button, the brew command, and the version line. On the right, the real Color Picker window on the ring wallpaper.
-- Background: the blurred "Fractal Maze" wallpaper (`assets/wall/maze-blur-4k.webp`) with per-pixel film grain drawn by WebGL (`grain()` in `site.js`).
-- Tool section: heading "Everything your Mac is missing.", then a bento of static tiles. Six columns: RSync UI 6; Input Control 2 + Color Picker 2 + Text Extractor 2; Awake as a short full-width strip (icon and line side by side); Ruler 4 + More coming soon 2. On a phone every tile stacks in that order.
-- Tile: icon, the tool name in white and one line in gray, then a real capture of the window. Captures are `assets/captures/<tool>/still@2x.webp` (WebP q90, density 2). `CUT` in `bento.js` sets where each window is cut by the tile edge; cuts land in empty space, never on text, a time, or a number.
-- Card tone "Darker still": a solid fill (`#1e1e21` to `#151517`) with a blue-noise grain tile made by `grain()` in `bento.js`, an inset hairline on all four sides, and a soft dark shadow. Hover shows only a soft tinted light under the pointer; nothing moves.
-- More coming soon: "Slots", a grid of empty app slots where the tool icons fade in and out, never two of the same icon at once, cycling through all of them. Reduced motion shows a few icons still.
-- Tool icons are `assets/tools/<tool>.webp` (128 px, WebP q92, made from the 512 px app icon).
-- Text: one short line per text blob, plain words. Headlines say what a tool does.
-- Footer: brand, the brew command, and two link columns, then the giant "MacPowerToys" wordmark cut by the page bottom.
-- Scroll bar: a thin custom knob over a hidden native bar, shown while scrolling or on hover.
+- Dark only, one style set. App pictures always show the Dark app. One wallpaper takes the color of the tool that is open in the hero.
+- Nothing moves on hover or press. A fill changes, nothing else.
+- Top bar: a floating glass bar that starts with no background. "Tools" opens the bar downward and shows all eight tools. The bar itself never changes its width, and nothing in it moves.
+- Hero: "Stop paying for tiny expensive apps" on the left, the download button, the brew command and the price line on the right. Below, the launch film, then each tool for 4 seconds, then the film again. A tool that the visitor picks stays for 8 seconds.
+- Section heads: the icon and the name of the tool are the headline, with one line below that says what it does.
+- Every film has one Pause and Play button in its bottom corner. With reduced motion every film stands still until Play.
+- Notes: one desktop with notes at the screen edge, and a card with settings that change them.
+- Color Picker: pick a color from a photo, and the quick panel shows it.
+- Ruler: a film that checks a page: the size of a button, the space around it, and what stands out of line.
+- Text Extractor: a film with five examples.
+- Input Control: lines from the buttons of a mouse to their settings.
+- Cloud Sync: the same files after one hour, in Cloud Sync and in the Google Drive app.
+- Window Control: a film of a full desktop, with the key caps under it.
+- Awake: the real settings.
+- "One app instead of ten+": old app icons fall into a tray and turn into the icons of the tools. Beside it, seven points with an icon each.
+- Comparison: one raised column for MacPowerToys, other apps with gray icons, and a design rating in 10 dots. The reason for each rating of speed opens from its cell.
+- Install: a disk image window, with the app that can be dragged to Applications.
+- Pro: what is free, what needs Pro, and the discount for more than one tool: 5% for each tool after the first one, up to 30%.
+- Footer: links, then the large "MacPowerToys" name.
+- Text: plain words, one short line per text. A headline says what a tool does.
+- Text pages: the blurred "Fractal Maze" wallpaper (`assets/wall/maze-blur.webp`) with film grain drawn by WebGL (`grain()` in `site.js`), and a real capture of the window (`assets/captures/<tool>/still@2x.webp`). Write the `@` as `%40` in an `img` URL, because the live host redirects `@`.
 
 ## Add a tool
 
-1. Add a `.t` tile in the `.bento` of `public/index.html` with a stable `id`, a `data-tool` key, a `grid-area`, and its icon and line (`img.ic`, `p.txt`); add the area to the grid in `mid.css` (desktop and phone). Add the tool to the list in "What MacPowerToys does."
-2. Add the tool to `TOOLS` in `bento.js` (name, capture folder), its `CUT`, and its icon to `ICONS` for the Slots card.
-3. Put the capture at `assets/captures/<folder>/still@2x.webp` and the icon at `assets/tools/<tool>.webp`.
-4. When a public release has the tool, copy a tool page, link it from the home page list and the other tool pages, and add it to `sitemap.xml`, `llms.md`, and `run_worker_first` in `worker/wrangler.jsonc`.
+1. Add the part to `public/index.html`: `<div class="part p-<part>"><section id="<part>">` with a head like the others (`header.sh`, `img.ti`, `b.an`, `h2`), and its `home/<part>.css`. When it has a script, add `home/<part>.js` with `mount(root)` and its name to `PARTS` in `home/home.js`.
+2. Put its icon at `assets/home/i_<part>.webp` (128 px or more) and add it to the list in the top bar, to the hero (`.sa` and `.view`), and to the tray in `#about`.
+3. Add it to the comparison in `home/compare_data.js`, to the Pro section when it needs Pro, and to the counts on the page ("all eight tools").
+4. When a public release has the tool, copy a tool page, link it from the other tool pages, and add it to `sitemap.xml`, `llms.md`, the `featureList` in `index.html`, and `run_worker_first` in `worker/wrangler.jsonc`.

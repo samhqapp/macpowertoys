@@ -22,7 +22,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var didFinishLaunching = false
     private var receivedLaunchLink = false
     private var webHandoff: Task<Void, Never>?
-    private var pendingWebLinks = 0
+    var pendingWebLinks = 0
     private var didStartApplication = false
     private var applicationStartup: (@MainActor () async -> Void)?
     private var ownsInstance = true
@@ -33,6 +33,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         SamFocusPolicy.shared.eventMonitorOwnerCount
             + (statusItemTimingMonitor == nil ? 0 : 1)
             + (freeRulerKeyMonitor == nil ? 0 : 1)
+            + (freeRulerModifierMonitor == nil ? 0 : 1)
     }
     var observerOwnerCount: Int {
         freeRulerObservers.count + (dockIconAppearanceObservation == nil ? 0 : 1)
@@ -46,7 +47,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     private static let nativeSceneToolIDs: Set<String> = Set([
         "main", "rclone", "logs", "color-picker",
-        "text-extractor", "input-devices", "open-with",
+        "input-devices", "open-with",
     ] + AppletHooks.all.map(\.id))
 
     @MainActor
@@ -66,6 +67,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var freeRulerRoutingDidInstall = false
     var freeRulerObservers: [NSKeyValueObservation] = []
     var freeRulerKeyMonitor: Any?
+    var freeRulerModifierMonitor: Any?
+    var rulerSpaceMarks = RulerSpaceMarks()
     lazy var rulerManager: RulerManager = {
         let manager = RulerManager()
         manager.onActiveControllerChanged = { [weak self] _ in self?.updateDisplay() }
@@ -98,8 +101,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         "rclone": "CloudSyncLogo",
         "logs": "LogsLogo",
         "ruler-window": "RulerLogo",
+        RulerSpaceMarkWindow.identifier: "RulerLogo",
         "color-picker": "ColorPickerLogo",
-        "text-extractor": "TextExtractorLogo",
         "input-devices": "InputDevicesLogoA",
         // Pro art (OpenWithArt and ControlArt); a free build has none of these windows.
         "open-with": "OpenWithLogo",
@@ -579,13 +582,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Waiting links open in the fallback browser and an open chooser closes; quit goes on after 2 s at most,
-    /// so a stuck browser launch never holds up quit or logout.
-    private func finishWebLinks() async {
+    /// so a stuck browser launch never holds up quit or logout. It stops no tool: a refused quit keeps the app open.
+    func finishWebLinks() async {
         guard pendingWebLinks > 0 else { return }
         ProPackage.prepareForQuit()
-        for applet in AppletHooks.all where SettingsManager.shared.isToolEnabled(applet.id) {
-            applet.stop?()
-        }
         let deadline = ContinuousClock.now + .seconds(2)
         while pendingWebLinks > 0 && ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(50))

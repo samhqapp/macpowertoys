@@ -1,0 +1,70 @@
+/* The stage of the Ruler film. The windows come from ../_mac, the Pause button from ../_play. */
+.p-ruler .rk { height: 740px; user-select: none; -webkit-user-select: none; }
+.p-ruler .rk-v { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; }
+.p-ruler .rk-w { position: absolute; left: 0; top: 0; transform-origin: 0 0; font-family: var(--text); line-height: 1.4; }
+.p-ruler .rk-w img { max-width: none; }
+.p-ruler .rk-wall { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.p-ruler .rk-v > canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+/* The pointer: its hot spot sits on 0, 0. */
+.p-ruler .rk-ptr { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+.p-ruler .rk-ptr img { position: absolute; max-width: none; visibility: hidden; filter: drop-shadow(0 1px 1.500px rgba(0, 0, 0, .45)); }
+.p-ruler .rk-ptr .k-arrow { width: 32px; left: -8.200px; top: -4.900px; }
+.p-ruler .rk-ptr .k-cross { width: 17px; left: -8.500px; top: -8.500px; }
+.p-ruler .rk-ptr :is(.k-open, .k-closed) { width: 32px; left: -16px; top: -17px; }
+.p-ruler .rk-ptr .k-ew { width: 21px; left: -10.500px; top: -7.500px; }
+.p-ruler .rk-ptr .k-ns { width: 15px; left: -7.500px; top: -10.500px; }
+.p-ruler :is([data-kind="arrow"] .k-arrow, [data-kind="cross"] .k-cross, [data-kind="open"] .k-open, [data-kind="closed"] .k-closed, [data-kind="ew"] .k-ew, [data-kind="ns"] .k-ns) { visibility: visible; }
+
+/* One word for what is being measured, under the action and clear of the rulers. Its width never changes. */
+.p-ruler .rk-cap { position: absolute; left: calc(50% - 72px); bottom: 16px; z-index: 5; display: grid; place-items: center; width: 144px; height: 44px; border-radius: 22px; background: rgba(20, 17, 23, .82); -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); color: #fff; font: 600 20px/1 var(--text); pointer-events: none; transition: opacity .2s; }
+.p-ruler .rk-cap[data-on="no"] { opacity: 0; }
+@media (max-width: 760px) {
+  .p-ruler .rk { height: 480px; }
+  .p-ruler .rk-cap { left: calc(50% - 62px); bottom: 12px; width: 124px; height: 40px; border-radius: 20px; font-size: 18px; }
+}
+
+/* 2.js sets the size of the desk: it has the shape of the card. */
+.part.p-ruler .rk-at { position: absolute; inset: 48px 36px 24px; }
+
+/* The page in the browser: a small shop for photo prints. */
+.part.p-ruler .pr { height: 100%; padding: 0 40px; background: #e9e4dc; color: #211d19; font-size: 15px; line-height: 20px; }
+.part.p-ruler .pr-h { display: flex; align-items: center; gap: 28px; height: 72px; font-weight: 500; }
+.part.p-ruler .pr-h > b { font-size: 21px; font-weight: 700; letter-spacing: -.025em; }
+.part.p-ruler .pr-ask { display: flex; align-items: center; height: 44px; margin-left: auto; padding: 0 32px 0 24px; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 1px #d3ccc1; color: #211d19; font-weight: 600; }
+.part.p-ruler .pr-name .pr-ask { height: 60px; border-radius: 14px; font-size: 18px; }
+.part.p-ruler .pr-ask span { white-space: nowrap; transition: transform .22s cubic-bezier(.3, 0, .2, 1); }
+.part.p-ruler [data-center="yes"] .pr-ask span { transform: translateX(4px); }
+.part.p-ruler .pr-m { display: grid; grid-template-columns: 1fr 400px; column-gap: 40px; }
+.part.p-ruler .pr-art { position: relative; background: #fdfcfa; box-shadow: inset 0 0 0 9px #2b231c, inset 0 0 0 10px #15110d, inset 0 4px 12px 9px rgba(0, 0, 0, .2), 0 2px 4px rgba(50, 38, 24, .3), 0 22px 36px -8px rgba(50, 38, 24, .38); }
+.part.p-ruler .pr-art img { position: absolute; left: 44px; top: 44px; width: calc(100% - 88px); height: calc(100% - 88px); object-fit: cover; box-shadow: 0 0 0 1px rgba(60, 48, 34, .16); }
+.part.p-ruler .pr-name { display: flex; align-items: center; margin-top: 28px; color: #6a6157; }
+.part.p-ruler .pr-name b { color: #211d19; font-size: 24px; line-height: 30px; font-weight: 650; letter-spacing: -.02em; }
+.part.p-ruler .pr-name div > span { display: block; margin-top: 2px; }
+
+/* The bag. Every size is a whole number of points, because the film measures it. */
+.part.p-ruler .pr-bag { padding: 24px; border-radius: 20px; background: #fff; box-shadow: 0 1px 2px rgba(50, 38, 24, .14), 0 14px 32px -6px rgba(50, 38, 24, .18); }
+.part.p-ruler .pr-t { height: 28px; margin-bottom: 12px; font-size: 21px; line-height: 28px; font-weight: 650; letter-spacing: -.02em; }
+.part.p-ruler .pr-list { display: grid; row-gap: 16px; }
+.part.p-ruler .pr-i { display: flex; align-items: center; height: 56px; font-weight: 600; }
+.part.p-ruler .pr-i img { flex: none; width: 56px; height: 56px; transition: transform .2s cubic-bezier(.3, 0, .2, 1); }
+.part.p-ruler .pr-i > span { flex: 1; margin-left: 16px; }
+.part.p-ruler .pr-i em { display: block; color: #6a6157; font-size: 14px; font-weight: 400; }
+.part.p-ruler [data-line="no"] .pr-out img { transform: translateX(12px); }
+.part.p-ruler .pr-sum { display: flex; justify-content: space-between; height: 37px; margin-top: 20px; padding-top: 17px; border-top: 1px solid #e6e0d8; font-weight: 600; }
+.part.p-ruler .pr-buy { display: grid; place-items: center; height: 52px; margin-top: 20px; border-radius: 12px; background: #211d19; color: #fff; font-size: 16px; font-weight: 600; }
+
+/* A card that is about as wide as it is high: the picture stands upright, and its name goes under both columns. */
+.part.p-ruler .rk.mid .pr-art img { left: 28px; top: 28px; width: calc(100% - 56px); height: calc(100% - 56px); }
+.part.p-ruler .rk.mid .pr-name { grid-column: 1 / -1; }
+
+/* The phone has its own desk: the same page in a narrow window. */
+.part.p-ruler .rk.small .rk-at { inset: 38px calc(50% - 204px) 8px; }
+.part.p-ruler .rk.small .pr { padding: 0 16px; }
+.part.p-ruler .rk.small .pr-h { height: 58px; padding: 0 0 0 8px; }
+.part.p-ruler .rk.small :is(.pr-h > span, .pr-art, .pr-name) { display: none; }
+.part.p-ruler .rk.small .pr-m { display: block; }
+.part.p-ruler .rk.small .pr-list { row-gap: 12px; }
+.part.p-ruler .rk.small :is(.pr-i, .pr-i img) { height: 48px; }
+.part.p-ruler .rk.small .pr-i img { width: 48px; }
+.part.p-ruler .rk.small .pr-sum { height: 32px; margin-top: 16px; padding-top: 12px; }

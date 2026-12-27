@@ -3,6 +3,7 @@
 //  powertoys
 //
 
+import CoreData
 import Foundation
 import SwiftData
 
@@ -37,10 +38,28 @@ actor LogPersistence {
         try modelContext.save()
         // Every insert and prune adds persistent-history rows that nothing reads; without this the store grows forever.
         do {
-            try modelContext.deleteHistory(HistoryDescriptor<DefaultHistoryTransaction>(predicate: #Predicate { $0.timestamp < date }))
+            if #available(macOS 15, *) {
+                try modelContext.deleteHistory(HistoryDescriptor<DefaultHistoryTransaction>(predicate: #Predicate { $0.timestamp < date }))
+            } else {
+                try Self.purgeHistory(of: modelContainer, before: date)
+            }
         } catch {
             NSLog("Log store history purge failed: %@", error.localizedDescription)
         }
+    }
+
+    /// SwiftData on macOS 14 cannot delete history, so this opens the same store with Core Data.
+    nonisolated static func purgeHistory(of container: ModelContainer, before date: Date) throws {
+        guard let model = NSManagedObjectModel.makeManagedObjectModel(for: [LogEntry.self, TransferRecord.self]) else { return }
+        let coordinator = NSPersistentStoreCoordinator(managedObjectModel: model)
+        for store in container.configurations where !store.isStoredInMemoryOnly && store.allowsSave {
+            try coordinator.addPersistentStore(type: .sqlite, at: store.url, options: [NSPersistentHistoryTrackingKey: true])
+        }
+        guard !coordinator.persistentStores.isEmpty else { return }
+        let context = NSManagedObjectContext(.privateQueue)
+        context.persistentStoreCoordinator = coordinator
+        try context.performAndWait { _ = try context.execute(NSPersistentHistoryChangeRequest.deleteHistory(before: date)) }
+        try coordinator.persistentStores.forEach(coordinator.remove)
     }
 
     func load(since date: Date, limit: Int) throws -> [LogEntryData] {

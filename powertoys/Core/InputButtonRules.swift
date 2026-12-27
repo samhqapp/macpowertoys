@@ -44,9 +44,37 @@ nonisolated enum InputClickModifier: String, Codable, CaseIterable, Sendable {
     }
 }
 
+/// What a mouse can send besides a left and right click, read from the controls it reports to macOS.
+nonisolated struct InputMouseControls: Equatable, Sendable {
+    /// Button numbers as macOS counts them, from 2.
+    let buttons: [Int]
+    let tilts: Bool
+
+    /// `usages` are HID button usages, which count from 1; `pan` is a sideways wheel axis.
+    /// A wireless receiver reports a full field of 16 buttons and an axis for any mouse it may pair with, so only its
+    /// standard buttons are certain. The others join the list when they are pressed.
+    init(usages: Set<Int>, pan: Bool) {
+        let isGeneric = usages.count >= 16 && usages.count.isMultiple(of: 8)
+        buttons = usages.filter { (3...(isGeneric ? 5 : 32)).contains($0) }.map { $0 - 1 }.sorted()
+        tilts = pan && !isGeneric
+    }
+}
+
+/// A mouse with buttons of its own to set. `controls` is nil while the mouse is away.
+nonisolated struct InputMouseProfile: Identifiable, Equatable, Sendable {
+    let id: String
+    var name: String
+    var controls: InputMouseControls?
+}
+
 nonisolated struct InputButtonSettings: Codable, Equatable, Sendable {
-    /// Button numbers as macOS counts them: 2 is the wheel, 3 and 4 are the side buttons.
-    static let buttons = [(3, "Back side button"), (4, "Forward side button"), (2, "Wheel button")]
+    /// Button numbers as macOS counts them: 2 is the wheel, 3 and 4 are the side buttons, 5 and up are extra buttons.
+    static let standard = [3, 4, 2]
+    /// Tilting the wheel sideways is a scroll, not a button, so it has numbers no button can have.
+    static let tiltLeft = -1
+    static let tiltRight = -2
+    /// The key in `labels` and `found` for what applies to every mouse.
+    static let everyMouse = ""
     static let filterRange = 20.0...120.0
 
     var general: [Int: InputButtonAction] = [:]
@@ -54,6 +82,12 @@ nonisolated struct InputButtonSettings: Codable, Equatable, Sendable {
     var apps: [String: [Int: InputButtonAction]] = [:]
     /// Maps by `InputDeviceDescriptor.mouseKey`; they win over `general`.
     var mice: [String: [Int: InputButtonAction]] = [:]
+    /// The user's own button names, by mouse key or `everyMouse`.
+    var labels: [String: [Int: String]] = [:]
+    /// Buttons that were pressed to add them, by mouse key or `everyMouse`.
+    var found: [String: Set<Int>] = [:]
+    /// Names of the mice with settings of their own, for when they are away.
+    var names: [String: String] = [:]
     var threeFingerClick = false
     var threeFingerTap = false
     var modifierClick = InputClickModifier.off
@@ -69,6 +103,9 @@ nonisolated struct InputButtonSettings: Codable, Equatable, Sendable {
         general = try values.decodeIfPresent([Int: InputButtonAction].self, forKey: .general) ?? [:]
         apps = try values.decodeIfPresent([String: [Int: InputButtonAction]].self, forKey: .apps) ?? [:]
         mice = try values.decodeIfPresent([String: [Int: InputButtonAction]].self, forKey: .mice) ?? [:]
+        labels = try values.decodeIfPresent([String: [Int: String]].self, forKey: .labels) ?? [:]
+        found = try values.decodeIfPresent([String: Set<Int>].self, forKey: .found) ?? [:]
+        names = try values.decodeIfPresent([String: String].self, forKey: .names) ?? [:]
         threeFingerClick = try values.decodeIfPresent(Bool.self, forKey: .threeFingerClick) ?? false
         threeFingerTap = try values.decodeIfPresent(Bool.self, forKey: .threeFingerTap) ?? false
         modifierClick = try values.decodeIfPresent(InputClickModifier.self, forKey: .modifierClick) ?? .off
@@ -77,14 +114,115 @@ nonisolated struct InputButtonSettings: Codable, Equatable, Sendable {
         clickFilterMilliseconds = try values.decodeIfPresent(Double.self, forKey: .clickFilterMilliseconds) ?? 50
     }
 
-    var remapsButtons: Bool {
-        ([general] + Array(apps.values) + Array(mice.values)).contains { $0.values.contains { $0 != .system } }
-    }
+    private var maps: [[Int: InputButtonAction]] { [general] + Array(apps.values) + Array(mice.values) }
+    var remapsButtons: Bool { maps.contains { $0.values.contains { $0 != .system } } }
+    var remapsTilt: Bool { maps.contains { $0.contains { $0.key < 0 && $0.value != .system } } }
     var usesTrackpadFingers: Bool { threeFingerClick || threeFingerTap }
     var isActive: Bool { remapsButtons || usesTrackpadFingers || modifierClick != .off || forceClick || clickFilter }
 
     func action(button: Int, app: String?, mouse: String?) -> InputButtonAction {
         app.flatMap { apps[$0]?[button] } ?? mouse.flatMap { mice[$0]?[button] } ?? general[button] ?? .system
+    }
+
+    // MARK: The list of buttons
+
+    static func defaultName(of button: Int) -> String {
+        switch button {
+        case 2: "Wheel button"
+        case 3: "Back side button"
+        case 4: "Forward side button"
+        case tiltLeft: "Wheel tilt left"
+        case tiltRight: "Wheel tilt right"
+        default: "Button \(button + 1)"
+        }
+    }
+
+    func name(of button: Int, mouse: String?) -> String {
+        mouse.flatMap { labels[$0]?[button] } ?? labels[Self.everyMouse]?[button] ?? Self.defaultName(of: button)
+    }
+
+    /// The buttons to show: what the mice report, what was pressed to add it, and what already has an action.
+    /// Nil controls are a mouse that is away or reports nothing; it gets the standard buttons.
+    func listed(mouse: String?, controls: [InputMouseControls?]) -> [Int] {
+        var buttons = found[Self.everyMouse] ?? []
+        if let mouse {
+            buttons.formUnion(found[mouse] ?? [])
+            buttons.formUnion((mice[mouse] ?? [:]).keys)
+        } else {
+            found.values.forEach { buttons.formUnion($0) }
+            buttons.formUnion(general.keys)
+        }
+        for controls in controls {
+            buttons.formUnion(controls?.buttons ?? Self.standard)
+            if controls?.tilts == true { buttons.insert(Self.tiltLeft) }
+        }
+        if buttons.contains(where: { $0 < 0 }) { buttons.formUnion([Self.tiltLeft, Self.tiltRight]) }
+        let extra = buttons.subtracting(Self.standard)
+        return Self.standard.filter(buttons.contains) + extra.filter { $0 > 0 }.sorted() + extra.filter { $0 < 0 }.sorted(by: >)
+    }
+
+    /// The connected mice, then the ones with settings of their own that are away. Equal names get a number.
+    func profiles(connected: [InputMouseProfile]) -> [InputMouseProfile] {
+        var seen = Set<String>(), count: [String: Int] = [:]
+        let saved = Set(mice.keys).union(labels.keys).union(found.keys).subtracting([Self.everyMouse])
+        let away = saved.sorted().map { InputMouseProfile(id: $0, name: names[$0] ?? "Other mouse", controls: nil) }
+        return (connected + away).filter { seen.insert($0.id).inserted }.map { profile in
+            var profile = profile
+            count[profile.name, default: 0] += 1
+            if let number = count[profile.name], number > 1 { profile.name += " \(number)" }
+            return profile
+        }
+    }
+
+    /// Nil goes back to the action of all mice, or to the default on `general`.
+    mutating func set(_ action: InputButtonAction?, button: Int, mouse: String?) {
+        guard let mouse else { return general[button] = action }
+        mice[mouse, default: [:]][button] = action
+        if mice[mouse]?.isEmpty == true { mice[mouse] = nil }
+    }
+
+    /// An empty name, or the one the button already has, clears the user's name.
+    mutating func rename(_ button: Int, to name: String, mouse: String?) {
+        let key = mouse ?? Self.everyMouse, name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        labels[key]?[button] = nil
+        if !name.isEmpty, name != self.name(of: button, mouse: mouse) { labels[key, default: [:]][button] = name }
+        if labels[key]?.isEmpty == true { labels[key] = nil }
+    }
+
+    /// Adds a pressed button to the list. A tilt always brings both directions.
+    mutating func add(_ button: Int, mouse: String?) { found[mouse ?? Self.everyMouse, default: []].insert(max(button, Self.tiltLeft)) }
+
+    /// Takes a button that was pressed to add it off the list, with its action and name.
+    mutating func remove(_ button: Int, mouse: String?) {
+        let key = mouse ?? Self.everyMouse
+        for button in button < 0 ? [Self.tiltLeft, Self.tiltRight] : [button] {
+            found[key]?.remove(button)
+            set(nil, button: button, mouse: mouse)
+            rename(button, to: "", mouse: mouse)
+        }
+        if found[key]?.isEmpty == true { found[key] = nil }
+    }
+
+    // MARK: Wheel tilt
+
+    /// Which way the wheel was tilted. Nil for a wheel turn and for fingers, whose scrolls always have a phase.
+    static func tilt(horizontal: Double, vertical: Double, hasPhase: Bool, isInverted: Bool) -> Int? {
+        guard !hasPhase, abs(horizontal) > abs(vertical) else { return nil }
+        return (horizontal > 0) != isInverted ? tiltLeft : tiltRight
+    }
+}
+
+/// A held tilt sends the same scroll again and again; its action runs once.
+/// shortcut: two quick tilts the same way within `pause` count as one; shorten the pause if users report lost tilts.
+nonisolated struct InputTiltGate: Sendable {
+    static let pause = 0.3
+    private var last: (button: Int, time: Double)?
+
+    /// True for the first scroll of a tilt.
+    mutating func starts(_ button: Int, at time: Double) -> Bool {
+        defer { last = (button, time) }
+        guard let last, last.button == button else { return true }
+        return time - last.time > Self.pause
     }
 }
 

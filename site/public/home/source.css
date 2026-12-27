@@ -1,0 +1,46 @@
+.part.p-source {
+  .so-g { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin-top: 36px; }
+  .so-repo, .so-help { border-radius: var(--card-r); background: rgba(20, 17, 23, .84); box-shadow: var(--edge), 0 18px 44px -12px rgba(0, 0, 0, .4); }
+  a { text-decoration: none; }
+
+  .so-repo { position: relative; display: flex; flex-direction: column; padding: 32px; transition: background-color .15s; }
+  .so-repo:has(.so-name:is(:hover, :focus-visible)) { background: rgba(38, 32, 42, .9); }
+  .so-name::after { content: ""; position: absolute; inset: 0; border-radius: var(--card-r); }      /* the whole card opens GitHub */
+  .brew { position: relative; justify-content: space-between; width: 100%; margin-top: 18px; background: rgba(255, 255, 255, .09); } .brew:is(:hover, :focus-visible) { background: rgba(255, 255, 255, .17); }
+  .so-top { display: flex; align-items: center; gap: 18px; }
+  .so-top img { border-radius: 14.5px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .13); }
+  .so-name { display: grid; gap: 2px; min-width: 0; line-height: 1.2; }
+  .so-name span { color: var(--soft); font-size: 17px; }
+  .so-name b { font-size: 30px; font-weight: 700; letter-spacing: -.03em; }
+  .so-gh { flex: none; width: 32px; height: 32px; margin-left: auto; fill: #fff; }
+  .so-says { margin-top: 22px; font-size: 20px; line-height: 1.4; letter-spacing: -.01em; }
+  .so-meta { display: flex; align-items: center; gap: 24px; margin-top: auto; padding-top: 20px; color: var(--soft); font-size: 15px; line-height: 20px; }
+  .so-meta > span { display: flex; align-items: center; gap: 8px; }
+  .so-meta i { width: 12px; height: 12px; border-radius: 50%; background: #F05138; }
+  .so-go { width: 20px; height: 20px; margin-left: auto; color: var(--soft); }
+
+  .so-help { display: grid; padding: 8px; }
+  .so-help li { display: grid; position: relative; }
+  .so-help li + li::before { content: ""; position: absolute; left: 66px; right: 24px; top: 0; height: 1px; background: rgba(255, 255, 255, .09); }
+  .so-help a { display: flex; align-items: center; gap: 20px; min-height: 88px; padding: 0 24px 0 22px; border-radius: 14px; transition: background-color .15s; }
+  .so-help a:is(:hover, :focus-visible) { background: rgba(255, 255, 255, .1); }
+  .so-help a > .ic:first-child { width: 24px; height: 24px; stroke-width: 1.7; }
+  .so-help a > span { display: grid; gap: 1px; }
+  .so-help b { font-weight: 600; font-size: 18px; line-height: 1.35; }
+  .so-help a > span > span { color: var(--soft); font-size: 15px; line-height: 1.4; }
+
+  @media (max-width: 900px) { .so-g { grid-template-columns: 1fr; } }
+  @media (max-width: 1180px) { .so-repo { padding: 28px; } .brew { padding: 0 14px; font-size: 12.5px; letter-spacing: -.02em; } }
+  @media (max-width: 760px) {
+    .so-g { gap: 12px; margin-top: 28px; } .so-repo { padding: 24px 20px; } .so-top { gap: 14px; } .so-top img { width: 56px; height: 56px; }
+    .so-name span { font-size: 16px; } .so-name b { font-size: 25px; } .so-gh { width: 28px; height: 28px; } .so-says { margin-top: 18px; font-size: 18px; } p { text-wrap: balance; } .brew { display: none; }  /* nobody clones on a phone */
+    .so-help { padding: 6px; } .so-help a { gap: 16px; min-height: 76px; padding: 0 14px; } .so-help li + li::before { left: 54px; right: 14px; } .so-top img { border-radius: 12.7px; }
+  }
+}
+@media (max-width: 760px) { .part.p-source .so-help a { padding-block: 13px; } }
+@media (max-width: 359px) {
+  .part.p-source {
+    .so-top { gap: 12px; } .so-top img { width: 44px; height: 44px; border-radius: 10px; }
+    .so-name span { font-size: 15px; } .so-name b { font-size: 22px; } .so-gh { width: 24px; height: 24px; }
+  }
+}

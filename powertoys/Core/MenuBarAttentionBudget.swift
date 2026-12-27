@@ -1,6 +1,6 @@
 import Foundation
 
-/// When an animated menu bar glyph may move (DESIGN.md "Motion"): a trigger opens one short play window,
+/// When an animated menu bar glyph may move: a trigger opens one short play window,
 /// then the glyph holds still. Time comes in from the caller, so the rules are testable.
 struct MenuBarAttentionBudget {
     enum Activity: Equatable {

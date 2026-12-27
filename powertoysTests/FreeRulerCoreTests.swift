@@ -34,6 +34,41 @@ final class FreeRulerCoreTests: XCTestCase {
         XCTAssertTrue(NSApp.keyWindow === keyWindow)
     }
 
+    func testMouseTickRedrawsOnlyWhenItsVisiblePositionChanges() {
+        // AppKit never sets `needsDisplay` on a view with no window and never clears it on one in a window, so the
+        // rules count the redraws they ask for.
+        final class CountingHorizontalRule: HorizontalRule {
+            var requests = 0
+            override var needsDisplay: Bool { didSet { requests += 1 } }
+        }
+        final class CountingVerticalRule: VerticalRule {
+            var requests = 0
+            override var needsDisplay: Bool { didSet { requests += 1 } }
+        }
+        func check(_ rule: RuleView, requests: () -> Int, move: (CGFloat) -> Void) {
+            func redraws(_ change: () -> Void) -> Bool {
+                let before = requests()
+                change()
+                return requests() > before
+            }
+            XCTAssertTrue(redraws { move(150) })
+            XCTAssertFalse(redraws { move(150) })
+            XCTAssertTrue(redraws { move(-1) }, "Erase the old tick on exit")
+            XCTAssertFalse(redraws { move(-2) })
+            XCTAssertFalse(redraws { move(301) })
+            XCTAssertTrue(redraws { move(300) }, "The far edge is inclusive")
+            XCTAssertTrue(redraws { move(0) })
+            rule.showMouseTick = false
+            XCTAssertFalse(redraws { move(42) })
+            XCTAssertTrue(redraws { rule.showMouseTick = true })
+            XCTAssertFalse(redraws { move(42) }, "Hidden ticks still track the pointer")
+        }
+        let horizontal = CountingHorizontalRule(frame: NSRect(x: 0, y: 0, width: 300, height: 40))
+        let vertical = CountingVerticalRule(frame: NSRect(x: 0, y: 0, width: 40, height: 300))
+        check(horizontal, requests: { horizontal.requests }) { horizontal.mouseTickX = $0 }
+        check(vertical, requests: { vertical.requests }) { vertical.mouseTickY = $0 }
+    }
+
     func testWindowAlphaValueConvertsPercentToAlpha() {
         XCTAssertEqual(windowAlphaValue(0), 0.0)
         XCTAssertEqual(windowAlphaValue(50), 0.5)
@@ -669,6 +704,18 @@ final class FreeRulerCoreTests: XCTestCase {
         XCTAssertEqual(RuleView.largestOverlap(of: NSRect(x: 900, y: 100, width: 500, height: 40), in: [left, right]), 1)
         XCTAssertEqual(RuleView.largestOverlap(of: NSRect(x: 600, y: 100, width: 500, height: 40), in: [left, right]), 0)
         XCTAssertNil(RuleView.largestOverlap(of: NSRect(x: 3000, y: 100, width: 500, height: 40), in: [left, right]))
+    }
+
+    func testReopenedRulerUsesNewResolutionWithoutADisplayNotification() {
+        NSScreen.forgetDisplayScales()
+        defer { NSScreen.forgetDisplayScales() }
+        let size = CGSize(width: 400, height: 250)
+        let first = NSScreen.cachedDpmm(display: 42, resolution: CGSize(width: 1600, height: 1000), physicalSize: size)
+        XCTAssertEqual(first, CGSize(width: 4, height: 4))
+        // All rulers closed before the user changed resolution, so no observer cleared the cache.
+        let next = NSScreen.cachedDpmm(display: 42, resolution: CGSize(width: 2000, height: 1250), physicalSize: size)
+        XCTAssertEqual(next, CGSize(width: 5, height: 5))
+        XCTAssertEqual(next.width * mmPerIn, 127, accuracy: 0.001)
     }
 
     func testDisplayWithoutAPhysicalSizeUsesTheDefaultScale() {

@@ -114,7 +114,7 @@ struct MacPowerToysApp: App {
                 .onToolWindowURL("main")
         case "rclone":
             AppStorageContent {
-                ProPackage.gate("rclone", canvas: .rclone.linear, AnyView(RcloneWindowView().utilityMotionPolicy()))
+                RcloneWindowView().utilityMotionPolicy()
             }
             .onToolWindowURL("rclone")
         #if MPT_EXTRAS
@@ -145,12 +145,6 @@ struct MacPowerToysApp: App {
                     .samFixedCanvas(.colorPicker)
                     .onToolWindowURL("color-picker")
             }
-        case "text-extractor":
-            TextExtractorView()
-                .utilityMotionPolicy()
-                .background(WindowAccessor(identifier: "text-extractor"))
-                .samFixedCanvas(.textExtractor)
-                .onToolWindowURL("text-extractor")
         case "input-devices":
             if AppletHooks.find("input-devices") == nil, SettingsManager.shared.isToolEnabled("input-devices") {
                 InputDevicesWindowView()
@@ -164,7 +158,22 @@ struct MacPowerToysApp: App {
 
     var body: some Scene {
         let _ = configureApplication()
+        scenes
+    }
 
+    /// The app opens its own windows (`makeBackgroundWindow`). Before macOS 15 SwiftUI also shows the first `Window` at
+    /// every launch and nothing turns that off, so there the only scene carries the menus.
+    private var scenes: some Scene {
+        if #available(macOS 15, *) { return windows }
+        return Settings { EmptyView() }
+            .commands {
+                AppCommands()
+                FreeRulerCommands()
+            }
+    }
+
+    @available(macOS 15, *) @SceneBuilder
+    private var windows: some Scene {
         Window("MacPowerToys", id: "main") {
             SamWindowContent { Self.windowContent(id: "main") }
         }
@@ -206,18 +215,6 @@ struct MacPowerToysApp: App {
             width: ProPackage.colorPickerCanvas?.size.width ?? SamWindowCanvas.colorPicker.size.width,
             height: ProPackage.colorPickerCanvas?.size.height
                 ?? ColorPickerLayout.historyBaseHeight + UtilityLayout.compactTitlebarHeight
-        )
-        .windowResizability(.contentSize)
-        .windowStyle(.hiddenTitleBar)
-        .handlesExternalEvents(matching: [])
-        .restorationBehavior(.disabled)
-
-        Window("Text Extractor", id: "text-extractor") {
-            SamWindowContent { Self.windowContent(id: "text-extractor") }
-        }
-        .defaultSize(
-            width: SamWindowCanvas.textExtractor.size.width,
-            height: TextExtractorLayout.historyBaseHeight + UtilityLayout.compactTitlebarHeight
         )
         .windowResizability(.contentSize)
         .windowStyle(.hiddenTitleBar)
@@ -274,7 +271,7 @@ final class BackgroundToolWindow: NSWindow {
 
     private static func makeHost(id: String, canvas: SamWindowCanvas) -> NSViewController {
         let host = NSHostingController(rootView: MacPowerToysApp.windowContent(id: id)
-            .environment(\.toolWindowID, id).samFocusPolicy())
+            .environment(\.toolWindowID, id).samFocusPolicy().appSegments())
         host.sizingOptions = canvas.heightRange == nil ? [] : [.intrinsicContentSize]
         return host
     }

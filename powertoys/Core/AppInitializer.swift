@@ -29,7 +29,7 @@ final class AppInitializer {
     #if MPT_EXTRAS
     private let fanShutdown = AppShutdownStage()
     #endif
-    private let colorShutdown = AppShutdownStage()
+    let colorShutdown = AppShutdownStage()
     private let logShutdown = AppShutdownStage()
     private let cloudShutdown = AppShutdownStage()
     private(set) var formattingRevision = 0
@@ -124,9 +124,10 @@ final class AppInitializer {
         if cloudEnabled {
             let hasContinuousJobs = await RcloneJobManager.hasPersistedContinuousJobs()
             guard !Task.isCancelled else { return }
-            shouldStartRclone = UserDefaults.standard.bool(forKey: "tool.rclone.startAtLaunch") || hasContinuousJobs
+            shouldStartRclone = UserDefaults.standard.bool(forKey: "tool.rclone.startAtLaunch")
+                || (hasContinuousJobs && ProPackage.allows("rclone"))
         }
-        if shouldStartRclone && ProPackage.allows("rclone") {
+        if shouldStartRclone {
             guard !Task.isCancelled, !isShuttingDown, SettingsManager.shared.isToolEnabled("rclone") else { return }
             await RcloneJobManager.shared.start()
         }
@@ -180,14 +181,14 @@ final class AppInitializer {
                 try await RcloneJobManager.current?.shutdownForTermination()
             }
             LogManager.shared.info("Quit finished (\(reason))", source: "AppInitializer")
-            // Logs are not user data: a failed or slow log save never blocks quit.
+            // A failed or slow save of the logs or the extracted texts never blocks quit.
             try await runShutdownStep(.logs, on: logShutdown, timeout: .seconds(10), systemQuit: systemQuit) {
+                try? await TextExtractorService.current?.flushHistory()
                 await LogManager.shared.flushPending()
             }
         } catch {
             isShuttingDown = false
-            // Restarts the scroll tap that shutdown stopped.
-            InputDevicesManager.startTrackingIfNeeded()
+            InputDevicesManager.enableTaps()
             initializationWaiter?.resume()
             initializationWaiter = nil
             restorationTask = Task {

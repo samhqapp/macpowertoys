@@ -47,6 +47,7 @@ nonisolated final class DevSyncService: DevSyncEngine, @unchecked Sendable {
     private let lock = NSLock()
     private var continuations: [UUID: AsyncStream<DevSyncUpdate>.Continuation] = [:]
     private var activePairCount = 0
+    private var automatic = true
     @MainActor private var volumeMonitor: DevVolumeMonitor?
 
     var updates: AsyncStream<DevSyncUpdate> {
@@ -90,6 +91,12 @@ nonisolated final class DevSyncService: DevSyncEngine, @unchecked Sendable {
             }
         }
         yield(.pairs(pairs))
+    }
+
+    /// Off, pairs copy only on Sync Now.
+    func setAutomatic(_ value: Bool) async {
+        lock.withLock { automatic = value }
+        for engine in await engines.all() { await engine.setAutomatic(value) }
     }
 
     func stop() async {
@@ -316,7 +323,8 @@ nonisolated final class DevSyncService: DevSyncEngine, @unchecked Sendable {
     }
 
     private func makeEngine(pair: DevSyncPair, executable: URL) -> DevSyncPairEngine {
-        DevSyncPairEngine(pair: pair, stateStore: stateStore, rsyncExecutable: executable) { [weak self] update in
+        DevSyncPairEngine(pair: pair, stateStore: stateStore, rsyncExecutable: executable,
+                          automatic: lock.withLock { automatic }) { [weak self] update in
             self?.yield(update)
         }
     }

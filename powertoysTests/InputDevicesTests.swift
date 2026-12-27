@@ -6,6 +6,24 @@ import os
 
 @MainActor
 final class InputDevicesTests: XCTestCase {
+    func testScrollPosterLetsOneFrameOutAtATime() {
+        let poster = ScrollPoster(), other = ScrollPoster()
+        XCTAssertNotEqual(poster.tag, other.tag)
+        XCTAssertTrue(ScrollPoster.isSynthetic(poster.tag))
+        XCTAssertEqual(poster.state(now: 100), .ready)
+        XCTAssertTrue(poster.reserve(100))
+        XCTAssertFalse(poster.reserve(101))
+        XCTAssertEqual(poster.state(now: 200), .waiting)
+        poster.received(other.tag)
+        XCTAssertEqual(poster.state(now: 200), .waiting)
+        poster.received(poster.tag)
+        XCTAssertEqual(poster.state(now: 200), .ready)
+        XCTAssertTrue(poster.reserve(300))
+        XCTAssertEqual(poster.state(now: 250_000_300), .refused)
+        poster.received(poster.tag)
+        XCTAssertEqual(poster.state(now: 250_000_301), .refused)
+    }
+
     func testScrollProfilesStayIndependent() {
         var settings = InputDevicesSettings(scrollControlEnabled: true)
         settings.mouse.reverseVertical = true
@@ -140,6 +158,16 @@ final class InputDevicesTests: XCTestCase {
                                           wheel1: 1, wheel2: 0, wheel3: 0))
         let returned = try XCTUnwrap(tap.handle(type: .scrollWheel, event: event), "a smoothed notch is never swallowed")
         XCTAssertTrue(returned.takeUnretainedValue() === event)
+    }
+
+    func testARefusedQuitBringsSmoothScrollingBack() {
+        let tap = ScrollEventTap()
+        let poster = { tap.snapshot.withLockUnchecked { $0.poster.state() } }
+        XCTAssertEqual(poster(), .ready)
+        tap.disable()
+        XCTAssertEqual(poster(), .refused, "a quit stops every frame that is on its way")
+        tap.enable()
+        XCTAssertEqual(poster(), .ready, "the app stayed open, so scrolling is smooth again")
     }
 
     func testScrollFieldsKeepFractionsCarryLinesAndPassEmptyEvents() throws {
@@ -439,6 +467,41 @@ final class InputDevicesTests: XCTestCase {
         XCTAssertFalse(rows(true, InputScrollProfile(enabled: false)).settingsEnabled)
         XCTAssertTrue(rows(true, InputScrollProfile(horizontalEnabled: false)).settingsEnabled)
         XCTAssertFalse(rows(true, InputScrollProfile(horizontalEnabled: false)).horizontalSettingsEnabled)
+    }
+
+    func testOpenInputSettingsStillControlTheLiveManagerAfterRestart() {
+        let settings = SettingsManager.shared
+        let enabled = settings.isToolEnabled("input-devices")
+        let key = "inputDevices.settings"
+        let saved = UserDefaults.standard.data(forKey: key)
+        let page = InputDevicesManager.shared
+        let list = UUID()
+        defer {
+            page.watchDevices(list, visible: false)
+            InputDevicesManager.current?.stop()
+            UserDefaults.standard.set(saved, forKey: key)
+            settings.setToolEnabled(enabled, for: "input-devices")
+        }
+        settings.setToolEnabled(true, for: "input-devices")
+        page.update { $0 = InputDevicesSettings() }
+        page.watchDevices(list, visible: true)
+        settings.setToolEnabled(false, for: "input-devices")
+        page.stop()
+        XCTAssertNil(InputDevicesManager.current)
+        XCTAssertEqual(page.deviceNotifierOwnerCount, 0)
+
+        settings.setToolEnabled(true, for: "input-devices")
+        if AppletHooks.find("input-devices") == nil {
+            InputDevicesManager.startTrackingIfNeeded()
+        } else {
+            _ = InputDevicesManager.shared
+        }
+        XCTAssertTrue(InputDevicesManager.current === page)
+        XCTAssertEqual(page.deviceNotifierOwnerCount, 1)
+        page.update { $0.mouse.speed = 1.75 }
+        XCTAssertEqual(InputDevicesManager.shared.settings.mouse.speed, 1.75)
+        page.watchDevices(list, visible: false)
+        XCTAssertEqual(page.deviceNotifierOwnerCount, 0)
     }
 
     func testVisibleDeviceListsShareOneHotPlugWatchAndReleaseIt() {

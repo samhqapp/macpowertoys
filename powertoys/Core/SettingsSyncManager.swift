@@ -316,7 +316,7 @@ final class SettingsSyncManager {
         sourceListChanged = true
         guard !isApplyingSources else { return }
         isApplyingSources = true
-        Task.immediate {
+        Task.startNow {
             while sourceListChanged, let urls = cloud.object(forKey: Self.sourceListKey) as? [String] {
                 sourceListChanged = false
                 let unadded = await applySourceURLs(urls)

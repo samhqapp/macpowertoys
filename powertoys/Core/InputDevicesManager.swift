@@ -273,6 +273,12 @@ nonisolated struct InputDeviceDescriptor: Identifiable, Equatable, Sendable {
     let systemTrackingSpeed: Double?
     var modelNumber: String? = nil
     var batteryPercent: Int? = nil
+    /// Extra buttons and wheel tilt; nil when the device reports no buttons.
+    var controls: InputMouseControls? = nil
+
+    var mouseKey: String? {
+        kind == .mouse ? Self.mouseKey(vendor: vendorID, product: productID, serial: serialNumber, location: locationID) : nil
+    }
 
     var vendorName: String? {
         if let manufacturer, !manufacturer.isEmpty { return manufacturer }
@@ -361,25 +367,49 @@ nonisolated struct InputSenderCache {
         senders[sender] = .some(key)
         return key
     }
+
+    /// The wheel tilt an event carries, on any thread. macOS flips the numbers when natural scrolling is on.
+    static func tilt(of event: CGEvent) -> Int? {
+        func value(_ line: CGEventField, _ point: CGEventField) -> Double {
+            let lines = Double(event.getIntegerValueField(line))
+            return lines == 0 ? event.getDoubleValueField(point) : lines
+        }
+        let horizontal = value(.scrollWheelEventDeltaAxis2, .scrollWheelEventPointDeltaAxis2)
+        guard horizontal != 0 else { return nil }
+        return InputButtonSettings.tilt(
+            horizontal: horizontal,
+            vertical: value(.scrollWheelEventDeltaAxis1, .scrollWheelEventPointDeltaAxis1),
+            hasPhase: event.getIntegerValueField(.scrollWheelEventScrollPhase) != 0
+                || event.getIntegerValueField(.scrollWheelEventMomentumPhase) != 0,
+            isInverted: NSEvent(cgEvent: event)?.isDirectionInvertedFromDevice == true
+        )
+    }
 }
 
 @Observable
 @MainActor
 final class InputDevicesManager {
     static private(set) var current: InputDevicesManager?
+    // Settings pages can outlive the running tool. Reuse their manager while any page retains it.
+    private static weak var last: InputDevicesManager?
     static var shared: InputDevicesManager {
         if let current { return current }
-        let manager = InputDevicesManager()
+        let manager = last ?? InputDevicesManager()
         current = manager
+        last = manager
+        manager.observePermissions()
+        if !manager.deviceWatchers.isEmpty { manager.updateDeviceNotifier() }
         return manager
     }
 
-    /// Device discovery belongs to visible lists. Only a saved scroll profile needs a tap at launch.
+    /// At launch only saved rules need a manager. On restart an open page also needs it.
     static func startTrackingIfNeeded() {
         guard AppletHooks.find("input-devices") == nil, SettingsManager.shared.isToolEnabled("input-devices"),
-              InputDevicesSettings.decoded(from: UserDefaults.standard.data(forKey: settingsKey)).needsInterception
+              last != nil || InputDevicesSettings.decoded(from: UserDefaults.standard.data(forKey: settingsKey)).needsInterception
         else { return }
-        shared.applyInterceptionState()
+        let manager = shared
+        if manager.deviceWatchers.isEmpty { manager.applyInterceptionState() }
+        else { manager.refresh() }
     }
 
     private static let settingsKey = "inputDevices.settings"
@@ -397,6 +427,7 @@ final class InputDevicesManager {
     private var screenObserver: NSObjectProtocol?
     private var permissionObserver: NSObjectProtocol?
     private var tapRetries = 0
+    @ObservationIgnored private var tapRetryTask: Task<Void, Never>?
     private var deviceWatchers = Set<UUID>()
     private var watchesDevices = false
     private var rescanQueued = false
@@ -410,8 +441,20 @@ final class InputDevicesManager {
 
     var blockedClicks: Int { Self.buttonTap.blockedClicks }
 
+    /// The settings page waits for a button press, so the rules and custom scrolling pause.
+    func setListening(_ listening: Bool) {
+        Self.buttonTap.setListening(listening)
+        var current = settings
+        if listening { current.scrollControlEnabled = false }
+        scrollTap.snapshot.withLockUnchecked { $0.settings = current }
+    }
+
     private init() {
         settings = .decoded(from: UserDefaults.standard.data(forKey: Self.settingsKey))
+    }
+
+    private func observePermissions() {
+        permissionGranted = PermissionCenter.shared.isGranted(.accessibility)
         permissionObserver = NotificationCenter.default.addObserver(forName: .permissionsChanged, object: nil, queue: .main) { _ in
             Task { @MainActor in InputDevicesManager.current?.followPermission() }
         }
@@ -432,6 +475,12 @@ final class InputDevicesManager {
     nonisolated static func disableScrollTap() {
         scrollTap.disable()
         buttonTap.disable()
+    }
+
+    /// Undoes `disableScrollTap()` after a refused quit, also when Input Control owns the manager.
+    static func enableTaps() {
+        scrollTap.enable()
+        current?.applyInterceptionState()
     }
 
     func refresh() {
@@ -461,7 +510,7 @@ final class InputDevicesManager {
     }
 
     private func updateDeviceNotifier() {
-        let wanted = !deviceWatchers.isEmpty && SettingsManager.shared.isToolEnabled("input-devices") && !DemoMode.isActive
+        let wanted = Self.current === self && !deviceWatchers.isEmpty && SettingsManager.shared.isToolEnabled("input-devices") && !DemoMode.isActive
         guard wanted != watchesDevices else { return }
         watchesDevices = wanted
         Self.deviceQueue.async { Self.setDeviceNotifier(active: wanted) }
@@ -542,9 +591,11 @@ final class InputDevicesManager {
         flushSettings()
         Self.current = nil
         if let permissionObserver { NotificationCenter.default.removeObserver(permissionObserver) }
-        deviceWatchers.removeAll()
+        permissionObserver = nil
         refreshTask?.cancel()
         refreshTask = nil
+        tapRetryTask?.cancel()
+        tapRetryTask = nil
         rescanQueued = false
         updateDeviceNotifier()
         PermissionCenter.shared.watch(Self.permissionWatchID, kind: nil)
@@ -586,6 +637,7 @@ final class InputDevicesManager {
         }
         if let eventTap {
             CGEvent.tapEnable(tap: eventTap, enable: true)
+            errorMessage = nil
             return
         }
         stopInterception()
@@ -609,6 +661,9 @@ final class InputDevicesManager {
             return
         }
         tapRetries = 0
+        // The newest tap gets events first. The button tap must see a wheel tilt before scrolling changes it, so
+        // `applyButtonTap` makes a new one after this.
+        Self.buttonTap.stop()
 
         let source: CFRunLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
         scrollTap.snapshot.withLockUnchecked {
@@ -631,15 +686,18 @@ final class InputDevicesManager {
     /// A grant can reach `AXIsProcessTrusted` a moment before the window server accepts a new tap, so a failed
     /// create retries every second for 30 s instead of waiting for the next permission change.
     private func scheduleTapRetry() {
+        // The scroll and button taps can both fail in one pass; they share one retry.
+        guard tapRetryTask == nil else { return }
         guard tapRetries < 30 else {
             errorMessage = "macOS did not allow scroll control. Click Fix in Accessibility, then try again."
             return
         }
         tapRetries += 1
-        Task { @MainActor [weak self] in
+        tapRetryTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(1))
             // Either tap may be the one that failed, and applying again is safe.
-            guard let self else { return }
+            guard let self, !Task.isCancelled else { return }
+            tapRetryTask = nil
             permissionGranted = PermissionCenter.shared.isGranted(.accessibility)
             applyInterceptionState()
         }
@@ -736,10 +794,28 @@ final class InputDevicesManager {
                 ) as? NSNumber)?.doubleValue,
                 modelNumber: (property("ModelNumber", on: device) as? String).flatMap { $0.isEmpty ? nil : $0 },
                 batteryPercent: ((property("BatteryPercent", on: device) as? NSNumber)
-                    ?? (ancestorProperty("BatteryPercent", on: device) as? NSNumber))?.intValue
+                    ?? (ancestorProperty("BatteryPercent", on: device) as? NSNumber))?.intValue,
+                controls: kind == .mouse ? controls(of: device) : nil
             )
         }
         .sorted { ($0.kind.rawValue, $0.name) < ($1.kind.rawValue, $1.name) }
+    }
+
+    /// Reads the element list macOS already has. This does not open the device, so it needs no permission.
+    nonisolated private static func controls(of device: IOHIDDevice) -> InputMouseControls? {
+        guard let elements = IOHIDDeviceCopyMatchingElements(device, nil, IOOptionBits(kIOHIDOptionsTypeNone)) as? [IOHIDElement]
+        else { return nil }
+        var usages = Set<Int>(), pan = false
+        for element in elements {
+            let usage = Int(IOHIDElementGetUsage(element))
+            switch Int(IOHIDElementGetUsagePage(element)) {
+            case kHIDPage_Button: usages.insert(usage)
+            // An array element is a list of media keys that only happens to include this number.
+            case kHIDPage_Consumer where usage == kHIDUsage_Csmr_ACPan && !IOHIDElementIsArray(element): pan = true
+            default: break
+            }
+        }
+        return usages.isEmpty ? nil : InputMouseControls(usages: usages, pan: pan)
     }
 
     nonisolated private static func property(_ key: String, on device: IOHIDDevice) -> Any? {
@@ -826,6 +902,12 @@ nonisolated final class ScrollEventTap: NSObject, @unchecked Sendable {
             return state.tap
         }
         if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
+    }
+
+    /// Undoes `disable()` after a refused quit. A cancelled poster refuses every frame for good, so smooth scrolling
+    /// gets a new one. The manager turns the tap itself back on.
+    func enable() {
+        snapshot.withLockUnchecked { $0.poster = ScrollPoster() }
     }
 
     private func processScroll(_ event: CGEvent, state: Snapshot) {

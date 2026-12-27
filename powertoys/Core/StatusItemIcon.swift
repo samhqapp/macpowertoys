@@ -4,10 +4,21 @@ import SamUI
 @MainActor
 enum StatusItemIcon {
     private static var symbols: [String: NSImage] = [:]
-    // Matches SF Symbols at 14 pt regular, medium scale (Control Center, Wi-Fi); DESIGN.md "Shared behavior".
+    // Matches SF Symbols at 14 pt regular, medium scale (Control Center, Wi-Fi).
     private static let mainCanvas: CGFloat = 16
     private static let mainInk: CGFloat = 13.6
     static let main = normalized(NSImage(named: "MenuBarIcon") ?? NSImage(), side: mainCanvas, inkSize: mainInk)
+
+    /// An SF Symbol in the size of the traced glyphs, such as the Fans blades.
+    static func largeSymbol(_ name: String) -> NSImage? {
+        let key = name + "@large"
+        if let image = symbols[key] { return image }
+        guard let source = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: mainCanvas, weight: .regular)) else { return nil }
+        let image = normalized(source, side: mainCanvas, inkSize: mainInk)
+        symbols[key] = image
+        return image
+    }
 
     static func symbol(_ name: String) -> NSImage? {
         if let image = symbols[name] { return image }
@@ -30,7 +41,7 @@ enum StatusItemIcon {
         return image
     }
 
-    /// A traced menu bar glyph asset (`MenuBarGlyph*`), drawn at its own optical size; see spec/icons.md.
+    /// A traced menu bar glyph asset (`MenuBarGlyph*`), drawn at its own optical size.
     static func glyph(_ name: String) -> NSImage? {
         if let image = symbols[name] { return image }
         guard let image = NSImage(named: name) else { return nil }

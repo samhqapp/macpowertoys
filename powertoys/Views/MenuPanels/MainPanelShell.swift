@@ -44,7 +44,7 @@ nonisolated struct TrayTab: RegisteredID, Identifiable, Sendable {
     }
 }
 
-/// The combined menu panel (DESIGN.md v15): the toolbar with the tab icons, Settings, and Open App, then the
+/// The combined menu panel: the toolbar with the tab icons, Settings, and Open App, then the
 /// selected tab's body. Only the selected tab is mounted; Quit lives in the status item's context menu.
 struct TrayPopoverView: View {
     private let diagnostic: Bool
@@ -64,12 +64,9 @@ struct TrayPopoverView: View {
     }
 
     static func homeToolIDs() -> [String] {
-        return TrayPopoverLayout.homeToolIDs.dropLast().filter { id in
-            guard SettingsManager.shared.isToolEnabled(id),
-                  let tool = IndividualMenuBarTool(rawValue: id)
-            else { return false }
-            return tool.usesMenuBarMode(.combined, enabled: true)
-        } + (SettingsManager.shared.isToolEnabled("ruler") ? ["ruler"] : [])
+        TrayPopoverLayout.homeToolIDs.filter { id in
+            IndividualMenuBarTool(rawValue: id)?.usesMenuBarMode(.combined, enabled: SettingsManager.shared.isToolEnabled(id)) == true
+        }
     }
 
     private static func complexTabs(order: String) -> [TrayTab] {
@@ -132,11 +129,11 @@ struct TrayPopoverView: View {
         case .home:
             TrayHomeView(toolIDs: preparedHomeTools)
         case .cloudSync:
-            ProPackage.gate("rclone", panel: true, AnyView(CloudSyncTrayView(jobs: $cloudJobs)))
+            CloudSyncTrayView(jobs: $cloudJobs)
         case .inputDevices:
             InputDevicesTrayView()
         case .stageManager:
-            StageManagerTrayView()
+            ProPackage.gate("stage-manager", panel: true, AnyView(StageManagerTrayView()))
         case .openWith:
             ProPackage.trayView(for: TrayTab.openWith.rawValue)
         default: EmptyView()
@@ -282,29 +279,38 @@ struct MainPanelScrollingBody: LayoutValueKey {
 struct MainPanelBodyLayout: Layout {
     let maximumHeight: CGFloat
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
-        let width = proposal.width ?? TrayPopoverLayout.bodyWidth
-        return CGSize(width: width, height: heights(subviews, width: width).reduce(0, +) + gaps(subviews, width: width))
+    /// The region heights for one width. SwiftUI makes a new cache when a region, its size, or `maximumHeight` changes.
+    struct Cache {
+        var width: CGFloat?
+        var heights: [CGFloat] = []
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        let width = proposal.width ?? TrayPopoverLayout.bodyWidth
+        let heights = resolvedHeights(subviews, width: width, cache: &cache)
+        let gap = CGFloat(max(0, heights.filter { $0 > 0 }.count - 1)) * TrayPopoverLayout.style.blockGap
+        return CGSize(width: width, height: heights.reduce(0, +) + gap)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
         var y = bounds.minY
-        for (subview, height) in zip(subviews, heights(subviews, width: bounds.width)) where height > 0 {
+        for (subview, height) in zip(subviews, resolvedHeights(subviews, width: bounds.width, cache: &cache)) where height > 0 {
             subview.place(at: CGPoint(x: bounds.minX, y: y), proposal: ProposedViewSize(width: bounds.width, height: height))
             y += height + TrayPopoverLayout.style.blockGap
         }
     }
 
-    private func heights(_ subviews: Subviews, width: CGFloat) -> [CGFloat] {
+    private func resolvedHeights(_ subviews: Subviews, width: CGFloat, cache: inout Cache) -> [CGFloat] {
+        if cache.width == width { return cache.heights }
         let natural = subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
         let fixed = zip(subviews, natural).filter { !$0.0[MainPanelScrollingBody.self] }.map(\.1).reduce(0, +)
         let gapTotal = CGFloat(max(0, natural.filter { $0 > 0 }.count - 1)) * TrayPopoverLayout.style.blockGap
         let room = max(0, maximumHeight - fixed - gapTotal)
-        return zip(subviews, natural).map { $0.0[MainPanelScrollingBody.self] ? min($0.1, room) : $0.1 }
-    }
-
-    private func gaps(_ subviews: Subviews, width: CGFloat) -> CGFloat {
-        CGFloat(max(0, heights(subviews, width: width).filter { $0 > 0 }.count - 1)) * TrayPopoverLayout.style.blockGap
+        cache.width = width
+        cache.heights = zip(subviews, natural).map { $0.0[MainPanelScrollingBody.self] ? min($0.1, room) : $0.1 }
+        return cache.heights
     }
 }
 
@@ -319,6 +325,12 @@ struct IndividualToolMenuPanel: View {
     }
 
     var body: some View {
+        if tool == .textExtractor, SettingsManager.shared.isToolEnabled(tool.id) { panel.modifier(TextExtractorPanelOverlay()) }
+        else { panel }
+    }
+
+    @ViewBuilder
+    private var panel: some View {
         let applet = AppletHooks.find(tool.id)
         SamLinearMenuPanel(width: TrayPopoverLayout.width(for: applet)) {
             HStack(spacing: SamLinearMetrics.rowGap) {
@@ -358,7 +370,7 @@ struct IndividualToolMenuPanel: View {
     private var content: some View {
         switch tool {
         case .cloudSync:
-            ProPackage.gate("rclone", panel: true, AnyView(CloudSyncTrayView(jobs: $cloudJobs, showsOpenKey: false)))
+            CloudSyncTrayView(jobs: $cloudJobs, showsOpenKey: false)
         case .awake:
             AwakeTrayRow()
         case .colorPicker:
@@ -368,11 +380,13 @@ struct IndividualToolMenuPanel: View {
                 quickAction("Pick Color", symbol: ToolGlyph.colorPicker.symbol, action: .colorPickerPick)
             }
         case .textExtractor:
-            quickAction("Extract Text", symbol: ToolGlyph.textExtractor.symbol, action: .textExtractorCapture)
+            TextExtractorPanel()
         case .inputDevices:
             InputDevicesTrayView(showsOpenKey: false)
         case .stageManager:
-            StageManagerTrayView()
+            ProPackage.gate("stage-manager", panel: true, AnyView(StageManagerTrayView()))
+        case .ruler:
+            quickAction("Open Ruler", symbol: ToolGlyph.ruler.symbol, action: .rulerOpen)
         default: EmptyView()
         }
     }
