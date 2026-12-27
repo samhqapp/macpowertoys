@@ -111,7 +111,7 @@ companion: pro-sources
 	@zsh scripts/companion.zsh "$(TOOL)" "$(COMPANION_LABEL)" "$(COMPANION_INFO)"
 	@rm -rf "$(COMPANION_APP)"
 	$(XCODEBUILD) -scheme $(SCHEME) -configuration Release $(SIGNING) MPT_EXTRAS_CONDITION=MPT_EXTRAS MPT_HOST_INFO_PLIST="$(COMPANION_INFO)" \
-		MPT_APP_NAME="$(COMPANION_NAME)" MPT_DEMO_BUNDLE_SUFFIX=.$(COMPANION_ID) $(if $(filter 1,$(PRO)),MPT_PRO_CONDITION=MPT_PRO) \
+		MPT_APP_NAME="$(COMPANION_NAME)" MPT_APP_LABEL="$(COMPANION_LABEL)" MPT_DEMO_BUNDLE_SUFFIX=.$(COMPANION_ID) $(if $(filter 1,$(PRO)),MPT_PRO_CONDITION=MPT_PRO) \
 		ASSETCATALOG_COMPILER_APPICON_NAME="AppIcon-$(TOOL)" $(if $(filter fan agent-lock,$(TOOL)),,$(NO_ROOT_HELPER)) build
 	@test -f "$(COMPANION_APP)/Contents/Resources/AppIcon-$(TOOL).icns" || (echo "$(COMPANION_NAME) has no icon of its own: add powertoys/CompanionIcons/AppIcon-$(TOOL).icon." && exit 1)
 	@if [ "$(TOOL)" = agent-lock ]; then zsh "$(PRO_AGENT)/embed.zsh" "$(COMPANION_APP)" \
