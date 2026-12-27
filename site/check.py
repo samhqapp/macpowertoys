@@ -16,10 +16,13 @@ class Page(HTMLParser):
         self.title, self.meta, self.canonical, self.links = "", {}, None, []
         self.schema, self.headings, self.faq, self.no_alt = [], [], {}, []
         self.tag, self.text, self.question = None, "", None
+        self.faq_section = None  # True inside <section id="faq">, False after it, None on a page without one.
         self.feed(html)
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
+        if tag == "section" and a.get("id") == "faq":
+            self.faq, self.question, self.faq_section = {}, None, True
         if tag == "meta":
             self.meta[a.get("name") or a.get("property")] = a.get("content")
         elif tag == "link" and a.get("rel") == "canonical":
@@ -35,6 +38,8 @@ class Page(HTMLParser):
         self.text += data
 
     def handle_endtag(self, tag):
+        if tag == "section" and self.faq_section:
+            self.question, self.faq_section = None, False
         if tag != self.tag:
             return
         text, self.tag = " ".join(self.text.split()), None
@@ -47,7 +52,7 @@ class Page(HTMLParser):
                 self.faq[self.question], self.question = text, None
         else:
             self.headings.append(int(tag[1]))
-            self.question = text if tag == "h3" else None
+            self.question = text if tag == "h3" and self.faq_section is not False else None
 
 
 def check(ok, message):

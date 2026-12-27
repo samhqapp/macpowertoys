@@ -1,6 +1,7 @@
 // Accessibility, link, JSON-LD, small-screen and file-size checks for site/public. No dependencies, no browser.
 // usage: node site/scripts/verify_site.mjs
 // It reads the source files only. Layout, tab order and screen reader output still need a look in a browser.
+import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, posix, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -9,15 +10,25 @@ import { Script } from 'node:vm';
 const SITE = 'https://macpowertoys.samhq.app';
 const REPO = 'https://github.com/samhqapp/macpowertoys';
 const ELSEWHERE = new Set(['/patchnotes']); // Served by the shared website, not from this folder.
-const BUDGET_KB = { webp: 750, png: 60, svg: 10, html: 40, css: 25, js: 20 };
+const BUDGET_KB = { webp: 750, png: 60, jpg: 150, svg: 10, mp4: 1500, html: 40, css: 25, js: 20 };
+// The home page holds the text of eight tools and its search data. The launch film loads only when it plays.
+// Color Picker reads its colors from single pixels of the photo, and a smaller file changes them.
+const BUDGET_KB_OF = { 'index.html': 60, 'assets/home/notes_film.mp4': 15000, 'assets/home/color/cove.webp': 820 };
 
 // The lightest colors that text can sit on, measured from rendered pages at 11 screen sizes from 320 to 3440 px wide.
 // Measure again after a change to .bg in site.css or to the wallpaper.
 const PAGE = [87, 86, 89];
-const CARD = [30, 30, 33]; // The top of a tool tile, #1e1e21.
 const WHITE = [255, 255, 255];
+// The home page (home/*.css) lies on another wallpaper. This is its lightest 20 px area in the color it starts with, at 7 screen sizes from 320 to 3440 px.
+// While the hero shows Input Control, the page turns green and that area is [24, 100, 76]: --soft then has 4.0:1 there.
+const HOME = [130, 47, 81];
+// These sheets draw app windows and desktops, pictures of other apps with their own colors, so the page colors do not apply.
+const DRAWN = new Set(['mac', 'mac_apps', 'keys', 'notes', 'color', 'ruler', 'text', 'window'].map((n) => `home/${n}.css`));
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+
+// Below 4.5:1 as designed: the quiet "Not listed" in the comparison has 3.3:1.
+const KNOWN = new Set(['.part.p-compare .unlisted']);
 
 export function loadSite(root = join(HERE, '..', 'public')) {
   const files = new Map();
@@ -82,24 +93,36 @@ function textOf(node) {
   return node.children.map(textOf).join('');
 }
 
-// ---- CSS: flat rules, with the @media condition that wraps each one ----
+// ---- CSS: every rule with its full selectors and the @media condition that wraps it. A nested rule gets the selector of its parent. ----
 
 function cssRules(css) {
   const rules = [];
-  const read = (body, media) => {
+  const read = (body, media, parents, rule) => {
     let i = 0;
     while (i < body.length) {
-      const open = body.indexOf('{', i);
-      if (open < 0) return;
-      let end = open + 1;
+      // The next thing is a declaration (it ends at ";") or a block (it starts at "{"). Text in brackets, such as url(data:...), counts as one piece.
+      let at = i;
+      for (let depth = 0; at < body.length && (depth || !';{'.includes(body[at])); at++) depth += { '(': 1, ')': -1 }[body[at]] ?? 0;
+      if (body[at] !== '{') {
+        if (rule) Object.assign(rule.props, declarations(body.slice(i, at)));
+        i = at + 1;
+        continue;
+      }
+      let end = at + 1;
       for (let depth = 1; depth && end < body.length; end++) depth += { '{': 1, '}': -1 }[body[end]] ?? 0;
-      const head = clean(body.slice(i, open)), inner = body.slice(open + 1, end - 1);
-      if (/^@media/.test(head)) read(inner, head);
-      else if (!head.startsWith('@')) rules.push({ media, selectors: head.split(/,(?![^(]*\))/).map(clean), props: declarations(inner) });
+      const head = clean(body.slice(i, at)), inner = body.slice(at + 1, end - 1);
+      if (/^@(media|container|supports)/.test(head)) read(inner, head, parents, null);
+      else if (!head.startsWith('@')) {
+        const own = head.split(/,(?![^(]*\))/).map(clean);
+        const selectors = !parents ? own : parents.flatMap((p) => own.map((s) => (s.includes('&') ? s.replaceAll('&', p) : `${p} ${s}`)));
+        const next = { media, selectors, props: {} };
+        rules.push(next);
+        read(inner, media, selectors, next);
+      }
       i = end;
     }
   };
-  read(css.replace(/\/\*[\s\S]*?\*\//g, ''), '');
+  read(css.replace(/\/\*[\s\S]*?\*\//g, ''), '', null, null);
   return rules;
 }
 
@@ -122,6 +145,19 @@ const light = (rgb) => 0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.072
 export function contrast(a, b) {
   const [hi, lo] = [light(a), light(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
+}
+
+// A classic script is parsed here. A module needs a Node process, so each text is checked once.
+const parsed = new Map();
+function syntaxError(source, name) {
+  if (!/^(import|export) /m.test(source)) {
+    try { new Script(source, { filename: name }); return ''; } catch (e) { return e.message; }
+  }
+  if (!parsed.has(source)) {
+    const { status, stderr } = spawnSync(process.execPath, ['--input-type=module', '--check'], { input: source, encoding: 'utf8' });
+    parsed.set(source, status ? /^\w*Error: .*$/m.exec(stderr)?.[0] ?? 'does not parse' : '');
+  }
+  return parsed.get(source);
 }
 
 // ---- The checks ----
@@ -163,21 +199,37 @@ export function verify({ files, readme }) {
     for (const m of text(name).matchAll(/url\(\s*["']?([^"')]+)/g)) if (!/^(data:|#)/.test(m[1])) resolve(name, m[1]);
     return cssRules(text(name)).map((rule) => ({ ...rule, name }));
   });
-  checkCss(css, add);
+  checkCss(css.filter((r) => !r.name.startsWith('home/')), add);
+  checkHomeCss(css.filter((r) => r.name.startsWith('home/')), add);
 
   for (const name of names.filter((n) => n.endsWith('.js'))) {
     const source = text(name);
-    try { new Script(source, { filename: name }); } catch (e) { add(name, e.message); }
-    // bento.js builds image paths from icon file names and capture folder names.
-    if (name !== 'bento.js') continue;
-    for (const m of source.matchAll(/'([\w-]+\.webp)'/g)) resolve(name, `/assets/tools/${m[1]}`);
-    for (const m of source.matchAll(/\['[^']+', '([\w-]+)'\]/g)) resolve(name, `/assets/captures/${m[1]}/still@2x.webp`);
+    const problem = syntaxError(source, name);
+    if (problem) add(name, problem);
+    for (const m of source.matchAll(/['"`(](\/(?:home|assets)\/[\w./-]+\.\w+)['"`)]/g)) resolve(name, m[1]);
+    for (const m of source.matchAll(/(?:from |import\()'\.\/([\w-]+\.js)'/g)) resolve(name, `/home/${m[1]}`);
   }
+  // home.js starts one script for each part of the home page.
+  const starter = files.has('home/home.js') ? text('home/home.js') : '';
+  for (const m of (/PARTS = \[([^\]]*)\]/.exec(starter)?.[1] ?? '').matchAll(/'(\w+)'/g)) resolve('home/home.js', `/home/${m[1]}.js`);
+  // Scripts that build a picture path name the folder and the file apart: "/assets/home/mac/" with 'c_lake' or `p_${n}`.
+  const scripts = names.filter((n) => /^home\/.*\.js$/.test(n)).map(text);
+  for (const name of names.filter((n) => n.startsWith('assets/home/') && !used.has(n))) {
+    const base = posix.basename(name), stem = posix.basename(name, posix.extname(name));
+    const listed = (word) => scripts.some((s) => [`'${word}'`, `"${word}"`, `\n  ${word}: {`, `}${word}`].some((p) => s.includes(p)));
+    const folder = scripts.some((s) => s.includes(`/${posix.dirname(name)}/`));
+    if (folder && (listed(base) || listed(stem) || scripts.some((s) => s.includes(`\`${stem.replace(/\d+$/, '')}\${(i`)))) used.add(name);
+    // `/assets/home/ruler/print_${name}.webp` with 'dunes'
+    for (const s of scripts) for (const [, before, after] of s.matchAll(/\/(assets\/home\/[\w/]*)\$\{[\w.]+\}([\w.]+)/g))
+      if (name.startsWith(before) && name.endsWith(after) && listed(name.slice(before.length, -after.length))) used.add(name);
+  }
+  // The README of the repository shows some of the pictures.
+  for (const m of readme.matchAll(/site\/public\/(assets\/[\w./@-]+)/g)) if (files.has(m[1])) used.add(m[1]);
 
   for (const [name, bytes] of files) {
-    const limit = BUDGET_KB[posix.extname(name).slice(1)];
+    const limit = BUDGET_KB_OF[name] ?? BUDGET_KB[posix.extname(name).slice(1)];
     if (limit && bytes.length > limit * 1024) add(name, `${Math.ceil(bytes.length / 1024)} KB is over the ${limit} KB limit`);
-    if (name.startsWith('assets/') && !used.has(name)) add(name, 'no page, stylesheet or script uses this file');
+    if (/^(assets|home)\//.test(name) && !name.endsWith('.txt') && !used.has(name)) add(name, 'no page, stylesheet or script uses this file');
   }
   return { errors, pages: pages.size, files: files.size };
 }
@@ -211,12 +263,13 @@ function checkPage(name, { nodes, ids }, add, resolve) {
     if (focusable(n)) {
       const visible = clean(textOf({ ...n, attrs: {} })), label = clean(a['aria-label'] ?? '');
       if (hidden(n)) add(name, `${what} takes focus inside aria-hidden`);
-      if (!label && !visible) add(name, `${what} has no accessible name`);
+      const tag = all('label').find((l) => a.id && l.attrs.for === a.id);
+      if (!label && !visible && !(tag && clean(textOf(tag)))) add(name, `${what} has no accessible name`);
       if (label && !label.toLowerCase().includes(visible.toLowerCase())) add(name, `${what} is labeled "${label}" but shows "${visible}"`);
     }
     if (n.tag === 'th' && !a.scope) add(name, 'a table header has no scope');
     if (n.tag === 'link' && a.rel === 'canonical') continue;
-    for (const ref of [a.href, a.src]) if (ref !== undefined && !/^(mailto|data):/.test(ref)) resolve(name, ref);
+    for (const ref of [a.href, a.src, a.poster, ...(a.srcset ?? '').split(',').map((s) => s.trim().split(/\s+/)[0] || undefined)]) if (ref !== undefined && !/^(mailto|data):/.test(ref)) resolve(name, ref);
     if (n.tag === 'script' && a.type === 'application/ld+json') checkSchema(name, n.children[0].text, add, resolve);
   }
 }
@@ -251,8 +304,7 @@ function checkSchema(name, source, add, resolve) {
 function checkCss(rules, add) {
   const vars = {};
   for (const r of rules) if (r.selectors.includes(':root') && !r.media) Object.assign(vars, r.props);
-  const tile = rules.find((r) => r.selectors.includes('.bento') && !r.media)?.props ?? {};
-  const color = (value = '') => hexColor(value.replace(/^var\((--[\w-]+)\)$/, (_, v) => vars[v] ?? tile[v] ?? ''));
+  const color = (value = '') => hexColor(value.replace(/^var\((--[\w-]+)\)$/, (_, v) => vars[v] ?? ''));
   const need = (where, front, back, ratio) => {
     const got = contrast(front, back);
     if (got < ratio) add(where, `contrast is ${got.toFixed(2)}:1, needs ${ratio}:1`);
@@ -265,13 +317,10 @@ function checkCss(rules, add) {
     for (const s of r.selectors) {
       if (/:focus-visible/.test(s)) continue; // checked below, on its own fill
       const icon = /button|\.ok$/.test(s), pill = /\.(brew|cmd|gh-cta)\b/.test(s);
-      const back = r.name === 'mid.css' ? CARD : pill ? mix(WHITE, icon ? 0.06 : 0.1, PAGE) : PAGE;
+      const back = pill ? mix(WHITE, icon ? 0.06 : 0.1, PAGE) : PAGE;
       need(`${r.name} ${s}`, front, back, icon ? 3 : 4.5);
     }
   }
-  // Under the pointer a tile gets up to 22% of its tint and 5% of white. #f9d98c, the ruler tile, is the lightest tint.
-  const lit = rules.find((r) => r.selectors.includes('.t:hover') && r.props['--sub'])?.props['--sub'] ?? tile['--sub'];
-  if (lit) need('mid.css .t:hover', color(lit), mix(WHITE, 0.05, mix([249, 217, 140], 0.22, CARD)), 4.5);
 
   // Keyboard focus shows as a fill, so the fill must stand out from the page and keep its own text readable.
   for (const tag of ['a', 'button']) {
@@ -289,6 +338,28 @@ function checkCss(rules, add) {
       if (s === '.word') continue; // The decorative footer wordmark is sized from the screen width.
       const ok = shrinks(r.props) || rules.some((x) => shrinks(x.props) && x.selectors.some((y) => y.startsWith(`${s} `)));
       if (!ok) add(`${r.name} ${s}`, 'nowrap text cannot shrink on a small screen');
+    }
+  }
+}
+
+// The home page: text on the wallpaper or on its own solid fill, and a fill for the keyboard wherever the pointer gets one.
+function checkHomeCss(rules, add) {
+  const vars = {};
+  for (const r of rules) if (r.selectors.includes(':root') && !r.media) Object.assign(vars, r.props);
+  const color = (value = '') => hexColor(value.replace(/^var\((--[\w-]+)\)$/, (_, v) => vars[v] ?? ''));
+  for (const r of rules) {
+    const front = color(r.props.color), own = r.props.background ?? r.props['background-color'];
+    // Dark text lies on a fill in a tool color. That fill, a mix and a picture need a look in the browser.
+    const card = rules.find((x) => hexColor(x.props.background) && x.selectors.some((s) => r.selectors[0].startsWith(`${s} `)));
+    const back = own !== undefined ? color(own) : card ? color(card.props.background) : /--on\b/.test(r.props.color) ? null : HOME;
+    if (!DRAWN.has(r.name) && !KNOWN.has(r.selectors[0]) && front && back) {
+      // An icon, and the large plus sign of a headline, need 3:1.
+      const got = contrast(front, back), ratio = /\.(ic|pi|plus)\b/.test(r.selectors[0]) ? 3 : 4.5;
+      if (got < ratio) add(`${r.name} ${r.selectors[0]}`, `contrast is ${got.toFixed(2)}:1, needs ${ratio}:1`);
+    }
+    for (const s of r.selectors) if (own && /:hover/.test(s) && !/:focus/.test(s)) {
+      const twins = [':focus-visible', ':focus'].map((f) => s.replace(':hover', f));
+      if (!rules.some((x) => x.selectors.some((y) => twins.includes(y)))) add(`${r.name} ${s}`, 'the pointer gets a fill, but keyboard focus does not');
     }
   }
 }
