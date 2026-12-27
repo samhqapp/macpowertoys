@@ -25,6 +25,21 @@ final class SeparateAppsTests: XCTestCase {
         XCTAssertFalse(SeparateAppPage.key.contains(".") || SeparateAppPage.changesKey.contains("."), "macOS sends no change of a key with a dot to another app")
     }
 
+    func testChoosingAFansIconRestoresTheHiddenMenuBarSwitch() throws {
+        let suite = "FansPlacement.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let controller = MainMenuBarController()
+        for mode in [MenuBarDisplayMode.separate, .both] {
+            defaults.set(false, forKey: "app.showTray")
+            controller.placementChanged(.combined, defaults: defaults)
+            controller.placementChanged(.none, defaults: defaults)
+            XCTAssertFalse(defaults.bool(forKey: "app.showTray"))
+            controller.placementChanged(mode, defaults: defaults)
+            XCTAssertTrue(defaults.bool(forKey: "app.showTray"), "Fans must still appear on the next launch")
+        }
+    }
+
     func testTheMenuBarRowDecidesWhereAnAppStands() {
         let page = { (value: String, modes: [MenuBarDisplayMode]) in
             SeparateAppPage(name: "Fans", summary: "", category: ToolCategory.system.rawValue, sections: [.init(id: "app", title: "App", rows: [

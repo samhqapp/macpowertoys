@@ -106,8 +106,9 @@ struct TextExtractorPanel: View {
         .onChange(of: isVisible) { _, isVisible in
             if !isVisible { model.reset(); query = "" }
         }
-        .onChange(of: service.state) { old, state in
-            guard isVisible else { return }
+        // A dropped file can fail before the panel receives its first visibility update.
+        .onChange(of: isVisible ? service.state : nil, initial: true) { old, state in
+            guard let state else { return }
             switch state {
             // A copied row says so itself.
             case .copied where old == .recognizing: model.show("Copied", symbol: "checkmark")
@@ -278,7 +279,7 @@ struct TextExtractorPanelOverlay: ViewModifier {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .overlay { if model.isDropTarget { dropArea.transition(.opacity) } }
+                .overlay { if model.isDropTarget && service.canExtract { dropArea.transition(.opacity) } }
                 .overlay(alignment: .top) {
                     if let toast { toastView(toast).padding(.top, M.style.bar + M.keyInset).transition(toastTransition) }
                 }
@@ -290,9 +291,8 @@ struct TextExtractorPanelOverlay: ViewModifier {
                 .environment(\.samLinearPanelStyle, .fillSteps)
                 .samDensity(.compact).samNeutralControls().samFocusPolicy().samAppAppearance()
             }
-            .onDrop(of: TextImageSource.dropTypes, isTargeted: $model.isDropTarget) { providers in
-                Task { service.extract(await TextImageSource(providers: providers)) }
-                return true
+            .onDrop(of: service.canExtract ? TextImageSource.dropTypes : [], isTargeted: $model.isDropTarget) { providers in
+                service.extractDrop { await TextImageSource(providers: providers) }
             }
     }
 

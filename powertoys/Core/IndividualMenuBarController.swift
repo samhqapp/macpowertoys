@@ -178,6 +178,7 @@ final class IndividualMenuBarController: NSObject {
     private var statusItems: [IndividualMenuBarTool: NSStatusItem] = [:]
     private var popovers: [IndividualMenuBarTool: SamMenuPresenter] = [:]
     private lazy var textDropTarget = ImageDropTarget(
+        canAccept: { TextExtractorService.shared.canExtract },
         openPanel: { [weak self] in
             if self?.popovers[.textExtractor]?.isShown != true { self?.show(tool: .textExtractor) }
         },

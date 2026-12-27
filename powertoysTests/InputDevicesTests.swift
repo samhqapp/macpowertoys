@@ -469,6 +469,41 @@ final class InputDevicesTests: XCTestCase {
         XCTAssertFalse(rows(true, InputScrollProfile(horizontalEnabled: false)).horizontalSettingsEnabled)
     }
 
+    func testOpenInputSettingsStillControlTheLiveManagerAfterRestart() {
+        let settings = SettingsManager.shared
+        let enabled = settings.isToolEnabled("input-devices")
+        let key = "inputDevices.settings"
+        let saved = UserDefaults.standard.data(forKey: key)
+        let page = InputDevicesManager.shared
+        let list = UUID()
+        defer {
+            page.watchDevices(list, visible: false)
+            InputDevicesManager.current?.stop()
+            UserDefaults.standard.set(saved, forKey: key)
+            settings.setToolEnabled(enabled, for: "input-devices")
+        }
+        settings.setToolEnabled(true, for: "input-devices")
+        page.update { $0 = InputDevicesSettings() }
+        page.watchDevices(list, visible: true)
+        settings.setToolEnabled(false, for: "input-devices")
+        page.stop()
+        XCTAssertNil(InputDevicesManager.current)
+        XCTAssertEqual(page.deviceNotifierOwnerCount, 0)
+
+        settings.setToolEnabled(true, for: "input-devices")
+        if AppletHooks.find("input-devices") == nil {
+            InputDevicesManager.startTrackingIfNeeded()
+        } else {
+            _ = InputDevicesManager.shared
+        }
+        XCTAssertTrue(InputDevicesManager.current === page)
+        XCTAssertEqual(page.deviceNotifierOwnerCount, 1)
+        page.update { $0.mouse.speed = 1.75 }
+        XCTAssertEqual(InputDevicesManager.shared.settings.mouse.speed, 1.75)
+        page.watchDevices(list, visible: false)
+        XCTAssertEqual(page.deviceNotifierOwnerCount, 0)
+    }
+
     func testVisibleDeviceListsShareOneHotPlugWatchAndReleaseIt() {
         let manager = InputDevicesManager.shared
         let settings = SettingsManager.shared

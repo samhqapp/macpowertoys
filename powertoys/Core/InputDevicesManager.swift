@@ -390,19 +390,26 @@ nonisolated struct InputSenderCache {
 @MainActor
 final class InputDevicesManager {
     static private(set) var current: InputDevicesManager?
+    // Settings pages can outlive the running tool. Reuse their manager while any page retains it.
+    private static weak var last: InputDevicesManager?
     static var shared: InputDevicesManager {
         if let current { return current }
-        let manager = InputDevicesManager()
+        let manager = last ?? InputDevicesManager()
         current = manager
+        last = manager
+        manager.observePermissions()
+        if !manager.deviceWatchers.isEmpty { manager.updateDeviceNotifier() }
         return manager
     }
 
-    /// Device discovery belongs to visible lists. Only a saved scroll profile needs a tap at launch.
+    /// At launch only saved rules need a manager. On restart an open page also needs it.
     static func startTrackingIfNeeded() {
         guard AppletHooks.find("input-devices") == nil, SettingsManager.shared.isToolEnabled("input-devices"),
-              InputDevicesSettings.decoded(from: UserDefaults.standard.data(forKey: settingsKey)).needsInterception
+              last != nil || InputDevicesSettings.decoded(from: UserDefaults.standard.data(forKey: settingsKey)).needsInterception
         else { return }
-        shared.applyInterceptionState()
+        let manager = shared
+        if manager.deviceWatchers.isEmpty { manager.applyInterceptionState() }
+        else { manager.refresh() }
     }
 
     private static let settingsKey = "inputDevices.settings"
@@ -444,6 +451,10 @@ final class InputDevicesManager {
 
     private init() {
         settings = .decoded(from: UserDefaults.standard.data(forKey: Self.settingsKey))
+    }
+
+    private func observePermissions() {
+        permissionGranted = PermissionCenter.shared.isGranted(.accessibility)
         permissionObserver = NotificationCenter.default.addObserver(forName: .permissionsChanged, object: nil, queue: .main) { _ in
             Task { @MainActor in InputDevicesManager.current?.followPermission() }
         }
@@ -499,7 +510,7 @@ final class InputDevicesManager {
     }
 
     private func updateDeviceNotifier() {
-        let wanted = !deviceWatchers.isEmpty && SettingsManager.shared.isToolEnabled("input-devices") && !DemoMode.isActive
+        let wanted = Self.current === self && !deviceWatchers.isEmpty && SettingsManager.shared.isToolEnabled("input-devices") && !DemoMode.isActive
         guard wanted != watchesDevices else { return }
         watchesDevices = wanted
         Self.deviceQueue.async { Self.setDeviceNotifier(active: wanted) }
@@ -580,7 +591,7 @@ final class InputDevicesManager {
         flushSettings()
         Self.current = nil
         if let permissionObserver { NotificationCenter.default.removeObserver(permissionObserver) }
-        deviceWatchers.removeAll()
+        permissionObserver = nil
         refreshTask?.cancel()
         refreshTask = nil
         tapRetryTask?.cancel()
