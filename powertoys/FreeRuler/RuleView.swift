@@ -491,6 +491,14 @@ class RuleView: NSView {
         unitLabelView?.needsDisplay = true
     }
 
+    func mouseTickMoved(from old: CGFloat, to new: CGFloat, in span: ClosedRange<CGFloat>) {
+        // Leaving the ruler needs one redraw to erase the tick. Further movement outside it does not.
+        guard showMouseTick, old != new, span.contains(old) || span.contains(new) else { return }
+        updateResizeHandleVisibility()
+        updateUnitLabelVisibility()
+        needsDisplay = true
+    }
+
     var showMouseTick: Bool = true {
         didSet {
             if showMouseTick != oldValue {
@@ -555,14 +563,7 @@ class RuleView: NSView {
     }
 
     func getUnitLabel() -> String {
-        switch unit {
-        case .pixels:
-            return "px"
-        case .millimeters:
-            return "mm"
-        case .inches:
-            return "in"
-        }
+        unit.abbreviation
     }
 
     func labelAttributes(
@@ -585,14 +586,7 @@ class RuleView: NSView {
     }
 
     func getMouseNumberLabel(_ number: CGFloat) -> String {
-        switch unit {
-        case .pixels:
-            return String(format: "%d", Int(number))
-        case .millimeters:
-            return String(format: "%.1f", number / (screen?.dpmm.width ?? NSScreen.defaultDpmm))
-        case .inches:
-            return String(format: "%.3f", number / (screen?.dpi.width ?? NSScreen.defaultDpi))
-        }
+        rulerReading(number, unit: unit, dpmm: screen?.dpmm.width ?? NSScreen.defaultDpmm)
     }
 
     func setUnitLabelHidden(_ isHidden: Bool) {

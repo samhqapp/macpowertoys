@@ -123,7 +123,12 @@ nonisolated struct GlobalShortcutAction: RegisteredID, Identifiable, Sendable {
     static let windowLeft80 = Self(22)
     static let windowRight80 = Self(23)
     static let windowCenterHalf = Self(24)
-    static let windowNextDisplay = Self(25)
+    static let windowFirstThird = Self(25)
+    static let windowCenterThird = Self(26)
+    static let windowLastThird = Self(27)
+    static let windowFirstTwoThirds = Self(28)
+    static let windowLastTwoThirds = Self(29)
+    static let windowNextDisplay = Self(30)
 
     #if MPT_EXTRAS
     private static let hasPortman = true
@@ -134,7 +139,7 @@ nonisolated struct GlobalShortcutAction: RegisteredID, Identifiable, Sendable {
     // Carbon IDs are process-local. Preferences use the stable, fully qualified action name.
     private static let registered = AppletHooks.actions.filter { $0.action.shortcutTitle != nil }
     private static let firstRegistered: UInt32 = 1000
-    static let allCases: [Self] = (3...25).map { Self(UInt32($0)) }.filter { hasPortman || $0 != .portman }
+    static let allCases: [Self] = (3...30).map { Self(UInt32($0)) }.filter { hasPortman || $0 != .portman }
         + registered.indices.map { Self(firstRegistered + UInt32($0)) }
 
     private var appletAction: (id: String, action: AppletAction)? {
@@ -158,6 +163,11 @@ nonisolated struct GlobalShortcutAction: RegisteredID, Identifiable, Sendable {
         case .windowLeft80: .left80
         case .windowRight80: .right80
         case .windowCenterHalf: .centerHalf
+        case .windowFirstThird: .firstThird
+        case .windowCenterThird: .centerThird
+        case .windowLastThird: .lastThird
+        case .windowFirstTwoThirds: .firstTwoThirds
+        case .windowLastTwoThirds: .lastTwoThirds
         case .windowNextDisplay: .nextDisplay
         default: nil
         }
@@ -215,7 +225,7 @@ nonisolated struct GlobalShortcutAction: RegisteredID, Identifiable, Sendable {
         }
     }
 
-    /// The owner's Rectangle Pro keys. Center, Top Half and Bottom Half have no default.
+    /// The owner's Rectangle Pro keys. Center, Top Half, Bottom Half and the thirds have no default.
     private static func windowDefaultShortcut(_ action: StageWindowAction) -> GlobalShortcut {
         let hyper = UInt32(controlKey | optionKey | cmdKey)
         let controlOption = UInt32(controlKey | optionKey)
@@ -232,7 +242,7 @@ nonisolated struct GlobalShortcutAction: RegisteredID, Identifiable, Sendable {
         case .left80: (kVK_LeftArrow, controlCommand)
         case .right80: (kVK_RightArrow, controlCommand)
         case .centerHalf: (kVK_UpArrow, controlCommand)
-        case .center, .topHalf, .bottomHalf: nil
+        case .center, .topHalf, .bottomHalf, .firstThird, .centerThird, .lastThird, .firstTwoThirds, .lastTwoThirds: nil
         }
         guard let chord, let label = arrowLabels[chord.key] else { return .unset }
         return GlobalShortcut(keyCode: UInt32(chord.key), carbonModifiers: chord.modifiers, keyLabel: label)
@@ -351,7 +361,7 @@ final class GlobalShortcutManager {
         refreshReservedShortcutTap()
     }
 
-    private static func storedShortcut(for action: GlobalShortcutAction) -> GlobalShortcut {
+    static func storedShortcut(for action: GlobalShortcutAction) -> GlobalShortcut {
         let defaults = UserDefaults.standard
         let prefix = "shortcut.\(action.defaultsName)"
         if let keyCode = defaults.object(forKey: "\(prefix).keyCode") as? Int,

@@ -72,6 +72,60 @@ final class AppLifecycleTests: XCTestCase {
         }
     }
 
+    /// In a Pro build Input Control is an applet with a `stop`, so this fails if waiting for a link stops the tools.
+    func testRefusedQuitWithAWebLinkOpeningKeepsToolsRunning() async throws {
+        let settings = SettingsManager.shared
+        let wasEnabled = settings.isToolEnabled("input-devices")
+        settings.setToolEnabled(true, for: "input-devices")
+        let input = InputDevicesManager.shared
+        defer {
+            input.stop()
+            settings.setToolEnabled(wasEnabled, for: "input-devices")
+        }
+        // A Color Picker save that does not end makes the shutdown refuse the quit.
+        var endSave: CheckedContinuation<Void, Never>?
+        let save = Task {
+            try await AppInitializer.shared.colorShutdown.run(name: "Saving", timeout: .seconds(30)) {
+                await withCheckedContinuation { endSave = $0 }
+            }
+        }
+        while endSave == nil { await Task.yield() }
+
+        let delegate = AppDelegate()
+        delegate.pendingWebLinks = 1
+        let link = Task {
+            try await Task.sleep(for: .milliseconds(100))
+            delegate.pendingWebLinks = 0
+        }
+        await delegate.finishWebLinks()
+        XCTAssertEqual(delegate.pendingWebLinks, 0, "quit waits for a link that opens in time")
+        do {
+            try await AppInitializer.shared.shutdown()
+            XCTFail("A save that does not finish must refuse the quit")
+        } catch {
+            XCTAssertTrue(error is QuitRefusal)
+        }
+        XCTAssertTrue(InputDevicesManager.current === input, "a refused quit leaves the running tool in place")
+
+        endSave?.resume()
+        try await save.value
+        try await link.value
+    }
+
+    func testQuitWaitsAtMostTwoSecondsForAWebLink() async {
+        let delegate = AppDelegate()
+        let started = ContinuousClock.now
+        await delegate.finishWebLinks()
+        XCTAssertLessThan(started.duration(to: .now), .seconds(1), "no link, no wait")
+
+        delegate.pendingWebLinks = 1
+        let waiting = ContinuousClock.now
+        await delegate.finishWebLinks()
+        let waited = waiting.duration(to: .now)
+        XCTAssertGreaterThanOrEqual(waited, .seconds(2))
+        XCTAssertLessThan(waited, .seconds(3), "a stuck link never holds up quit")
+    }
+
     func testPendingLogBatchKeepsOnlyTheNewestEntries() {
         let entries = (0..<(LogManager.maxMemoryEntries + 5)).map {
             LogEntryData(level: .info, source: "test", message: "\($0)")

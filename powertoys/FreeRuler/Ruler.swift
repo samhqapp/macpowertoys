@@ -4,11 +4,6 @@ func windowAlphaValue(_ value: Int) -> CGFloat {
     return CGFloat(value) / 100.0
 }
 
-enum Orientation: String {
-    case horizontal
-    case vertical
-}
-
 @objc enum ZeroCorner: Int {
     case topLeft = 0
     case topRight = 1

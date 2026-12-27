@@ -84,7 +84,7 @@ nonisolated enum StageStripLook {
     /// The strip view's coordinate space, where its cards find the camera.
     static let cameraSpace = "stageStrip"
 
-    /// The gray wash of a flying copy is done by this share of the flight (Astra's read of the macOS video).
+    /// The gray wash of a flying copy is done by this share of the flight (measured from a macOS recording).
     static let washShare: Double = 0.5
     /// Back windows sit a little smaller, darker, and softer than the front one (owner pick "Soft", 2026-12-13).
     static let backWindowColor: Double = 0.72
@@ -200,7 +200,7 @@ nonisolated enum StageStripLook {
 /// How the strip draws its windows. "Match macOS" uses Apple's look; otherwise the owner's choices apply.
 nonisolated struct StageStripStyle: Equatable, Sendable {
     /// macOS turns the windows but keeps their edges almost parallel. Apple's Finder card shows about
-    /// 67 x 49 pt, which fits a turn of about 31-37°; Astra's read of the macOS video gives 34° (owner OK, 2026-12-13).
+    /// 67 x 49 pt, which fits a turn of about 31-37°; a macOS recording gives 34°.
     var tiltDegrees: Double = 34
     /// macOS only grows a hovered set; it does not turn it toward you.
     var hoverTiltDegrees: Double = 34

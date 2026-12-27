@@ -140,13 +140,17 @@ struct RulerTool: Tool {
     let icon = ToolGlyph.ruler.symbol
     let logoAsset = "RulerLogo"
     let category = ToolCategory.dev
+    let hasTrayTab = true
 
     let manual = [
         ToolManualSection(title: "Rulers", steps: [
             Step("hand.draw", "Drag the ruler to move it."),
             Step("arrow.up.left.and.arrow.down.right", "Drag an end or a corner to make it longer or shorter."),
             Step("arrow.left.and.right", "Press the arrow keys to move 1 pixel. Hold Shift to move 10."),
+            Step("ruler", "Click a ruler, then hold Shift and drag between two edges to mark the space."),
+            Step("doc.on.doc", "Click the number on a mark to copy it. Drag an end to change it."),
         ], keys: [
+            Key(["⇧", "Drag"], "Mark the space between two edges"), Key(["⌫"], "Delete the selected mark"),
             Key(["⌘", "N"], "New ruler"), Key(["⌘", "`"], "Next ruler"),
             Key(["H"], "Hide or show the top wing"), Key(["V"], "Hide or show the side wing"),
             Key(["U"], "Change the unit"), Key(["G"], "Drag touching rulers together"),
@@ -232,10 +236,11 @@ struct TextExtractorTool: Tool {
         ToolManualSection(title: "Copy text", steps: [
             Step("command", "Press ⇧⌘2, or click Extract Text."),
             Step("rectangle.dashed", "Drag a box around the text on the screen."),
-            Step("doc.on.clipboard", "Let go. The text is copied."),
+            Step("doc.on.clipboard", "Let go. The text is copied, and a small card shows it."),
+            Step("photo", "For an image or a PDF, click From Clipboard, or drop the file on the menu bar icon."),
             Step("lock.shield", "Allow Screen Recording the first time macOS asks."),
         ], keys: [
-            Key(["⇧", "⌘", "2"], "Copy text from anywhere"), Key(["esc"], "Stop"),
+            Key(["⇧", "⌘", "2"], "Copy text from anywhere"), Key(["⇧"], "Move the box while you drag"), Key(["esc"], "Stop"),
         ], notes: [
             "The text is read on this Mac. The screen image is deleted right after.",
             "A box stays on one display. Copy text on each display separately.",
@@ -252,7 +257,7 @@ struct InputDevicesTool: Tool {
     let name = "Input Control"
     let summary = "Scrolling, buttons, and keyboard cleaning"
     let description = "Set scrolling and buttons, or lock the keyboard for cleaning."
-    let searchKeywords = ["mouse", "trackpad scrolling", "side buttons", "middle click"]
+    let searchKeywords = ["mouse", "trackpad scrolling", "side buttons", "extra buttons", "wheel tilt", "middle click"]
     let icon = ToolGlyph.inputDevices.symbol
     let logoAsset = "InputDevicesLogoA"
     let category = ToolCategory.system
@@ -270,7 +275,8 @@ struct InputDevicesTool: Tool {
             "Scrolling sent by other apps, such as mouse tools or remote control, stays as it is.",
         ]),
         ToolManualSection(title: "Buttons and clicks", steps: [
-            Step("cursorarrow.click", "Pick what each side button does. Add an app to change it there."),
+            Step("cursorarrow.click", "Pick a mouse, then what each button does. Add an app to change it there."),
+            Step("computermouse", "Button not in the list? Under More options, click Detect and press it."),
             Step("hand.tap", "Turn on three-finger click or tap, or Force Click, for a middle click on the trackpad."),
             Step("cursorarrow.click.2", "Under Advanced, block the double clicks of a worn mouse."),
         ], notes: [

@@ -208,8 +208,8 @@ private struct TrayTransferRow: View {
                             transferButton("Pause transfer", symbol: "pause.fill") { manager.pause(job) }
                         } else if job.canResume {
                             transferButton("Resume transfer", symbol: "play.fill") { manager.resume(job) }
-                        } else if job.canRetry {
-                            transferButton("Retry transfer", symbol: "arrow.clockwise") { manager.retry(job) }
+                        } else if manager.canRunAgain(job) {
+                            transferButton(job.canRetry ? "Retry transfer" : "Sync now",symbol: "arrow.clockwise") { manager.retry(job) }
                         }
                     }
             }

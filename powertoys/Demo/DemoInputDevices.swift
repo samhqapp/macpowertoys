@@ -13,7 +13,8 @@ enum DemoInputDevices {
             id: "demo-mx-master-3s", name: "MX Master 3S", kind: .mouse, transport: "Bluetooth Low Energy",
             isBuiltIn: false, manufacturer: "Logitech", vendorID: 0x046D, productID: 0xB034, versionNumber: 0x0012,
             locationID: 0x1A2B3C, serialNumber: nil, pointerResolutionDPI: 1000, pollingRateHz: 125, buttonCount: 7,
-            maxInputReportSize: 20, systemTrackingSpeed: 1.5, batteryPercent: 82
+            maxInputReportSize: 20, systemTrackingSpeed: 1.5, batteryPercent: 82,
+            controls: InputMouseControls(usages: Set(1...7), pan: true)
         )
         let trackpad = InputDeviceDescriptor(
             id: "demo-magic-trackpad", name: "Magic Trackpad", kind: .trackpad, transport: "Bluetooth",

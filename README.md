@@ -40,12 +40,12 @@ MacPowerToys gives you small tools that macOS does not have, all in one menu bar
 
 | | Tool | What it does |
 |:--:|---|---|
-| <img src="site/public/assets/tools/ruler.webp" width="28" alt=""> | **Ruler** | Measure anything on screen in pixels, millimeters, or inches. |
+| <img src="site/public/assets/tools/ruler.webp" width="28" alt=""> | **Ruler** | Measure anything on screen in pixels, millimeters, or inches, and mark the space between two edges. |
 | <img src="site/public/assets/tools/awake.webp" width="28" alt=""> | **Awake** | Keep the Mac awake for a time, until a time, or while an app runs. |
 | <img src="site/public/assets/tools/color-picker.webp" width="28" alt=""> | **Color Picker** | Pick any pixel, copy it in nine formats, and keep colors in projects. |
-| <img src="site/public/assets/tools/text-extractor.webp" width="28" alt=""> | **Text Extractor** | Select part of the screen and copy its text. |
+| <img src="site/public/assets/tools/text-extractor.webp" width="28" alt=""> | **Text Extractor** | Select part of the screen and copy its text, with its lines or table columns kept. Drop in images and PDF files, and search what you copied before. |
 | <img src="site/public/assets/tools/rsync.webp" width="28" alt=""> | **RSync UI** | Copy files to Google Drive, S3 and other clouds with rclone. Big copies can pause and continue later. |
-| <img src="site/public/assets/tools/input-devices.webp" width="28" alt=""> | **Input Control** | Set scrolling, side buttons, and middle click for mouse and trackpad, and lock the keyboard to clean it. |
+| <img src="site/public/assets/tools/input-devices.webp" width="28" alt=""> | **Input Control** | Set scrolling for mouse and trackpad, and every extra button and wheel tilt for all mice or each one. Middle click on the trackpad, and lock the keyboard to clean it. |
 ## Installation
 
 <details open>
@@ -107,6 +107,8 @@ RSync UI, Color Picker, Text Extractor, Input Control, and Ruler. Click one to s
 | --- | --- |
 | Command-Shift-3 | Pick a color, in any app |
 | Command-Shift-2 | Copy text from part of the screen, in any app |
+| Shift-drag | Ruler: mark and measure the space between two edges, anywhere on screen. Click a ruler first. |
+| Delete | Ruler: remove the selected mark |
 | Command-1 to Command-9 | Open launcher pages: All tools, then the first eight tools |
 | Command-O | Open the selected tool |
 | Command-F | Search in the current window |
@@ -123,7 +125,7 @@ Change or turn off the global shortcuts in each tool's settings.
 
 <br>
 
-MacPowerToys has no accounts, no ads, and no tracking. Text recognition runs on your Mac. Anonymous daily counts (app version, macOS version, chip type, and a random ID that changes every 90 days) are sent once a day. They are on by default, also in a build from source; turn off "Share anonymous usage" in Settings > General to stop them. Crash reports are sent only when you click Send. [PRIVACY.md](PRIVACY.md) lists what is sent. rclone keeps your cloud logins in its own settings file. Text Extractor saves its last 50 texts on your Mac; turn off "Keep history" in its settings to stop that.
+MacPowerToys has no accounts, no ads, and no tracking. Text recognition runs on your Mac. Anonymous daily counts (app version, macOS version, chip type, and a random ID that changes every 90 days) are sent once a day. They are on by default, also in a build from source; turn off "Share anonymous usage" in Settings > General to stop them. Crash reports are sent only when you click Send. [PRIVACY.md](PRIVACY.md) lists what is sent. rclone keeps your cloud logins in its own settings file. Text Extractor saves its texts on your Mac for 30 days, and under 100 MB in total. Pinned texts stay longer. Turn off History on its page to stop that.
 
 [Privacy Policy](https://macpowertoys.samhq.app/privacy) · [Terms and license](https://macpowertoys.samhq.app/terms) · [Security Policy](SECURITY.md)
 
@@ -136,7 +138,8 @@ MacPowerToys has no accounts, no ads, and no tracking. Text recognition runs on 
 
 - RSync UI cannot reorder files inside a running folder transfer. A paused file can restart; finished files stay complete.
 - Google Drive setup needs your own OAuth client ID.
-- Input Control tells mouse and trackpad apart by event type. macOS does not say which device sent each scroll.
+- Input Control tells mouse and trackpad apart by the kind of scroll, so a Magic Mouse can count as a trackpad.
+- A wireless receiver does not say which extra buttons its mouse has. Press a button under More options to add it.
 - macOS restores a window's position and display, but not its Space.
 
 </details>
@@ -158,7 +161,7 @@ The build needs two private packages, so a public clone cannot build the app. Th
 
 </details>
 
-<details>
+<details id="credits">
 <summary><b>Credits</b></summary>
 
 <br>

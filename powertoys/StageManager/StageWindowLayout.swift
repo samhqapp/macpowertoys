@@ -16,6 +16,11 @@ nonisolated enum StageWindowAction: String, CaseIterable, Sendable {
     case left80 = "left-80"
     case right80 = "right-80"
     case centerHalf = "center-half"
+    case firstThird = "first-third"
+    case centerThird = "center-third"
+    case lastThird = "last-third"
+    case firstTwoThirds = "first-two-thirds"
+    case lastTwoThirds = "last-two-thirds"
     case nextDisplay = "next-display"
 
     static let toolActionPrefix = "stage-manager.window."
@@ -35,6 +40,11 @@ nonisolated enum StageWindowAction: String, CaseIterable, Sendable {
         case .left80: "Left 80"
         case .right80: "Right 80"
         case .centerHalf: "Center Half"
+        case .firstThird: "First Third"
+        case .centerThird: "Center Third"
+        case .lastThird: "Last Third"
+        case .firstTwoThirds: "First Two Thirds"
+        case .lastTwoThirds: "Last Two Thirds"
         case .nextDisplay: "Next Display"
         }
     }
@@ -81,8 +91,23 @@ nonisolated enum StageWindowLayout {
         case .left80: CGRect(x: area.minX, y: area.minY, width: wide, height: area.height)
         case .right80: CGRect(x: area.maxX - wide, y: area.minY, width: wide, height: area.height)
         case .centerHalf: centered(CGSize(width: half.width, height: area.height * centerHalfHeightShare), in: area)
+        case .firstThird: thirds(0..<1, in: area)
+        case .centerThird: thirds(1..<2, in: area)
+        case .lastThird: thirds(2..<3, in: area)
+        case .firstTwoThirds: thirds(0..<2, in: area)
+        case .lastTwoThirds: thirds(1..<3, in: area)
         case .nextDisplay: nil
         }
+    }
+
+    /// Every edge is a whole point, because apps round a window's origin and size separately: two windows on
+    /// neighboring thirds then share one edge. The outer edges round into the area, so they stay off the strip.
+    private static func thirds(_ span: Range<Int>, in area: CGRect) -> CGRect {
+        let left = area.minX.rounded(.up)
+        let right = max(left, area.maxX.rounded(.down))
+        func edge(_ third: Int) -> CGFloat { (left + (right - left) * CGFloat(third) / 3).rounded() }
+        return CGRect(x: edge(span.lowerBound), y: area.minY,
+                      width: edge(span.upperBound) - edge(span.lowerBound), height: area.height)
     }
 
     /// Keeps the window's place and size as shares of the area, so a left half stays a left half on another display.

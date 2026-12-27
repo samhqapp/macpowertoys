@@ -13,8 +13,18 @@ final class MainMenuBarController: NSObject {
     private var hosting: NSHostingController<AnyView>?
     private var maximumHeight: CGFloat?
 
+    /// Choosing a Fans icon in MacPowerToys also turns it back on in Fans' own settings.
+    func placementChanged(_ mode: MenuBarDisplayMode, defaults: UserDefaults = .standard) {
+        let showIcon = mode.includes(.separate)
+        if showIcon { defaults.set(true, forKey: "app.showTray") }
+        if let content { configure(isInserted: showIcon, content: content) }
+    }
+
     func configure(isInserted: Bool, content: @escaping () -> AnyView) {
         self.content = content
+        #if MPT_EXTRAS
+        let isInserted = isInserted && SeparateAppSettings.menuBarMode.includes(.separate)
+        #endif
         guard isInserted else {
             if MenuPanelMetricSampling.isSamplingInBackground {
                 MenuPanelMetricSampling.setBackground(false)
@@ -31,7 +41,7 @@ final class MainMenuBarController: NSObject {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.autosaveName = "MacPowerToys"
         // Only Fans uses this panel as an app of its own. With the same icon, the menu bar seemed to show MacPowerToys twice.
-        item.button?.image = Companion.isActive ? StatusItemIcon.glyph("MenuBarGlyphFan") :StatusItemIcon.main
+        item.button?.image = Companion.isActive ? StatusItemIcon.largeSymbol(SidebarGlyph.fan) : StatusItemIcon.main
         item.button?.identifier = .init("MenuBarIcon")
         item.button?.setAccessibilityIdentifier("MenuBarIcon")
         item.button?.setAccessibilityLabel(AppIdentity.displayName)

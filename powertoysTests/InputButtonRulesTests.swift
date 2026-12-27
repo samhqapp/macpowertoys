@@ -28,6 +28,122 @@ final class InputButtonRulesTests: XCTestCase {
         XCTAssertNil(old.buttons)
     }
 
+    func testExtraButtonsAndTiltFollowAppThenMouseThenGeneral() {
+        for button in [5, 8, 31, InputButtonSettings.tiltLeft, InputButtonSettings.tiltRight] {
+            var settings = InputButtonSettings()
+            settings.set(.missionControl, button: button, mouse: nil)
+            XCTAssertEqual(settings.action(button: button, app: "a", mouse: "m"), .missionControl)
+            settings.set(.shortcut("33 256 ["), button: button, mouse: "m")
+            XCTAssertEqual(settings.action(button: button, app: "a", mouse: "m"), .shortcut("33 256 ["))
+            XCTAssertEqual(settings.action(button: button, app: "a", mouse: "other"), .missionControl)
+            settings.apps["a"] = [button: .off]
+            XCTAssertEqual(settings.action(button: button, app: "a", mouse: "m"), .off)
+            XCTAssertTrue(settings.isActive)
+            XCTAssertEqual(settings.remapsTilt, button < 0, "Only a tilt rule asks for scroll events")
+        }
+        var engine = InputButtonEngine()
+        var settings = InputButtonSettings()
+        settings.general = [31: .back]
+        XCTAssertEqual(engine.handle(.press, button: 31, at: 1, context: .init(), settings: settings), .perform(.back))
+        XCTAssertEqual(engine.handle(.release, button: 31, at: 1.1, context: .init(), settings: settings), .drop)
+        settings.set(nil, button: 31, mouse: "m")
+        XCTAssertTrue(settings.mice.isEmpty, "A mouse with no rules left is no longer configured")
+    }
+
+    func testSettingsSavedBeforeExtraButtonsStillLoad() throws {
+        let saved = Data("""
+        {"general":{"3":{"back":{}},"2":{"shortcut":{"_0":"33 256 ["}}},"apps":{"com.apple.Safari":{"4":{"off":{}}}},
+         "mice":{"1133-1-A":{"4":{"forward":{}}}},"threeFingerTap":true,"modifierClick":"option"}
+        """.utf8)
+        let old = try JSONDecoder().decode(InputButtonSettings.self, from: saved)
+        XCTAssertEqual(old.general, [3: .back, 2: .shortcut("33 256 [")])
+        XCTAssertEqual(old.apps, ["com.apple.Safari": [4: .off]])
+        XCTAssertEqual(old.mice, ["1133-1-A": [4: .forward]])
+        XCTAssertTrue(old.threeFingerTap)
+        XCTAssertEqual(old.modifierClick, .option)
+        XCTAssertTrue(old.labels.isEmpty && old.found.isEmpty && old.names.isEmpty)
+
+        var new = old
+        new.set(.back, button: InputButtonSettings.tiltLeft, mouse: nil)
+        new.add(9, mouse: "1133-1-A")
+        new.rename(9, to: "Thumb button", mouse: "1133-1-A")
+        XCTAssertEqual(try JSONDecoder().decode(InputButtonSettings.self, from: JSONEncoder().encode(new)), new)
+    }
+
+    func testControlsComeFromWhatTheMouseReports() {
+        let plain = InputMouseControls(usages: [1, 2], pan: false)
+        XCTAssertEqual(plain.buttons, [])
+        let nine = InputMouseControls(usages: Set(1...9), pan: true)
+        XCTAssertEqual(nine.buttons, Array(2...8))
+        XCTAssertTrue(nine.tilts)
+        XCTAssertEqual(InputMouseControls(usages: Set(1...20), pan: false).buttons.last, 19)
+        let receiver = InputMouseControls(usages: Set(1...16), pan: true)
+        XCTAssertEqual(receiver.buttons, [2, 3, 4], "A receiver names 16 buttons whatever mouse it has")
+        XCTAssertFalse(receiver.tilts)
+    }
+
+    func testTheListShowsWhatEachMouseHas() {
+        var settings = InputButtonSettings()
+        let two = InputMouseControls(usages: [1, 2], pan: false)
+        let five = InputMouseControls(usages: Set(1...5), pan: false)
+        let nine = InputMouseControls(usages: Set(1...9), pan: true)
+        let tilts = [InputButtonSettings.tiltLeft, InputButtonSettings.tiltRight]
+        XCTAssertEqual(settings.listed(mouse: nil, controls: []), [])
+        XCTAssertEqual(settings.listed(mouse: "two", controls: [two]), [])
+        XCTAssertEqual(settings.listed(mouse: "five", controls: [five]), [3, 4, 2])
+        XCTAssertEqual(settings.listed(mouse: "nine", controls: [nine]), [3, 4, 2, 5, 6, 7, 8] + tilts)
+        XCTAssertEqual(settings.listed(mouse: nil, controls: [two, nine]), [3, 4, 2, 5, 6, 7, 8] + tilts)
+        XCTAssertEqual(settings.listed(mouse: "away", controls: [nil]), [3, 4, 2])
+
+        settings.add(11, mouse: "five")
+        settings.add(InputButtonSettings.tiltRight, mouse: "five")
+        XCTAssertEqual(settings.listed(mouse: "five", controls: [five]), [3, 4, 2, 11] + tilts, "A tilt brings both ways")
+        XCTAssertEqual(settings.listed(mouse: "two", controls: [two]), [])
+        settings.set(.back, button: 11, mouse: "five")
+        settings.remove(11, mouse: "five")
+        settings.remove(InputButtonSettings.tiltLeft, mouse: "five")
+        XCTAssertEqual(settings, InputButtonSettings(), "Removing a button leaves nothing behind")
+    }
+
+    func testNamesAndProfiles() {
+        var settings = InputButtonSettings()
+        XCTAssertEqual([5, 6, -1, -2].map { settings.name(of: $0, mouse: nil) },
+                       ["Button 6", "Button 7", "Wheel tilt left", "Wheel tilt right"])
+        settings.rename(5, to: " Thumb button ", mouse: nil)
+        settings.rename(5, to: "Gesture", mouse: "a")
+        XCTAssertEqual(settings.name(of: 5, mouse: "a"), "Gesture")
+        XCTAssertEqual(settings.name(of: 5, mouse: "b"), "Thumb button")
+        settings.rename(5, to: "", mouse: "a")
+        XCTAssertEqual(settings.name(of: 5, mouse: "a"), "Thumb button")
+        settings.rename(5, to: "Button 6", mouse: nil)
+        XCTAssertTrue(settings.labels.isEmpty, "The default name is not saved")
+
+        settings.set(.back, button: 5, mouse: "away")
+        settings.names["away"] = "M650"
+        let connected = [InputMouseProfile(id: "a", name: "MX", controls: nil), InputMouseProfile(id: "a", name: "MX", controls: nil),
+                         InputMouseProfile(id: "b", name: "MX", controls: nil)]
+        XCTAssertEqual(settings.profiles(connected: connected).map(\.name), ["MX", "MX 2", "M650"])
+    }
+
+    func testATiltIsTheSidewaysWheelAndRunsOncePerTilt() {
+        func tilt(_ x: Double, _ y: Double = 0, phase: Bool = false, inverted: Bool = false) -> Int? {
+            InputButtonSettings.tilt(horizontal: x, vertical: y, hasPhase: phase, isInverted: inverted)
+        }
+        XCTAssertEqual(tilt(1), InputButtonSettings.tiltLeft)
+        XCTAssertEqual(tilt(-1), InputButtonSettings.tiltRight)
+        XCTAssertEqual(tilt(-1, inverted: true), InputButtonSettings.tiltLeft, "Natural scrolling flips the numbers")
+        XCTAssertNil(tilt(0, 3))
+        XCTAssertNil(tilt(2, 3))
+        XCTAssertNil(tilt(5, phase: true), "Fingers on a trackpad or Magic Mouse")
+
+        var gate = InputTiltGate()
+        XCTAssertTrue(gate.starts(-1, at: 1))
+        XCTAssertFalse(gate.starts(-1, at: 1.2))
+        XCTAssertFalse(gate.starts(-1, at: 1.4), "A held tilt keeps sending")
+        XCTAssertTrue(gate.starts(-2, at: 1.5))
+        XCTAssertTrue(gate.starts(-2, at: 2))
+    }
+
     func testGhostClickIsDroppedWithItsReleaseAndCounted() {
         var filter = InputClickFilter()
         XCTAssertTrue(filter.press(0, at: 1, within: 0.05))

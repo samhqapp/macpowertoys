@@ -17,13 +17,42 @@ Notable changes are documented here. The project follows semantic versioning aft
 - The Pro page lists every tool with its price.
 - Notes has find and replace.
 - Group windows in Window Control by dragging them to and from its cards.
+- Every tool that can show in the menu bar has a control at the right of the
+  title bar: Combined, Separate, Both or Hidden, and On or Off. Its list
+  previews each choice in a small menu bar.
+- Both is a new place in the menu bar: a row in the MacPowerToys menu and an
+  icon of its own.
+- The Ruler can have its own menu bar icon.
+- Ruler: hold Shift and drag to mark the space between two edges and read its
+  size. Click the number to copy it, drag an end to change it, and press Delete
+  to remove it.
 - Input Control: middle click with a three-finger click or tap, a Force Click,
   or a held key; side button actions, per app and per mouse, including your own shortcut; a
   filter for the double clicks of a worn mouse; and a keyboard cleaning lock.
+- Input Control finds the extra buttons of your mouse, from button 6 up, and a
+  wheel that tilts, and lists each one with an action and a name you can change.
+  Each mouse has its own page of buttons with a drawing. When a mouse does not
+  report a button, press it under More options to add it.
+- Input Control: a mouse can have its own scroll settings, apart from the
+  other mice.
 - Text Extractor has a Keep history setting. Turn it off and new texts are
   copied but not saved.
+- Text Extractor keeps the layout of the text it reads. Keep lines keeps
+  indents, gaps and paragraphs, Join lines joins wrapped lines, and Table
+  separates columns with tabs.
+- Text Extractor shows each capture on a small card in the corner, where you
+  can copy, pin, edit, or change the line breaks.
+- Text Extractor reads the image or PDF on the clipboard, and image and PDF
+  files that you drop on its menu bar panel or icon.
+- The Text Extractor menu bar panel has a search, pinned and recent texts, and
+  keys for the language, the quality and the line breaks.
+- Text Extractor can pin and edit texts, and filter them by pinned, links and
+  tables.
 - Awake can stop when an app you pick quits.
-- Text Extractor names the preferred languages that it cannot read.
+- Window Control can move the front window to the first, center or last third of
+  the screen, or to the first or last two thirds. Set the keys under Window
+  shortcuts in its settings.
+- To remove a shortcut, click it and press Delete.
 
 ### Changed
 
@@ -33,6 +62,24 @@ Notable changes are documented here. The project follows semantic versioning aft
   it is on.
 - The main window can no longer get too short to read a page.
 - Camera Control hides sliders that your camera does not support.
+- MacPowerToys runs on macOS 14 and later. It needed macOS 26.2.
+- Input Devices is now called Input Control.
+- Ruler: the F and S keys no longer change floating and shadow. Use the menu
+  instead.
+- Segmented controls mark the current choice with a white key that glides to
+  the next one.
+- The setting None for a menu bar icon is now called Hidden.
+- Text Extractor is one page in the main window, with the last text, the
+  settings and the history. The separate history window is gone.
+- Text Extractor deletes texts after 30 days, except pinned ones, and keeps the
+  history under 100 MB. You can choose 7 or 90 days under Advanced. Before, it
+  kept the last 50 texts.
+- Text Extractor has a new icon: a handwritten a in a blue selection. The
+  sidebar and the menu bar show the same shape.
+- Text Extractor languages are a list with a search, not a text field for
+  language codes.
+- Hold Shift while you drag to move the Text Extractor box. The box shows its
+  size.
 - Settings you rarely change now sit under Advanced at the bottom, in
   General, Awake, Ruler, Window Control, Input Control and Dev Sync.
 - Settings, empty pages and Dev Sync use plainer words. For example,
@@ -55,10 +102,39 @@ Notable changes are documented here. The project follows semantic versioning aft
 - RSync UI shows transfer errors and restarts a paused queue.
 - Awake turns off at the time you set, also after a link starts it.
 - The ruler lets clicks through again.
+- Dev Sync now copies files whose names start with `#` or `;`, checks
+  symlink parents even when filenames start with combining marks, and
+  reports progress for hard links. Cancelling before rsync starts now
+  prevents the transfer from launching.
+- Turning off Text Extractor during recognition stops the result from
+  replacing the clipboard.
+- Color Picker keeps saved colors in range and calculates HSL saturation
+  more accurately for colors close to white.
+- Ruler skips redraws when the mouse tick stays hidden or outside the ruler.
 - Less runs in the background: the menu panel graphs sample only for 5 minutes
   after you close the panel, Awake and RSync UI are not started for menu bar
   items you do not use, saved transfers are not read while RSync UI is off, and
   the fan sensors are not read with the heat alert and menu bar temperature off.
+- The open Home panel uses less CPU: its rolling numbers are drawn once, not
+  again on every frame.
+- Input Control keeps trying for the full 30 seconds after you allow
+  Accessibility, and its "Trying again" message goes away once it works.
+- When MacPowerToys cannot quit, for example because a save failed, every tool
+  that is on keeps working. Before, some could stay off until the next start.
+- Turning Agent Control off or uninstalling it stops "Restart a stuck sandbox
+  service", also when Agent Control was already closed. Before, the helper
+  went on restarting the service.
+- Input Control: smooth scrolling also comes back when MacPowerToys cannot
+  quit. Before, it stayed off until the next start.
+- Text Extractor: copying an older text while a new one is read no longer
+  lets a second capture start beside it. Turning Text Extractor off now stops
+  all reading.
+- Ruler: a space marked along the top or right edge of a display stays on
+  that display and shows its number.
+- The RSync UI menu bar icon plays its finish animation again after you moved
+  the icon out of the menu bar and back.
+- The list of menu bar places keeps the row that you chose with the arrow
+  keys when the pointer leaves the list.
 - With two displays, a menu bar panel stays open when you click its icon on
   the other display. Before, it opened and closed at once.
 - A Marketplace source that cannot load no longer disappears from your other

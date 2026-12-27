@@ -211,7 +211,7 @@ final class DiagnosticsMenuPanels: NSObject {
             .environment(\.samMenuMaximumHeight, visible.height * SamMenuMetrics.heightFraction)
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGSize.self, of: { $0.size }, action: resize)
-            .samFocusPolicy().onSamMenuHeightChange(resizeHeight))
+            .samFocusPolicy().appSegments().onSamMenuHeightChange(resizeHeight))
         window.contentView = SamHostingContainer(controller: hosting)
         let size = hosting.sizeThatFits(in: NSSize(width: SamMenuMetrics.width,
                                                    height: visible.height * SamMenuMetrics.heightFraction))

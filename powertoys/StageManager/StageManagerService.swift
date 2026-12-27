@@ -127,8 +127,9 @@ final class StageManagerService {
     // MARK: - Lifecycle
 
     static func startTrackingIfNeeded() {
-        guard SettingsManager.shared.isToolEnabled("stage-manager"),
-              !StageManagerPersistence.load().enabledDisplayIDs.isEmpty || StageParkingEngine.needsRecovery else { return }
+        // Windows that a crash left in a corner come back also without a license.
+        guard SettingsManager.shared.isToolEnabled("stage-manager"), StageParkingEngine.needsRecovery
+                || (ProPackage.allows("stage-manager") && !StageManagerPersistence.load().enabledDisplayIDs.isEmpty) else { return }
         shared.startIfNeeded()
     }
 
@@ -146,7 +147,7 @@ final class StageManagerService {
         Task {
             await recovery.value
             await restoring?.value
-            guard SettingsManager.shared.isToolEnabled("stage-manager"), hasAnyEnabledDisplay else {
+            guard SettingsManager.shared.isToolEnabled("stage-manager"), ProPackage.allows("stage-manager"), hasAnyEnabledDisplay else {
                 stop()
                 return
             }
@@ -466,7 +467,7 @@ final class StageManagerService {
     private func beginTransition(_ plan: StageTransitionPlan, state: StageDisplayState, from slot: StageStripSlot?,
                                  broughtForwardPID: pid_t? = nil) {
         isTransitioning = true
-        Task.immediate { await executeTransition(plan, state: state, incomingSlot: slot, broughtForwardPID: broughtForwardPID) }
+        Task.startNow { await executeTransition(plan, state: state, incomingSlot: slot, broughtForwardPID: broughtForwardPID) }
     }
 
     /// On-screen normal windows, front to back.
@@ -1312,7 +1313,7 @@ final class StageManagerService {
 
         // Only the parked window's live geometry is required before reveal. A slow screenshot must never hold it up.
         var refresh: Task<Void, Never>?
-        let preparation = Task.immediate {
+        let preparation = Task.startNow {
             if let id = incomingLeadID, let landingFrame {
                 if let actual = await prepareLanding(id, current: byID[id], on: display, cfg: cfg, reservesSpace: reservesSpace),
                    actual != landingFrame, let landingCopy {
@@ -1362,7 +1363,7 @@ final class StageManagerService {
                 stripEdge: cfg.stripEdge,
                 fallback: config.multiMonitorFallback
             )
-            parking = Task.immediate { await parkingEngine.park(windows: windowsToPark, methods: methods, displayID: display.id) }
+            parking = Task.startNow { await parkingEngine.park(windows: windowsToPark, methods: methods, displayID: display.id) }
             let shownPIDs = Set(plan.showWindowIDs.compactMap { byID[$0]?.pid })
             if windowsToPark.contains(where: { shownPIDs.contains($0.pid) }) { await parking?.value }
         }
@@ -1380,7 +1381,7 @@ final class StageManagerService {
             await parkingEngine.unpark(windowIDs: plan.showWindowIDs) {
                 guard let landingCopy else { return }
                 // AXRaise can still be waiting after the real window appears.
-                release = Task.immediate {
+                release = Task.startNow {
                     let handedOff = await self.handOffShadow(of: landingCopy, to: leadID, pid: leadPID)
                     meter.mark(handedOff ? "shadow handed off" : "shadow timeout")
                     // The picture needs two more frames to settle.

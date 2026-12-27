@@ -1,7 +1,7 @@
 import AppKit
 
-fileprivate let mmPerIn: CGFloat = 25.4
-private var displayScales: [CGDirectDisplayID: CGSize] = [:]
+let mmPerIn: CGFloat = 25.4
+private var displayScales: [CGDirectDisplayID: (resolution: CGSize, scale: CGSize)] = [:]
 
 public extension NSScreen {
 
@@ -15,10 +15,14 @@ public extension NSScreen {
               let screenNumber = (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value else {
             return NSScreen.dpmm(resolution: .zero, physicalSize: .zero)
         }
-        // Rulers read this on every draw; a display change clears it.
-        if let known = displayScales[screenNumber] { return known }
-        let scale = NSScreen.dpmm(resolution: resolution, physicalSize: CGDisplayScreenSize(screenNumber))
-        displayScales[screenNumber] = scale
+        return NSScreen.cachedDpmm(display: screenNumber, resolution: resolution, physicalSize: CGDisplayScreenSize(screenNumber))
+    }
+
+    // Rulers stop observing display changes when closed. Check the resolution before reusing a scale.
+    internal static func cachedDpmm(display: CGDirectDisplayID, resolution: CGSize, physicalSize: @autoclosure () -> CGSize) -> CGSize {
+        if let known = displayScales[display], known.resolution == resolution { return known.scale }
+        let scale = dpmm(resolution: resolution, physicalSize: physicalSize())
+        displayScales[display] = (resolution, scale)
         return scale
     }
 

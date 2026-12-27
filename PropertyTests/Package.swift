@@ -14,7 +14,7 @@ let appSettings: [SwiftSetting] = [
 
 let package = Package(
     name: "PropertyTests",
-    platforms: [.macOS("26.2")],
+    platforms: [.macOS(.v14)],
     targets: [
         .target(name: "MPTLogic", swiftSettings: appSettings),
         .testTarget(name: "PropertyTests", dependencies: ["MPTLogic"], exclude: ["Fixtures"], swiftSettings: appSettings),

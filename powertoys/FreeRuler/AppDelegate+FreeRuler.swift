@@ -52,7 +52,7 @@ private enum HotkeyBezelLocalizationKey: String {
 extension AppDelegate {
     static func isFreeRulerWindowIdentifier(_ identifier: String?) -> Bool {
         guard let identifier else { return false }
-        return identifier == "ruler-window"
+        return identifier == "ruler-window" || identifier == RulerSpaceMarkWindow.identifier
     }
 
     func installFreeRulerRouting() {
@@ -99,6 +99,18 @@ extension AppDelegate {
             matching: .keyDown,
             handler: makeFreeRulerKeyMonitorHandler()
         )
+        freeRulerModifierMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+            self?.updateRulerSpaceCapture(modifiers: event.modifierFlags, keyWindow: NSApp.keyWindow,
+                                          pressedMouseButtons: NSEvent.pressedMouseButtons)
+            return event
+        }
+    }
+
+    /// Only with a ruler or a mark in front, so Shift keeps its meaning while you type anywhere else.
+    func updateRulerSpaceCapture(modifiers: NSEvent.ModifierFlags, keyWindow: NSWindow?, pressedMouseButtons: Int) {
+        let modifiers = modifiers.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock)
+        rulerSpaceMarks.setCapturing(modifiers == .shift && pressedMouseButtons == 0
+            && Self.isFreeRulerWindowIdentifier(keyWindow?.identifier?.rawValue))
     }
 
     private func removeFreeRulerRouting() {
@@ -106,6 +118,8 @@ extension AppDelegate {
         freeRulerRoutingDidInstall = false
         if let freeRulerKeyMonitor { NSEvent.removeMonitor(freeRulerKeyMonitor) }
         freeRulerKeyMonitor = nil
+        if let freeRulerModifierMonitor { NSEvent.removeMonitor(freeRulerModifierMonitor) }
+        freeRulerModifierMonitor = nil
         for name in [Notification.Name.toolActionRequested, .commandOpenSettings,
                      NSWindow.didResignKeyNotification, NSWindow.didChangeOcclusionStateNotification,
                      NSApplication.didChangeScreenParametersNotification] {
@@ -181,6 +195,7 @@ extension AppDelegate {
     func updateFreeRulerMenuContext(for window: NSWindow?) {
         let isRulerContext = Self.isFreeRulerWindowIdentifier(window?.identifier?.rawValue)
         FreeRulerCommandContext.shared.update(isActive: isRulerContext)
+        if !isRulerContext { rulerSpaceMarks.setCapturing(false) }
     }
 }
 
@@ -297,9 +312,13 @@ extension AppDelegate {
 
     func updateDisplay() {
         if rulerManager.hasRulers { installFreeRulerRouting() }
-        else { removeFreeRulerRouting() }
+        else {
+            removeFreeRulerRouting()
+            rulerSpaceMarks.removeAll()
+        }
         let activeController = rulerManager.activeController
         let settings = activeRulerSettings
+        rulerSpaceMarks.update(unit: settings.unit, floats: prefs.floatRulers)
         FreeRulerCommandContext.shared.update(.init(
             hasRuler: activeController != nil,
             horizontalVisible: activeController?.state.isWingVisible(.horizontal) ?? false,
@@ -459,7 +478,7 @@ extension AppDelegate {
         updateMouseTickTimer()
     }
 
-    // The tick timer runs only for a ruler the owner can see: on screen, on this Space, not occluded.
+    // The tick timer runs only for a ruler the user can see: on screen, on this Space, not occluded.
     private var hasVisibleRuler: Bool {
         rulerManager.controllers.contains {
             $0.isVisible && $0.rulerWindow.isOnActiveSpace
@@ -478,6 +497,7 @@ extension AppDelegate {
         guard freeRulerDidInitialize else { return }
         rulerManager.moveOffscreenRulers()
         redrawRulers()
+        rulerSpaceMarks.screensDidChange()
     }
 
     @IBAction func setUnitPixels(_ sender: Any) {
@@ -557,6 +577,8 @@ extension AppDelegate {
     }
 
     private func closeKeyWindow(_ sender: Any, keyWindow: NSWindow?) {
+        // A mark belongs to the rulers: Command-W closes the active ruler.
+        let keyWindow = keyWindow is RulerSpaceMarkWindow ? nil : keyWindow
         if let controller = rulerManager.controller(containing: keyWindow) {
             rulerManager.close(controller)
             updateMouseTickTimer()

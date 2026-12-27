@@ -1,0 +1,73 @@
+/* Color Picker: photo and loupe, stack of colors, quick panel, Mac window, text under a picture. */
+/* The app uses the rounded system font, which browsers do not offer. Nunito (SIL Open Font License, nunito_license.txt) is the closest. */
+@font-face { font-family: "ck round"; src: url(/assets/home/fonts/nunito.woff2) format("woff2"); font-weight: 500 900; font-display: swap; }
+.p-color .ck-pic { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; }
+.p-color .ck-lens { position: absolute; left: 0; top: 0; z-index: 30; pointer-events: none; will-change: transform; }
+.p-color .ck-photo { position: relative; outline: none; cursor: none; -webkit-tap-highlight-color: transparent; touch-action: pan-y; }
+.p-color .ck-win { display: block; width: 100%; height: auto; }
+.p-color .ck-real { display: block; overflow: hidden; border-radius: 11px; box-shadow: 0 0 0 .5px rgba(0, 0, 0, .8), 0 24px 60px -6px rgba(0, 0, 0, .55), 0 4px 14px rgba(0, 0, 0, .3); }
+.p-color .ck-fact h3 { font-size: 18px; } .p-color .ck-fact p { margin-top: 6px; color: var(--soft); font-size: 16px; line-height: 1.45; }
+
+/* Stack of colors */
+.p-color .ck-stack { position: relative; overflow: clip; } /* clip, not hidden: the browser must not scroll it */
+.p-color .ck-stack .ck-band { position: absolute; inset: 0 0 auto; height: 100%; padding: 0; background: var(--b); color: var(--i); text-align: left; outline: none; transition: transform .5s var(--soft-spring); }
+.p-color .ck-stack.now .ck-band { transition: none; }
+.p-color .ck-band span { position: absolute; inset: 0 0 auto; transition: opacity .22s; } .p-color .ck-band .s2 { opacity: 0; } .p-color .ck-band.top .s2 { opacity: 1; } .p-color .ck-band.top .s1 { opacity: 0; }
+.p-color .ck-band :is(b, i, em) { position: absolute; font-style: normal; white-space: nowrap; line-height: 1; } .p-color .ck-band i { opacity: .78; } .p-color .ck-band em { font-variant-numeric: tabular-nums; }
+.p-color .ck-band:focus-visible::after { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--i) 14%, transparent); }
+
+/* Quick panel, Paint Stack: the sizes of the app at 340 points */
+.p-color .ck-panel .ck-x { position: absolute; left: -7px; top: -7px; display: grid; place-items: center; width: 21px; height: 21px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 .5px rgba(0, 0, 0, .2), 0 1px 5px rgba(0, 0, 0, .3); } .p-color .ck-panel .ck-x svg { width: 10px; height: 10px; }
+.p-color .ck-panel { position: relative; box-sizing: border-box; width: 340px; max-width: 100%; padding: 14px; border-radius: 26px; background: #fff; color: #1c1c1e; font: 700 13px/1 "ck round", -apple-system, BlinkMacSystemFont, Inter, sans-serif; text-align: left; box-shadow: 0 0 0 .5px rgba(0, 0, 0, .3), 0 4px 14px rgba(0, 0, 0, .2), 0 28px 70px rgba(0, 0, 0, .46); }
+.p-color .ck-panel button { font: inherit; color: inherit; outline: none; } .p-color .ck-panel svg { width: 14px; height: 14px; flex: none; }
+.p-color .ck-panel .ck-stack { border-radius: 16px; } .p-color .ck-panel .ck-band { height: 124px; border-radius: 16px; }
+.p-color .ck-panel .s1 { display: flex; align-items: baseline; gap: 8px; padding: 14px 16px; } .p-color .ck-panel .s1>:is(b, i) { position: static; } .p-color .ck-panel .s1>b { font-weight: 800; font-size: 13.5px; } .p-color .ck-panel .s1>i { font-size: 11.5px; } .p-color .ck-panel .s1>em { right: 17px; top: 12px; font-weight: 900; font-size: 15.5px; }
+.p-color .ck-panel .s2>b { left: 16px; top: 17px; font-weight: 800; font-size: 16px; } .p-color .ck-panel .s2>i { left: 16px; top: 38px; font-size: 11.5px; } .p-color .ck-panel .s2>em { right: 17px; top: 73px; font-weight: 900; font-size: 27px; letter-spacing: -.01em; }
+.p-color .ck-panel .ff{ display: flex; justify-content: space-between; margin-top: 14px; }
+.p-color .ck-seg { display: flex; width: 195px; height: 28px; padding: 2px; box-sizing: border-box; border-radius: 9px; background: #f0f0f0; }
+.p-color .ck-seg button { flex: 1 1 auto; padding: 0 9px; border-radius: 7px; color: #6e6e74; font-weight: 800; font-size: 12px; text-align: center; } .p-color .ck-seg button:is(:hover, :focus-visible) { background: rgba(0, 0, 0, .06); } .p-color .ck-seg button[aria-pressed="true"] { background: #fff; color: #1c1c1e; box-shadow: 0 1px 2px rgba(0, 0, 0, .16); }
+.p-color .ck-panel .cb { position: relative; width: 90px; height: 28px; padding: 0; border-radius: 10px; background: #f0f0f0; font-weight: 800; font-size: 13.5px; } .p-color .ck-panel .cb:is(:hover, :focus-visible) { background: #e2e2e4; }
+.p-color .ck-panel .cb span { position: absolute; inset: 0; display: flex; align-items: center; padding-left: 12px; gap: 6px; transition: opacity .15s; } .p-color .ck-panel .cb svg { width: 15.5px; height: 15.5px; } .p-color .ck-panel .cb span + span { opacity: 0; } .p-color .ck-panel .cb.done span { opacity: 0; } .p-color .ck-panel .cb.done span + span { opacity: 1; }
+.p-color .ck-panel .pb { display: flex; align-items: center; gap: 7px; width: 100%; height: 40px; margin-top: 14px; padding: 0 12px; border-radius: 12px; background: #1c1c1e; color: #fff; font-size: 14px; } .p-color .ck-panel .pb:is(:hover, :focus-visible) { background: #3a3a3e; } .p-color .ck-panel .pb b { font-weight: 800; } .p-color .ck-panel .pb i { display: flex; align-items: center; gap: 1px; margin-left: auto; color: #b4b4b9; font-style: normal; font-size: 13px; } .p-color .ck-panel .pb i svg { width: 13px; height: 13px; }
+.p-color .ck-panel .ps { display: grid; grid-template-columns: repeat(4, 70.5px); justify-content: space-between; margin-top: 14px; height: 110px; } .p-color .ck-panel .ps button { display: flex; flex-direction: column; justify-content: flex-end; padding: 0; text-align: left; }
+.p-color .ck-panel .ps span { display: block; filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, .12)); transition: filter .15s; } .p-color .ck-panel .ps button:is(:hover, :focus-visible) span { filter: brightness(.88) drop-shadow(0 1px 1.5px rgba(0, 0, 0, .12)); }
+.p-color .ck-panel .ps i { display: block; height: 22px; margin-bottom: -8px; border-radius: 7px; } .p-color .ck-panel .ps i:last-child { margin: 0; } .p-color .ck-panel .ps b { margin-top: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; font-size: 11.5px; line-height: 14px; }
+.p-color .ck-panel .al { display: flex; align-items: center; gap: 5px; margin-top: 17px; color: #6e6e74; font-weight: 800; font-size: 12.5px; } .p-color .ck-panel .al svg { width: 10px; height: 10px; }
+.p-color .ck-panel .tt{ display: flex; justify-content: space-between; align-items: center; margin-top: 17px; } .p-color .ck-panel .tt> svg { margin-right: 7px; } .p-color .ck-panel .tt div { display: flex; gap: 15px; }
+.p-color .ck-panel .tt button { position: relative; height: 26px; padding: 0; color: #6e6e74; font-weight: 800; font-size: 13.5px; } .p-color .ck-panel .tt button::before { content: ""; position: absolute; inset: -7px -7px; } .p-color .ck-panel .tt button[aria-pressed="true"] { color: #1c1c1e; } .p-color .ck-panel .tt button::after { content: ""; position: absolute; inset: auto 0 0; height: 2px; border-radius: 1px; } .p-color .ck-panel .tt button[aria-pressed="true"]::after { background: #1c1c1e; } .p-color .ck-panel .tt button:not([aria-pressed="true"]):is(:hover, :focus-visible) { color: #1c1c1e; }
+.p-color .ck-panel .tb2 { margin-top: 11px; } .p-color .ck-panel .ck2 { display: flex; align-items: center; gap: 12px; height: 28px; } .p-color .ck-panel .cc { display: flex; align-items: center; gap: 6px; } .p-color .ck-panel .cc>b { display: grid; flex: none; place-items: center; width: 30px; height: 20px; border-radius: 6px; box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .14); font-weight: 700; font-size: 11px; }
+.p-color .ck-panel .cc>em { color: #167a42; font-style: normal; font-weight: 800; font-size: 12px; white-space: nowrap; } .p-color .ck-panel .cc>.mid { color: #9c5c00; } .p-color .ck-panel .cc>.no { color: #c0361f; } .p-color .ck-panel .cc>button { height: 20px; padding: 0 7px; border-radius: 6px; background: #f0f0f0; font-weight: 800; font-size: 11.5px; } .p-color .ck-panel .cc>button:is(:hover, :focus-visible) { background: #dedee0; }
+.p-color .ck-panel .ck2 > i { display: grid; place-items: center; width: 20px; height: 28px; } .p-color .ck-panel .ck2 > i:nth-last-child(2) { margin-left: auto; } .p-color .ck-panel .ck2 > i:last-child { margin-left: -4px; }
+.p-color .ck-panel .ex { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; } .p-color .ck-panel .ex b { display: grid; place-items: center; height: 28px; border-radius: 10px; background: #f0f0f0; font-weight: 800; font-size: 12px; }
+.p-color .ck-panel .ed label { display: grid; grid-template-columns: 1fr auto; height: 44px; font-size: 13px; } .p-color .ck-panel .ed label span { color: #6e6e74; } .p-color .ck-panel .ed output { font-weight: 800; font-variant-numeric: tabular-nums; }
+.p-color .ck-in { grid-column: 1 / -1; -webkit-appearance: none; appearance: none; width: 100%; height: 24px; margin: 0; background: transparent; outline: none; } .p-color .ck-in::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: var(--bg); } .p-color .ck-in::-moz-range-track { height: 8px; border-radius: 4px; background: var(--bg); }
+.p-color .ck-in::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -4px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 .5px rgba(0, 0, 0, .14), 0 1px 4px rgba(0, 0, 0, .34); } .p-color .ck-in::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .34); } .p-color .ck-in:focus-visible::-webkit-slider-thumb { background: #1c1c1e; }
+.p-color .ck-panel .ts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-bottom: -4px; } .p-color .ck-panel .ts button { height: 26px; padding: 0; border-radius: 6px; font-weight: 900; font-size: 10.5px; text-align: center; } .p-color .ck-panel .ts button:is(:hover, :focus-visible) { filter: brightness(1.14); }
+.p-color .ck-panel .bt { display: flex; gap: 8px; margin-top: 14px; } .p-color .ck-panel .bt>:is(span, u) { display: flex; align-items: center; height: 36px; border-radius: 18px; background: #f0f0f0; } .p-color .ck-panel .bt>span { flex: 1; gap: 8px; padding: 0 12px; color: #6e6e74; font-size: 14px; } .p-color .ck-panel .bt>span i { margin-left: auto; font-style: normal; font-size: 12px; } .p-color .ck-panel .bt>u { width: 36px; justify-content: center; } .p-color .ck-panel .bt>u svg { width: 17px; height: 17px; }
+/* Fingers: the buttons keep the size they have in the app, the area that takes the tap is at least 40 x 40. */
+@media (max-width: 760px), (max-height: 500px), (pointer: coarse) {
+  .p-color .ck-panel :is(.ck-seg, .cc, .ts) button { position: relative; } .p-color .ck-panel :is(.ck-seg button, .cb, .cc button, .ts button)::after { content: ""; position: absolute; inset: -8px 0; } .p-color .ck-panel .cc button::after { inset: -10px -5px; }
+  .p-color .ck-panel .tt button::before { inset: -8px -7px; } .p-color .ck-in { height: 40px; margin: -8px 0; }
+}
+/* A phone narrower than the panel */
+@media (max-width: 371px) {
+  .p-color .ck-panel .ff { gap: 8px; } .p-color .ck-panel .ck-seg { flex: 1; width: auto; } .p-color .ck-panel .ck-seg button { padding: 0 5px; } .p-color .ck-panel .cb { flex: none; width: 82px; } .p-color .ck-panel .ps { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
+}
+@media (max-width: 340px) { .p-color .ck-panel .ck2 > i { display: none; } }
+@media (prefers-reduced-motion: reduce) { .p-color .ck-band { transition: none; } }
+
+.part.p-color .scene { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 340px; column-gap: 56px; padding-right: 64px; } /* the Pause button sits right of the panel */
+.part.p-color .photo { grid-area: 1 / 1 / 2 / 3; height: 640px; margin-right: -64px; }
+.part.p-color .ck-photo { position: absolute; inset: 0; }
+.part.p-color .hang{ grid-area: 1 / 2 / 3 / 3; z-index: 2; margin-top: 40px; pointer-events: none; } .part.p-color .pan { pointer-events: auto; }
+.part.p-color .facts3 { grid-area: 2 / 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; align-self: center; padding: 32px 0; }
+.part.p-color .big { position: relative; z-index: 3; margin-top: 48px; }
+@media (max-width: 1180px) { .part.p-color .scene { column-gap: 32px; } .part.p-color .photo { height: 560px; } .part.p-color .hang{ margin-top: 28px; } .part.p-color .facts3 { gap: 20px; } .part.p-color .ck-fact p { font-size: 15px; } }
+@media (max-width: 920px) {
+  .part.p-color .scene { display: block; padding: 0; } .part.p-color .photo { height: 420px; margin: 0; }
+  .part.p-color .hang{ position: relative; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; margin-top: -56px; } .part.p-color .facts3 { grid-template-columns: 1fr; gap: 18px; padding: 32px 0 0; } .part.p-color .big { margin-top: 32px; border-radius: 5px; }
+}
+/* The panel is as wide as the photo here, so it lies below the photo and its Pause button. */
+@media (max-width: 500px) { .part.p-color .hang { margin-top: 16px; } }
+/* Phone: a part of the window that can be read. Its right edge lies behind a whole card: after 6, 5, 4 or 3 cards. */
+@media (max-width: 600px) { .part.p-color .big { border-radius: 11px; } } @media (max-width: 560px) { .part.p-color .big .ck-win { width: 128.5%; max-width: none; } } @media (max-width: 440px) { .part.p-color .big .ck-win { width: 158.7%; } } @media (max-width: 340px) { .part.p-color .big .ck-win { width: 207%; } }

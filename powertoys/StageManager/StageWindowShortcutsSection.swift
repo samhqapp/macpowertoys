@@ -28,7 +28,7 @@ struct StageWindowShortcutsSection: View {
 
     private var switchDetail: String {
         NSRunningApplication.runningApplications(withBundleIdentifier: Self.rectangleProBundleID).isEmpty
-            ? "Moves the front window to halves and quarters, beside an always-shown strip."
+            ? "Moves the front window to halves, thirds and quarters, beside an always-shown strip."
             : "Rectangle Pro is running and uses the same keys."
     }
 }
@@ -49,6 +49,11 @@ private extension StageWindowAction {
         case .left80: "rectangle.leadinghalf.inset.filled"
         case .right80: "rectangle.trailinghalf.inset.filled"
         case .centerHalf: "rectangle.split.3x1"
+        case .firstThird: "rectangle.leftthird.inset.filled"
+        case .centerThird: "rectangle.split.3x1.fill"
+        case .lastThird: "rectangle.rightthird.inset.filled"
+        case .firstTwoThirds: "rectangle.lefthalf.inset.filled.arrow.left"
+        case .lastTwoThirds: "rectangle.righthalf.inset.filled.arrow.right"
         case .nextDisplay: "display.2"
         }
     }

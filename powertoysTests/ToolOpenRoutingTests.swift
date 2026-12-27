@@ -73,9 +73,9 @@ final class ToolOpenRoutingTests: XCTestCase {
         XCTAssertEqual(sent.count, ways.count + 2)
     }
 
-    /// The arrow of every panel shows a window, so the test above covers it. Portman's own panel is not a window.
+    /// The arrow of every panel shows a window, so the test above covers it. Portman's own panel and a ruler are not windows.
     func testOnlyWindowsMoveToMacPowerToys() {
-        for tab in IndividualMenuBarTool.allCases.map(\.id) + ["portman", FanPageView.pageID] {
+        for tab in IndividualMenuBarTool.allCases.map(\.id) + ["portman", FanPageView.pageID] where tab != "ruler" {
             XCTAssertTrue(ToolActionRouter.isWindow(ToolActionRouter.panelOpenTarget(for: tab, isEnabled: enabled)), tab)
         }
         XCTAssertFalse(ToolActionRouter.isWindow(.portmanPanel))
@@ -108,11 +108,11 @@ final class ToolOpenRoutingTests: XCTestCase {
         "rclone": .window("rclone"),
         "logs": .window("logs"),
         "color-picker": .window("color-picker"),
-        "text-extractor": .window("text-extractor"),
         "input-devices": .window("input-devices"),
         "ruler": .ruler,
         "portman": .portmanPanel,
-        // Awake and Stage Manager have no standalone settings window: their main-window page is the explicit fallback.
+        // These have no window of their own: their main-window page is the explicit fallback.
+        "text-extractor": .mainPage("tool/text-extractor"),
         "awake": .mainPage("tool/awake"),
         "stage-manager": .mainPage("tool/stage-manager")
     ]
@@ -189,7 +189,7 @@ final class ToolOpenRoutingTests: XCTestCase {
 
     /// The main window tool page's Open tile and Command-O open the tool, never a settings page.
     func testMainWindowOpenButtonsOpenTheToolNotAPage() {
-        for tool in ToolRegistry.builtInTools where !["awake", "stage-manager"].contains(tool.id) {
+        for tool in ToolRegistry.builtInTools where !["awake", "stage-manager", "text-extractor"].contains(tool.id) {
             let target = ToolActionRouter.openTarget(for: tool.id, isEnabled: enabled)
             if case .mainPage = target { XCTFail("\(tool.id) Open must not show a main-window page") }
         }
@@ -206,8 +206,9 @@ final class ToolOpenRoutingTests: XCTestCase {
         }
         let separate: [IndividualMenuBarTool: ToolActionRouter.OpenTarget] = [
             .cloudSync: .window("rclone"), .colorPicker: .window("color-picker"),
-            .textExtractor: .window("text-extractor"), .inputDevices: .window("input-devices"),
-            .awake: .mainPage("tool/awake"), .stageManager: .mainPage("tool/stage-manager")
+            .textExtractor: .mainPage("tool/text-extractor"), .inputDevices: .window("input-devices"),
+            .awake: .mainPage("tool/awake"), .stageManager: .mainPage("tool/stage-manager"),
+            .ruler: .ruler
         ]
         for tool in IndividualMenuBarTool.allCases {
             XCTAssertEqual(ToolActionRouter.panelOpenTarget(for: tool.id, isEnabled: enabled), separate[tool], tool.id)

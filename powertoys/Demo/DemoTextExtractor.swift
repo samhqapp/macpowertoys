@@ -9,8 +9,8 @@ import Foundation
 @MainActor
 enum DemoTextExtractor {
     static func seed() {
-        func entry(_ text: String, minutesAgo: Double) -> TextExtraction {
-            TextExtraction(text: text, createdAt: Date(timeIntervalSinceNow: -minutesAgo * 60))
+        func entry(_ text: String, minutesAgo: Double, isPinned: Bool = false) -> TextExtraction {
+            TextExtraction(text: text, createdAt: Date(timeIntervalSinceNow: -minutesAgo * 60), isPinned: isPinned)
         }
         TextExtractorService.shared.demoSeed([
             entry("https://storefront.dev/checkout?step=shipping", minutesAgo: 6),
@@ -19,7 +19,8 @@ enum DemoTextExtractor {
             entry("Flight UA 2417 · SFO → JFK · Seat 14C · Boards 7:45 AM", minutesAgo: 34),
             entry("Invoice INV-2048 · Due Dec 4 · $1,240.00", minutesAgo: 52),
             entry("git rebase -i HEAD~3", minutesAgo: 71),
-            entry("Tracking number 9400 1112 0206 3374 5820 16", minutesAgo: 96),
+            entry("Tracking number 9400 1112 0206 3374 5820 16", minutesAgo: 96, isPinned: true),
+            entry("Plan\tSeats\tPrice\nTeam\t10\t$120\nStudio\t25\t$280", minutesAgo: 118),
             entry("Meeting moved to Thursday 3:30 PM, room Orion.", minutesAgo: 140),
             entry("https://docs.storefront.dev/api/orders#refunds", minutesAgo: 205),
         ])

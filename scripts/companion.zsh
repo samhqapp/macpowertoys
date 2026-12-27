@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Writes the Info.plist of a tool that ships as its own app (powertoys/Core/Companion.swift). `make companion` runs it.
-# Usage: companion.zsh <tool id> <app name> <output plist>
+# Usage: companion.zsh <tool id> <name people see> <output plist>
 set -euo pipefail
 tool=$1 name=$2 out=$3
 repo=${0:A:h:h}

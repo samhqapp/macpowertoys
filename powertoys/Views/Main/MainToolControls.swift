@@ -13,40 +13,59 @@ enum MainToolEnablement {
     }
 }
 
+/// The titlebar control of a tool page. The place it picks is the page's own "Menu bar icon" setting.
 struct MainToolEnableSwitch: View {
     let tool: any Tool
     @State private var settings = SettingsManager.shared
+    @AppStorage private var mode: MenuBarDisplayMode
+    private let menuTool: IndividualMenuBarTool?
+
+    init(tool: any Tool) {
+        self.tool = tool
+        menuTool = IndividualMenuBarTool(rawValue: tool.id)
+        _mode = AppStorage(wrappedValue: menuTool?.displayMode() ?? .none, menuTool?.preferenceKey ?? "tool.\(tool.id).menuBarDisplayMode")
+    }
 
     var body: some View {
-        HStack(spacing: 8) {
-            Text(settings.isToolEnabled(tool.id) ? "On" : "Off").linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
-                .accessibilityHidden(true)
-            Toggle("Enable \(tool.name)", isOn: MainToolEnablement.binding(for: tool.id, settings: settings))
-                .toggleStyle(SamLinearSwitchStyle()).labelsHidden()
-                .disabled(settings.isToolTransitioning(tool.id))
-                .accessibilityIdentifier("tool.\(tool.id).enabled")
+        MenuBarPlacementControl(name: tool.name, toolID: tool.id, modes: menuTool == nil ? [] : MenuBarDisplayMode.allCases, mode: $mode,
+                                isOn: MainToolEnablement.binding(for: tool.id, settings: settings)) {
+            MenuBarDesk(tool: menuTool.map(MenuBarDesk.entry) ?? .init(id: tool.id, name: tool.name, image: nil), summary: tool.summary,
+                        logo: AnyView(ToolIconView(tool: tool, size: 18)), others: MenuBarDesk.others(without: tool.id))
         }
+        .disabled(settings.isToolTransitioning(tool.id))
+        .onChange(of: mode) { IndividualMenuBarController.shared.refresh() }
+        .id(tool.id)
     }
 }
 
-/// The same switch for a separate app: on while the app runs.
+/// The same control for a separate app: on while the app runs. The place goes to the app like its other settings.
 struct SeparateAppSwitch: View {
     let tool: SeparateAppTool
     @State private var apps = SeparateApps.shared
     @State private var failure: String?
 
+    /// The places the installed version of the app knows. An older one has no Both.
+    static func modes(_ page: SeparateAppPage?) -> [MenuBarDisplayMode] {
+        let known = page?.menuBar?.choices ?? []
+        return MenuBarDisplayMode.allCases.filter { known.contains($0.rawValue) }
+    }
+
+    private var mode: Binding<MenuBarDisplayMode> {
+        Binding(get: {
+            (apps.changes[tool.id]?[SeparateAppPage.menuBarID]?.value ?? tool.page?.menuBar?.value).flatMap(MenuBarDisplayMode.init(rawValue:)) ?? .separate
+        }, set: { apps.send($0.rawValue, row: SeparateAppPage.menuBarID, tool: tool.id) })
+    }
+
     var body: some View {
-        let isOn = apps.isRunning(tool)
-        HStack(spacing: 8) {
-            Text(isOn ? "On" : "Off").linearText(SamLinearMetrics.control, color: SamLinearColor.secondary).accessibilityHidden(true)
-            Toggle("Enable \(tool.name)", isOn: Binding(get: { isOn }, set: { on in
-                Task { do { try await apps.setRunning(on, tool) } catch { failure = error.localizedDescription } }
-            }))
-            .toggleStyle(SamLinearSwitchStyle()).labelsHidden()
-            .disabled(apps.switching.contains(tool.id))
-            .help(isOn ? "Quit \(tool.name) and take it out of Login Items" : "Start \(tool.name)")
-            .accessibilityIdentifier("tool.\(tool.id).enabled")
+        MenuBarPlacementControl(name: tool.name, toolID: tool.id, modes: Self.modes(tool.page), mode: mode, isOn: Binding(get: { apps.isRunning(tool) }, set: { on in
+            Task { do { try await apps.setRunning(on, tool) } catch { failure = error.localizedDescription } }
+        })) {
+            MenuBarDesk(tool: MenuBarDesk.entry(tool), summary: tool.summary, logo: AnyView(ToolIconView(tool: tool, size: 18)),
+                        others: MenuBarDesk.others(without: tool.id),
+                        readingFrom: apps.isRunning(tool) && tool.page?.showsReading == true ? tool.bundleID : nil)
         }
+        .disabled(apps.switching.contains(tool.id))
+        .id(tool.id)
         .alert("\(tool.name) did not quit", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("OK") {}
         } message: { Text(failure ?? "") }
@@ -59,7 +78,7 @@ struct SeparateAppMenuRows: View {
 
     var body: some View {
         ForEach(apps.tools.filter { $0.page?.isInCombinedMenu == true }, id: \.id) { tool in
-            SamLinearControlRow(tool.name, systemImage: tool.icon, status: apps.isRunning(tool) ? nil : "Off", titleWidth: nil) {
+            SamLinearControlRow(tool.name, systemImage: tool.glyph == nil ? tool.icon : "", status: apps.isRunning(tool) ? nil : "Off", titleWidth: nil) {
                 if let button = tool.page?.firstButton {
                     Button(button.title) {
                         DiagnosticsMenuPanels.shared.closeMenuPanels()
@@ -68,6 +87,12 @@ struct SeparateAppMenuRows: View {
                     .buttonStyle(SamLinearKeyButtonStyle.compact)
                 }
                 Button("Settings") { ToolActionRouter.shared.openFromPanel(toolID: tool.id) }.buttonStyle(SamLinearKeyButtonStyle.compact)
+            }
+            // The row takes only an SF Symbol, so the app's own glyph goes over that empty 14 pt slot.
+            .overlay(alignment: .leading) {
+                tool.glyph?.renderingMode(.template).resizable().scaledToFit().foregroundStyle(SamLinearColor.panelMuted)
+                    .frame(width: 14, height: 14).padding(.leading, SamLinearMetrics.panelRowInset)
+                    .allowsHitTesting(false).accessibilityHidden(true)
             }
             .accessibilityIdentifier("tray.separate.\(tool.id)")
         }
@@ -131,7 +156,7 @@ struct MainLaunchTile: View {
                                 name: tool.name) {
             // Awake and Stage Manager have no standalone window.
             if isAwake { MainMenuBarController.shared.showAwakeRow() }
-            else if isStageManager { StageManagerService.shared.toggleCurrentMonitor() }
+            else if isStageManager { ToolActionRouter.shared.execute(ToolActionRequest(action: .stageManagerToggle)) }
             else { ToolActionRouter.shared.open(toolID: tool.id) }
         }
         .disabled(!settings.isToolEnabled(tool.id) || settings.isToolTransitioning(tool.id))

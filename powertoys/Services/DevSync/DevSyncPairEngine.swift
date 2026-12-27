@@ -93,6 +93,8 @@ actor DevSyncPairEngine {
     private var approvedDeletions: [UUID: Int] = [:]
     private var running = false
     private var paused = false
+    /// False without Pro: the pair keeps everything and copies only on Sync Now.
+    private var automatic: Bool
     private var volumeOnline = false
     private var unmounting = false
     private var notifiedKinds: Set<String> = []
@@ -106,6 +108,7 @@ actor DevSyncPairEngine {
         pair: DevSyncPair,
         stateStore: DevSyncStateStore,
         rsyncExecutable: URL,
+        automatic: Bool = true,
         emit: @escaping @Sendable (DevSyncUpdate) -> Void,
         now: @escaping @Sendable () -> Date = Date.init,
         lowPowerModeEnabled: @escaping @Sendable () -> Bool = { ProcessInfo.processInfo.isLowPowerModeEnabled },
@@ -115,6 +118,7 @@ actor DevSyncPairEngine {
         self.pair = pair
         self.stateStore = stateStore
         self.rsyncExecutable = rsyncExecutable
+        self.automatic = automatic
         self.emit = emit
         self.now = now
         self.lowPowerModeEnabled = lowPowerModeEnabled
@@ -250,7 +254,25 @@ actor DevSyncPairEngine {
         scheduleDriveMissingNotification()
     }
 
+    /// Turned on, every project is checked once for what changed meanwhile. Turned off, a running copy still finishes.
+    func setAutomatic(_ value: Bool) async {
+        guard automatic != value else { return }
+        automatic = value
+        guard running else { return }
+        if value {
+            for project in projectValues where !project.explicitlyExcluded {
+                await scheduler.requestNow(projectID: project.id, reason: .periodic)
+            }
+            startEventStreams()
+        } else {
+            stopEventStreams()
+        }
+        startSchedulerLoop()
+    }
+
     func syncNow() async {
+        // No file events arrive then, so new folders are looked for here.
+        if !automatic { await refreshCatalog() }
         for project in projectValues where !project.explicitlyExcluded {
             await scheduler.requestNow(projectID: project.id, reason: .userRequested)
         }
@@ -1060,13 +1082,13 @@ actor DevSyncPairEngine {
     }
 
     private func startEventStreams() {
-        guard running, volumeOnline, !unmounting, internalStream == nil, externalStream == nil,
+        guard automatic, running, volumeOnline, !unmounting, internalStream == nil, externalStream == nil,
               let internalRoot, let externalRoot else { return }
         let cursors = Task { await stateStore.loadCursors(pairID: pair.id) }
         Task { [self] in
             let stored = await cursors.value
             // State can change during the await; stop() and volumeWillUnmount() run on this same actor.
-            guard self.running, self.volumeOnline, !self.unmounting, self.internalStream == nil, self.externalStream == nil else { return }
+            guard self.automatic, self.running, self.volumeOnline, !self.unmounting, self.internalStream == nil, self.externalStream == nil else { return }
             let internalCursor = stored.first { $0.side == .internal && $0.volumeIdentifier == self.pair.internalRoot.volumeIdentifier }
             let externalCursor = stored.first { $0.side == .external && $0.volumeIdentifier == self.pair.externalRoot.volumeIdentifier }
             let queue = DispatchQueue(label: "DevSync.Events.\(self.pair.id.uuidString)")
@@ -1136,7 +1158,7 @@ actor DevSyncPairEngine {
         while !Task.isCancelled {
             let version = schedulerWakeVersion
             let nextDue = if !paused && volumeOnline {
-                await scheduler.nextDueDate()
+                await scheduler.nextDueDate(byHandOnly: !automatic)
             } else {
                 Optional<Date>.none
             }
@@ -1160,7 +1182,7 @@ actor DevSyncPairEngine {
         defer { isProcessing = false }
         // A refused eject leaves `unmounting` set, and that must not stop later runs.
         let wasUnmounting = unmounting
-        guard let due = nextGeneration(await scheduler.due()) else {
+        guard let due = nextGeneration(await scheduler.due(byHandOnly: !automatic)) else {
             if statusValue.state == .debouncing { setPairState(.idle) }
             return
         }
@@ -1677,7 +1699,7 @@ actor DevSyncPairEngine {
         let entries = await scheduler.exportEntries()
         try await stateStore.saveDirty(entries, pairID: pair.id)
         statusValue.pendingProjectCount = Set(entries.compactMap(\.projectID)).count
-        statusValue.nextCheckpointAt = await scheduler.nextDueDate()
+        statusValue.nextCheckpointAt = await scheduler.nextDueDate(byHandOnly: !automatic)
         emitStatus()
     }
 
