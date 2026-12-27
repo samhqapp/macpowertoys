@@ -1,0 +1,11 @@
+.part.p-awake .sp { display: grid; grid-template-columns: minmax(0, 1fr) 689px; gap: 72px; align-items: center; }
+/* The card has the exact color of the app's own background, so the picture has no edge. */
+.part.p-awake .pane { padding: 28px 32px 32px; background: #141316; }
+.part.p-awake .facts dd { text-wrap: pretty; }
+.part.p-awake .pane img { display: block; width: 100%; height: auto; }
+@media (max-width: 1180px) { .part.p-awake .sp { grid-template-columns: minmax(0, 1fr) 541px; gap: 36px; } .part.p-awake .pane { padding: 14px 16px 16px; } .part.p-awake .facts { grid-template-columns: 1fr; } }
+@media (max-width: 960px) { .part.p-awake .sp { grid-template-columns: minmax(0, 1fr); } .part.p-awake .pane img { width: min(100%, 509px); margin-inline: auto; } }
+@media (max-width: 600px) { .part.p-awake .sp { gap: 28px; } .part.p-awake .pane { padding: 12px 10px; } }
+/* The same head size as the wide heads of the other tools. */
+@media (min-width: 761px) { html:root .part.p-awake .st[data-app] > img.ti { width: 56px; } html:root .part.p-awake .st[data-app] > .an { font-size: 52px; } html:root .part.p-awake .st[data-app] > h2 { font-size: 26px; } }
+.part.p-awake .lead2 { text-wrap: balance; }
