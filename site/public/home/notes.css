@@ -112,5 +112,5 @@
   @media (max-width: 760px) { & .nx-desk { height: 540px; } & .nx-three { grid-template-columns: 1fr; gap: 32px; margin-top: 44px; } }
 }
 /* One quiet word at the right, on the line of the title below the name. */
-.part.p-notes .sh .nx-soon { justify-self: end; margin-left: 0; } .part.p-notes .nx-soon p { color: var(--soft); font-size: 20px; line-height: 32px; }
-@media (max-width: 760px) { .part.p-notes .sh .nx-soon { justify-self: start; } }
+.sh .nx-soon { justify-self: end; margin-left: 0; } .part .nx-soon p { color: var(--soft); font-size: 20px; line-height: 32px; }
+@media (max-width: 760px) { .sh .nx-soon { justify-self: start; } }
