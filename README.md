@@ -49,7 +49,7 @@ MacPowerToys gives you small tools that macOS does not have, all in one menu bar
 ## Installation
 
 <details open>
-<summary><b>Mac</b> (macOS 26.2 or later)</summary>
+<summary><b>Mac</b> (macOS 14 or later)</summary>
 
 <br>
 
