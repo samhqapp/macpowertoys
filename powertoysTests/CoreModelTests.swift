@@ -154,12 +154,39 @@ final class CoreModelTests: XCTestCase {
         pasteboard.clearContents()
         pasteboard.setData(Data([1]), forType: .png)
         var events: [String] = []
-        let target = ImageDropTarget(openPanel: { events.append("open") }, accept: { source in
+        let target = ImageDropTarget(canAccept: { true }, openPanel: { events.append("open") }, accept: { source in
             XCTAssertNotNil(source)
             events.append("read")
+            return true
         })
         XCTAssertTrue(target.performDrop(from: pasteboard))
         XCTAssertEqual(events, ["open", "read"])
+    }
+
+    func testIconAndPanelRefuseDropsWhileLoadingOrReading() {
+        let service = TextExtractorService()
+        defer { service.stop() }
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        pasteboard.setData(Data([1]), forType: .png)
+        var opens = 0
+        let icon = ImageDropTarget(canAccept: { service.canExtract }, openPanel: { opens += 1 },
+                                   accept: { service.extract($0) })
+
+        XCTAssertTrue(service.extractDrop { .data([]) })
+        XCTAssertEqual(service.state, .recognizing, "Reserve the drop before loading the provider")
+        XCTAssertFalse(icon.performDrop(from: pasteboard))
+        XCTAssertEqual(opens, 0)
+        XCTAssertFalse(service.extractDrop { .data([]) })
+        XCTAssertEqual(service.state, .recognizing)
+
+        service.stop()
+        XCTAssertTrue(icon.performDrop(from: pasteboard))
+        XCTAssertEqual(opens, 1)
+        XCTAssertFalse(service.extractDrop { .data([]) })
+        XCTAssertFalse(service.extract(nil))
+        XCTAssertEqual(service.state, .recognizing)
     }
 
     func testTextExtractorReadsImagesAndPDFPages() async throws {

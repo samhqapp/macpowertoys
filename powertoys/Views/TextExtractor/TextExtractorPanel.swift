@@ -279,7 +279,7 @@ struct TextExtractorPanelOverlay: ViewModifier {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .overlay { if model.isDropTarget { dropArea.transition(.opacity) } }
+                .overlay { if model.isDropTarget && service.canExtract { dropArea.transition(.opacity) } }
                 .overlay(alignment: .top) {
                     if let toast { toastView(toast).padding(.top, M.style.bar + M.keyInset).transition(toastTransition) }
                 }
@@ -291,9 +291,8 @@ struct TextExtractorPanelOverlay: ViewModifier {
                 .environment(\.samLinearPanelStyle, .fillSteps)
                 .samDensity(.compact).samNeutralControls().samFocusPolicy().samAppAppearance()
             }
-            .onDrop(of: TextImageSource.dropTypes, isTargeted: $model.isDropTarget) { providers in
-                Task { service.extract(await TextImageSource(providers: providers)) }
-                return true
+            .onDrop(of: service.canExtract ? TextImageSource.dropTypes : [], isTargeted: $model.isDropTarget) { providers in
+                service.extractDrop { await TextImageSource(providers: providers) }
             }
     }
 
