@@ -40,6 +40,8 @@ shoot() { # picture name, link, link that closes it
 
 bundle=$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")
 tools="rclone awake color-picker text-extractor input-devices stage-manager ruler"
+# These runs are not people.
+defaults write "$bundle" app.shareDailyCounts -bool false
 # A tool's own menu panel needs its own icon.
 for tool in $tools; do defaults write "$bundle" "tool.$tool.menuBarDisplayMode" both; done
 
@@ -59,10 +61,15 @@ sleep 5
 windows > "$out/00-launch.txt"
 screencapture -x "$out/00-launch.png"
 echo "Windows after a background launch: $(wc -l < "$out/00-launch.txt")"
-link diagnostics/close-panels
-wait_for closed 5
+if [[ -n $pid && $(pgrep -x MacPowerToys) != "$pid" ]]; then
+  fail "MacPowerToys ended right after its start"
+  log show --last 5m --info --style compact --predicate 'process == "MacPowerToys"' > "$out/start.log" 2>/dev/null
+  pid=""
+fi
 
 if [[ -n $pid ]]; then
+  link diagnostics/close-panels
+  wait_for closed 5
   for page in all-tools favorites settings-general settings-marketplace settings-about apps-by-sam \
     tool/ruler tool/awake tool/color-picker tool/text-extractor; do
     shoot "main-${page//\//-}" "open/main/$page" diagnostics/close-window/main
@@ -108,6 +115,12 @@ for folder in "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticRep
   find "$folder" -name 'MacPowerToys*' -exec cp {} "$out/" \; 2>/dev/null
 done
 if ls "$out" | grep -qE '^MacPowerToys.*\.(ips|crash|hang)$'; then fail "macOS wrote a crash report"; fi
+# The app records most crashes itself and ends before macOS can.
+crashes="$HOME/Library/Application Support/$bundle/IndieCrumb/crashes"
+if [[ -n $(ls "$crashes" 2>/dev/null) ]]; then
+  fail "MacPowerToys recorded a crash"
+  mkdir -p "$out/crashes" && cp "$crashes"/* "$out/crashes/"
+fi
 log show --last 30m --style compact \
   --predicate 'process == "MacPowerToys" AND (messageType == error OR messageType == fault)' > "$out/errors.log" 2>/dev/null
 exit "$failed"
