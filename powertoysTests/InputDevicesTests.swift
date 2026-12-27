@@ -6,6 +6,24 @@ import os
 
 @MainActor
 final class InputDevicesTests: XCTestCase {
+    func testScrollPosterLetsOneFrameOutAtATime() {
+        let poster = ScrollPoster(), other = ScrollPoster()
+        XCTAssertNotEqual(poster.tag, other.tag)
+        XCTAssertTrue(ScrollPoster.isSynthetic(poster.tag))
+        XCTAssertEqual(poster.state(now: 100), .ready)
+        XCTAssertTrue(poster.reserve(100))
+        XCTAssertFalse(poster.reserve(101))
+        XCTAssertEqual(poster.state(now: 200), .waiting)
+        poster.received(other.tag)
+        XCTAssertEqual(poster.state(now: 200), .waiting)
+        poster.received(poster.tag)
+        XCTAssertEqual(poster.state(now: 200), .ready)
+        XCTAssertTrue(poster.reserve(300))
+        XCTAssertEqual(poster.state(now: 250_000_300), .refused)
+        poster.received(poster.tag)
+        XCTAssertEqual(poster.state(now: 250_000_301), .refused)
+    }
+
     func testScrollProfilesStayIndependent() {
         var settings = InputDevicesSettings(scrollControlEnabled: true)
         settings.mouse.reverseVertical = true

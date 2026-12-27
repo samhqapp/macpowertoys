@@ -1,14 +1,15 @@
 import CoreGraphics
 import Foundation
-import Synchronization
+import os
 
 /// CGEvent.post has no result. Allow only one frame until the session tap sees its tag.
 nonisolated final class ScrollPoster: Sendable {
     static let queue = DispatchQueue(label: "MacPowerToys.input-post", qos: .userInteractive)
     private static let prefix: Int64 = 0x4D50_5400_0000_0000
-    private static let sequence = Atomic<Int64>(0)
-    let tag = ScrollPoster.prefix | ScrollPoster.sequence.wrappingAdd(1, ordering: .relaxed).newValue
-    private let pending = Atomic<UInt64>(0)
+    // `Atomic` needs macOS 15.
+    private static let sequence = OSAllocatedUnfairLock(initialState: Int64(0))
+    let tag = ScrollPoster.prefix | ScrollPoster.sequence.withLock { $0 &+= 1; return $0 }
+    private let pending = OSAllocatedUnfairLock(initialState: UInt64(0))
     private static let stopped = UInt64.max
     private static let timeout: UInt64 = 250_000_000
 
@@ -16,29 +17,31 @@ nonisolated final class ScrollPoster: Sendable {
         tag == ScrollEventTap.syntheticEventTag || tag >> 40 == prefix >> 40
     }
 
-    func cancel() { pending.store(Self.stopped, ordering: .relaxed) }
+    func cancel() { pending.withLock { $0 = Self.stopped } }
 
     func received(_ value: Int64) {
         guard value == tag else { return }
-        let stamp = pending.load(ordering: .relaxed)
-        if stamp != Self.stopped {
-            _ = pending.compareExchange(expected: stamp, desired: 0, ordering: .relaxed)
-        }
+        pending.withLock { if $0 != Self.stopped { $0 = 0 } }
     }
 
     enum State { case ready, waiting, refused }
 
     func state(now: UInt64 = DispatchTime.now().uptimeNanoseconds) -> State {
-        let stamp = pending.load(ordering: .relaxed)
-        if stamp == 0 { return .ready }
-        if stamp == Self.stopped { return .refused }
-        guard now >= stamp, now - stamp >= Self.timeout else { return .waiting }
-        return pending.compareExchange(expected: stamp, desired: Self.stopped, ordering: .relaxed).exchanged
-            ? .refused : .waiting
+        pending.withLock { stamp in
+            if stamp == 0 { return .ready }
+            if stamp == Self.stopped { return .refused }
+            guard now >= stamp, now - stamp >= Self.timeout else { return .waiting }
+            stamp = Self.stopped
+            return .refused
+        }
     }
 
     func reserve(_ stamp: UInt64) -> Bool {
-        pending.compareExchange(expected: 0, desired: stamp, ordering: .relaxed).exchanged
+        pending.withLock {
+            guard $0 == 0 else { return false }
+            $0 = stamp
+            return true
+        }
     }
 
     func post(_ frame: InputScrollFrame, flags: CGEventFlags, allowed: @escaping @Sendable () -> Bool = {
@@ -54,7 +57,7 @@ nonisolated final class ScrollPoster: Sendable {
             event.location = pointer
             event.setIntegerValueField(.eventSourceUserData, value: tag)
             ScrollEventTap.write(frame, to: event)
-            guard state() == .waiting, pending.load(ordering: .relaxed) == stamp else { return }
+            guard state() == .waiting, pending.withLock({ $0 }) == stamp else { return }
             event.post(tap: .cgSessionEventTap)
         }
     }

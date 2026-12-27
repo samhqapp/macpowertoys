@@ -6,10 +6,15 @@ import ObjectiveC
 import SamUI
 import Observation
 import ServiceManagement
-import Synchronization
 import SwiftUI
 import XCTest
 @testable import powertoys
+
+/// `Mutex` itself needs macOS 15.
+private typealias Mutex = OSAllocatedUnfairLock
+private extension OSAllocatedUnfairLock {
+    init(_ state: State) { self.init(uncheckedState: state) }
+}
 
 final class FanControlTests: XCTestCase {
     func testSMCKeepsKeyInfoSoEachReadIsOneCall() throws {
