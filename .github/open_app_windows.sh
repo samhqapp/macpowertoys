@@ -46,8 +46,8 @@ defaults write "$bundle" app.shareDailyCounts -bool false
 for tool in $tools; do defaults write "$bundle" "tool.$tool.menuBarDisplayMode" both; done
 
 start() {
-  open -g "$app"
-  # The first start on an Intel runner takes longer than ten seconds.
+  open -g --arch "${APP_ARCH:-arm64}" "$app"
+  # The first start of the Intel code waits for Rosetta.
   for _ in $(seq 120); do
     pid=$(pgrep -x MacPowerToys) && return
     sleep 1
@@ -58,6 +58,9 @@ sw_vers | tee "$out/system.txt"
 start
 if [[ -z $pid ]]; then fail "MacPowerToys did not start"; else wait_for open 60; fi
 sleep 5
+# P_TRANSLATED marks a process that runs with Rosetta.
+translated=$(($(ps -o flags= -p "${pid:-0}" | awk '{ print "0x" $1 }') + 0 & 0x20000))
+[[ ${APP_ARCH:-arm64} == arm64 || $translated != 0 ]] || fail "The app does not run its Intel code"
 windows > "$out/00-launch.txt"
 screencapture -x "$out/00-launch.png"
 echo "Windows after a background launch: $(wc -l < "$out/00-launch.txt")"

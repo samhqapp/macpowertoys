@@ -232,8 +232,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        system: [macos-15, macos-15-intel, macos-26]
-        build: [app, older-paths]
+        # The Intel code runs with Rosetta: on macos-15-intel, Metal aborts on the emulated graphics card.
+        include:
+          - { system: macos-15, build: app, arch: arm64 }
+          - { system: macos-15, build: app, arch: x86_64 }
+          - { system: macos-15, build: older-paths, arch: arm64 }
+          - { system: macos-26, build: app, arch: arm64 }
+          - { system: macos-26, build: older-paths, arch: arm64 }
     steps:
       - *checkout
       - uses: actions/download-artifact@v4
@@ -243,6 +248,7 @@ jobs:
       - name: Open every window
         env:
           BUILD: ${{ matrix.build }}
+          APP_ARCH: ${{ matrix.arch }}
           WITH_EXTRAS: ${{ matrix.build == 'older-paths' }}
         run: |
           ditto -x -k "$RUNNER_TEMP/builds/$BUILD.zip" "$RUNNER_TEMP/app"
@@ -251,7 +257,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: windows-${{ matrix.system }}-${{ matrix.build }}
+          name: windows-${{ matrix.system }}-${{ matrix.build }}-${{ matrix.arch }}
           path: ${{ runner.temp }}/windows
           if-no-files-found: error
           retention-days: 14
