@@ -1,0 +1,60 @@
+/* The hero without a title bar. Linked last; it overrides only the hero rules of base.css and v10.css.
+   From 1024 px the film and the list of tools stand side by side. The film is 16:9 and sets the height, so both edges of the list meet it. */
+.hero { padding-top: round(clamp(108px, 62px + 8vh, 148px), 1px); } h1 { line-height: round(1em, 1px); text-wrap: nowrap; }
+.h1b p { text-wrap: balance; margin-top: 12px; font-size: 20px; line-height: 1.35; color: #fff; }
+.hr { gap: 12px; }
+.free { font-size: 14px; line-height: 1.4; color: var(--soft); } .free a { color: inherit; text-decoration: none; } .free a:is(:hover, :focus-visible) { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+
+/* The film: a picture with round corners, a hairline and the shadow of .win. */
+.win.main { background: #141316; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.views { inset: 0; border-radius: inherit; }
+.room { height: auto; aspect-ratio: 16 / 9; }
+.back[data-for="input"] { top: calc(50% - 156px); }
+:is(.v-color, .v-text, .v-input, .v-rsync) img { margin-top: 0; } /* these pictures have their own real title bar */
+
+/* Sound stands beside Pause with the same height, fill and edge. */
+.film-s { right: 60px; height: 36px; background: rgba(20, 17, 23, .72); -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); }
+.film-s button { height: 36px; min-width: 36px; padding: 0 9px; transition: background-color .15s; }
+.film-s button:is(:hover, :focus-visible) { background: rgba(255, 255, 255, .2); }
+
+@media (min-width: 1024px) {
+  .hero { --col: clamp(328px, 28.2vw, 404px); }
+  .hh { grid-template-columns: minmax(0, 1fr) var(--col); gap: 48px; align-items: last baseline; } /* the last small line stands on the baseline of the headline */
+  h1 { font-size: clamp(56px, 5.4vw, 80px); }
+  .hr { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+  .hr .brew { width: 100%; }
+  .stage { grid-template-columns: minmax(0, 1fr) var(--col); gap: 28px; height: auto; margin-top: 44px; }
+  .room { align-self: start; }
+  .book { order: 1; display: flex; flex-direction: column; gap: 4px; container: tools / size; } /* takes its height from the film */
+  .sa, .sa.on { flex: 0 0 46px; height: auto; } .sa.on { flex-grow: 1; }
+  .sa button { height: 46px; padding: 0 8px; font-size: 16px; gap: 12px; }
+  .sd { display: flex; inset: 46px 0 0; }
+  @container tools (height < 500px) { .sa, .sa.on { flex-basis: 42px; } .sa button { height: 42px; padding: 0 7px; } .sa img { width: 28px; height: 28px; } .sd { inset: 42px 0 0; padding-top: 6px; } .sd p { font-size: 19px; } }
+  @container tools (height < 455px) { .sa, .sa.on { flex: 1 1 0; } .sa button { height: 100%; } .sd { display: none; } } /* no room for the text: eight equal rows */
+}
+@media (min-width: 1024px) and (max-width: 1365px) {
+  .hr .get { gap: 12px; } .hr .dl { padding: 0 16px 0 13px; font-size: 16px; gap: 8px; } .hr .ver { font-size: 13px; white-space: nowrap; }
+  .hr .brew { height: 54px; } .hr .brew code { white-space: normal; line-height: 1.4; }
+  .free { font-size: 13px; }
+}
+@media (max-width: 1365px) { .film-s span { display: none; } } /* on a small film the word would cover the captions */
+@media (min-width: 761px) and (max-width: 1023px) { .hr { gap: 12px 24px; } .sa button { gap: 8px; padding: 0 10px; } }
+@media (max-width: 760px) {
+  .hero { padding-top: 104px; } h1 { font-size: min((100vw - 32px) / 9.7, 56px); } .h1b p { font-size: 17px; margin-top: 10px; }
+  .hr .brew { width: 100%; }
+  .free { justify-self: center; text-align: center; text-wrap: balance; }
+  .film-s, .film-s button { height: 40px; min-width: 40px; } .film-s { bottom: 12px; } .film-s button { padding: 0 11px; }
+}
+@media (max-width: 640px) {
+  .v-awake img { width: 131.3%; margin-left: -31.3%; } /* only the part beside the sidebar */
+  .view .dg { padding-bottom: 3px; line-height: 12px; }
+}
+@media (pointer: coarse) and (min-width: 761px) { .film-s, .film-s button { height: 40px; min-width: 40px; } .film-s { right: 64px; } .film-s button { padding: 0 11px; } }
+@media (max-width: 1023px) and (max-height: 500px) { .room { width: min(100%, (100svh - 88px) * 16 / 9); margin-inline: auto; } } /* a phone held sideways: the whole film fits under the top bar */
+@media (max-width: 640px), (max-width: 1023px) and (max-height: 500px) { .film-s { left: 12px; right: auto; top: auto; bottom: 12px; } .hero .film-p { right: 12px; bottom: 12px; } } /* a small film: one button in each corner, so the widest caption fits between them, also at 320 px */
+/* A low laptop window: the film gets as much width as its height allows, and the list takes the rest. So the whole hero stands on the first screen. */
+@media (min-width: 1024px) and (max-height: 760px) {
+  .hero { --col: max(clamp(328px, 28.2vw, 404px), min(100% - 588px, 100% - 28px - (100vh - 292px) * 16 / 9)); padding-top: 92px; }
+  h1 { --film: max(540px, (100vh - 292px) * 16 / 9 - 20px); font-size: min(5vw, 72px, var(--film) / 9.6); }
+  .stage { margin-top: 32px; }
+}

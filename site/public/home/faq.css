@@ -1,0 +1,33 @@
+/* Title and help stay at the left, the questions open at the right, straight on the wallpaper. */
+.part.p-faq {
+  #faq { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 0 64px; align-items: start; }
+  .fa-t { position: sticky; top: 72px; }
+  #faq h2 { margin: 0; }
+  .fa-t p { max-width: 300px; margin-top: 16px; color: var(--soft); }
+
+  .fa-l { margin-top: -2px; } /* the first question sits on the baseline of the title */
+  details + details { border-top: 1px solid rgba(255, 255, 255, .17); }
+  summary { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 72px; padding: 20px 0; list-style: none; cursor: pointer; }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: ""; position: absolute; z-index: -1; inset: 6px -16px; border-radius: 12px; transition: background-color .15s; }
+  summary:focus-visible::before { background: rgba(255, 255, 255, .14); }
+  @media (hover: hover) { summary:hover::before { background: rgba(255, 255, 255, .08); } summary:focus-visible:hover::before { background: rgba(255, 255, 255, .17); } }
+  h3 { font-size: 21px; line-height: 1.3; letter-spacing: -.012em; }
+
+  .fa-x { flex: none; width: 18px; height: 18px; margin-right: -3px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+  .fa-x path + path { transform-origin: center; transition: transform .3s cubic-bezier(.3, .7, .1, 1); }
+  .on .fa-x path + path { transform: scaleY(0); }
+
+  .fa-a { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .32s cubic-bezier(.3, .7, .1, 1), opacity .24s; }
+  .fa-a > div { min-height: 0; overflow: hidden; }
+  .live details:not(.on) .fa-a { grid-template-rows: 0fr; opacity: 0; }
+  .fa-a p { max-width: 640px; padding: 0 0 28px; color: #dbd8e0; font-size: 18px; line-height: 1.55; }
+
+  @media (max-width: 1180px) { #faq { gap: 0 48px; } h3 { font-size: 19px; } .fa-a p { font-size: 17px; } }
+  @media (max-width: 760px) {
+    #faq { grid-template-columns: minmax(0, 1fr); gap: 12px 0; }
+    .fa-t { display: contents; } .fa-t p { order: 2; max-width: none; margin-top: 4px; padding-top: 24px; border-top: 1px solid rgba(255, 255, 255, .17); }
+    .fa-l { margin: 0; } summary { min-height: 64px; padding: 18px 0; } summary::before { inset: 4px -8px; } h3 { font-size: 18px; } .fa-a p { padding-bottom: 24px; }
+  }
+}
+.part.p-faq .fa-x { margin-right: -2px; }

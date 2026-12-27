@@ -1,0 +1,12 @@
+/* Key caps, for dark surfaces. keys.js makes the markup: cap('cmd'), cap('2'), cap('space').
+   --kc is the height of a key; everything else follows from it. Three keys with two modifiers, and one modifier with the space key, have the same width.
+   .hit is the pressed key: it sinks by its own edge and gets darker. */
+.kc-row { --kc: 56px; --kc-gap: round(calc(var(--kc) * .14), 1px); display: flex; gap: var(--kc-gap); width: fit-content; padding-bottom: var(--kc-edge); --kc-edge: max(2px, round(calc(var(--kc) * .055), 1px)); }
+kbd.kc { position: relative; flex: none; box-sizing: border-box; display: grid; grid-auto-flow: row; place-content: center; justify-items: center; row-gap: round(calc(var(--kc) * .13), 1px); min-width: 0; width: var(--kc); height: var(--kc); padding: 0; border-radius: round(calc(var(--kc) * .2), 1px);
+  background: linear-gradient(#5a5661, #413e47); color: #f7f6f8; font: 500 calc(var(--kc) * .4)/1 var(--text, system-ui, sans-serif); -webkit-user-select: none; user-select: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 0 0 1px rgba(255, 255, 255, .07), 0 var(--kc-edge) 0 #211f25, 0 var(--kc-edge) 0 1px rgba(0, 0, 0, .5), 0 0 0 1px rgba(0, 0, 0, .5), 0 calc(var(--kc) * .16) calc(var(--kc) * .28) rgba(0, 0, 0, .32);
+  transition: translate .09s ease-out, box-shadow .09s ease-out, filter .09s ease-out; }
+kbd.kc.kc-m { width: calc(var(--kc) * 1.5); } kbd.kc.kc-space { width: calc(var(--kc) * 2.5 + var(--kc-gap)); }
+kbd.kc > * { display: block; text-box: trim-both cap alphabetic; } kbd.kc > small { font-size: calc(var(--kc) * .205); font-weight: 500; letter-spacing: .005em; color: #e2e0e6; text-box: trim-both ex alphabetic; } kbd.kc > svg { width: calc(var(--kc) * .36); height: calc(var(--kc) * .36); }
+kbd.kc.hit { translate: 0 calc(var(--kc-edge) - 1px); filter: brightness(.74); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1), inset 0 0 0 1px rgba(255, 255, 255, .07), 0 1px 0 #211f25, 0 1px 0 1px rgba(0, 0, 0, .5), 0 0 0 1px rgba(0, 0, 0, .5), 0 1px 3px rgba(0, 0, 0, .3); }
+@media (prefers-reduced-motion: reduce) { kbd.kc { transition: none; } }

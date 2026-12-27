@@ -1,0 +1,73 @@
+/* Cloud Sync. Every class starts with rs-. */
+.p-rsync .rs-panel { background: color-mix(in srgb, color-mix(in oklab, var(--c) 13%, #161419) 93%, transparent); }
+.p-rsync .rs-t { font-weight: 700; font-size: 64px; line-height: 1; letter-spacing: -.035em; white-space: nowrap; }
+.p-rsync .rs-t small { margin-left: .26em; font-size: .46em; font-weight: 600; letter-spacing: -.01em; }
+.p-rsync .rs-t small:not(:last-child) { margin-right: .3em; }
+.p-rsync .rs-soft { color: var(--soft); }
+.p-rsync .rs-note { max-width: 880px; margin-top: 18px; font-size: 15px; color: var(--soft); text-wrap: pretty; } .p-rsync .rs-note b { font-weight: 600; color: var(--ink); }
+
+/* The slider. The numbers stand exactly under the middle of the handle. */
+.p-rsync .rs-ctl label { display: block; font-weight: 600; font-size: 15px; line-height: 20px; }
+.p-rsync .rs-range { --p: .5; -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 40px; margin: 0; background: none; outline: none; cursor: pointer; touch-action: pan-y; }
+.p-rsync .rs-range::-webkit-slider-runnable-track { height: 6px; border-radius: 6px; background: linear-gradient(90deg, var(--c) calc(13px + (100% - 26px) * var(--p)), rgba(255, 255, 255, .2) 0); }
+.p-rsync .rs-range::-moz-range-track { height: 6px; border-radius: 6px; background: linear-gradient(90deg, var(--c) calc(13px + (100% - 26px) * var(--p)), rgba(255, 255, 255, .2) 0); }
+.p-rsync .rs-range::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -10px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .5); }
+.p-rsync .rs-range::-moz-range-thumb { width: 26px; height: 26px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .5); }
+.p-rsync .rs-range:is(:hover, :focus-visible)::-webkit-slider-thumb { background: color-mix(in oklab, var(--c) 45%, #fff); }
+.p-rsync .rs-range:is(:hover, :focus-visible)::-moz-range-thumb { background: color-mix(in oklab, var(--c) 45%, #fff); }
+.p-rsync .rs-ticks { display: flex; justify-content: space-between; margin: 0 13px; font-size: 14px; line-height: 20px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.p-rsync .rs-ticks span { display: flex; justify-content: center; width: 0; white-space: nowrap; transition: color .15s; } .p-rsync .rs-ticks .on { color: #fff; font-weight: 700; }
+
+/* The real app window on a desktop. The card cuts the empty lower part of the window. */
+.p-rsync .rs-desk { background: var(--dune, none) center 30% / cover; }
+.p-rsync .rs-app { margin-top: 44px; aspect-ratio: 1240 / 474; } .p-rsync .rs-app .shot { position: absolute; left: 50%; top: 48px; width: 1000px; margin-left: -500px; }
+
+@media (max-width: 1180px) {
+  .p-rsync .rs-app { aspect-ratio: 1240 / 530; } .p-rsync .rs-app .shot { left: 6%; top: 40px; width: 88%; margin: 0; }
+}
+@media (max-width: 760px) {
+  .p-rsync .rs-t { font-size: 48px; }
+}
+
+/* One folder of videos and photos, two times. A copied file has color and plays, the others are dim and still. The canvas paints the copied parts over the dim tiles. */
+.part.p-rsync .rs-hour { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 64px; padding: 36px 48px 24px; }
+.part.p-rsync .rs-src { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px; font-size: 17px; line-height: 24px; } .part.p-rsync .rs-src img { width: 64px; height: 64px; } .part.p-rsync .rs-src :is(b, span) { display: block; } .part.p-rsync .rs-src b { font-weight: 600; }
+.part.p-rsync .rs-side { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; } .part.p-rsync .rs-side h3 { font-size: 22px; line-height: 28px; } .part.p-rsync .rs-got { justify-self: end; font-weight: 600; font-size: 16px; line-height: 24px; font-variant-numeric: tabular-nums; }
+.part.p-rsync .rs-pics { position: relative; grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 14px 0 22px; }
+.part.p-rsync .rs-pics i { position: relative; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; background: rgba(0, 0, 0, .3); font-style: normal; }
+.part.p-rsync .near .rs-pics i::before { content: ""; position: absolute; inset: 0; background: url(/assets/home/rsync/clips.webp) var(--x) var(--y) / 400% 500%; filter: grayscale(1); opacity: .26; }
+.part.p-rsync .rs-pics canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: var(--left, 1); pointer-events: none; } /* --left: fades the color before the copy starts again */
+.part.p-rsync .rs-pics b { position: absolute; right: 4px; bottom: 4px; z-index: 1; padding: 0 5px; border-radius: 4px; background: rgba(12, 10, 14, .6); font-weight: 600; font-size: 12px; line-height: 17px; font-variant-numeric: tabular-nums; white-space: nowrap; color: rgba(255, 255, 255, .62); } .part.p-rsync .rs-pics .in b { color: #fff; }
+.part.p-rsync .rs-film { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; } /* the canvas shows it, it is never shown itself */
+/* The clock: the time since the start of the copy. */
+.part.p-rsync .rs-clock { display: flex; align-items: center; gap: 14px; margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; } .part.p-rsync .rs-clock span { min-width: 112px; }
+.part.p-rsync .rs-clock svg { flex: none; width: 56px; height: 56px; fill: none; stroke-linecap: round; } .part.p-rsync .rs-clock .face { fill: rgba(0, 0, 0, .26); stroke: rgba(255, 255, 255, .16); stroke-width: 4; } .part.p-rsync .rs-clock .marks { stroke: rgba(255, 255, 255, .5); stroke-width: 1.5; }
+.part.p-rsync .rs-arc { stroke: var(--c); stroke-width: 4; stroke-dasharray: 1; stroke-linecap: butt; opacity: var(--left, 1); } .part.p-rsync .rs-hand { stroke: #fff; stroke-width: 2.5; transform-origin: 28px 28px; }
+.part.p-rsync .rs-side .rs-t { font-size: 52px; } .part.p-rsync .rs-all { justify-self: end; font-size: 16px; line-height: 24px; }
+.part.p-rsync .rs-ctl { grid-column: 1 / -1; padding-top: 28px; border-top: 1px solid rgba(255, 255, 255, .1); }
+.part.p-rsync .rs-says { margin-top: 20px; padding-right: 48px; font-size: 15px; line-height: 20px; } /* on one line with the Pause button in the corner */
+
+@media (max-width: 1180px) { .part.p-rsync .rs-hour { gap: 28px 40px; padding: 28px 32px 24px; } .part.p-rsync .rs-pics { grid-template-columns: repeat(4, minmax(0, 1fr)); } .part.p-rsync .rs-side .rs-t { font-size: 44px; } }
+@media (max-width: 760px) {
+  .part.p-rsync .rs-hour { grid-template-columns: minmax(0, 1fr); gap: 26px; padding: 20px 20px 22px; } .part.p-rsync .rs-src { gap: 12px; font-size: 16px; line-height: 22px; } .part.p-rsync .rs-src img { width: 52px; height: 52px; }
+  .part.p-rsync .rs-side h3 { font-size: 17px; line-height: 22px; } .part.p-rsync .rs-got { font-size: 15px; } .part.p-rsync .rs-pics { gap: 4px; margin: 10px 0 14px; } .part.p-rsync .rs-pics b { right: 3px; bottom: 3px; padding: 0 3px; font-size: 11px; line-height: 15px; } .part.p-rsync .rs-side .rs-t { font-size: 36px; } .part.p-rsync .rs-all { font-size: 15px; }
+  .part.p-rsync .rs-ctl { padding-top: 20px; }
+  .part.p-rsync .rs-src { flex-wrap: wrap; row-gap: 16px; } .part.p-rsync .rs-src > p:first-of-type { flex: 1; } .part.p-rsync .rs-clock { flex-basis: 100%; gap: 12px; } .part.p-rsync .rs-clock svg { width: 44px; height: 44px; margin: 0 4px; }
+  /* The Pause button stands beside the last line of the Cloud Sync tiles, so it is on the screen together with them. */
+  .part.p-rsync .rs-src { grid-area: 1 / 1; } .part.p-rsync .rs-side { grid-area: 2 / 1; } .part.p-rsync .rs-side ~ .rs-side { grid-area: 3 / 1; } .part.p-rsync .rs-ctl { grid-area: 4 / 1; }
+  .part.p-rsync .film-p { position: relative; right: auto; bottom: auto; grid-area: 3 / 1; place-self: end; } .part.p-rsync .rs-side ~ .rs-side .rs-all { padding-right: 52px; } .part.p-rsync .rs-says { padding-right: 0; }
+}
+
+/* Phone: the window would be too small to read, so three of its rows stand here at a readable size. */
+.part.p-rsync .rs-list { display: none; }
+@media (max-width: 760px) {
+  .part.p-rsync .rs-app { display: none; }
+  .part.p-rsync .rs-list { display: block; margin: 32px 0 0; padding: 0; list-style: none; border-radius: 12px; background: #1f1f21; box-shadow: inset 0 0 0 1px #313133; color: #a3a3a8; font-size: 13.5px; line-height: 18px; font-variant-numeric: tabular-nums; }
+  .part.p-rsync .rs-list li { position: relative; display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: center; column-gap: 12px; padding: 14px 16px 13px; } .part.p-rsync .rs-list li + li::before { content: ""; position: absolute; left: 16px; right: 1px; top: 0; height: 1px; background: #313133; }
+  .part.p-rsync .rs-list svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; } .part.p-rsync .rs-list li > svg { width: 20px; height: 24px; }
+  .part.p-rsync .rs-list p { margin: 0; } .part.p-rsync .rs-list p:not(.st) > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .part.p-rsync .rs-list p:not(.st) b { font-weight: 500; font-size: 15px; line-height: 20px; color: #ececee; } .part.p-rsync .rs-list small { font-size: inherit; }
+  .part.p-rsync .rs-list i { --d: #4a90e2; grid-column: 1 / -1; height: 5px; margin: 11px 0 9px; border-radius: 3px; background: linear-gradient(90deg, var(--d) var(--p), #343436 0); } .part.p-rsync .rs-list .ok i { --d: #62c987; }
+  .part.p-rsync .rs-list .st { grid-column: 1 / -1; display: flex; gap: 14px; white-space: nowrap; } .part.p-rsync .rs-list .st b { display: flex; align-items: center; gap: 6px; font-weight: 500; color: #5b9df0; } .part.p-rsync .rs-list .ok .st b { color: #62c987; } .part.p-rsync .rs-list .st span { margin-left: auto; }
+  .part.p-rsync .rs-list .st svg { flex: none; width: 15px; height: 15px; } .part.p-rsync .rs-list .full { fill: currentColor; stroke: none; } .part.p-rsync .rs-list .tick { stroke: #1f1f21; stroke-width: 1.8; }
+}
+@media (max-width: 359px) { .part.p-rsync .rs-side ~ .rs-side .rs-all { display: none; } .part.p-rsync .rs-list { font-size: 12.5px; } .part.p-rsync .rs-list .st { gap: 10px; } }

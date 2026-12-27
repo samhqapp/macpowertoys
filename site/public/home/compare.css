@@ -1,0 +1,104 @@
+/* Our column is a raised card in the color of the wallpaper. The other apps slide under it. */
+.part.p-compare {
+  & .ch { margin-bottom: 22px; } & .ch h2 { max-width: none; }
+  & .c2-n { display: flex; gap: 8px; }
+  & .c2-n button { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: rgba(255, 255, 255, .14); transition: background-color .15s; }
+  & .c2-n button:not(:disabled):is(:hover, :focus-visible) { background: rgba(255, 255, 255, .26); } & .c2-n button:disabled { color: rgba(255, 255, 255, .34); background: rgba(255, 255, 255, .07); cursor: default; }
+
+  /* Which apps to compare */
+  & .c2-f { display: flex; gap: 4px; }
+  & .c2-f button { flex: none; height: 40px; padding: 0 14px; border-radius: 12px; font-weight: 500; font-size: 15px; white-space: nowrap; transition: background-color .15s; }
+  & .c2-f button:is(:hover, :focus-visible) { background: rgba(255, 255, 255, .12); } & .c2-f [aria-pressed="true"] { background: rgba(255, 255, 255, .2) !important; } & .c2-f [aria-pressed="true"]:focus-visible { background: rgba(255, 255, 255, .3) !important; }
+
+  /* Four columns fit, and --peek shows the start of the next one. The same space stands after the last column, so the last stop lines up too.
+     --up and --down: how far our card stands out above and below the table. --r: its corners. */
+  & .c2 { --lw: 208px; --ow: 220px; --peek: 36px; --cw: calc((min(1240px, 100vw - 80px) - var(--lw) - var(--ow) - var(--peek)) / 4); display: flow-root; --up: 36px; --down: 16px; --r: 18px; --pane: #1a161d; --line: rgba(255, 255, 255, .085); --mine: oklch(from var(--dye) .43 .125 h); --mine-line: rgba(255, 255, 255, .15); position: relative; margin-block: calc(16px + var(--up)) var(--down); font-size: 15.5px; line-height: 21px; }
+  & .c2::before { content: ""; position: absolute; inset: 0; border-radius: 20px; background: var(--pane); box-shadow: 0 30px 80px -10px rgba(0, 0, 0, .5); }
+
+  & .c2:has(.c2-s:focus-visible) { --pane: #282330; }
+
+  /* Header strip */
+  & .c2-h { position: sticky; top: var(--bar); z-index: 8; display: grid; grid-template-columns: var(--lw) var(--ow) minmax(0, 1fr); height: 124px; border-radius: 20px 20px 0 0; background: var(--pane); box-shadow: inset 0 -1px var(--line), inset 0 1px rgba(255, 255, 255, .16); user-select: none; -webkit-user-select: none; }
+  & .c2[data-stuck] .c2-h { border-radius: 0; box-shadow: inset 0 -1px var(--line); }
+  & .c2[data-stuck] :is(.c2-h, .c2-o)::before { content: ""; position: absolute; inset: calc(-1 * var(--over)) 0 100%; border-radius: 0; background: var(--pane); box-shadow: none; } & .c2[data-stuck] .c2-o::before { background: var(--mine); }
+  /* while it sticks, the rows fade out just before they go under it */
+  & .c2[data-stuck] :is(.c2-h, .c2-o)::after { content: ""; position: absolute; inset: 100% 0 -20px; pointer-events: none; --g: linear-gradient(var(--c), color-mix(in srgb, var(--c) 70%, transparent) 40%, transparent); --c: var(--pane); background: var(--g) 0 0 / var(--lw) 100% no-repeat, var(--g) calc(var(--lw) + var(--ow)) 0 / 100% 100% no-repeat; } & .c2[data-stuck] .c2-o::after { --c: var(--mine); background: var(--g); }
+  & .c2-v { overflow: hidden; border-top-right-radius: 20px; cursor: grab; } & .c2[data-stuck] .c2-v { border-radius: 0; } & .c2-v > div { display: flex; width: max-content; padding-right: var(--peek); } & .c2-a { width: var(--cw); }
+  & :is(.c2-o, .c2-a) { display: grid; grid-template-rows: 40px 30px 20px; align-content: start; padding: 18px 16px 0; }
+  & :is(.c2-o, .c2-a) img { width: 40px; height: 40px; border-radius: 9px; -webkit-user-drag: none; }
+  & .c2-a img { opacity: .7; filter: grayscale(1); box-shadow: 0 0 0 1px rgba(255, 255, 255, .22); } & .c2-a .loose { padding: 6px; background: #2b2731; } & .c2-a .pale { filter: grayscale(1) brightness(.68); }
+  & :is(.c2-o, .c2-a) b { margin-top: 10px; font-weight: 600; font-size: 16px; line-height: 20px; white-space: nowrap; }
+  & :is(.c2-o, .c2-a) small { font-size: 14.5px; line-height: 20px; color: var(--soft); }
+  & .c2-o { position: relative; z-index: 1; background: var(--mine); box-shadow: inset 0 -1px var(--mine-line); } & .c2-o small { color: #fff; }
+  & .c2-o::before { content: ""; position: absolute; inset: calc(-1 * var(--up)) 0 100%; border-radius: var(--r) var(--r) 0 0; background: var(--mine); }
+
+  /* Table */
+  & .c2-s { position: relative; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; cursor: grab; scroll-snap-type: x proximity; scroll-padding-left: calc(var(--lw) + var(--ow)); margin-bottom: calc(-1 * var(--down)); padding-bottom: var(--down); }
+  & .c2-s::-webkit-scrollbar { display: none; }
+  & .c2[data-drag] :is(.c2-s, .c2-v) { cursor: grabbing; scroll-snap-type: none; }
+  & .c2-m { position: absolute; inset: 0 auto auto 0; visibility: hidden; }
+  & table { width: calc(var(--lw) + var(--ow) + var(--n) * var(--cw) + var(--peek)); min-width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; text-align: left; }
+  & .cz { width: calc(var(--cw) + var(--peek)); } & tbody td:last-child { padding-right: calc(16px + var(--peek)); } & .cl { width: var(--lw); } & .co { width: var(--ow); }
+  & thead :is(th, td) { height: 0; padding: 0; line-height: 0; }
+  & tbody :is(th, td) { padding: 13px 16px 12px; vertical-align: top; font-weight: 400; border-bottom: 1px solid var(--line); } & tbody tr:first-child td:not(.o) { scroll-snap-align: start; }
+  & tbody .l { position: sticky; left: 0; z-index: 3; padding-left: 28px; font-weight: 600; text-wrap: balance; background: var(--pane); }
+  & tbody .o { position: sticky; left: var(--lw); z-index: 4; background: var(--mine); border-color: var(--mine-line); font-weight: 500; }
+  & tbody tr:last-child > * { border-bottom: 0; padding-bottom: 24px; } & tbody tr:last-child .l { border-bottom-left-radius: 20px; }
+  & tbody tr:last-child .o { border-radius: 0 0 var(--r) var(--r); } & tbody tr:last-child .o::before { content: ""; position: absolute; z-index: -1; inset: calc(100% - var(--r)) 0 calc(-1 * var(--down)); border-radius: 0 0 var(--r) var(--r); background: var(--mine); }
+
+  /* One frame over the whole height of our card, header and rows together: so its shadow and its light edge have no joint.
+     ::before lets the columns fade out just before they go under the card. It is as wide as their inner space, so a column at rest stays clear. */
+  & .c2-c { position: absolute; z-index: 9; inset: calc(-1 * var(--up)) auto calc(-1 * var(--down)) var(--lw); width: var(--ow); pointer-events: none; }
+  & .c2-c::before { content: ""; position: absolute; inset: calc(var(--up) + 1px) -18px var(--down) 100%; background: linear-gradient(90deg, var(--pane), color-mix(in srgb, var(--pane) 74%, transparent) 38%, color-mix(in srgb, var(--pane) 22%, transparent) 74%, transparent); }
+  & .c2-c::after { content: ""; position: absolute; inset: 0; border-radius: var(--r); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16), inset 0 1px rgba(255, 255, 255, .22), 0 2px 10px rgba(0, 0, 0, .3), 0 10px 44px rgba(0, 0, 0, .55); }
+
+  & tbody td { text-wrap: pretty; } & .v { display: flex; gap: 8px; } & .v .ic { width: 17px; height: 17px; margin-top: 2px; stroke-width: 2; }
+  & .yes .ic { color: #7ddc98; } & .part .ic { color: #f2c063; } & .no .ic { color: #ff9a92; } & .unlisted { color: #918c9b; }
+  & .o .v .ic { color: #fff; } & .pr b { display: block; font-weight: 600; } & .pr small { display: block; font-size: 14.5px; line-height: 20px; color: var(--soft); }
+
+  /* Design and Tools */
+  & .why { text-align: left; font: inherit; cursor: pointer; } & .why:not(.unlisted) { color: inherit; } & .why u { text-decoration: underline dotted rgba(255, 255, 255, .4); text-decoration-thickness: 1px; text-underline-offset: 4px; } & .why:is(:hover, :focus-visible) u { text-decoration: underline solid currentColor; text-decoration-thickness: 1px; }
+  & .c2-tip { position: fixed; inset: auto; margin: 0; width: min(330px, calc(100vw - 24px)); padding: 16px 18px; border: 0; border-radius: 14px; background: #2b2a30; color: #fff; font-size: 15px; line-height: 22px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .12), 0 18px 44px rgba(0, 0, 0, .5); } & .c2-tip b { font-weight: 600; } & .c2-tip p { margin-top: 4px; color: rgba(255, 255, 255, .86); } & .c2-tip a { display: inline-block; margin-top: 10px; color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+  & .rate { position: relative; display: grid; grid-template-columns: repeat(10, minmax(0, 11px)); gap: 4px; align-items: center; height: 21px; } & .rate i { aspect-ratio: 1; border-radius: 50%; background: rgba(255, 255, 255, .15); } & .o .rate i { background: rgba(255, 255, 255, .24); } & .rate .on, & .o .rate .on { background: #86dcb4; }
+  & .num { display: block; font-weight: 600; }
+
+  /* another set of apps: only the values fade in */
+  & .c2[data-swap] :is(.c2-a, tbody td:not(.o)) > * { animation: compare-2-in .15s ease-out; }
+
+  /* soft fade over the next column */
+  & .c2::after { content: ""; position: absolute; inset: 0 0 0 auto; width: calc(var(--peek) + 6px); z-index: 9; pointer-events: none; border-radius: 0 20px 20px 0; background: linear-gradient(90deg, transparent, var(--pane) 92%); transition: opacity .2s; }
+  & .c2[data-stuck]::after { border-top-right-radius: 0; } & .c2[data-end]::after { opacity: 0; }
+  & .cnote { margin-top: 40px; opacity: .6; }
+}
+@keyframes compare-2-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .part.p-compare .c2[data-swap] * { animation: none !important; } }
+@media (max-width: 1180px) {
+  .part.p-compare .c2 { --lw: 172px; --ow: 200px; --peek: 32px; --cw: calc((100vw - 48px - var(--lw) - var(--ow) - var(--peek)) / 3); }
+  .part.p-compare tbody .l { padding-left: 22px; }
+}
+@media (max-width: 960px) { .part.p-compare .c2 { --cw: calc((100vw - 48px - var(--lw) - var(--ow) - var(--peek)) / 2); } }
+@media (max-width: 760px) {
+  .part.p-compare {
+    & .ch { margin-bottom: 16px; } & .c2-n { display: none; }
+    /* A tab always comes to rest on the page margin, never at the screen edge. */
+    & .c2-f { margin: 0 -16px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x mandatory; scroll-padding-inline: 16px; } & .c2-f::-webkit-scrollbar { display: none; } & .c2-f button { height: 44px; scroll-snap-align: start; }
+    & .c2 { --lw: 0px; --ow: 168px; --cw: 152px; --peek: calc(100vw - 32px - var(--ow) - var(--cw)); --up: 24px; --down: 10px; --r: 20px; margin-top: calc(14px + var(--up)); font-size: 15px; line-height: 20px; }
+    & .c2-h { height: 116px; } & .c2-l { display: none; } & .c2-h { grid-template-columns: var(--ow) minmax(0, 1fr); }
+    & :is(.c2-o, .c2-a) { padding: 14px 14px 0; } & .c2-a b { font-size: 15px; }
+    /* the label moves into our card, above our answer, so both stay while the other apps slide */
+    & table, & tbody { display: block; } & thead { display: none; }
+    & tbody tr { display: grid; grid-template-columns: var(--ow); grid-auto-columns: var(--cw); grid-auto-flow: column; grid-template-rows: auto 1fr; width: calc(var(--ow) + var(--n) * var(--cw) + var(--peek)); } & tbody td:last-child { width: calc(var(--cw) + var(--peek)); }
+    & tbody .l { grid-area: 1 / 1; left: 0; z-index: 5; padding: 12px 14px 0; background: var(--mine); border: 0; border-radius: 0 !important; } & tbody tr:last-child .l { padding-bottom: 0; }
+    & tbody .o { grid-area: 2 / 1; left: 0; padding: 3px 14px 12px; } & tbody td:not(.o) { grid-row: 1 / 3; padding: 12px 14px; } & tbody td:last-child { padding-right: calc(14px + var(--peek)); }
+    & .o .v { color: rgba(255, 255, 255, .9); }
+    & .c2-c::before { right: -14px; }
+  }
+}
+/* A phone held sideways: the header is one low row, so the table keeps the screen. The price also has its own row. */
+@media (max-height: 500px) {
+  .part.p-compare {
+    & .c2-h { height: 48px; } & .c2-v > div { height: 100%; } & :is(.c2-o, .c2-a) { display: flex; align-items: center; gap: 10px; padding-block: 0; } & :is(.c2-o, .c2-a) small { display: none; }
+    & :is(.c2-o, .c2-a) img { width: 26px; height: 26px; border-radius: 6px; } & .c2-a .loose { padding: 3px; } & :is(.c2-o, .c2-a) b { margin: 0; }
+  }
+}
+@media (max-height: 500px) and (max-width: 760px) { .part.p-compare :is(.c2-o, .c2-a) img { display: none; } }

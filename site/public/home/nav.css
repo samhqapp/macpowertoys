@@ -1,0 +1,106 @@
+/* The bar itself: its place, its glass and its buttons. 7.css adds the Tools panel and the phone menu. */
+.p-nav .nv { --out: 14px; --move: .4s ease; position: fixed; top: 12px; left: 0; right: 0; z-index: 60; width: min(1360px, 100% - 64px); margin-inline: auto; font-size: 15px; font-weight: 500; }
+.p-nav .nv.low { width: min(1240px, 100% - 80px); }
+.p-nav .nv a { text-decoration: none; }
+.p-nav .nv span { text-box: trim-both cap alphabetic; white-space: nowrap; }
+
+/* At the top of the page there is no surface, and the icon and the Download button stand on the page margins.
+   With .nv-on the surface fades in and reaches a little past them, so nothing in the bar moves.
+   Past the hero (.low, wide pages) the surface ends with the 1240 px sections, and both ends stand inside it. */
+.p-nav .nv::before { content: ""; position: absolute; inset: 0 calc(var(--out) * -1); z-index: -1; opacity: 0; border-radius: 26px; background: rgba(27, 19, 28, .74); -webkit-backdrop-filter: blur(32px) saturate(1.7); backdrop-filter: blur(32px) saturate(1.7); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 0 0 1px rgba(255, 255, 255, .08), 0 10px 30px rgba(0, 0, 0, .28); }
+.p-nav .nv.nv-on::before { opacity: 1; }
+.p-nav .nv-b { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 52px; padding: 0 8px; }
+.p-nav .nv-m { justify-self: start; translate: -14px; }
+.p-nav .nv-r { justify-self: end; translate: 8px; }
+@media (min-width: 1181px) { .p-nav .nv.low { --out: 0px; } .p-nav .nv.low :is(.nv-m, .nv-r) { translate: 0px; } }
+
+.p-nav .nv-m { display: inline-flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px 0 6px; border-radius: 18px; font-weight: 600; font-size: 16px; letter-spacing: -.01em; transition: background-color .15s; }
+.p-nav .nv-m img { flex: none; width: 28px; height: 28px; border-radius: 6.4px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .16); }
+.p-nav .nv nav { display: flex; align-items: center; }
+.p-nav .nv nav :is(a, button) { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 18px; font-weight: 500; transition: background-color .15s; }
+.p-nav .nv :is(nav a, nav button, .nv-m):is(:hover, :focus-visible) { background: rgba(255, 255, 255, .13); }
+.p-nav .nv-r { display: flex; align-items: center; gap: 8px; }
+.p-nav .nv .dl.small { height: 36px; padding: 0 16px 0 13px; border-radius: 18px !important; font-size: 15px; }
+
+@media (max-width: 1180px) { .p-nav :is(.nv, .nv.low) { width: calc(100% - 48px); } }
+@media (max-width: 760px) {
+  .p-nav :is(.nv, .nv.low) { --out: 8px; top: 8px; width: calc(100% - 32px); }
+  .p-nav .nv::before { border-radius: 28px; }
+  .p-nav .nv-b { grid-template-columns: 1fr auto; height: 56px; }
+  .p-nav .nv nav { display: none; }
+  .p-nav .nv-m { height: 40px; padding-right: 8px; border-radius: 20px; }
+  .p-nav .nv .dl.small { height: 40px; padding: 0 16px; border-radius: 20px !important; font-size: 16px; }
+  .p-nav .nv .dl .ic { display: none; }
+  .p-nav .nv .m-b { background: rgba(255, 255, 255, .14); }
+  .p-nav .nv .m-b:is(:focus-visible, [aria-expanded="true"]) { background: rgba(255, 255, 255, .28); }
+}
+/* Small phones: first less space, then the icon without the name, so that Download and the menu button always fit. */
+@media (max-width: 374px) {
+  .p-nav .nv-m { gap: 8px; padding-right: 2px; } .p-nav .nv-r { gap: 6px; } .p-nav .nv .dl.small { padding: 0 13px; }
+}
+@media (max-width: 359px) { .p-nav .nv-m span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+/* A tablet or a phone held sideways. */
+@media (pointer: coarse) and (min-width: 761px) {
+  .p-nav .nv :is(nav a, nav button, .nv-m, .dl.small) { height: 40px; border-radius: 20px !important; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .p-nav .nv { transition: width .5s var(--soft-spring); }
+  .p-nav .nv::before { transition: opacity var(--move), background-color .25s; }
+  .p-nav .nv-m { transition: translate var(--move), background-color .15s; }
+  .p-nav .nv-r { transition: translate var(--move); }
+}
+
+/* "Tools" opens the bar itself downward and shows all eight tools. Each one is a link to its part of the page. On a phone the menu button opens the same panel. */
+.part.p-nav .nv.open::before { background-color: rgba(34, 23, 34, .975); -webkit-backdrop-filter: blur(48px) saturate(1.7); backdrop-filter: blur(48px) saturate(1.7); }
+.part.p-nav .nv-t { padding-right: 10px; }
+.part.p-nav .nv-t .ic { width: 14px; height: 14px; stroke-width: 2; }
+.part.p-nav .nv.open .nv-t { background: rgba(255, 255, 255, .2); }
+.part.p-nav .nv.open .nv-t .ic { rotate: 180deg; }
+
+.part.p-nav .nv-p { display: grid; grid-template-rows: 0fr; visibility: hidden; }
+.part.p-nav .nv.open .nv-p { grid-template-rows: 1fr; visibility: visible; }
+.part.p-nav .nv-p > div { min-height: 0; overflow: hidden; }
+.part.p-nav .nv-p { margin-inline: calc(var(--out) * -1); }
+.part.p-nav .nv-p ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 6px 12px 12px; }
+.part.p-nav .nv-p li a { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; align-items: center; height: 100%; min-height: 60px; padding: 0 10px; border-radius: 14px; transition: background-color .15s; }
+.part.p-nav .nv-p li a:is(:hover, :focus-visible) { background: rgba(255, 255, 255, .11); }
+.part.p-nav .nv-p li span { text-box: normal; white-space: normal; text-wrap: balance; font-weight: 400; font-size: 14px; line-height: 1.35; color: var(--soft); }
+.part.p-nav .nv-p li b { display: block; font-weight: 600; font-size: 15.5px; color: var(--ink); }
+.part.p-nav .nv-p p { display: none; }
+/* At the top of the page the open bar ends between the two lines of the headline. */
+@media (min-width: 1181px) { .part.p-nav .nv-p li a { min-height: clamp(51px, 28px + 4vh, 71px); } } /* follows the top padding of .hero in hero.css */
+@media (min-width: 1181px) and (max-height: 760px) { .part.p-nav .nv-p li a { min-height: 49px; } }
+@media (max-width: 1180px) {
+  .part.p-nav .nv nav :is(a, button) { padding-inline: 10px; }
+  .part.p-nav .nv-p li span { font-size: 13.5px; }
+  .part.p-nav .nv-p li a { align-items: start; padding-block: 10px; }
+}
+@media (min-width: 761px) and (max-width: 940px) {
+  .part.p-nav .nv-p ul { grid-template-columns: 1fr 1fr; padding-bottom: 16px; }
+}
+@media (max-width: 760px) {
+  .part.p-nav .nv.open::before { background-color: #251a26; }
+  .part.p-nav .nv-p > div { overflow: hidden auto; max-height: calc(100dvh - 80px); }
+  .part.p-nav .nv-p ul { grid-template-columns: 1fr 1fr; gap: 2px; padding: 4px 8px 8px; }
+  .part.p-nav .nv-p li a { grid-template-columns: 34px minmax(0, 1fr); align-items: center; min-height: 52px; gap: 9px; padding: 0 0 0 8px; }
+  .part.p-nav .nv-p li span { font-size: 0; white-space: nowrap; }
+  .part.p-nav .nv-p li b { font-size: 15px; letter-spacing: -.01em; }
+  .part.p-nav .nv-p p { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 0 8px 12px; }
+  .part.p-nav .nv-p p a { display: flex; align-items: center; height: 44px; padding: 0 8px; border-radius: 14px; font-weight: 600; font-size: 15.5px; }
+  .part.p-nav .nv-p p a:is(:hover, :focus-visible) { background: rgba(255, 255, 255, .11); }
+}
+@media (max-width: 374px) {
+  .part.p-nav .nv-p li a { grid-template-columns: 28px minmax(0, 1fr); gap: 8px; }
+  .part.p-nav .nv-p li img { width: 28px; height: 28px; }
+  .part.p-nav .nv-p li b { font-size: 14.5px; }
+}
+@media (max-width: 760px) and (max-height: 420px) { .part.p-nav .nv-p li a { min-height: 42px; } } /* held sideways: the whole menu fits */
+@media (max-width: 359px) { .part.p-nav .nv-p ul { grid-template-columns: 1fr; } .part.p-nav .nv-p li a { min-height: 44px; } }
+@media (prefers-reduced-motion: no-preference) {
+  .part.p-nav .nv-p { transition: grid-template-rows .14s cubic-bezier(.3, 0, .2, 1), visibility 0s .14s; }
+  .part.p-nav .nv.open .nv-p { transition: grid-template-rows .18s cubic-bezier(.2, .8, .2, 1), visibility 0s; }
+  .part.p-nav .nv-p > div { opacity: 0; transition: opacity .1s; }
+  .part.p-nav .nv.open .nv-p > div { opacity: 1; transition: opacity .12s; }
+  .part.p-nav .nv-t .ic { transition: rotate .18s ease-out; }
+  .part.p-nav .nv.open:not(.on) { --move: .14s ease-out; }
+}
