@@ -9,6 +9,7 @@ final class TextResultCard {
     private var panel: TextResultPanel?
     private var monitors: [Any] = []
     private var dismissal: Task<Void, Never>?
+    private var progress: Task<Void, Never>?
     private static let idleTime: Duration = .seconds(6)
     private static let screenInset = SamLinearSpace.section
 
@@ -18,9 +19,23 @@ final class TextResultCard {
         model.editingChanged = { [weak self] in self?.editingChanged() }
     }
 
-    func showRecognizing(on screen: NSScreen) {
-        model.reset()
-        present(on: screen)
+    func showRecognizing(on screen: NSScreen) -> Task<Void, Never> {
+        scheduleProgress(present: { [weak self] in self?.present(on: screen) })
+    }
+
+    func scheduleProgress(wait: @escaping @MainActor () async -> Void = {
+        try? await Task.sleep(for: .milliseconds(80))
+    }, present: @escaping @MainActor () -> Void) -> Task<Void, Never> {
+        progress?.cancel()
+        let task = Task { [weak self] in
+            await wait()
+            // The timer may have fired before cancellation, with its continuation still queued.
+            guard let self, !Task.isCancelled else { return }
+            model.reset()
+            present()
+        }
+        progress = task
+        return task
     }
 
     func show(_ extraction: TextExtraction, recognized: RecognizedText, lineBreaks: TextLineBreaks, service: TextExtractorService, on screen: NSScreen) {
@@ -31,6 +46,8 @@ final class TextResultCard {
     }
 
     func hide() {
+        progress?.cancel()
+        progress = nil
         dismissal?.cancel()
         monitors.forEach(NSEvent.removeMonitor)
         monitors.removeAll()
