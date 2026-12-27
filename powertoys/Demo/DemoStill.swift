@@ -40,6 +40,25 @@ enum DemoStill {
         }
     }
 
+    /// A still draws from the views, so its windows stay fully clear on screen and never cover the user's work.
+    static func keepWindowsClear() {
+        let setAlpha = #selector(setter: NSWindow.alphaValue)
+        let setContent = #selector(setter: NSWindow.contentView)
+        guard let alphaMethod = class_getInstanceMethod(NSWindow.self, setAlpha),
+              let contentMethod = class_getInstanceMethod(NSWindow.self, setContent) else { return }
+        typealias SetAlpha = @convention(c) (AnyObject, Selector, CGFloat) -> Void
+        typealias SetContent = @convention(c) (AnyObject, Selector, NSView?) -> Void
+        let originalAlpha = unsafeBitCast(method_getImplementation(alphaMethod), to: SetAlpha.self)
+        let originalContent = unsafeBitCast(method_getImplementation(contentMethod), to: SetContent.self)
+        let clearAlpha: @convention(block) (AnyObject, CGFloat) -> Void = { window, _ in originalAlpha(window, setAlpha, 0) }
+        let clearContent: @convention(block) (AnyObject, NSView?) -> Void = { window, view in
+            originalAlpha(window, setAlpha, 0)
+            originalContent(window, setContent, view)
+        }
+        method_setImplementation(alphaMethod, imp_implementationWithBlock(clearAlpha))
+        method_setImplementation(contentMethod, imp_implementationWithBlock(clearContent))
+    }
+
     static func sceneWindows(excluding before: Set<Int>) -> [NSWindow] {
         // orderedWindows runs front to back but leaves out panels; drawing runs back to front.
         let order = NSApp.orderedWindows.map(\.windowNumber)
