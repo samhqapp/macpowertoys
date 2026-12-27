@@ -103,7 +103,7 @@ final class ToolActionRouter {
         open(toolID: resolved, activateApp: activateApp)
     }
 
-    /// What the app opens on. A separate app without settings (System Control) opens its tool, not an empty main window.
+    /// What the app opens on. A separate app without settings opens its tool, not an empty main window.
     static var homeID: String {
         guard let id = Companion.toolID, let applet = AppletHooks.find(id), applet.openWindow != nil, applet.settings == nil else { return "main" }
         return id
@@ -320,6 +320,11 @@ final class ToolActionRouter {
         }
         #endif
 
+        // Without a license or trial a Window Control shortcut opens its page, which says why.
+        if request.action.toolID == "stage-manager", !ProPackage.allows("stage-manager") {
+            open(toolID: "stage-manager", activateApp: request.activateApp)
+            return
+        }
         if let windowAction = request.action.windowAction {
             StageManagerService.shared.performWindowAction(windowAction)
             return
