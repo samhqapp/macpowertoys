@@ -128,7 +128,7 @@ final class SeparateAppSettings {
         switch Companion.toolID {
         case "portman": PortmanMenuController.shared.refresh()
         case FanPageView.pageID:
-            MainMenuBarController.shared.placementChanged()
+            MainMenuBarController.shared.placementChanged(menuBarMode)
             FanMonitor.shared.setMenuBar(UserDefaults.standard.bool(forKey: FanMonitor.menuBarKey))
         default: IndividualMenuBarController.shared.refresh()
         }
