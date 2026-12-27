@@ -239,6 +239,7 @@ agents:
 # make release: a notarized, stapled MacPowerToys-<version>.dmg and its .sha256 in RELEASE_DIR, built from a clean HEAD.
 # hdiutil create sometimes fails with "Resource busy" right after the copy, so it gets three tries.
 RELEASE_DIR ?= $(CURDIR)/release
+# The GitHub release turns public only after its files are up: gh creates a draft when it gets files. The site reads both.
 # Without these two, the release still builds its DMG but uploads no crash symbols and publishes nothing; it says so.
 IC_KEYS ?= $(HOME)/Desktop/dev/cloud/own/samhq/ic-import-keys.json
 SAMHQ_BACKEND ?= $(CURDIR)/../samhq_backend
@@ -282,8 +283,11 @@ release: release-preflight build verify-app notarize-app
 	cd "$(RELEASE_DIR)" && shasum -a 256 "MacPowerToys-$$VERSION.dmg" | tee "MacPowerToys-$$VERSION.dmg.sha256"; \
 	printf '{"version":"%s","edition":"%s","notarized":true}\n' "$$VERSION" $(EDITION) > release.json; \
 	BACKEND="$(SAMHQ_BACKEND)"; test -f "$$BACKEND/releases.json" || { echo "Not published: SAMHQ_BACKEND ($$BACKEND) has no releases.json."; exit 0; }; \
-	gh release view -R samhqapp/macpowertoys "v$$VERSION" >/dev/null 2>&1 || gh release create -R samhqapp/macpowertoys "v$$VERSION" --title "MacPowerToys $$VERSION" --generate-notes; \
-	gh release upload -R samhqapp/macpowertoys "v$$VERSION" --clobber "MacPowerToys-$$VERSION.dmg" "MacPowerToys-$$VERSION.dmg.sha256" release.json; \
+	set -- "MacPowerToys-$$VERSION.dmg" "MacPowerToys-$$VERSION.dmg.sha256" release.json; \
+	if gh release view -R samhqapp/macpowertoys "v$$VERSION" >/dev/null 2>&1; then \
+		gh release upload -R samhqapp/macpowertoys "v$$VERSION" --clobber "$$@"; \
+		gh release edit -R samhqapp/macpowertoys "v$$VERSION" --draft=false; \
+	else gh release create -R samhqapp/macpowertoys "v$$VERSION" --title "MacPowerToys $$VERSION" --generate-notes "$$@"; fi; \
 	zsh "$$BACKEND/scripts/publish-release.zsh" --no-upload --sha256 "$$(shasum -a 256 "MacPowerToys-$$VERSION.dmg" | cut -d' ' -f1)" \
 		--url "https://github.com/samhqapp/macpowertoys/releases/download/v$$VERSION/MacPowerToys-$$VERSION.dmg" \
 		macpowertoys "$$VERSION" $(BUILD_NUMBER) macpowertoys
