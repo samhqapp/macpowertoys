@@ -706,6 +706,18 @@ final class FreeRulerCoreTests: XCTestCase {
         XCTAssertNil(RuleView.largestOverlap(of: NSRect(x: 3000, y: 100, width: 500, height: 40), in: [left, right]))
     }
 
+    func testReopenedRulerUsesNewResolutionWithoutADisplayNotification() {
+        NSScreen.forgetDisplayScales()
+        defer { NSScreen.forgetDisplayScales() }
+        let size = CGSize(width: 400, height: 250)
+        let first = NSScreen.cachedDpmm(display: 42, resolution: CGSize(width: 1600, height: 1000), physicalSize: size)
+        XCTAssertEqual(first, CGSize(width: 4, height: 4))
+        // All rulers closed before the user changed resolution, so no observer cleared the cache.
+        let next = NSScreen.cachedDpmm(display: 42, resolution: CGSize(width: 2000, height: 1250), physicalSize: size)
+        XCTAssertEqual(next, CGSize(width: 5, height: 5))
+        XCTAssertEqual(next.width * mmPerIn, 127, accuracy: 0.001)
+    }
+
     func testDisplayWithoutAPhysicalSizeUsesTheDefaultScale() {
         let fallback = CGSize(width: NSScreen.defaultDpmm, height: NSScreen.defaultDpmm)
         let resolution = CGSize(width: 144, height: 144)
