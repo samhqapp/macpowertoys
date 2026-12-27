@@ -123,6 +123,35 @@ final class RulerSpaceMarkTests: XCTestCase {
         marks.removeAll()
     }
 
+    func testMarksFollowTheirDisplayThroughRearrangementAndRemoval() throws {
+        let main = NSRect(x: 0, y: 0, width: 1000, height: 800)
+        let left = main.offsetBy(dx: -1000, dy: 0)
+        let right = main.offsetBy(dx: 1000, dy: 100)
+        var displays: [RulerSpaceMarks.Display] = [(1, main), (2, left)]
+        let marks = RulerSpaceMarks(displays: { displays }, pasteboard: pasteboard, present: { _ in })
+        defer { marks.removeAll() }
+        pull(marks, from: NSPoint(x: -100, y: 200), to: NSPoint(x: -400, y: 200))
+        pull(marks, from: NSPoint(x: -800, y: 200), to: NSPoint(x: -800, y: 600))
+        pull(marks, from: NSPoint(x: 100, y: 200), to: NSPoint(x: 500, y: 200))
+        let horizontal = try XCTUnwrap(marks.windows.first)
+        horizontal.mark.move(.second, to: -450)
+
+        displays = [(2, right), (3, left), (1, main)]
+        marks.screensDidChange()
+        XCTAssertEqual(marks.windows.map(\.mark.line), [
+            NSRect(x: 1550, y: 300, width: 350, height: 1),
+            NSRect(x: 1200, y: 300, width: 1, height: 400),
+            NSRect(x: 100, y: 200, width: 400, height: 1)
+        ])
+        XCTAssertEqual(horizontal.mark.first, 1900, "The first handle stays on the right")
+        displays = [(1, main), (2, left)]
+        marks.screensDidChange()
+        XCTAssertEqual(horizontal.mark.first, -100)
+        displays = [(1, main), (3, left)]
+        marks.screensDidChange()
+        XCTAssertEqual(marks.windows.map(\.mark.first), [100])
+    }
+
     func testAMarkOnARemovedDisplayGoesAway() {
         let marks = makeMarks()
         pull(marks, from: NSPoint(x: -900, y: 300), to: NSPoint(x: -500, y: 300))
