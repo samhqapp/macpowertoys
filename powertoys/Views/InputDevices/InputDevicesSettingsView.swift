@@ -139,12 +139,13 @@ extension View {
 private struct InputDevicesWatcher: View {
     @Environment(\.samIsVisible) private var isVisible
     @State private var id = UUID()
+    @State private var manager = InputDevicesManager.shared
 
     var body: some View {
         Color.clear
             .onChange(of: isVisible, initial: true) { _, visible in
-                InputDevicesManager.current?.watchDevices(id, visible: visible)
+                manager.watchDevices(id, visible: visible)
             }
-            .onDisappear { InputDevicesManager.current?.watchDevices(id, visible: false) }
+            .onDisappear { manager.watchDevices(id, visible: false) }
     }
 }
