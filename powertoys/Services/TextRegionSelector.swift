@@ -84,6 +84,23 @@ final class TextRegionSelector {
     }
 
     func begin(_ displays: [FrozenScreen], completion: @escaping (CGImage?, NSScreen) -> Void) {
+        prepare(displays, completion: completion)
+        guard !panels.isEmpty else { return cancel() }
+        for panel in panels {
+            guard cancellation != nil else { return }
+            panel.orderFrontRegardless()
+        }
+        guard cancellation != nil else { return }
+        panel(at: NSEvent.mouseLocation)?.makeKey()
+        NSApp.activate(ignoringOtherApps: true)
+        TextSelectionCursor.cursor.set()
+    }
+
+    func panel(at pointer: CGPoint) -> NSPanel? {
+        panels.first { $0.frame.contains(pointer) } ?? panels.first
+    }
+
+    func prepare(_ displays: [FrozenScreen], completion: @escaping (CGImage?, NSScreen) -> Void) {
         self.completion = completion
         panels = displays.map { display in
             let panel = Self.panel(frame: display.screen.frame, image: display.image) { [weak self] selection in
@@ -91,16 +108,6 @@ final class TextRegionSelector {
             } cancellation: { [weak self] in self?.cancel() }
             return panel
         }
-        guard !panels.isEmpty else { return cancel() }
-        for panel in panels {
-            guard cancellation != nil else { return }
-            panel.orderFrontRegardless()
-        }
-        guard cancellation != nil else { return }
-        let pointer = NSEvent.mouseLocation
-        (panels.first { $0.frame.contains(pointer) } ?? panels[0]).makeKey()
-        NSApp.activate(ignoringOtherApps: true)
-        TextSelectionCursor.cursor.set()
     }
 
     /// macOS may refuse the activation, so the panel shows and takes the keys without it.
