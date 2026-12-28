@@ -16,7 +16,8 @@ let package = Package(
     name: "PropertyTests",
     platforms: [.macOS(.v14)],
     targets: [
-        .target(name: "MPTLogic", swiftSettings: appSettings),
+        .target(name: "SamUI"),
+        .target(name: "MPTLogic", dependencies: ["SamUI"], swiftSettings: appSettings),
         .testTarget(name: "PropertyTests", dependencies: ["MPTLogic"], exclude: ["Fixtures"], swiftSettings: appSettings),
     ],
     swiftLanguageModes: [.v5]
