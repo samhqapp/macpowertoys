@@ -24,8 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/samhqapp/sam-ui.git",
       "state" : {
-        "revision" : "ca4d923a7f06b314c62c905c610a98b285dc78b2",
-        "version" : "2.4.60"
+        "revision" : "e618f6d6fbaaca39469937f8fc05c1e38432cf58",
+        "version" : "2.4.61"
       }
     },
     {
