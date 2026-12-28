@@ -57,6 +57,7 @@ final class SettingsSyncManager {
     static let sourceListKey = "marketplace.sourceURLs"
     static let seedMarkerKey = "settingsSync.seededAt"
     static let enabledDefaultsKey = "settingsSync.enabled"
+    static let unsentChangeKey = "settingsSync.unsentChange"
     private static let defaultsKeyPrefix = "defaults."
     private static let toolKeyPrefix = "tool."
 
@@ -68,6 +69,7 @@ final class SettingsSyncManager {
     private let readToolPreference: (String, String) -> Any?
     private let writeToolPreference: (String, String, Any) -> Void
     private let applyAppearance: @MainActor (AppAppearance) -> Void
+    private let unsent: UnsentChange
 
     private(set) var isEnabled: Bool
     private(set) var isActive = false
@@ -82,6 +84,9 @@ final class SettingsSyncManager {
 
     /// False in a build signed without the iCloud entitlement: nothing would leave this Mac.
     var isAvailable: Bool { !(cloud is LocalOnlyCloudStore) }
+
+    /// A settings change has not left this Mac because there is no connection.
+    var isWaitingToSync: Bool { unsent.isWaiting }
 
     var observerOwnerCount: Int { observers.count }
 
@@ -102,7 +107,8 @@ final class SettingsSyncManager {
             CFPreferencesSetAppValue(key as CFString, value as CFPropertyList, bundleID as CFString)
             CFPreferencesAppSynchronize(bundleID as CFString)
         },
-        applyAppearance: @escaping @MainActor (AppAppearance) -> Void = { $0.apply() }
+        applyAppearance: @escaping @MainActor (AppAppearance) -> Void = { $0.apply() },
+        connection: @escaping @Sendable () -> AsyncStream<Bool> = { ConnectionWatch.changes() }
     ) {
         self.cloud = cloud
         self.defaults = defaults
@@ -112,6 +118,7 @@ final class SettingsSyncManager {
         self.readToolPreference = readToolPreference
         self.writeToolPreference = writeToolPreference
         self.applyAppearance = applyAppearance
+        unsent = UnsentChange(key: Self.unsentChangeKey, defaults: defaults, connection: connection)
         isEnabled = defaults.bool(forKey: Self.enabledDefaultsKey)
         Self.current = self
     }
@@ -152,6 +159,7 @@ final class SettingsSyncManager {
         observers.forEach(NotificationCenter.default.removeObserver)
         observers.removeAll()
         isActive = false
+        unsent.stop()
         lastPushedDefaults = nil
         unaddedSourceURLs = []
     }
@@ -195,9 +203,18 @@ final class SettingsSyncManager {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.pushToolContracts() }
         })
+        unsent.start { [weak self] in
+            self?.cloud.synchronize()
+            self?.retryUnaddedSources()
+        }
     }
 
     // MARK: - Push
+
+    private func sendChanges() {
+        unsent.changeSaved()
+        cloud.synchronize()
+    }
 
     private func pushAll(includeSourceList: Bool = true) {
         pushLocalDefaults(force: true)
@@ -205,8 +222,8 @@ final class SettingsSyncManager {
             pushSourceList()
         }
         pushToolContracts()
-        compareAndSet(Date().timeIntervalSince1970, cloudKey: Self.seedMarkerKey, onlyIfAbsent: true)
-        cloud.synchronize()
+        if compareAndSet(Date().timeIntervalSince1970, cloudKey: Self.seedMarkerKey, onlyIfAbsent: true) { sendChanges() }
+        else { cloud.synchronize() }
     }
 
     private static func syncedDefaultsSnapshot(_ defaults: UserDefaults) -> NSDictionary {
@@ -227,7 +244,7 @@ final class SettingsSyncManager {
         for key in Self.syncedDefaultsKeys {
             wrote = compareAndSet(defaults.object(forKey: key), cloudKey: Self.defaultsKeyPrefix + key) || wrote
         }
-        if wrote { cloud.synchronize() }
+        if wrote { sendChanges() }
     }
 
     private func pushSourceList() {
@@ -238,7 +255,7 @@ final class SettingsSyncManager {
         // Each Mac keeps its own order, so a new order alone is not a change. Two Macs would answer each other forever.
         if let synced = cloud.object(forKey: Self.sourceListKey) as? [String], Set(synced) == Set(urls) { return }
         cloud.set(urls, forKey: Self.sourceListKey)
-        cloud.synchronize()
+        sendChanges()
     }
 
     private func pushToolContracts() {
@@ -251,7 +268,7 @@ final class SettingsSyncManager {
                 wrote = compareAndSet(value, cloudKey: "\(Self.toolKeyPrefix)\(receipt.bundleID)/\(key)") || wrote
             }
         }
-        if wrote { cloud.synchronize() }
+        if wrote { sendChanges() }
     }
 
     @discardableResult
@@ -305,7 +322,8 @@ final class SettingsSyncManager {
         }
     }
 
-    /// Tries the sources that could not be added before. The next start and the next change from iCloud try them too.
+    /// Tries the sources that could not be added before. The next start, the next change from iCloud and
+    /// a returned connection try them too.
     func retryUnaddedSources() {
         if !unaddedSourceURLs.isEmpty { applySourceList() }
     }
