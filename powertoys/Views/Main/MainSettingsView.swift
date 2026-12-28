@@ -11,13 +11,16 @@ struct MainSettingsView: View {
             switch tab {
             case .general: MainGeneralSettings()
             case .marketplace: MarketplaceSettingsView()
+            #if MPT_PRO
+            case .agents: AgentSettingsView()
+            #endif
             case .about: MainAboutSettings(showManual: showManual)
             }
         }
         .accessibilityIdentifier("main.settings.\(tab.rawValue)")
     }
 
-    static let tabs = MainSettingsTab.allCases.filter { !Companion.isActive || $0 != .marketplace }.map { SamTab($0, $0.title) }
+    static let tabs = MainSettingsTab.visible().map { SamTab($0, $0.title) }
 }
 
 private struct MainGeneralSettings: View {
