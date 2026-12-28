@@ -69,15 +69,11 @@ final class SettingsSyncManager {
     private let readToolPreference: (String, String) -> Any?
     private let writeToolPreference: (String, String, Any) -> Void
     private let applyAppearance: @MainActor (AppAppearance) -> Void
-    private let connection: @Sendable () -> AsyncStream<Bool>
+    private let unsent: UnsentChange
 
     private(set) var isEnabled: Bool
     private(set) var isActive = false
     private(set) var lastSyncDescription: String?
-    /// Nil until macOS reports the connection for the first time.
-    private var isOnline: Bool?
-    /// A change was saved with no known connection. Kept across restarts.
-    private var hasUnsentChange: Bool
     private var isApplyingRemote = false
     @ObservationIgnored private(set) var isApplyingSources = false
     @ObservationIgnored private var sourceListChanged = false
@@ -85,13 +81,12 @@ final class SettingsSyncManager {
     @ObservationIgnored private var unaddedSourceURLs: [String] = []
     private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var lastPushedDefaults: NSDictionary?
-    @ObservationIgnored private var connectionTask: Task<Void, Never>?
 
     /// False in a build signed without the iCloud entitlement: nothing would leave this Mac.
     var isAvailable: Bool { !(cloud is LocalOnlyCloudStore) }
 
     /// A settings change has not left this Mac because there is no connection.
-    var isWaitingToSync: Bool { isActive && isOnline == false && hasUnsentChange }
+    var isWaitingToSync: Bool { unsent.isWaiting }
 
     var observerOwnerCount: Int { observers.count }
 
@@ -123,9 +118,8 @@ final class SettingsSyncManager {
         self.readToolPreference = readToolPreference
         self.writeToolPreference = writeToolPreference
         self.applyAppearance = applyAppearance
-        self.connection = connection
+        unsent = UnsentChange(key: Self.unsentChangeKey, defaults: defaults, connection: connection)
         isEnabled = defaults.bool(forKey: Self.enabledDefaultsKey)
-        hasUnsentChange = defaults.bool(forKey: Self.unsentChangeKey)
         Self.current = self
     }
 
@@ -165,10 +159,7 @@ final class SettingsSyncManager {
         observers.forEach(NotificationCenter.default.removeObserver)
         observers.removeAll()
         isActive = false
-        connectionTask?.cancel()
-        connectionTask = nil
-        isOnline = nil
-        setUnsentChange(false)
+        unsent.stop()
         lastPushedDefaults = nil
         unaddedSourceURLs = []
     }
@@ -212,35 +203,16 @@ final class SettingsSyncManager {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.pushToolContracts() }
         })
-        connectionTask = Task { [weak self, connection] in
-            for await online in connection() { self?.connectionChanged(online: online) }
+        unsent.start { [weak self] in
+            self?.cloud.synchronize()
+            self?.retryUnaddedSources()
         }
-    }
-
-    // MARK: - Connection
-
-    /// macOS uploads the saved changes by itself once it is online and gives no receipt, so the wait ends here.
-    private func connectionChanged(online: Bool) {
-        guard isActive, online != isOnline else { return }
-        isOnline = online
-        guard online else { return }
-        if hasUnsentChange {
-            cloud.synchronize()
-            setUnsentChange(false)
-        }
-        retryUnaddedSources()
-    }
-
-    private func setUnsentChange(_ unsent: Bool) {
-        guard hasUnsentChange != unsent else { return }
-        hasUnsentChange = unsent
-        defaults.set(unsent, forKey: Self.unsentChangeKey)
     }
 
     // MARK: - Push
 
     private func sendChanges() {
-        if isOnline != true { setUnsentChange(true) }
+        unsent.changeSaved()
         cloud.synchronize()
     }
 
