@@ -65,9 +65,9 @@ final class TextExtractorService {
     private let pasteboard: NSPasteboard
     private let screenCapturePermission: () -> ScreenCapturePermissionDecision
     private let openTextExtractor: () -> Void
-    private let selectionScreens: () -> [NSScreen]
+    private let freezeScreens: () async throws -> [FrozenScreen]
     private var selector: TextRegionSelector?
-    @ObservationIgnored private var captureTask: Task<Void, Never>?
+    @ObservationIgnored private(set) var captureTask: Task<Void, Never>?
     private var fastWarmupTask: Task<Void, Never>?
     private var accurateWarmupTask: Task<Void, Never>?
     private var didPrewarm = false
@@ -83,11 +83,11 @@ final class TextExtractorService {
         pasteboard: NSPasteboard = .general,
         screenCapturePermission: (() -> ScreenCapturePermissionDecision)? = nil,
         openTextExtractor: (() -> Void)? = nil,
-        selectionScreens: @escaping () -> [NSScreen] = { NSScreen.screens }
+        freezeScreens: @escaping () async throws -> [FrozenScreen] = { try await TextExtractorService.freeze(NSScreen.screens) }
     ) {
         self.defaults = defaults
         self.pasteboard = pasteboard
-        self.selectionScreens = selectionScreens
+        self.freezeScreens = freezeScreens
         self.screenCapturePermission = screenCapturePermission ?? Self.requestScreenCapturePermission
         self.openTextExtractor = openTextExtractor ?? {
             ToolActionRouter.shared.execute(ToolActionRequest(action: .textExtractorOpen))
@@ -122,10 +122,7 @@ final class TextExtractorService {
     func begin() {
         if DemoMode.blocks("text-extractor.capture") { return }
         // A second hotkey press is the keyboard exit when the overlay could not take key focus for Escape.
-        if state == .selecting {
-            selector?.cancel()
-            return
-        }
+        if state == .selecting { return cancelSelection() }
         guard state != .recognizing else { return }
         switch screenCapturePermission() {
         case .granted:
@@ -138,28 +135,54 @@ final class TextExtractorService {
             openTextExtractor()
             return
         }
-        card.hide()
+        card.hide(animated: false)
         state = .selecting
-        let displays = Task {
-            try Task.checkCancellation()
-            return try await Self.captureDisplays()
+        captureTask = Task(priority: .userInitiated) {
+            defer { if !Task.isCancelled { captureTask = nil } }
+            do {
+                // Nothing here activates the app or opens a window before the picture exists: both close popovers.
+                let displays = try await freezeScreens()
+                try Task.checkCancellation()
+                select(on: displays)
+            } catch {
+                guard !Task.isCancelled else { return }
+                fail(error.localizedDescription)
+            }
         }
+    }
+
+    /// From a button in a menu panel: the panel fades out first, so the frozen picture shows what was behind it.
+    static func captureFromPanel() {
+        DiagnosticsMenuPanels.shared.closeMenuPanels()
+        DispatchQueue.main.asyncAfter(deadline: .now() + SamMotion.panelClose + 0.05) {
+            ToolActionRouter.shared.execute(ToolActionRequest(action: .textExtractorCapture))
+        }
+    }
+
+    private func select(on displays: [FrozenScreen]) {
         let selector = TextRegionSelector()
         self.selector = selector
-        selector.begin(screens: selectionScreens()) { [weak self] selection, screen, previousApp in
+        selector.begin(displays) { [weak self] image, screen in
             guard let self else { return }
             self.selector = nil
-            self.state = .recognizing
-            self.captureTask = Task(priority: .userInitiated) {
+            guard let image else { return fail("Select a larger region and try again.") }
+            state = .recognizing
+            captureTask = Task(priority: .userInitiated) {
                 defer { if !Task.isCancelled { self.captureTask = nil } }
-                await self.captureAndRecognize(selection: selection, screen: screen, previousApp: previousApp,
-                                               prepared: (try? await displays.value) ?? [])
+                await self.recognize(image, on: screen)
             }
         } cancellation: { [weak self] in
             self?.selector = nil
-            displays.cancel()
             self?.state = .idle
         }
+    }
+
+    private func cancelSelection() {
+        guard state == .selecting else { return }
+        captureTask?.cancel()
+        captureTask = nil
+        selector?.cancel()
+        state = .idle
     }
 
     func prewarm() {
@@ -184,7 +207,7 @@ final class TextExtractorService {
 
     /// The tool was turned off: an open selection closes, and the next turn on warms up again.
     func stop() {
-        selector?.cancel()
+        cancelSelection()
         captureTask?.cancel()
         captureTask = nil
         if state == .recognizing { state = .idle }
@@ -376,34 +399,37 @@ final class TextExtractorService {
         return try await refresh().first(where: matches)
     }
 
-    private func captureAndRecognize(selection: CGRect, screen: NSScreen, previousApp: NSRunningApplication?,
-                                     prepared: [SCDisplay]) async {
-        do {
-            try Task.checkCancellation()
-            guard let displayID = screen.displayID,
-                  let display = try await Self.selectedDisplay(
-                    in: prepared, matching: { $0.displayID == displayID }, refresh: Self.captureDisplays
-                  )
-            else { throw ExtractorError.displayUnavailable }
-
-            try Task.checkCancellation()
-            let filter = SCContentFilter(display: display, excludingApplications: [], exceptingWindows: [])
-            let localRect = Self.captureRect(selection: selection, screenFrame: screen.frame)
-            guard localRect.width >= 3, localRect.height >= 3 else {
-                throw ExtractorError.invalidSelection
+    /// A picture of every display, all taken at once. A display that cannot be captured is left out, unless the pointer is on it.
+    static func freeze(_ screens: [NSScreen]) async throws -> [FrozenScreen] {
+        let displays = try await captureDisplays()
+        let pictures = screens.map { screen in Task { try await freeze(screen, in: displays) } }
+        var frozen: [FrozenScreen] = []
+        var failure: (any Error)?
+        for picture in pictures {
+            do { frozen.append(try await picture.value) } catch {
+                failure = error
+                LogManager.shared.error("A display could not be captured: \(error.localizedDescription)", source: "TextExtractor")
             }
-            let configuration = SCStreamConfiguration()
-            configuration.sourceRect = localRect
-            configuration.width = max(1, Int((localRect.width * screen.backingScaleFactor).rounded()))
-            configuration.height = max(1, Int((localRect.height * screen.backingScaleFactor).rounded()))
-            configuration.scalesToFit = false
-            configuration.showsCursor = false
-            configuration.colorSpaceName = CGColorSpace.sRGB
-            let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
-            try Task.checkCancellation()
-            // Handed back only now: reactivating the app earlier can reshow its panels inside the image.
-            TextRegionSelector.returnActivation(to: previousApp)
-            // Shown only after the capture, so it can never appear in the image, and only when the text takes a moment.
+        }
+        if let failure, !frozen.contains(where: { $0.screen.frame.contains(NSEvent.mouseLocation) }) { throw failure }
+        return frozen
+    }
+
+    private static func freeze(_ screen: NSScreen, in displays: [SCDisplay]) async throws -> FrozenScreen {
+        guard let displayID = screen.displayID,
+              let display = try await selectedDisplay(in: displays, matching: { $0.displayID == displayID }, refresh: captureDisplays)
+        else { throw DisplayUnavailable() }
+        let configuration = SCStreamConfiguration()
+        configuration.width = Int((screen.frame.width * screen.backingScaleFactor).rounded())
+        configuration.height = Int((screen.frame.height * screen.backingScaleFactor).rounded())
+        configuration.showsCursor = false
+        let filter = SCContentFilter(display: display, excludingApplications: [], exceptingWindows: [])
+        return FrozenScreen(screen: screen, image: try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration))
+    }
+
+    private func recognize(_ image: CGImage, on screen: NSScreen) async {
+        do {
+            // Shown only when the text takes a moment.
             let waiting = card.showRecognizing(on: screen)
             defer { waiting.cancel() }
             let recognized = try await recognizeText(image, sourceScale: screen.backingScaleFactor)
@@ -487,16 +513,6 @@ final class TextExtractorService {
         }
         return parts.count == 1 ? [TextFragment(text: text, bounds: whole)]
             : parts.map { TextFragment(text: String(text[$0.range]), bounds: $0.bounds) }
-    }
-
-    nonisolated static func captureRect(selection: CGRect, screenFrame: CGRect) -> CGRect {
-        let local = CGRect(
-            x: selection.minX - screenFrame.minX,
-            y: screenFrame.maxY - selection.maxY,
-            width: selection.width,
-            height: selection.height
-        )
-        return local.intersection(CGRect(origin: .zero, size: screenFrame.size)).integral
     }
 
     private nonisolated static let fastRecognitionLanguages: [String] = loadSupportedRecognitionLanguages(level: .fast)
@@ -690,210 +706,8 @@ extension NSScreen {
     }
 }
 
-private enum ExtractorError: LocalizedError {
-    case displayUnavailable
-    case invalidSelection
-
-    var errorDescription: String? {
-        switch self {
-        case .displayUnavailable: "The selected display is no longer available."
-        case .invalidSelection: "Select a larger region and try again."
-        }
-    }
-}
-
-@MainActor
-private final class TextRegionSelector {
-    private var panels: [NSPanel] = []
-    private var completion: ((CGRect, NSScreen, NSRunningApplication?) -> Void)?
-    private var cancellation: (() -> Void)?
-    private var observers: [NSObjectProtocol] = []
-    private var previousApp: NSRunningApplication?
-
-    func begin(screens: [NSScreen], completion: @escaping (CGRect, NSScreen, NSRunningApplication?) -> Void, cancellation: @escaping () -> Void) {
-        self.completion = completion
-        self.cancellation = cancellation
-        // AppKit hides these panels on deactivation without ending the session, and a display change leaves stale frames.
-        observers = [NSApplication.didResignActiveNotification, NSApplication.didChangeScreenParametersNotification].map { name in
-            NotificationCenter.default.addObserver(forName: name, object: NSApp, queue: nil) { [weak self] _ in
-                MainActor.assumeIsolated { self?.cancel() }
-            }
-        }
-        panels = screens.map { screen in
-            let panel = TextRegionSelectionPanel(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-            panel.level = .screenSaver
-            panel.backgroundColor = .clear
-            panel.isOpaque = false
-            panel.sharingType = .none
-            panel.hasShadow = false
-            panel.acceptsMouseMovedEvents = true
-            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-            panel.contentView = TextRegionSelectionView(frame: CGRect(origin: .zero, size: screen.frame.size)) { [weak self] rect in
-                let global = rect.offsetBy(dx: screen.frame.minX, dy: screen.frame.minY)
-                self?.finish(global, screen: screen)
-            } cancellation: { [weak self] in self?.cancel() }
-            panel.orderFront(nil)
-            panel.makeFirstResponder(panel.contentView)
-            return panel
-        }
-        guard !panels.isEmpty else { return }
-        let pointer = NSEvent.mouseLocation
-        let activeIndex = screens.firstIndex { $0.frame.contains(pointer) } ?? 0
-        if panels.indices.contains(activeIndex) { panels[activeIndex].makeKey() }
-        previousApp = NSWorkspace.shared.frontmostApplication.flatMap { $0.processIdentifier == getpid() ? nil : $0 }
-        NSApp.activate(ignoringOtherApps: true)
-    }
-
-    private func finish(_ rect: CGRect, screen: NSScreen) {
-        let app = previousApp
-        previousApp = nil
-        close()
-        completion?(rect, screen, app)
-        completion = nil
-        cancellation = nil
-    }
-
-    func cancel() {
-        close()
-        cancellation?()
-        completion = nil
-        cancellation = nil
-    }
-
-    private func close() {
-        for observer in observers { NotificationCenter.default.removeObserver(observer) }
-        observers.removeAll()
-        panels.forEach { $0.close() }
-        panels.removeAll()
-        Self.returnActivation(to: previousApp)
-        previousApp = nil
-    }
-
-    // The overlay took the keys only for Escape; the next paste or keystroke belongs to the user's app.
-    static func returnActivation(to app: NSRunningApplication?) {
-        guard NSApp.isActive, let app, !app.isTerminated else { return }
-        NSApp.yieldActivation(to: app)
-        app.activate()
-    }
-}
-
-private final class TextRegionSelectionPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
-}
-
-enum TextSelectionCursor {
-    static let cursor: NSCursor = {
-        let size = NSSize(width: 36, height: 36)
-        let image = NSImage(size: size)
-        image.lockFocus()
-        let path = NSBezierPath()
-        path.move(to: NSPoint(x: 0, y: 18))
-        path.line(to: NSPoint(x: 13, y: 18))
-        path.move(to: NSPoint(x: 23, y: 18))
-        path.line(to: NSPoint(x: 36, y: 18))
-        path.move(to: NSPoint(x: 18, y: 0))
-        path.line(to: NSPoint(x: 18, y: 13))
-        path.move(to: NSPoint(x: 18, y: 23))
-        path.line(to: NSPoint(x: 18, y: 36))
-        path.lineCapStyle = .round
-        NSColor.black.withAlphaComponent(0.78).setStroke()
-        path.lineWidth = 4
-        path.stroke()
-        NSColor.white.setStroke()
-        path.lineWidth = 2
-        path.stroke()
-        image.unlockFocus()
-        return NSCursor(image: image, hotSpot: NSPoint(x: 18, y: 18))
-    }()
-}
-
-final class TextRegionSelectionView: NSView {
-    private static let cornerRadius: CGFloat = 6
-    private let completion: (CGRect) -> Void
-    private let cancellation: () -> Void
-    private var start: CGPoint?
-    private var lastPoint: CGPoint?
-    private var shiftWasDownAtMouseDown = false
-    private var selection = CGRect.zero
-
-    init(frame: CGRect, completion: @escaping (CGRect) -> Void, cancellation: @escaping () -> Void) {
-        self.completion = completion
-        self.cancellation = cancellation
-        super.init(frame: frame)
-    }
-
-    required init?(coder: NSCoder) { nil }
-    override var acceptsFirstResponder: Bool { true }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
-    override func resetCursorRects() {
-        super.resetCursorRects()
-        addCursorRect(bounds, cursor: TextSelectionCursor.cursor)
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        NSColor.black.withAlphaComponent(0.2).setFill()
-        bounds.fill()
-        guard !selection.isEmpty else { return }
-        let radius = min(Self.cornerRadius, selection.width / 2, selection.height / 2)
-        let outline = NSBezierPath(roundedRect: selection, xRadius: radius, yRadius: radius)
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current?.compositingOperation = .copy
-        NSColor.clear.setFill()
-        outline.fill()
-        NSGraphicsContext.restoreGraphicsState()
-        NSColor.controlAccentColor.setStroke()
-        outline.lineWidth = 2
-        outline.stroke()
-        drawSize()
-    }
-
-    /// The selection's size in points, under its bottom right corner, or above that corner at the screen's edge.
-    private func drawSize() {
-        let size = NSAttributedString(string: "\(Int(selection.width.rounded())) × \(Int(selection.height.rounded()))", attributes: [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: SamLinearMetrics.caption, weight: .medium),
-            .foregroundColor: NSColor(SamLinearColor.ink),
-        ])
-        let text = size.size()
-        let gap = SamLinearSpace.small
-        var pill = CGRect(x: 0, y: 0, width: (text.width + 2 * SamLinearSpace.row).rounded(.up), height: (text.height + gap).rounded(.up))
-        pill.origin = CGPoint(x: max(selection.maxX - pill.width, bounds.minX + gap), y: selection.minY - gap - pill.height)
-        if pill.minY < bounds.minY + gap { pill.origin.y = selection.minY + gap }
-        let shape = NSBezierPath(roundedRect: pill, xRadius: Self.cornerRadius, yRadius: Self.cornerRadius)
-        NSColor(SamLinearColor.fillGroup).setFill()
-        shape.fill()
-        size.draw(at: CGPoint(x: pill.midX - text.width / 2, y: pill.midY - text.height / 2))
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        start = convert(event.locationInWindow, from: nil)
-        lastPoint = start
-        shiftWasDownAtMouseDown = event.modifierFlags.contains(.shift)
-        selection = .zero
-    }
-
-    override func mouseDragged(with event: NSEvent) {
-        guard let start else { return }
-        let point = convert(event.locationInWindow, from: nil)
-        if !shiftWasDownAtMouseDown, event.modifierFlags.contains(.shift), !selection.isEmpty, let lastPoint {
-            let move = CGVector(dx: point.x - lastPoint.x, dy: point.y - lastPoint.y)
-            selection = selection.offsetBy(dx: move.dx, dy: move.dy)
-            // The fixed corner moves too, so letting go of Shift goes on resizing from the new place.
-            self.start = CGPoint(x: start.x + move.dx, y: start.y + move.dy)
-        } else {
-            selection = CGRect(x: min(start.x, point.x), y: min(start.y, point.y), width: abs(point.x - start.x), height: abs(point.y - start.y))
-        }
-        lastPoint = point
-        needsDisplay = true
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        selection.width >= 3 && selection.height >= 3 ? completion(selection) : cancellation()
-    }
-
-    override func keyDown(with event: NSEvent) {
-        event.keyCode == 53 ? cancellation() : super.keyDown(with: event)
-    }
+private struct DisplayUnavailable: LocalizedError {
+    var errorDescription: String? { "The selected display is no longer available." }
 }
 
 #if MPT_DEMO
