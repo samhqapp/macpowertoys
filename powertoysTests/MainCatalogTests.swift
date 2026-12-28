@@ -157,6 +157,18 @@ final class MainCatalogTests: XCTestCase {
         XCTAssertEqual(MainPageRoute.resolve("settings-marketplace", toolIDs: [], savedSettingsTab: "about"), .settings(.marketplace))
         XCTAssertEqual(MainPageRoute.resolve("settings-about", toolIDs: [], savedSettingsTab: "marketplace"), .settings(.about))
     }
+
+    func testAgentsSettingsTabShowsOnlyInThePaidMainApp() {
+        let hasPro = ProPackage.hasProPage
+        XCTAssertEqual(MainSettingsTab.visible(companion: nil).map(\.rawValue),
+                       hasPro ? ["general", "marketplace", "agents", "about"] : ["general", "marketplace", "about"])
+        XCTAssertEqual(MainSettingsTab.visible(companion: "portman"), [.general, .about])
+        XCTAssertEqual(MainSettingsTab.saved("agents", companion: nil).rawValue, hasPro ? "agents" : "general")
+        XCTAssertEqual(MainSettingsTab.saved("agents", companion: "portman"), .general)
+        XCTAssertEqual(MainSettingsTab.saved("marketplace", companion: "portman"), .general)
+        XCTAssertEqual(MainSettingsTab.saved("about", companion: "portman"), .about)
+        XCTAssertEqual(MainPageRoute.resolve("settings-agents", toolIDs: []) != nil, hasPro)
+    }
 }
 
 private func sourceFile(_ path: String) throws -> String {
