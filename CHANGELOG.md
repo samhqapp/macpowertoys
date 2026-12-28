@@ -52,6 +52,9 @@ Notable changes are documented here. The project follows semantic versioning aft
 - Segmented controls mark the current choice with a white key that glides to
   the next one.
 - The setting None for a menu bar icon is now called Hidden.
+- Fans and System Stats no longer add a row of their own to the MacPowerToys
+  menu, which already shows their readings. Right-click a reading to open their
+  settings.
 - Text Extractor is one page in the main window, with the last text, the
   settings and the history. The separate history window is gone.
 - Text Extractor deletes texts after 30 days, except pinned ones, and keeps the
