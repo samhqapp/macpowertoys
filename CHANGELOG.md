@@ -80,6 +80,9 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 ### Fixed
 
+- An update check that fails runs again when the connection returns, and About
+  shows that it failed until then.
+- Settings shows when a change has not reached iCloud because the Mac is offline.
 - Dev Sync now copies files whose names start with `#` or `;`, checks
   symlink parents even when filenames start with combining marks, and
   reports progress for hard links. Cancelling before rsync starts now
