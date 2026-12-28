@@ -65,7 +65,7 @@ final class TextExtractorService {
     private let pasteboard: NSPasteboard
     private let screenCapturePermission: () -> ScreenCapturePermissionDecision
     private let openTextExtractor: () -> Void
-    private let freezeScreens: () async throws -> [FrozenScreen]
+    private let freezeScreens: ([NSScreen], CGPoint) async throws -> [FrozenScreen]
     private var selector: TextRegionSelector?
     @ObservationIgnored private(set) var captureTask: Task<Void, Never>?
     private var fastWarmupTask: Task<Void, Never>?
@@ -83,7 +83,7 @@ final class TextExtractorService {
         pasteboard: NSPasteboard = .general,
         screenCapturePermission: (() -> ScreenCapturePermissionDecision)? = nil,
         openTextExtractor: (() -> Void)? = nil,
-        freezeScreens: @escaping () async throws -> [FrozenScreen] = { try await TextExtractorService.freeze(NSScreen.screens) }
+        freezeScreens: @escaping ([NSScreen], CGPoint) async throws -> [FrozenScreen] = { try await TextExtractorService.freeze($0, pointer: $1) }
     ) {
         self.defaults = defaults
         self.pasteboard = pasteboard
@@ -99,7 +99,7 @@ final class TextExtractorService {
         if let historyURL { historyLoad = Task { [weak self] in await self?.loadHistory(from: historyURL) } }
         observers.append(NotificationCenter.default.addObserver(forName: .toolActionRequested, object: nil, queue: .main) { [weak self] note in
             guard let self, let action = note.object as? ToolActionID, action == .textExtractorCapture else { return }
-            Task { @MainActor [self] in self.begin() }
+            MainActor.assumeIsolated { self.begin() }
         })
         observers.append(NotificationCenter.default.addObserver(forName: .permissionsChanged, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.clearPermissionDeniedIfGranted() }
@@ -137,31 +137,37 @@ final class TextExtractorService {
         }
         card.hide(animated: false)
         state = .selecting
-        captureTask = Task(priority: .userInitiated) {
-            defer { if !Task.isCancelled { captureTask = nil } }
-            do {
-                // Nothing here activates the app or opens a window before the picture exists: both close popovers.
-                let displays = try await freezeScreens()
-                try Task.checkCancellation()
-                select(on: displays)
-            } catch {
-                guard !Task.isCancelled else { return }
-                fail(error.localizedDescription)
-            }
-        }
-    }
-
-    /// From a button in a menu panel: the panel fades out first, so the frozen picture shows what was behind it.
-    static func captureFromPanel() {
-        DiagnosticsMenuPanels.shared.closeMenuPanels()
-        DispatchQueue.main.asyncAfter(deadline: .now() + SamMotion.panelClose + 0.05) {
-            ToolActionRouter.shared.execute(ToolActionRequest(action: .textExtractorCapture))
-        }
-    }
-
-    private func select(on displays: [FrozenScreen]) {
         let selector = TextRegionSelector()
         self.selector = selector
+        let screens = NSScreen.screens
+        let pointer = NSEvent.mouseLocation
+        let layout = screens.map { ($0.displayID, $0.frame, $0.backingScaleFactor) }
+        let menus = DiagnosticsMenuPanels.shared
+        captureTask = selector.capture { [freezeScreens] in
+            try await menus.dismissForTextCapture()
+            try Task.checkCancellation()
+            return try await freezeScreens(screens, pointer)
+        } ready: { [weak self, weak selector] result in
+            guard let self, let selector else { return }
+            captureTask = nil
+            guard !menus.hasVisibleMenuPanel,
+                  layout.elementsEqual(NSScreen.screens.map { ($0.displayID, $0.frame, $0.backingScaleFactor) }, by: ==)
+            else { return selector.cancel() }
+            switch result {
+            case .success(let displays): select(on: displays, with: selector)
+            case .failure(is CancellationError): selector.cancel()
+            case .failure(let error):
+                selector.cancel()
+                fail(error.localizedDescription)
+            }
+        } cancellation: { [weak self] in
+            self?.captureTask = nil
+            self?.selector = nil
+            self?.state = .idle
+        }
+    }
+
+    private func select(on displays: [FrozenScreen], with selector: TextRegionSelector) {
         selector.begin(displays) { [weak self] image, screen in
             guard let self else { return }
             self.selector = nil
@@ -171,18 +177,12 @@ final class TextExtractorService {
                 defer { if !Task.isCancelled { self.captureTask = nil } }
                 await self.recognize(image, on: screen)
             }
-        } cancellation: { [weak self] in
-            self?.selector = nil
-            self?.state = .idle
         }
     }
 
     private func cancelSelection() {
         guard state == .selecting else { return }
-        captureTask?.cancel()
-        captureTask = nil
         selector?.cancel()
-        state = .idle
     }
 
     func prewarm() {
@@ -400,31 +400,31 @@ final class TextExtractorService {
     }
 
     /// A picture of every display, all taken at once. A display that cannot be captured is left out, unless the pointer is on it.
-    static func freeze(_ screens: [NSScreen]) async throws -> [FrozenScreen] {
+    static func freeze(_ screens: [NSScreen], pointer: CGPoint) async throws -> [FrozenScreen] {
+        let frames = screens.map(\.frame)
         let displays = try await captureDisplays()
-        let pictures = screens.map { screen in Task { try await freeze(screen, in: displays) } }
-        var frozen: [FrozenScreen] = []
-        var failure: (any Error)?
-        for picture in pictures {
-            do { frozen.append(try await picture.value) } catch {
-                failure = error
-                LogManager.shared.error("A display could not be captured: \(error.localizedDescription)", source: "TextExtractor")
-            }
+        try Task.checkCancellation()
+        let pictures = try await FrozenScreen.pictures(frames: frames, pointer: pointer) { index in
+            try await freeze(screens[index], in: displays)
+        } onFailure: { error in
+            LogManager.shared.error("A display could not be captured: \(error.localizedDescription)", source: "TextExtractor")
         }
-        if let failure, !frozen.contains(where: { $0.screen.frame.contains(NSEvent.mouseLocation) }) { throw failure }
-        return frozen
+        let currentPointer = NSEvent.mouseLocation
+        guard pictures.contains(where: { frames[$0.0].contains(currentPointer) }) else { throw DisplayUnavailable() }
+        return pictures.map { FrozenScreen(screen: screens[$0.0], image: $0.1) }
     }
 
-    private static func freeze(_ screen: NSScreen, in displays: [SCDisplay]) async throws -> FrozenScreen {
+    private static func freeze(_ screen: NSScreen, in displays: [SCDisplay]) async throws -> CGImage {
         guard let displayID = screen.displayID,
               let display = try await selectedDisplay(in: displays, matching: { $0.displayID == displayID }, refresh: captureDisplays)
         else { throw DisplayUnavailable() }
+        try Task.checkCancellation()
         let configuration = SCStreamConfiguration()
         configuration.width = Int((screen.frame.width * screen.backingScaleFactor).rounded())
         configuration.height = Int((screen.frame.height * screen.backingScaleFactor).rounded())
         configuration.showsCursor = false
         let filter = SCContentFilter(display: display, excludingApplications: [], exceptingWindows: [])
-        return FrozenScreen(screen: screen, image: try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration))
+        return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
     }
 
     private func recognize(_ image: CGImage, on screen: NSScreen) async {
@@ -704,10 +704,6 @@ extension NSScreen {
     var displayID: UInt32? {
         (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
     }
-}
-
-private struct DisplayUnavailable: LocalizedError {
-    var errorDescription: String? { "The selected display is no longer available." }
 }
 
 #if MPT_DEMO

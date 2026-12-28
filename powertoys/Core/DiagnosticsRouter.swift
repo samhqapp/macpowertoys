@@ -101,6 +101,24 @@ final class DiagnosticsMenuPanels: NSObject {
         if let mainWindow, mainWindow.isVisible { mainWindow.close() }
     }
 
+    // SamMenuPresenter.isShown goes false at the start of its close animation.
+    var hasVisibleMenuPanel: Bool {
+        #if MPT_PRO
+        if NSApp.windows.contains(where: { $0.identifier?.rawValue == "color-picker-quick" && $0.isVisible }) { return true }
+        #endif
+        return popovers.allObjects.contains { $0.isShown || $0.contentViewController?.viewIfLoaded?.window?.isVisible == true }
+    }
+
+    func dismissForTextCapture() async throws {
+        guard hasVisibleMenuPanel else { return }
+        #if MPT_PRO
+        CPQuickPanel.shared.close()
+        #endif
+        closeMenuPanels()
+        try await Task.sleep(for: .seconds(SamMotion.panelClose + 0.05))
+        guard !hasVisibleMenuPanel else { throw CancellationError() }
+    }
+
     /// Closes every shown menu panel (main, Portman, separate tool panels).
     func closeMenuPanels() {
         // The native menu controllers own their popovers. Keep only weak references.

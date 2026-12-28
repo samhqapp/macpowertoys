@@ -6,6 +6,34 @@ import SwiftUI
 struct FrozenScreen {
     let screen: NSScreen
     let image: CGImage
+
+    static func pictures(frames: [CGRect], pointer: CGPoint, capture: @escaping @MainActor (Int) async throws -> CGImage,
+                         onFailure: @escaping @MainActor (Error) -> Void) async throws -> [(Int, CGImage)] {
+        guard let required = frames.firstIndex(where: { $0.contains(pointer) }) else { throw DisplayUnavailable() }
+        return try await withThrowingTaskGroup(of: (Int, CGImage)?.self) { group in
+            for index in frames.indices {
+                group.addTask { @MainActor in
+                    try Task.checkCancellation()
+                    do { return (index, try await capture(index)) } catch {
+                        try Task.checkCancellation()
+                        onFailure(error)
+                        if index == required { throw error }
+                        return nil
+                    }
+                }
+            }
+            var pictures: [(Int, CGImage)] = []
+            for try await picture in group {
+                try Task.checkCancellation()
+                if let picture { pictures.append(picture) }
+            }
+            return pictures
+        }
+    }
+}
+
+struct DisplayUnavailable: LocalizedError {
+    var errorDescription: String? { "The selected display is no longer available." }
 }
 
 /// Shows the frozen displays and lets the user drag a box on one of them. The text is read from the frozen picture, so
@@ -17,29 +45,60 @@ final class TextRegionSelector {
     private var cancellation: (() -> Void)?
     private var observers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
     private var previousApp: NSRunningApplication?
+    private var pending: Task<Void, Never>?
 
-    func begin(_ displays: [FrozenScreen], completion: @escaping (CGImage?, NSScreen) -> Void, cancellation: @escaping () -> Void) {
-        self.completion = completion
+    // Observe before scheduling the task. Comparing endpoints alone misses a switch away and back.
+    func capture(appEvents: NotificationCenter = .default, workspaceEvents: NotificationCenter = NSWorkspace.shared.notificationCenter,
+                 frontmost: @escaping () -> NSRunningApplication? = { NSWorkspace.shared.frontmostApplication },
+                 freeze: @escaping () async throws -> [FrozenScreen], ready: @escaping (Result<[FrozenScreen], Error>) -> Void,
+                 cancellation: @escaping () -> Void) -> Task<Void, Never> {
+        let target = frontmost()
+        previousApp = target.flatMap { $0.processIdentifier == getpid() ? nil : $0 }
         self.cancellation = cancellation
-        // The frozen picture covers every display, so it never stays up once the user is in another app or a display changed.
-        observe(NSApplication.didResignActiveNotification) { $0.cancel() }
-        observe(NSApplication.didChangeScreenParametersNotification) { $0.cancel() }
-        observe(NSWorkspace.didActivateApplicationNotification, in: NSWorkspace.shared.notificationCenter) {
-            if NSWorkspace.shared.frontmostApplication?.processIdentifier != getpid() { $0.cancel() }
+        observe(NSApplication.didResignActiveNotification, in: appEvents) { selector, _ in selector.lostFocus() }
+        observe(NSApplication.didChangeScreenParametersNotification, in: appEvents) { selector, _ in selector.cancel() }
+        observe(NSWorkspace.didActivateApplicationNotification, in: workspaceEvents) { selector, note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            if selector.panels.isEmpty || app?.processIdentifier != getpid() { selector.lostFocus() }
         }
-        // Activation ends after `begin` returns, and until then the front app owns the pointer's look.
-        observe(NSApplication.didBecomeActiveNotification) { _ in TextSelectionCursor.cursor.set() }
+        observe(NSApplication.didBecomeActiveNotification, in: appEvents) { selector, _ in
+            if selector.panels.isEmpty { selector.lostFocus() } else { TextSelectionCursor.cursor.set() }
+        }
+        let task = Task(priority: .userInitiated) {
+            guard self.cancellation != nil else { return }
+            guard !Task.isCancelled, let target, target == frontmost() else { return lostFocus() }
+            let result: Result<[FrozenScreen], Error>
+            do { result = .success(try await freeze()) } catch { result = .failure(error) }
+            guard self.cancellation != nil else { return }
+            guard !Task.isCancelled, !target.isTerminated, target == frontmost() else { return lostFocus() }
+            pending = nil
+            ready(result)
+        }
+        pending = task
+        return task
+    }
+
+    private func lostFocus() {
+        previousApp = nil
+        cancel()
+    }
+
+    func begin(_ displays: [FrozenScreen], completion: @escaping (CGImage?, NSScreen) -> Void) {
+        self.completion = completion
         panels = displays.map { display in
             let panel = Self.panel(frame: display.screen.frame, image: display.image) { [weak self] selection in
                 self?.finish(Self.crop(display.image, to: selection, in: display.screen.frame.size), screen: display.screen)
             } cancellation: { [weak self] in self?.cancel() }
-            panel.orderFrontRegardless()
             return panel
         }
-        guard !panels.isEmpty else { return }
+        guard !panels.isEmpty else { return cancel() }
+        for panel in panels {
+            guard cancellation != nil else { return }
+            panel.orderFrontRegardless()
+        }
+        guard cancellation != nil else { return }
         let pointer = NSEvent.mouseLocation
         (panels.first { $0.frame.contains(pointer) } ?? panels[0]).makeKey()
-        previousApp = NSWorkspace.shared.frontmostApplication.flatMap { $0.processIdentifier == getpid() ? nil : $0 }
         NSApp.activate(ignoringOtherApps: true)
         TextSelectionCursor.cursor.set()
     }
@@ -69,13 +128,21 @@ final class TextRegionSelector {
         let visible = selection.intersection(CGRect(origin: .zero, size: size)).integral
         guard visible.width >= 3, visible.height >= 3 else { return nil }
         let scale = CGSize(width: CGFloat(image.width) / size.width, height: CGFloat(image.height) / size.height)
-        return image.cropping(to: CGRect(x: visible.minX * scale.width, y: (size.height - visible.maxY) * scale.height,
-                                         width: visible.width * scale.width, height: visible.height * scale.height))
+        let rect = CGRect(x: visible.minX * scale.width, y: (size.height - visible.maxY) * scale.height,
+                          width: visible.width * scale.width, height: visible.height * scale.height)
+        // A CGImage subimage keeps the whole display alive until Vision finishes.
+        guard let crop = image.cropping(to: rect),
+              let bitmap = CGContext(data: nil, width: crop.width, height: crop.height, bitsPerComponent: 8, bytesPerRow: 0,
+                                     space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        bitmap.draw(crop, in: CGRect(x: 0, y: 0, width: crop.width, height: crop.height))
+        return bitmap.makeImage()
     }
 
-    private func observe(_ name: Notification.Name, in center: NotificationCenter = .default, _ action: @escaping @MainActor (TextRegionSelector) -> Void) {
-        observers.append((center, center.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
-            MainActor.assumeIsolated { if let self { action(self) } }
+    private func observe(_ name: Notification.Name, in center: NotificationCenter,
+                         _ action: @escaping @MainActor (TextRegionSelector, Notification) -> Void) {
+        observers.append((center, center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+            MainActor.assumeIsolated { if let self { action(self, note) } }
         }))
     }
 
@@ -87,6 +154,8 @@ final class TextRegionSelector {
     }
 
     func cancel() {
+        pending?.cancel()
+        pending = nil
         close()
         cancellation?()
         completion = nil
@@ -96,6 +165,7 @@ final class TextRegionSelector {
     private func close() {
         observers.forEach { $0.center.removeObserver($0.token) }
         observers.removeAll()
+        if panels.isEmpty { previousApp = nil }
         panels.forEach { $0.close() }
         panels.removeAll()
         returnActivation()
@@ -104,7 +174,8 @@ final class TextRegionSelector {
     // The overlay took the keys only for Escape; the next paste or keystroke belongs to the user's app.
     private func returnActivation() {
         defer { previousApp = nil }
-        guard NSApp.isActive, let previousApp, !previousApp.isTerminated else { return }
+        guard let previousApp, !previousApp.isTerminated, NSApp.isActive,
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid() else { return }
         NSApp.yieldActivation(to: previousApp)
         previousApp.activate()
     }
