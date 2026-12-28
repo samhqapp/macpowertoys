@@ -127,7 +127,7 @@ private struct MainGeneralSettings: View {
                     SamBanner(loginError, tone: .error).padding(SamMetrics.cardPadding)
                 }
                 SamSettingRow("Sync settings via iCloud",
-                                  caption: sync.isAvailable ? nil : "iCloud sync is not available in this build.",
+                                  caption: syncCaption,
                                   help: "Syncs safe preferences and marketplace sources. Credentials, histories, file paths, installed apps, and catalog URLs with a query such as ?token= stay on this Mac.",
                                   separator: false) {
                     Toggle("Sync settings via iCloud", isOn: Binding(get: { sync.isAvailable && sync.isEnabled }, set: { enabled in
@@ -137,6 +137,11 @@ private struct MainGeneralSettings: View {
                 }
             }
         }
+    }
+
+    private var syncCaption: String? {
+        if !sync.isAvailable { return "iCloud sync is not available in this build." }
+        return sync.isWaitingToSync ? "Offline. Your last change is not in iCloud yet." : nil
     }
 
     private var shortcutCard: some View {

@@ -58,7 +58,8 @@ final class SettingsSyncManagerTests: XCTestCase {
             writeToolPreference: { [weak self] bundleID, key, value in
                 self?.writtenToolPrefs.append((bundleID, key, value))
             },
-            applyAppearance: { [weak self] in self?.appliedAppearances.append($0) }
+            applyAppearance: { [weak self] in self?.appliedAppearances.append($0) },
+            connection: { AsyncStream { _ in } }
         )
     }
 
@@ -146,7 +147,7 @@ final class SettingsSyncManagerTests: XCTestCase {
             cloud: cloud, defaults: defaults,
             currentSourceURLs: { marketplace.sources.map(\.url.absoluteString) },
             applySourceURLs: { await marketplace.applySyncedSourceURLs($0) },
-            receiptsProvider: { [] }, applyAppearance: { _ in })
+            receiptsProvider: { [] }, applyAppearance: { _ in }, connection: { AsyncStream { _ in } })
         defer { manager.disable() }
 
         manager.resolveConflict(useCloud: true)
