@@ -75,7 +75,6 @@ struct TrayHomeView: View {
         return items.filter { toolIDs.contains($0.id) }.map { item in
             SamLinearAction(item.title, systemImage: ToolGlyph(rawValue: item.id)?.symbol ?? "circle",
                                 id: "tray.action.\(item.id)") {
-                if item.action == .textExtractorCapture { return TextExtractorService.captureFromPanel() }
                 ToolActionRouter.shared.execute(ToolActionRequest(action: item.action))
             }
         }

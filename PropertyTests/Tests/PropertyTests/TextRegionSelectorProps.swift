@@ -7,6 +7,113 @@ import XCTest
 final class TextRegionSelectorProps: XCTestCase {
     private static let popover = CGRect(x: 420, y: 260, width: 300, height: 90)
 
+    func testSwitchAwayAndBackOrDisplayChangeWhileFrozenCancelsOnce() async {
+        for event in [NSWorkspace.didActivateApplicationNotification, NSApplication.didChangeScreenParametersNotification,
+                      NSApplication.didResignActiveNotification, NSApplication.didBecomeActiveNotification] {
+            let events = NotificationCenter()
+            let selector = TextRegionSelector()
+            let started = expectation(description: event.rawValue)
+            var release: CheckedContinuation<Void, Never>?
+            var cancellations = 0
+            let task = selector.capture(appEvents: events, workspaceEvents: events, frontmost: { .current }) {
+                await withCheckedContinuation { release = $0; started.fulfill() }
+                return []
+            } ready: { _ in XCTFail("Stale picture after \(event)") } cancellation: { cancellations += 1 }
+            await fulfillment(of: [started], timeout: 2)
+            // The frontmost getter already reports A again when the activation of B arrives.
+            events.post(name: event, object: nil)
+            events.post(name: event, object: nil)
+            XCTAssertTrue(task.isCancelled)
+            XCTAssertEqual(cancellations, 1)
+            release?.resume()
+            await task.value
+            XCTAssertEqual(cancellations, 1)
+        }
+    }
+
+    func testLateFailureAfterRepeatCannotEndTheNextCapture() async {
+        let events = NotificationCenter()
+        let first = TextRegionSelector()
+        let started = expectation(description: "capture suspended")
+        var release: CheckedContinuation<Void, Never>?
+        var cancellations = 0
+        let stale = first.capture(appEvents: events, workspaceEvents: events, frontmost: { .current }) {
+            await withCheckedContinuation { release = $0; started.fulfill() }
+            throw CocoaError(.fileReadUnknown)
+        } ready: { _ in XCTFail("A cancelled capture cannot open an error window") } cancellation: { cancellations += 1 }
+        await fulfillment(of: [started], timeout: 2)
+        first.cancel()
+        let next = TextRegionSelector()
+        var selections = 0
+        let replacement = next.capture(appEvents: events, workspaceEvents: events, frontmost: { .current }) {
+            []
+        } ready: { _ in selections += 1 } cancellation: { cancellations += 1 }
+        release?.resume()
+        await stale.value
+        await replacement.value
+        XCTAssertTrue(stale.isCancelled)
+        XCTAssertEqual(cancellations, 1)
+        XCTAssertEqual(selections, 1)
+        next.cancel()
+    }
+
+    func testChangedTargetWithoutNotificationDiscardsResult() async {
+        let events = NotificationCenter()
+        var target: NSRunningApplication? = .current
+        let selector = TextRegionSelector()
+        var cancelled = false
+        let task = selector.capture(appEvents: events, workspaceEvents: events, frontmost: { target }) {
+            await Task.yield()
+            target = nil
+            return []
+        } ready: { _ in XCTFail("Missing target") } cancellation: { cancelled = true }
+        await task.value
+        XCTAssertTrue(cancelled)
+    }
+
+    private let frames = [CGRect(x: -100, y: 0, width: 100, height: 100), CGRect(x: 0, y: 0, width: 100, height: 100)]
+
+    func testOnlyTheOriginalPointerDisplayIsRequired() async throws {
+        let image = try display(size: frames[0].size, scale: 1)
+        for failed in frames.indices {
+            var pointer = CGPoint(x: -10, y: 50)
+            var failures = 0
+            do {
+                let pictures = try await FrozenScreen.pictures(frames: frames, pointer: pointer) { index in
+                    await Task.yield()
+                    pointer.x = 50
+                    if index == failed { throw CocoaError(.fileReadUnknown) }
+                    return image
+                } onFailure: { _ in failures += 1 }
+                XCTAssertEqual(failed, 1)
+                XCTAssertEqual(pictures.map(\.0), [0])
+            } catch {
+                XCTAssertEqual(failed, 0)
+                XCTAssertEqual((error as? CocoaError)?.code, .fileReadUnknown)
+            }
+            XCTAssertEqual(failures, 1)
+        }
+    }
+
+    func testCancellingCaptureStopsEverySuspendedDisplay() async {
+        let started = expectation(description: "both displays started")
+        started.expectedFulfillmentCount = frames.count
+        var stopped = 0
+        let task = Task {
+            try await FrozenScreen.pictures(frames: frames, pointer: .zero) { _ in
+                started.fulfill()
+                defer { stopped += 1 }
+                try await Task.sleep(for: .seconds(5))
+                XCTFail("A display outlived the request")
+                throw CocoaError(.fileReadUnknown)
+            } onFailure: { _ in XCTFail("Cancellation is not a capture failure") }
+        }
+        await fulfillment(of: [started], timeout: 2)
+        task.cancel()
+        do { _ = try await task.value; XCTFail("Expected cancellation") } catch { XCTAssertTrue(error is CancellationError) }
+        XCTAssertEqual(stopped, frames.count)
+    }
+
     /// A display with text on the page and, over it, an open popover with its own text.
     private func display(size: CGSize, scale: CGFloat) throws -> CGImage {
         let context = try XCTUnwrap(CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8,
@@ -77,6 +184,7 @@ final class TextRegionSelectorProps: XCTestCase {
         let image = try display(size: size, scale: 1)
         let corner = try XCTUnwrap(TextRegionSelector.crop(image, to: CGRect(x: -1.6, y: 588.2, width: 24.7, height: 18.1), in: size))
         XCTAssertEqual(CGSize(width: corner.width, height: corner.height), CGSize(width: 24, height: 12))
+        XCTAssertLessThan(corner.bytesPerRow, image.bytesPerRow, "Vision should retain only the crop's pixels")
         XCTAssertNil(TextRegionSelector.crop(image, to: CGRect(x: 798, y: 10, width: 60, height: 60), in: size), "2 points are left on the display")
         XCTAssertNil(TextRegionSelector.crop(image, to: CGRect(x: 900, y: 10, width: 60, height: 60), in: size))
     }

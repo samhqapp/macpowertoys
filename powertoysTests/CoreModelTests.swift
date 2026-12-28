@@ -287,16 +287,14 @@ final class CoreModelTests: XCTestCase {
             defaults: defaults,
             screenCapturePermission: { .granted },
             openTextExtractor: {},
-            freezeScreens: { [] }
+            freezeScreens: { _, _ in [] }
         )
 
         service.begin()
         XCTAssertEqual(service.state, .selecting)
         NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
-        XCTAssertEqual(service.state, .selecting, "A menu panel that closes before the picture is taken does not end the capture.")
-        await service.captureTask?.value
-        NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
         XCTAssertEqual(service.state, .idle)
+        XCTAssertNil(service.captureTask)
 
         service.begin()
         XCTAssertEqual(service.state, .selecting)
@@ -318,7 +316,7 @@ final class CoreModelTests: XCTestCase {
             defaults: defaults,
             screenCapturePermission: { .granted },
             openTextExtractor: { openCount += 1 },
-            freezeScreens: { throw CocoaError(.fileReadUnknown) }
+            freezeScreens: { _, _ in throw CocoaError(.fileReadUnknown) }
         )
 
         service.begin()
@@ -592,7 +590,7 @@ final class CoreModelTests: XCTestCase {
             pasteboard: pasteboard,
             screenCapturePermission: { .granted },
             openTextExtractor: {},
-            freezeScreens: { [] }
+            freezeScreens: { _, _ in [] }
         )
         let image = try XCTUnwrap(TextExtractorService.prewarmImage())
         let png = try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
