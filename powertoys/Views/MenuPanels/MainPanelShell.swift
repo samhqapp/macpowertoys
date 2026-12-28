@@ -332,6 +332,27 @@ struct IndividualToolMenuPanel: View {
     @ViewBuilder
     private var panel: some View {
         let applet = AppletHooks.find(tool.id)
+        Group {
+            if applet?.drawsOwnPanel == true, SettingsManager.shared.isToolEnabled(tool.id), let ownPanel = applet?.panel {
+                ownPanel(true)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .samDensity(.compact)
+                    .samNeutralControls()
+                    .samFocusPolicy()
+                    .samAppAppearance()
+                    .samLiveUpdates()
+            } else {
+                barPanel(applet)
+            }
+        }
+        .environment(\.samLinearPanelSurface, applet?.glassPanel == true ? .glass : .solid)
+        .samPanelTimings(panel: tool.id, tab: tool.id)
+        .focusedValue(\.appOpenSettings) {
+            ToolActionRouter.shared.open(toolID: tool.id, page: "settings")
+        }
+    }
+
+    private func barPanel(_ applet: AppletHooks?) -> some View {
         SamLinearMenuPanel(width: TrayPopoverLayout.width(for: applet)) {
             HStack(spacing: SamLinearMetrics.rowGap) {
                 if let logo = ToolRegistry.builtInTools.first(where: { $0.id == tool.id }) {
@@ -359,11 +380,6 @@ struct IndividualToolMenuPanel: View {
                 if let panel = applet?.panel { panel(true) }
                 else { content }
             }
-        }
-        .environment(\.samLinearPanelSurface, applet?.glassPanel == true ? .glass : .solid)
-        .samPanelTimings(panel: tool.id, tab: tool.id)
-        .focusedValue(\.appOpenSettings) {
-            ToolActionRouter.shared.open(toolID: tool.id, page: "settings")
         }
     }
 
