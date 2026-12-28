@@ -7,6 +7,14 @@ import XCTest
 final class TextRegionSelectorProps: XCTestCase {
     private static let popover = CGRect(x: 420, y: 260, width: 300, height: 90)
 
+    // A hostless XCTest process can report itself as terminated with PID -1.
+    private final class TestApplication: NSRunningApplication, @unchecked Sendable {
+        override var processIdentifier: pid_t { getpid() }
+        override var isTerminated: Bool { false }
+    }
+
+    private let app = TestApplication()
+
     func testSwitchAwayAndBackOrDisplayChangeWhileFrozenCancelsOnce() async {
         for event in [NSWorkspace.didActivateApplicationNotification, NSApplication.didChangeScreenParametersNotification,
                       NSApplication.didResignActiveNotification, NSApplication.didBecomeActiveNotification] {
@@ -15,7 +23,7 @@ final class TextRegionSelectorProps: XCTestCase {
             let started = expectation(description: event.rawValue)
             var release: CheckedContinuation<Void, Never>?
             var cancellations = 0
-            let task = selector.capture(appEvents: events, workspaceEvents: events, frontmost: { .current }) {
+            let task = selector.capture(appEvents: events, workspaceEvents: events, frontmost: { self.app }) {
                 await withCheckedContinuation { release = $0; started.fulfill() }
                 return []
             } ready: { _ in XCTFail("Stale picture after \(event)") } cancellation: { cancellations += 1 }
@@ -37,7 +45,7 @@ final class TextRegionSelectorProps: XCTestCase {
         let started = expectation(description: "capture suspended")
         var release: CheckedContinuation<Void, Never>?
         var cancellations = 0
-        let stale = first.capture(appEvents: events, workspaceEvents: events, frontmost: { .current }) {
+        let stale = first.capture(appEvents: events, workspaceEvents: events, frontmost: { self.app }) {
             await withCheckedContinuation { release = $0; started.fulfill() }
             throw CocoaError(.fileReadUnknown)
         } ready: { _ in XCTFail("A cancelled capture cannot open an error window") } cancellation: { cancellations += 1 }
@@ -45,7 +53,7 @@ final class TextRegionSelectorProps: XCTestCase {
         first.cancel()
         let next = TextRegionSelector()
         var selections = 0
-        let replacement = next.capture(appEvents: events, workspaceEvents: events, frontmost: { .current }) {
+        let replacement = next.capture(appEvents: events, workspaceEvents: events, frontmost: { self.app }) {
             []
         } ready: { _ in selections += 1 } cancellation: { cancellations += 1 }
         release?.resume()
@@ -59,7 +67,7 @@ final class TextRegionSelectorProps: XCTestCase {
 
     func testChangedTargetWithoutNotificationDiscardsResult() async {
         let events = NotificationCenter()
-        var target: NSRunningApplication? = .current
+        var target: NSRunningApplication? = app
         let selector = TextRegionSelector()
         var cancelled = false
         let task = selector.capture(appEvents: events, workspaceEvents: events, frontmost: { target }) {
@@ -115,7 +123,7 @@ final class TextRegionSelectorProps: XCTestCase {
     }
 
     /// A display with text on the page and, over it, an open popover with its own text.
-    private func display(size: CGSize, scale: CGFloat) throws -> CGImage {
+    private func display(size: CGSize, scale: CGFloat, popoverOpen: Bool = true) throws -> CGImage {
         let context = try XCTUnwrap(CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8,
                                               bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                               bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
@@ -129,6 +137,10 @@ final class TextRegionSelectorProps: XCTestCase {
             text.draw(at: point, withAttributes: [.font: NSFont.systemFont(ofSize: 28), .foregroundColor: NSColor.black])
         }
         write("Page behind", at: CGPoint(x: 60, y: 480))
+        if !popoverOpen {
+            write("Page behind", at: CGPoint(x: Self.popover.minX + 40, y: Self.popover.minY + 28))
+            return try XCTUnwrap(context.makeImage())
+        }
         NSColor(srgbRed: 1, green: 0.9, blue: 0.5, alpha: 1).setFill()
         Self.popover.fill()
         write("Popover words", at: CGPoint(x: Self.popover.minX + 40, y: Self.popover.minY + 28))
@@ -146,7 +158,7 @@ final class TextRegionSelectorProps: XCTestCase {
         try XCTUnwrap(panel.contentView?.subviews.last as?TextRegionSelectionView)
     }
 
-    private func drag(over rect: CGRect, in panel: NSPanel, release: Bool = true) throws {
+    private func drag(over rect: CGRect, in panel: NSPanel, release: Bool = true, beforeRelease: () -> Void = {}) throws {
         let view = try selectionView(in: panel)
         func event(_ type: NSEvent.EventType, _ point: CGPoint) throws -> NSEvent {
             try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber,
@@ -154,7 +166,11 @@ final class TextRegionSelectorProps: XCTestCase {
         }
         view.mouseDown(with: try event(.leftMouseDown, rect.origin))
         view.mouseDragged(with: try event(.leftMouseDragged, CGPoint(x: rect.maxX, y: rect.maxY)))
-        if release { view.mouseUp(with: try event(.leftMouseUp, CGPoint(x: rect.maxX, y: rect.maxY))) }
+        if release {
+            let up = try event(.leftMouseUp, CGPoint(x: rect.maxX, y: rect.maxY))
+            beforeRelease()
+            view.mouseUp(with: up)
+        }
     }
 
     func testTheWordsComeFromTheFrozenPopoverOnEveryDisplay() throws {
@@ -176,6 +192,75 @@ final class TextRegionSelectorProps: XCTestCase {
             XCTAssertEqual(crop.width, Int(Self.popover.width * scale))
             XCTAssertEqual(crop.height, Int(Self.popover.height * scale))
             XCTAssertEqual(try words(in: crop), "Popover words")
+        }
+    }
+
+    private final class SyntheticScreen: NSScreen {
+        var bounds = CGRect.zero
+        override var frame: CGRect { bounds }
+    }
+
+    func testFrozenPopoverAndCancellationAcrossDisplays() async throws {
+        let size = CGSize(width: 800, height: 600)
+        let open = try display(size: size, scale: 2)
+        let closed = try display(size: size, scale: 2, popoverOpen: false)
+        let background = try XCTUnwrap(TextRegionSelector.crop(closed, to: Self.popover, in: size))
+        XCTAssertEqual(try words(in: background), "Page behind")
+        let screens = [-800, 0].map { x in
+            let screen = SyntheticScreen()
+            screen.bounds = CGRect(origin: CGPoint(x: x, y: 0), size: size)
+            return screen
+        }
+        for index in screens.indices {
+            let pointer = CGPoint(x: screens[index].frame.midX, y: 300)
+            for attempt in 0..<10 {
+                let events = NotificationCenter()
+                let selector = TextRegionSelector()
+                var live = open
+                var result: CGImage?
+                var cancellations = 0
+                let task = selector.capture(appEvents: events, workspaceEvents: events, frontmost: { self.app }) {
+                    screens.map { FrozenScreen(screen: $0, image: $0 === screens[index] ? live : closed) }
+                } ready: { snapshot in
+                    guard case .success(let displays) = snapshot else { return XCTFail("Missing snapshot") }
+                    live = closed
+                    selector.prepare(displays) { image, screen in
+                        XCTAssertTrue(screen === screens[index])
+                        result = image
+                    }
+                } cancellation: { cancellations += 1 }
+                await task.value
+                defer { selector.cancel() }
+                XCTAssertTrue(live === closed)
+                let panel = try XCTUnwrap(selector.panel(at: pointer))
+                XCTAssertEqual(panel.frame, screens[index].frame)
+                XCTAssertFalse(panel.isVisible)
+                let other = CGPoint(x: screens[1 - index].frame.midX, y: 300)
+                let neighbor = try XCTUnwrap(selector.panel(at: other))
+                XCTAssertEqual(neighbor.frame, screens[1 - index].frame)
+                events.post(name: NSWorkspace.didActivateApplicationNotification, object: nil,
+                            userInfo: [NSWorkspace.applicationUserInfoKey: app])
+                XCTAssertTrue(selector.panel(at: pointer) === panel, "Taking the keys must not cancel the selection")
+                if attempt == 1 {
+                    try escape(in: neighbor)
+                } else {
+                    try drag(over: Self.popover, in: panel) {
+                        guard attempt > 0 else { return }
+                        let change = attempt.isMultiple(of: 2) ? NSWorkspace.didActivateApplicationNotification :
+                            NSApplication.didChangeScreenParametersNotification
+                        events.post(name: change, object: nil)
+                    }
+                }
+                XCTAssertNil(selector.panel(at: pointer))
+                events.post(name: NSApplication.didResignActiveNotification, object: nil)
+                if attempt == 0 {
+                    XCTAssertEqual(try words(in: XCTUnwrap(result)), "Popover words")
+                    XCTAssertEqual(cancellations, 0)
+                } else {
+                    XCTAssertNil(result)
+                    XCTAssertEqual(cancellations, 1)
+                }
+            }
         }
     }
 
@@ -213,10 +298,14 @@ final class TextRegionSelectorProps: XCTestCase {
         defer { panel.close() }
         try drag(over: CGRect(x: 20, y: 20, width: 1, height: 1), in: panel)
         XCTAssertEqual(cancelled, 1)
+        try escape(in: panel)
+        XCTAssertEqual(cancelled, 2)
+    }
+
+    private func escape(in panel: NSPanel) throws {
         let escape = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber,
                                                     context: nil, characters: "\u{1B}", charactersIgnoringModifiers: "\u{1B}", isARepeat: false, keyCode: 53))
         try selectionView(in: panel).keyDown(with: escape)
-        XCTAssertEqual(cancelled, 2)
     }
 
     /// The box is clear inside, has a line of one point, and dims everything else.
