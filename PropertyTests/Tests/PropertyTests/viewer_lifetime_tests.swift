@@ -11,14 +11,35 @@ final class ViewerLifetimeTests: XCTestCase {
 
     func testWindowlessStartupWaitsForSettingsAndLogin() async throws {
         var quits = 0
-        let viewer = try XCTUnwrap(ViewerLifetime(tool: "logs", delay: .zero, hasWindow: { false }, quit: { quits += 1 }))
+        let quit = expectation(description: "Idle quit on the main run loop")
+        let viewer = try XCTUnwrap(ViewerLifetime(tool: "logs", delay: .zero, hasWindow: { false }, quit: {
+            withUnsafeCurrentTask { XCTAssertNil($0) }
+            quits += 1
+            quit.fulfill()
+        }))
         viewer.beginWork()
         viewer.beginWork()
         viewer.endWork()
         XCTAssertNil(viewer.pending)
         viewer.endWork()
-        await viewer.pending?.value
+        XCTAssertEqual(quits, 0)
+        await fulfillment(of: [quit], timeout: 2)
         XCTAssertEqual(quits, 1)
+    }
+
+    func testReopenRestartsGraceBeforeWindowAppears() async throws {
+        var open = false
+        var quits = 0
+        let viewer = try XCTUnwrap(ViewerLifetime(tool: "logs", delay: 4, hasWindow: { open }, quit: { quits += 1 }))
+        viewer.checkAfterGrace()
+        let previous = try XCTUnwrap(viewer.pending)
+        viewer.checkAfterGrace()
+        XCTAssertFalse(previous.isValid)
+        previous.fire()
+        XCTAssertEqual(quits, 0)
+        open = true
+        try XCTUnwrap(viewer.pending).fire()
+        XCTAssertEqual(quits, 0)
     }
 
     func testOpenReopenAndLastCloseDuringExport() async throws {
@@ -27,13 +48,13 @@ final class ViewerLifetimeTests: XCTestCase {
         let viewer = try XCTUnwrap(ViewerLifetime(tool: "logs", delay: .zero, hasWindow: { open }, quit: { quits += 1 }))
         viewer.beginWork()
         viewer.endWork()
-        await viewer.pending?.value
+        try XCTUnwrap(viewer.pending).fire()
         XCTAssertEqual(quits, 0)
 
         open = false
         viewer.checkAfterGrace()
         open = true
-        await viewer.pending?.value
+        try XCTUnwrap(viewer.pending).fire()
         XCTAssertEqual(quits, 0)
 
         open = false
@@ -41,11 +62,11 @@ final class ViewerLifetimeTests: XCTestCase {
         let cancelled = viewer.pending
         viewer.beginWork()
         viewer.checkAfterGrace()
-        await cancelled?.value
+        cancelled?.fire()
         XCTAssertNil(viewer.pending)
         XCTAssertEqual(quits, 0)
         viewer.endWork()
-        await viewer.pending?.value
+        viewer.pending?.fire()
         XCTAssertEqual(quits, 1)
     }
 }

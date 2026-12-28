@@ -73,11 +73,13 @@ struct SeparateAppSettingGroup {
 /// sends every open of its window there. Without MacPowerToys on this Mac, the app opens its own window.
 @MainActor
 final class SeparateAppSettings {
-    let viewer = ViewerLifetime(tool: Companion.toolID, delay: .seconds(AppDelegate.launchActivationWindow + 1), hasWindow: {
+    let viewer = ViewerLifetime(tool: Companion.toolID, delay: AppDelegate.launchActivationWindow + 1, hasWindow: {
         NSApp.windows.contains { window in
             window.isMiniaturized || (window.canBecomeMain && (window.isVisible || NSApp.isHidden))
         }
-    }, quit: { NSApp.terminate(nil) })
+    }, quit: {
+        NSApp.sendAction(#selector(NSApplication.terminate(_:)), to: NSApp, from: nil)
+    })
 
     static let shared = SeparateAppSettings()
     private static let appliedKey = "settingsApplied"
