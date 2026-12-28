@@ -108,6 +108,10 @@ Notable changes are documented here. The project follows semantic versioning aft
 - Text Extractor: copying an older text while a new one is read no longer
   lets a second capture start beside it. Turning Text Extractor off now stops
   all reading.
+- Text Extractor reads popovers and other windows that close when you click
+  elsewhere. It takes the picture of the screen before you drag the box. The
+  crosshair is smaller, the box has a thinner line, and both also show when
+  macOS keeps another app in front.
 - Ruler: a space marked along the top or right edge of a display stays on
   that display and shows its number.
 - The RSync UI menu bar icon plays its finish animation again after you moved

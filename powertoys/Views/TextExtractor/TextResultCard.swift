@@ -45,7 +45,7 @@ final class TextResultCard {
         AccessibilityNotification.Announcement(model.note).post()
     }
 
-    func hide() {
+    func hide(animated: Bool = true) {
         progress?.cancel()
         progress = nil
         dismissal?.cancel()
@@ -55,7 +55,7 @@ final class TextResultCard {
         model.isEditing = false
         guard let panel else { return }
         self.panel = nil
-        guard !SamMotion.reducesMotion else { panel.close(); return }
+        guard animated, !SamMotion.reducesMotion else { panel.close(); return }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = SamMotion.panelClose
             panel.animator().alphaValue = 0

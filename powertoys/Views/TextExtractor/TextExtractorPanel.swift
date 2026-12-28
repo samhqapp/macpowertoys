@@ -89,7 +89,6 @@ struct TextExtractorPanel: View {
             VStack(spacing: M.style.blockGap) {
                 SamLinearActionBar([
                     SamLinearAction("Extract Text", systemImage: ToolGlyph.textExtractor.symbol, id: "tray.text-extractor.extract") {
-                        DiagnosticsMenuPanels.shared.closeMenuPanels()
                         ToolActionRouter.shared.execute(ToolActionRequest(action: .textExtractorCapture))
                     },
                     SamLinearAction("From Clipboard", systemImage: "doc.on.clipboard", id: "tray.text-extractor.from-clipboard") {

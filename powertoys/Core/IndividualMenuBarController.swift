@@ -545,7 +545,8 @@ final class IndividualMenuBarController: NSObject {
 
         switch Self.clickResult(for: tool, secondary: StatusItemClick.isSecondary(NSApp.currentEvent)) {
         case .execute(let action):
-            popovers[tool]?.performClose(nil)
+            // Text Extractor dismisses all panels and waits for any fade before taking the picture.
+            if action != .textExtractorCapture { popovers[tool]?.performClose(nil) }
             SamPanelTimings.shared.cancel(panel: tool.id)
             ToolActionRouter.shared.execute(ToolActionRequest(action: action))
         case .appMenu:
