@@ -72,12 +72,38 @@ struct SeparateAppSwitch: View {
     }
 }
 
-/// The separate apps whose icon the user moved into the MacPowerToys menu, each with the first thing it can open.
+/// The separate apps whose icon the user moved into the MacPowerToys menu.
+enum CombinedMenuApps {
+    static let systemStatsID = "system-control"
+    /// The menu already shows what these two read, so they get no row. A right click on the readings opens their settings.
+    static let shownByReadings = ["fan", systemStatsID]
+
+    static func rows(_ tools: [SeparateAppTool]) -> [SeparateAppTool] {
+        tools.filter { $0.page?.isInCombinedMenu == true && !shownByReadings.contains($0.id) }
+    }
+
+    static func readings(_ tools: [SeparateAppTool]) -> [SeparateAppTool] {
+        tools.filter { $0.page?.isInCombinedMenu == true && shownByReadings.contains($0.id) }
+    }
+}
+
+/// "Fans Settings…" and "System Stats Settings…" in a reading's menu, for the ones that are in the combined menu.
+struct CombinedMenuSettingsButtons: View {
+    var ids = CombinedMenuApps.shownByReadings
+
+    var body: some View {
+        ForEach(CombinedMenuApps.readings(SeparateApps.shared.tools).filter { ids.contains($0.id) }, id: \.id) { tool in
+            Button("\(tool.name) Settings…") { ToolActionRouter.shared.openFromPanel(toolID: tool.id) }
+        }
+    }
+}
+
+/// A row for each separate app in the combined menu that has no readings there, with the first thing it can open.
 struct SeparateAppMenuRows: View {
     @State private var apps = SeparateApps.shared
 
     var body: some View {
-        ForEach(apps.tools.filter { $0.page?.isInCombinedMenu == true }, id: \.id) { tool in
+        ForEach(CombinedMenuApps.rows(apps.tools), id: \.id) { tool in
             SamLinearControlRow(tool.name, systemImage: tool.glyph == nil ? tool.icon : "", status: apps.isRunning(tool) ? nil : "Off", titleWidth: nil) {
                 if let button = tool.page?.firstButton {
                     Button(button.title) {
