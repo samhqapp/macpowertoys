@@ -485,6 +485,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
+        #if MPT_EXTRAS
+        SeparateAppSettings.shared.viewer?.checkAfterGrace()
+        #endif
         cancelAutomaticMainWindow()
         if !didFinishLaunching { receivedLaunchLink = true }
         let source = Self.sourceBundleID(from: NSAppleEventManager.shared().currentAppleEvent)
@@ -529,6 +532,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         guard !AppRuntime.isRunningUnitTests else { return false }
+        #if MPT_EXTRAS
+        SeparateAppSettings.shared.viewer?.checkAfterGrace()
+        #endif
         return handleReopen(hasVisibleWindows: flag, isActive: NSApp.isActive)
     }
 
