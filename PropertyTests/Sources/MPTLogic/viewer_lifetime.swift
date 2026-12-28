@@ -1,0 +1,1 @@
+../../../powertoys/Core/viewer_lifetime.swift

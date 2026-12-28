@@ -883,7 +883,9 @@ private struct LogsPageView: View {
         isExporting = true
         panel.beginSheetModal(for: window) { response in
             guard response == .OK, let url = panel.url else { isExporting = false; return }
+            SeparateAppSettings.shared.viewer?.beginWork()
             Task { @MainActor in
+                defer { SeparateAppSettings.shared.viewer?.endWork() }
                 do {
                     try await Task.detached(priority: .userInitiated) {
                         try text.write(to: url, atomically: true, encoding: .utf8)

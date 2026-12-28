@@ -34,7 +34,7 @@ struct MacPowerToysApp: App {
             } else { AppIdentity.migrateLegacyPreferences() }
         }
         #if MPT_EXTRAS
-        if !DemoMode.isActive { PortmanShortcuts.updateAppShortcutParameters() }
+        if Companion.shows("portman"), !DemoMode.isActive { PortmanShortcuts.updateAppShortcutParameters() }
         #endif
     }
 
