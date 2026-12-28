@@ -55,6 +55,22 @@ final class SeparateAppsTests: XCTestCase {
         XCTAssertEqual(SeparateAppSwitch.modes(SeparateAppPage(name: "Event Viewer", summary: "", category: "", sections: [])), [])
     }
 
+    func testTheCombinedMenuHasNoRowForAnAppWhoseReadingsItShows() throws {
+        func tool(_ id: String, _ mode: MenuBarDisplayMode) -> SeparateAppTool {
+            let row = SeparateAppPage.Row(id: SeparateAppPage.menuBarID, title: "Menu bar icon", control: .choice(
+                mode.rawValue, MenuBarDisplayMode.allCases.map { .init(id: $0.rawValue, title: $0.title) }))
+            return SeparateAppTool(id: id, app: URL(filePath: "/Applications/\(id).app"), bundleID: "test.\(id)", iconFileURL: nil,
+                                   page: SeparateAppPage(name: id, summary: "", category: ToolCategory.system.rawValue,
+                                                         sections: [.init(id: "app", title: "App", rows: [row])]))
+        }
+        for mode in MenuBarDisplayMode.allCases {
+            let tools = ["fan", "system-control", "companion-two"].map { tool($0, mode) }
+            let combined = mode.includes(.combined)
+            XCTAssertEqual(CombinedMenuApps.rows(tools).map(\.id), combined ? ["companion-two"] : [], mode.id)
+            XCTAssertEqual(CombinedMenuApps.readings(tools).map(\.id), combined ? ["fan", "system-control"] : [], mode.id)
+        }
+    }
+
     private static let chart = SeparateAppPage.Chart(
         id: "line", title: "Line", valueName: "Load", levelName: "Speed", points: [.init(x: 40, level: 0), .init(x: 60, level: 0.4)],
         end: .init(x: 80, level: 1), endCaption: "", endHelp: "", minimum: 30, maximum: 90, ceiling: 79, maxPoints: 8, ticks: [40, 80],
