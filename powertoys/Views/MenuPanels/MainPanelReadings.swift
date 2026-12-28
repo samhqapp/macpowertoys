@@ -20,8 +20,11 @@ struct MainPanelHomeContent<Controls: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: TrayPopoverLayout.style.blockGap) {
-            if let readings { MainPanelBento(readings: readings) }
-            else { LiveHomeTiles() }
+            Group {
+                if let readings { MainPanelBento(readings: readings) }
+                else { LiveHomeTiles() }
+            }
+            .contextMenu { if !Companion.isActive { CombinedMenuSettingsButtons() } }
             controls
             if let allowProcesses {
                 SamLinearList(style: .panel) {
@@ -77,6 +80,7 @@ struct MainPanelHomeContent<Controls: View>: View {
                 }
             }
             if let hideProcesses { Button("Hide Top Processes", action: hideProcesses) }
+            if !Companion.isActive { CombinedMenuSettingsButtons(ids: [CombinedMenuApps.systemStatsID]) }
         }
     }
 }
