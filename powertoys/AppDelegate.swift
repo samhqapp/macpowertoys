@@ -474,6 +474,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        #if MPT_EXTRAS
+        SeparateAppSettings.shared.viewer?.checkAfterGrace()
+        #endif
         return false
     }
 
