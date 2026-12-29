@@ -132,7 +132,7 @@ final class BackgroundToolWindowTests: XCTestCase {
         XCTAssertNil(window.contentViewController, "Content must leave the window once tracking ends")
     }
 
-    /// Detached content must receive its last visibility update before parking.
+    /// Detached content gets no updates, so a camera preview would stay on if it did not hear first that it is hidden.
     func testCloseTellsTheContentThatItIsHiddenBeforeItLeavesTheWindow() {
         final class Heard { var values: [Bool] = [] }
         struct Listener: View {
