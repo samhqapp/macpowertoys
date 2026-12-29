@@ -139,8 +139,8 @@ final class AppDelegateTests: XCTestCase {
                        "Mounted window content must not register another activating URL receiver.")
         XCTAssertFalse(delegate.contains("requiresManualURLRouting"))
         XCTAssertTrue(delegate.contains("for url in urls {"))
-        XCTAssertTrue(delegate.contains("guard scheme == \"http\" || scheme == \"https\" || scheme == \"mailto\" || localHTML else {"))
-        XCTAssertTrue(delegate.contains("MacPowerToysApp.handleIncomingURL(url, activateApp: source?.hasPrefix(\"com.surajmandal.macpowertoys.\") == true\n                    && url.query != SeparateAppPage.quiet)\n                continue"),
+        XCTAssertTrue(delegate.contains("guard scheme == \"http\" || scheme == \"https\" || scheme == \"mailto\" || OpenWithBrowsers.isWebFile(url) else {"))
+        XCTAssertTrue(delegate.contains("MacPowerToysApp.handleIncomingURL(url, activateApp: Self.isOwnApp(source) && url.query != SeparateAppPage.quiet)\n                continue"),
                       "Only a click in our own helpers and separate apps may bring a window forward with a link.")
         let quiet = try XCTUnwrap(URL(string: "macpowertoys://open/main/tool/fan?" + SeparateAppPage.quiet))
         XCTAssertEqual(quiet.query, SeparateAppPage.quiet)

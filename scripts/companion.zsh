@@ -9,6 +9,9 @@ cp "$repo/powertoys/Info.plist" "$out"
 plutil -insert MPTCompanionTool -string "$tool" "$out"
 # macOS starts it on its own, so nothing else tells a process list that it belongs to MacPowerToys.
 plutil -insert SamParentBundleIdentifier -string com.surajmandal.macpowertoys "$out"
+# Its home is the menu bar. It joins the Dock only while a window is open (powertoys/Core/dock_presence.swift).
+# Event Viewer has no icon there: it is only its window.
+[[ $tool == logs ]] || plutil -insert LSUIElement -bool true "$out"
 # The privacy questions name the app that asks.
 for key in NSAudioCaptureUsageDescription NSLocationUsageDescription \
            NSScreenCaptureUsageDescription NSLocalNetworkUsageDescription NSMicrophoneUsageDescription \
