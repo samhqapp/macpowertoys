@@ -30,7 +30,7 @@ const outline = (R, th, w, sq, pull, drag) => {
   return { pts, mid: warp(...o) };
 };
 
-// stage: where the loupe is drawn. pic: the box that shows the photo. src: the photo 1240 px wide, the full one, and the older format. inset, floor: the part at the right and at the bottom that something else covers. Positions are 0 to 1 of the photo box.
+// stage: where the loupe is drawn. pic: the box that shows the photo. src: the photo, one file for every screen, because the loupe reads its colors from single pixels. inset, floor: the part at the right and at the bottom that something else covers. Positions are 0 to 1 of the photo box.
 export const picker = (stage, { pic = stage, src, at = [.5, .5], focus = [.5, .5], open = true, inset = 0, floor = 0, onPick = () => {}, onUser = () => {} }) => {
   const small = innerWidth < 760, R = small ? 38 : 44, CELL = R * .4, K = R / 20, HALF = Math.ceil(R * 2.6 + 46), D = Math.min(2, devicePixelRatio || 1), N = 11, C = 5;
   const cv = node('canvas', 'ck-pic wait'), g = cv.getContext('2d', { willReadFrequently: true }), lens = node('canvas', 'ck-lens'), l = lens.getContext('2d'), img = new Image(); let dead = false;
@@ -100,8 +100,8 @@ export const picker = (stage, { pic = stage, src, at = [.5, .5], focus = [.5, .5
     on(pic, 'focus', wake); on(pic, 'blur', wake);
   }
   const ro = new ResizeObserver(size); const ready = new Promise((done) => { img.onload = () => { if (dead) return; loaded = true; size(); ro.observe(pic); ro.observe(stage); cv.className = 'ck-pic in'; done(); };
-    img.onerror = () => { if (img.src.endsWith(src[2])) cv.className = 'ck-pic fail'; else img.src = src[2]; };
-    new IntersectionObserver(([e], io) => { if (e.isIntersecting) { io.disconnect(); img.src = src[Math.max(pic.clientWidth, pic.clientHeight * 1.5) * D > 1300 ? 1 : 0]; } }, { rootMargin: '100% 0px' }).observe(pic); });   // the photo is large: it waits until the part is one screen away
+    img.onerror = () => { cv.className = 'ck-pic fail'; };
+    new IntersectionObserver(([e], io) => { if (e.isIntersecting) { io.disconnect(); img.src = src; } }, { rootMargin: '100% 0px' }).observe(pic); });   // the photo is large: it waits until the part is one screen away
   return {
     ready, pick, move: (a, b, jump) => move(a * w, b * h, jump), show(v) { sTo = v ? 1 : 0; if (v) { sv = 0; kick(1); } wake(); },
     // A point of the whole photo (0 to 1) as a point of the box, which shows only a part of it.

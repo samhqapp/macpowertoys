@@ -126,7 +126,7 @@ html:root .sh[data-app] > div { grid-column: 3; grid-row: 1 / 3; align-self: end
   --ridge: url(/assets/home/text/w_ridge.webp); --dune: url(/assets/home/rsync/dune.webp); --ranges: url(/assets/home/window/d_ranges.webp); --clips: url(/assets/home/rsync/clips.webp);
 }
 @supports (background: image-set("a" type("image/avif"))) {
-  .part.near {
+  :root:not(.no-avif) .part.near {
     --peaks: image-set(url(/assets/home/notes/w_peaks_1280.avif) type("image/avif") 1x, url(/assets/home/notes/w_peaks.avif) type("image/avif") 2x, url(/assets/home/notes/w_peaks.webp) type("image/webp") 1x);
     --cat: image-set(url(/assets/home/notes/cat_sheet_900.avif) type("image/avif") 1x, url(/assets/home/notes/cat_sheet.avif) type("image/avif") 2x, url(/assets/home/notes/cat_sheet.webp) type("image/webp") 1x);
     --ridge: image-set(url(/assets/home/text/w_ridge.avif) type("image/avif"), url(/assets/home/text/w_ridge.webp) type("image/webp"));
