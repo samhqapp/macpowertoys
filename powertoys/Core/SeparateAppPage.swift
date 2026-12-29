@@ -126,6 +126,8 @@ nonisolated struct SeparateAppPage: Codable, Equatable, Sendable {
     /// The one-color glyph for the sidebar: an SF Symbol, and the tool's own drawing when it has one.
     var symbol: String?
     var glyph: Data?
+    /// The help text of a button in the MacPowerToys menu that opens the app's own window. Nil shows no button.
+    var menuButton: String?
     /// Such as "$9.99/yr", for Marketplace.
     var price: String?
     /// Folders in Application Support that the app fills under another name than its own. Remove takes them too.

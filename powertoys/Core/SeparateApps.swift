@@ -158,6 +158,22 @@ final class SeparateApps {
         }
     }
 
+    /// Opens the app's own window and brings it to the front. A menu panel that is open closes first, like a native menu.
+    func openWindow(of tool: SeparateAppTool) {
+        guard let link = Self.windowLink(id: tool.id, bundleID: tool.bundleID) else { return }
+        DiagnosticsMenuPanels.shared.closeMenuPanels()
+        NSApp.yieldActivation(toApplicationWithBundleIdentifier: tool.bundleID)
+        NSWorkspace.shared.open([link], withApplicationAt: tool.app, configuration: .init()) { _, error in
+            guard let message = error?.localizedDescription else { return }
+            Task { @MainActor in ToolActionRouter.shared.launchFailure = ToolLaunchFailure(toolID: tool.id, message: message) }
+        }
+    }
+
+    /// Only `SeparateAppPage.windowPage` opens the window of the app itself. Its other links open its page in MacPowerToys.
+    nonisolated static func windowLink(id: String, bundleID: String) -> URL? {
+        URL(string: "\(bundleID.replacingOccurrences(of: "com.surajmandal.", with: ""))://open/\(id)/\(SeparateAppPage.windowPage)")
+    }
+
     /// A button may open a window of the app, so the app may come to the front.
     func press(_ row: String, tool: SeparateAppTool) {
         NSApp.yieldActivation(toApplicationWithBundleIdentifier: tool.bundleID)

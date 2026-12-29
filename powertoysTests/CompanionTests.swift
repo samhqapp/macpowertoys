@@ -72,5 +72,9 @@ final class CompanionTests: XCTestCase {
         XCTAssertFalse(DeepLinkHandler.isSupportedScheme("macpowertoys.agent-control"))
         XCTAssertTrue(DeepLinkHandler.isSupportedScheme("macpowertoys.agent-control", companion: "macpowertoys.agent-control"))
         XCTAssertFalse(DeepLinkHandler.isSupportedScheme("macpowertoys.portman", companion: "macpowertoys.agent-control"))
+        // The button in the menu opens the app's own window, so its link must name the scheme that only this app takes.
+        let link = try XCTUnwrap(SeparateApps.windowLink(id: "example", bundleID: "com.surajmandal.macpowertoys.example"))
+        XCTAssertEqual(link.absoluteString, "macpowertoys.example://open/example/window")
+        XCTAssertTrue(DeepLinkHandler.isSupportedScheme(link.scheme, companion: "macpowertoys.example"))
     }
 }
