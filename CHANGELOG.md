@@ -69,9 +69,7 @@ Notable changes are documented here. The project follows semantic versioning aft
 - Segmented controls mark the current choice with a white key that glides to
   the next one.
 - The setting None for a menu bar icon is now called Hidden.
-- The combined menu shows fan and system readings without extra rows for
-  the apps. When an app is in the combined menu, right-click its reading
-  to open its settings.
+- Right-click a reading in the combined menu to open its settings.
 - Awake is one row in the menu. Keep display on is on the Awake page.
 - Text Extractor is one page in the main window, with the last text, the
   settings and the history. The separate history window is gone.
