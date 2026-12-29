@@ -6,14 +6,8 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 ### Added
 
-- Pro has new tools: Camera Control, Mic Control, Sound Control, Share
+- Pro has new tools: Mic Control, Sound Control, Share
   Control and Media Control.
-- Camera Control adds MacPowerToys Camera, which you can pick in a call app.
-  Zoom, framing, mirror, brightness, warmth and contrast then change what
-  other people see. macOS asks once to allow it.
-- Before a call, Camera Control says when your face is off center or the
-  light is too dark. Record a 10 second test of picture and microphone, or
-  read from a teleprompter next to the camera.
 - The Pro page lists every tool with its price.
 - Notes has find and replace.
 - Group windows in Window Control by dragging them to and from its cards.
@@ -61,7 +55,6 @@ Notable changes are documented here. The project follows semantic versioning aft
 - A tool that is off shows its settings in gray, in the same place as when
   it is on.
 - The main window can no longer get too short to read a page.
-- Camera Control hides sliders that your camera does not support.
 - MacPowerToys runs on macOS 14 and later. It needed macOS 26.2.
 - Input Devices is now called Input Control.
 - Ruler: the F and S keys no longer change floating and shadow. Use the menu
