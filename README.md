@@ -27,7 +27,7 @@
     <source type="image/avif" media="(prefers-color-scheme: dark)" srcset="docs/readme/cover-dark.avif">
     <source type="image/avif" media="(prefers-color-scheme: light)" srcset="docs/readme/cover-light.avif">
     <source media="(prefers-color-scheme: dark)" srcset="docs/readme/cover-dark.webp">
-    <img src="docs/readme/cover-light.webp" alt="Eight pictures of the app, each a whole window with a caption: RSync UI, Color Picker, Awake, Text Extractor, Input Control, Ruler, Keyboard cleaning (next release) and the All tools page" width="880">
+    <img src="docs/readme/cover-light.webp" alt="Seven tools, each shown as a whole window with a caption: Color Picker, Ruler, Text Extractor, Input Control, RSync UI, Awake and Keyboard cleaning" width="838">
   </picture>
 </p>
 
