@@ -52,7 +52,7 @@ const PICTURES = {
   // Input Control
   'home/main_input_mouse.webp': [22, 'window', [902]],
   'home/input/r_mouse.webp': [22, 'window'],
-  // Cloud Sync
+  // RSync UI
   'home/rsync/clips.webp': [28, 'photo'],
   'home/rsync/dune.webp': [30, 'photo'],
   'home/win_rclone.webp': [22, 'window', [1000], 2000],
