@@ -12,6 +12,8 @@ Notable changes are documented here. The project follows semantic versioning aft
 - Both is a new place in the menu bar: a row in the MacPowerToys menu and an
   icon of its own.
 - Drag the rows and cards of the MacPowerToys menu into the order you want.
+- A separate app can have a button beside Settings in the MacPowerToys menu that
+  opens the app's own window.
 - Click CPU or Memory above Top processes to sort the list by it.
 - The Ruler can have its own menu bar icon.
 - Ruler: hold Shift and drag to mark the space between two edges and read its
