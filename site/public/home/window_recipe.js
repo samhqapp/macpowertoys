@@ -1,7 +1,7 @@
 // The recipe page in the browser window (look: window.css)
 import { icon } from './mac.js';
 
-const pic = (name) => `<picture><source type="image/avif" srcset="/assets/home/window/${name}.avif"><img class="wait" src="/assets/home/window/${name}.webp" loading="lazy" draggable="false" alt=""></picture>`;
+const pic = (name) => `<picture><source type="image/avif" srcset="/assets/home/window/${name}.avif"><img class="wait" ${name === 'r_tomato' ? 'width="900" height="980"' : 'width="640" height="440"'} src="/assets/home/window/${name}.webp" loading="lazy" draggable="false" alt=""></picture>`;
 const NEED = ['800 g ripe tomatoes', '4 slices of old bread', '1 small red onion', 'Olive oil and sea salt'];
 const MORE = [['r_salad', 'Green salad with nuts', '15 minutes'], ['r_lunch', 'Roast duck for six', '2 hours'], ['r_cream', 'Coffee cream cake', '40 minutes']];
 export const recipe = `<div class="rp">

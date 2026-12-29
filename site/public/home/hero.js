@@ -43,6 +43,7 @@ $$('[data-desk]').forEach(desk);
 /* ---------- Hero: one picture that takes the shape of each tool ---------- */
 {
   const room = $('.room'), main = $('.main'), views = $$('.view'), root = document.documentElement;
+  new IntersectionObserver(([entry]) => room.classList.toggle('visible', entry.isIntersecting)).observe(room);
   let id = 'notes', home = [0, 0, 0, 0], late = 0;
   const box = spring(home, ([x, y, w, h]) => { main.style.transform = `translate(${x}px, ${y}px)`; main.style.width = w + 'px'; main.style.height = h + 'px'; }, 150, 20);
   const RIGHT = ['color', 'text', 'input'];                       // these stand in front of a second window
