@@ -126,6 +126,8 @@ nonisolated struct SeparateAppPage: Codable, Equatable, Sendable {
     /// The one-color glyph for the sidebar: an SF Symbol, and the tool's own drawing when it has one.
     var symbol: String?
     var glyph: Data?
+    /// Such as "$9.99 yearly", for Marketplace.
+    var price: String?
 
     /// The page that opens a tool's own working window, for the rows that name one. Every other way in ends at the
     /// tool's page in MacPowerToys.

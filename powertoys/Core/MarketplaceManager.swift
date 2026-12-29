@@ -22,8 +22,10 @@ nonisolated struct MarketplaceSource: Codable, Equatable, Sendable, Identifiable
 
     var displayName: String { name ?? url.host() ?? url.absoluteString }
 
-    /// A query can carry a token (`?token=`), so such a URL never goes to iCloud.
-    static func canSync(_ url: URL) -> Bool { url.query() == nil }
+    var isBuiltIn: Bool { url == MarketplaceManager.separateAppsURL }
+
+    /// A query can carry a token (`?token=`), so such a URL never goes to iCloud. Every Mac has the built-in source anyway.
+    static func canSync(_ url: URL) -> Bool { url.query() == nil && url != MarketplaceManager.separateAppsURL }
 }
 
 nonisolated enum MarketplaceSourceError: Error, Equatable {
@@ -330,21 +332,19 @@ final class MarketplaceManager {
         LogManager.shared.info("Added marketplace source \(catalog.source.name) (\(ActivationDiagnostics.redacted(url)))", source: "MarketplaceManager")
     }
 
-    /// Tools that left MacPowerToys for their own apps (`Companion`). Their catalog is added once, so each stays one click
-    /// away. A removed source stays removed; offline tries again next start.
+    /// The catalog of the tools that left MacPowerToys for their own apps (`Companion`).
     nonisolated static let separateAppsURL = URL(string: "https://raw.githubusercontent.com/samhqapp/releases/main/macpowertoys/catalog.json")!
-    private static let separateAppsKey = "marketplace.addedSeparateApps"
 
-    func addSeparateApps(defaults: UserDefaults = .standard) async {
-        guard !defaults.bool(forKey: Self.separateAppsKey) else { return }
-        do {
-            try await addSource(Self.separateAppsURL)
-        } catch MarketplaceSourceError.duplicateSource {
-        } catch {
-            LogManager.shared.warning("Could not add the separate apps: \(describe(error))", source: "MarketplaceManager")
-            return
-        }
-        defaults.set(true, forKey: Self.separateAppsKey)
+    /// Puts our own catalog first in the list. It is part of the app: it stays while it cannot load, so the page can say
+    /// why, and it never syncs or gets a Remove button.
+    func addBuiltInSource() async {
+        guard sources.first?.url != Self.separateAppsURL else { return }
+        var source = sources.first { $0.url == Self.separateAppsURL } ?? MarketplaceSource(url: Self.separateAppsURL, addedAt: Date())
+        source.name = source.name ?? "MacPowerToys apps"
+        sources.removeAll { $0.url == source.url }
+        sources.insert(source, at: 0)
+        try? await store.saveSources(sources)
+        NotificationCenter.default.post(name: .marketplaceSourcesChanged, object: nil)
     }
 
     /// Makes the sources match the iCloud list. Returns the URLs that could not be added, so the next push keeps them.
@@ -413,7 +413,7 @@ final class MarketplaceManager {
     }
 
     func removeSourceOnly(_ url: URL) async throws {
-        guard let index = sources.firstIndex(where: { $0.url == url }) else { throw MarketplaceSourceError.unknownSource }
+        guard let index = sources.firstIndex(where: { $0.url == url && !$0.isBuiltIn }) else { throw MarketplaceSourceError.unknownSource }
         let removed = sources.remove(at: index)
         do {
             try await store.saveSources(sources)
