@@ -69,7 +69,9 @@ pro-info:
 	@mkdir -p "$(DERIVED_DATA)"
 	@plutil -insert CFBundleURLTypes.1 -json '{"CFBundleURLName":"Web links","CFBundleTypeRole":"Viewer","CFBundleURLSchemes":["http","https"]}' -o "$(PRO_INFO_PLIST)" powertoys/Info.plist
 	@plutil -insert CFBundleURLTypes.2 -json '{"CFBundleURLName":"Mail links","CFBundleTypeRole":"Viewer","CFBundleURLSchemes":["mailto"]}' "$(PRO_INFO_PLIST)"
-	@plutil -insert CFBundleDocumentTypes -json '[{"CFBundleTypeName":"HTML document","CFBundleTypeRole":"Viewer","LSItemContentTypes":["public.html"],"LSHandlerRank":"Alternate"}]' "$(PRO_INFO_PLIST)"
+	@plutil -insert CFBundleDocumentTypes -json '[{"CFBundleTypeName":"Web document","CFBundleTypeRole":"Viewer","LSItemContentTypes":["public.html","public.xhtml","public.svg-image","org.ietf.mhtml"],"LSHandlerRank":"Alternate"}]' "$(PRO_INFO_PLIST)"
+	@# macOS itself does not know MHTML; browsers bring the type.
+	@plutil -insert UTImportedTypeDeclarations -json '[{"UTTypeIdentifier":"org.ietf.mhtml","UTTypeDescription":"MIME HTML document","UTTypeConformsTo":["public.data","public.content"],"UTTypeTagSpecification":{"public.filename-extension":["mht","mhtml"],"public.mime-type":["multipart/related","application/x-mimearchive"]}}]' "$(PRO_INFO_PLIST)"
 
 # The root helper and its launch daemon belong to Fans and Agent Control only.
 NO_ROOT_HELPER := EXCLUDED_SOURCE_FILE_NAMES="com.surajmandal.macpowertoys.helper com.surajmandal.macpowertoys.nettoys-neighbor.plist"
