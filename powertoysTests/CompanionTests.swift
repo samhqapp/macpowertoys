@@ -31,7 +31,7 @@ final class CompanionTests: XCTestCase {
             try? FileManager.default.removeItem(at: root)
         }
         defaults.setPersistentDomain(["companionTwo.driveTestGB": 4, "app.appearance": "light", "portman.hosts": "private",
-                                      "notes.text": "private", "main.page": "settings"], forName: host)
+                                      "camera-control.script": "private", "main.page": "settings"], forName: host)
         for name in ["companion-history.json", "notes.json"] { try Data("old".utf8).write(to: hostFolder.appendingPathComponent(name)) }
 
         func copy() { Companion.copyHostSettings(tool: "companion-two", from: host, into: defaults, hostFolder: hostFolder, folder: folder) }
@@ -43,7 +43,7 @@ final class CompanionTests: XCTestCase {
         copy()
         XCTAssertEqual(defaults.integer(forKey: "companionTwo.driveTestGB"), 4)
         XCTAssertEqual(defaults.string(forKey: "app.appearance"), "light")
-        for key in ["portman.hosts", "notes.text", "main.page"] { XCTAssertNil(defaults.object(forKey: key), key) }
+        for key in ["portman.hosts", "camera-control.script", "main.page"] { XCTAssertNil(defaults.object(forKey: key), key) }
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["companion-history.json"])
 
         // A later start keeps what the user changed in the separate app.
