@@ -3,7 +3,7 @@ import { film, boxOf } from './ruler_film.js';
 await document.fonts.load('600 15px "MW Host"'); // the film measures the text of a button
 
 const PRINTS = [['ridge', 'Blue ridge', '40 x 30 cm', 64], ['night', 'Night dune', '50 x 40 cm', 78], ['water', 'Open water', '30 x 40 cm', 58], ['red', 'Red dunes', '40 x 30 cm', 72]];
-const pic = (name) => `<picture><source type="image/avif" srcset="/assets/home/ruler/print_${name}.avif"><img class="wait" src="/assets/home/ruler/print_${name}.webp" alt="" loading="lazy"></picture>`;
+const pic = (name) => `<picture><source type="image/avif" srcset="/assets/home/ruler/print_${name}.avif"><img class="wait" ${name === 'dunes' ? 'width="1600" height="1067"' : 'width="280" height="280"'} src="/assets/home/ruler/print_${name}.webp" alt="" loading="lazy"></picture>`;
 const button = (text) => `<div class="pr-ask"><span>${text}</span></div>`;
 const page = (items, small, tall) => `<div class="pr"><div class="pr-h"><b>Sunday Prints</b><span>Dunes</span><span>Sea</span><span>Mountains</span>${small ? button('Browse all') : ''}</div>
   <div class="pr-m"><div class="pr-art">${pic('dunes')}</div>
