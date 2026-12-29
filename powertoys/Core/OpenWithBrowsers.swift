@@ -1,6 +1,28 @@
 import AppKit
 import UniformTypeIdentifiers
 
+/// A kind of local file that a browser shows. macOS gives every ending of a type to one app.
+nonisolated struct OpenWithFileType: Equatable, Sendable {
+    let id: String
+    let name: String
+    let endings: [String]
+    var type: UTType? { UTType(id) }
+
+    /// Every web file but PDF, which has its own readers. The Makefile's `CFBundleDocumentTypes` and Pro's `linkType` name the same ones.
+    static let all: [Self] = [
+        .init(id: "public.html", name: "HTML", endings: ["html", "htm", "shtml", "shtm"]),
+        .init(id: "public.xhtml", name: "XHTML", endings: ["xhtml", "xhtm", "xht"]),
+        .init(id: "public.svg-image", name: "SVG", endings: ["svg", "svgz"]),
+        .init(id: "org.ietf.mhtml", name: "MHTML", endings: ["mhtml", "mht"])
+    ]
+
+    static func of(_ url: URL) -> Self? {
+        guard url.isFileURL else { return nil }
+        let ending = url.pathExtension.lowercased()
+        return all.first { $0.endings.contains(ending) }
+    }
+}
+
 @MainActor
 enum OpenWithBrowsers {
     nonisolated static let schemes = ["http", "https"]
@@ -8,7 +30,9 @@ enum OpenWithBrowsers {
     private static let fallbackKey = "openWith.fallbackBrowser"
     private static let mailFallbackKey = "openWith.mailFallback"
     private static let htmlFallbackKey = "openWith.htmlFallback"
-    static let previousHTMLKey = "openWith.previousHTMLApp"
+    private static let previousFilesKey = "openWith.previousFileApps"
+    /// Where older versions kept the app that had HTML files.
+    private static let previousHTMLKey = "openWith.previousHTMLApp"
     private static let previousKey = "openWith.previousBrowsers"
     private static let safari = "com.apple.Safari"
     private static let mail = "com.apple.mail"
@@ -24,7 +48,7 @@ enum OpenWithBrowsers {
     }
 
     static func isMail(_ url: URL) -> Bool { url.scheme?.lowercased() == "mailto" }
-    static func isHTMLFile(_ url: URL) -> Bool { url.isFileURL && ["html", "htm"].contains(url.pathExtension.lowercased()) }
+    nonisolated static func isWebFile(_ url: URL) -> Bool { OpenWithFileType.of(url) != nil }
 
     nonisolated static func applicationURL(for id: String) -> URL? {
         guard isExternal(id), let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id),
@@ -72,8 +96,8 @@ enum OpenWithBrowsers {
         set { if isExternal(newValue) { UserDefaults.standard.set(newValue, forKey: mailFallbackKey) } }
     }
 
-    /// The browser for HTML files no rule takes: the saved pick, else the web fallback browser.
-    static var htmlFallbackID: String {
+    /// The browser for local web files no rule takes: the saved pick, else the web fallback browser.
+    static var fileFallbackID: String {
         get {
             if let saved = UserDefaults.standard.string(forKey: htmlFallbackKey), isExternal(saved) { return saved }
             return fallbackID
@@ -91,18 +115,84 @@ enum OpenWithBrowsers {
         [previous["mailto"], handlerID(for: "mailto")].compactMap { $0 }.first(where: { applicationURL(for: $0) != nil })
     }
 
-    /// The app that opens HTML files now, when it is not MacPowerToys.
-    static var htmlHandlerID: String? {
-        NSWorkspace.shared.urlForApplication(toOpen: .html).flatMap { Bundle(url: $0)?.bundleIdentifier }
-            .flatMap { applicationURL(for: $0) != nil ? $0 : nil }
+    nonisolated static func handlerID(for file: OpenWithFileType) -> String? {
+        file.type.flatMap { NSWorkspace.shared.urlForApplication(toOpen: $0) }.flatMap { Bundle(url: $0)?.bundleIdentifier }
     }
 
-    static func htmlCandidates(ruled: Bool, current: String?, previous: String?, fallback: String) -> [String?] {
-        ruled ? [fallback, current] : [current, previous, fallback]
+    /// Launch Services knows this app for the files, so it can become their default.
+    nonisolated static func canTake(_ file: OpenWithFileType) -> Bool {
+        (file.type.map { NSWorkspace.shared.urlsForApplications(toOpen: $0) } ?? []).contains { isThisApp(Bundle(url: $0)?.bundleIdentifier) }
+    }
+
+    private static var previousFiles: [String: String] {
+        get {
+            var saved = UserDefaults.standard.dictionary(forKey: previousFilesKey) as? [String: String] ?? [:]
+            let html = OpenWithFileType.all[0].id
+            if saved[html] == nil { saved[html] = UserDefaults.standard.string(forKey: previousHTMLKey) }
+            return saved
+        }
+        set {
+            UserDefaults.standard.set(newValue, forKey: previousFilesKey)
+            UserDefaults.standard.removeObject(forKey: previousHTMLKey)
+        }
+    }
+
+    nonisolated private static func otherApps(for file: OpenWithFileType) -> [String] {
+        (file.type.map { NSWorkspace.shared.urlsForApplications(toOpen: $0) } ?? [])
+            .compactMap { Bundle(url: $0)?.bundleIdentifier }.filter(isExternal)
+    }
+
+    /// The app that gets the files back: the one that had them, else the fallback browser when it can open them, else any that can.
+    static func restoreID(for file: OpenWithFileType) -> String? {
+        if let id = previousFiles[file.id], applicationURL(for: id) != nil { return id }
+        let others = otherApps(for: file)
+        return others.first { $0.caseInsensitiveCompare(fileFallbackID) == .orderedSame } ?? others.first
+    }
+
+    static func fileCandidates(ruled: Bool, current: String?, previous: String?, fallback: String) -> [String?] {
+        ruled ? [fallback, current, previous] : [current, previous, fallback]
+    }
+
+    /// Makes MacPowerToys the default app for `files`, after saving the app that had each. One that fails never stops the next.
+    static func takeFiles(_ files: [OpenWithFileType]) async throws {
+        var failed: [String] = []
+        for file in files {
+            let current = handlerID(for: file)
+            if isThisApp(current) { continue }
+            if let current, applicationURL(for: current) != nil { previousFiles[file.id] = current }
+            if await !setDefault(Bundle.main.bundleURL, for: file, owned: true) { failed.append(file.name) }
+        }
+        guard failed.isEmpty else { throw failure("macOS did not send \(failed.formatted()) files here.") }
+    }
+
+    /// Gives each of `files` that MacPowerToys holds back. The saved app stays until macOS confirms the change.
+    static func giveBackFiles(_ files: [OpenWithFileType]) async throws {
+        var failed: [String] = []
+        for file in files where isThisApp(handlerID(for: file)) {
+            guard let target = restoreID(for: file).flatMap(applicationURL), await setDefault(target, for: file, owned: false) else {
+                failed.append(file.name)
+                continue
+            }
+            previousFiles[file.id] = nil
+        }
+        guard failed.isEmpty else { throw failure("macOS did not give \(failed.formatted()) files back.") }
+    }
+
+    nonisolated static func isThisApp(_ id: String?) -> Bool { id?.caseInsensitiveCompare(AppIdentity.bundleIdentifier) == .orderedSame }
+
+    private static func setDefault(_ app: URL, for file: OpenWithFileType, owned: Bool) async -> Bool {
+        guard let type = file.type else { return false }
+        do { try await NSWorkspace.shared.setDefaultApplication(at: app, toOpen: type) } catch { return false }
+        // Launch Services can lag the change.
+        for _ in 0..<6 {
+            if isThisApp(handlerID(for: file)) == owned { return true }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        return isThisApp(handlerID(for: file)) == owned
     }
 
     /// Opens a link no rule took and returns the app that got it. `ruled` is false when the rules did not run (Open
-    /// With off, paused, or mail links or HTML files switched off): mail and HTML files then go back to the app that
+    /// With off, paused, or mail links switched off): mail and web files then go back to the app that
     /// had them before. After the rules ran, they go to their own saved fallback.
     @discardableResult
     static func openFallback(_ url: URL, ruled: Bool = false) async -> String? {
@@ -118,9 +208,11 @@ enum OpenWithBrowsers {
         if isMail(url) {
             first = ruled ? [mailFallbackID, previousMailID, mail] : [previousMailID, mailFallbackID, mail]
             first += installedMailApps.map { Bundle(url: $0)?.bundleIdentifier }
-        } else if isHTMLFile(url) {
-            first = htmlCandidates(ruled: ruled, current: htmlHandlerID,
-                                   previous: UserDefaults.standard.string(forKey: previousHTMLKey), fallback: htmlFallbackID)
+        } else if let file = OpenWithFileType.of(url) {
+            // Safari, for one, cannot show MHTML.
+            let able = otherApps(for: file).contains { $0.caseInsensitiveCompare(fileFallbackID) == .orderedSame }
+            first = fileCandidates(ruled: ruled, current: handlerID(for: file), previous: previousFiles[file.id],
+                                   fallback: able ? fileFallbackID : restoreID(for: file) ?? fileFallbackID)
         } else {
             first = []
         }

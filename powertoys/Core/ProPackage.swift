@@ -63,6 +63,13 @@ nonisolated struct AppletHooks: Sendable {
     var panel: (@MainActor @Sendable (_ separate: Bool) -> AnyView)?
     /// Outer width in points for both menu-bar placements. Use a Sam UI panel metric.
     var panelWidth: CGFloat?
+    /// The tool's own panel shows the blurred desktop behind it. The combined panel stays solid.
+    var glassPanel = false
+    /// The tool draws the whole panel of its own icon, with no bar above it: the shape, Settings and a way to close.
+    /// Its height must stay the same while it is open.
+    var drawsOwnPanel = false
+    /// True while a click on the menu bar icon opens the panel and a right click runs the `onClick` action: the two swapped.
+    var clickOpensPanel: (@MainActor @Sendable () -> Bool)?
     /// True while another program of the same app shows its menu bar icon.
     var hidesIcon: (@MainActor @Sendable () -> Bool)?
     var glyph: String?

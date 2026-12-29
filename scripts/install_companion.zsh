@@ -9,10 +9,10 @@ dest=/Applications/$name.app
 tool=$(plutil -extract MPTCompanionTool raw "$app/Contents/Info.plist" 2>/dev/null) || { echo "$app is not a separate app."; exit 1 }
 codesign --verify --deep --strict -R='anchor apple generic and certificate leaf[subject.OU] = "GF57JXJF5A"' "$app" || exit 1
 
-# Companion One restarts Helper from the new copy, and that ends every question a question waits for.
+# Restarting the embedded helper ends any pending questions.
 inbox="$HOME/Library/Application Support/MPTCompanion/inbox.json"
 if [[ $tool == companion-one && -f $inbox ]] && jq -e 'any(.[]; .state == "waiting" or .state == "reviewing")' "$inbox" >/dev/null; then
-  echo "A question waits for your answer in Companion One. Answer it, then run this again."
+  echo "A question waits for your answer in $name. Answer it, then run this again."
   exit 1
 fi
 
@@ -29,7 +29,7 @@ for asn in ${(f)"$(lsappinfo find bundleid="$(plutil -extract CFBundleIdentifier
   stray=$(lsappinfo info -only pid "${asn%:}" | sed -n 's/.*pid = \([0-9]*\).*/\1/p')
   [[ -n $stray ]] && kill "$stray" 2>/dev/null && ran=1
 done
-# Helper outlives Companion One. A new Companion One replaces an Helper app that still runs from the old copy.
+# The embedded helper can keep running after the parent app quits.
 helper="^$dest/Contents/Helpers/MacPowerToys Helper.app/Contents/MacOS/MacPowerToysCompanion( --sam-permission.*)?\$"
 old=$(pgrep -f "$helper" | head -1)
 [[ -n $old ]] && ran=1
@@ -49,5 +49,5 @@ for _ in {1..60}; do
   [[ -n $now && $now != $old ]] && { echo "Helper restarted."; exit 0 }
   sleep 0.5
 done
-echo "Helper did not restart. Open Companion One and click Open."
+echo "Helper did not restart. Open $name and click Open."
 exit 1

@@ -6,11 +6,7 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 ### Added
 
-- Pro has new tools: Mic Control, Sound Control, Share
-  Control and Media Control.
-- The Pro page lists every tool with its price.
 - Notes has find and replace.
-- Group windows in Window Control by dragging them to and from its cards.
 - Every tool that can show in the menu bar has a control at the right of the
   title bar: Combined, Separate, Both or Hidden, and On or Off. Its list
   previews each choice in a small menu bar.
@@ -43,9 +39,6 @@ Notable changes are documented here. The project follows semantic versioning aft
 - Text Extractor can pin and edit texts, and filter them by pinned, links and
   tables.
 - Awake can stop when an app you pick quits.
-- Window Control can move the front window to the first, center or last third of
-  the screen, or to the first or last two thirds. Set the keys under Window
-  shortcuts in its settings.
 - To remove a shortcut, click it and press Delete.
 
 ### Changed
@@ -62,6 +55,9 @@ Notable changes are documented here. The project follows semantic versioning aft
 - Segmented controls mark the current choice with a white key that glides to
   the next one.
 - The setting None for a menu bar icon is now called Hidden.
+- The combined menu shows fan and system readings without extra rows for
+  the apps. When an app is in the combined menu, right-click its reading
+  to open its settings.
 - Text Extractor is one page in the main window, with the last text, the
   settings and the history. The separate history window is gone.
 - Text Extractor deletes texts after 30 days, except pinned ones, and keeps the
@@ -74,7 +70,7 @@ Notable changes are documented here. The project follows semantic versioning aft
 - Hold Shift while you drag to move the Text Extractor box. The box shows its
   size.
 - Settings you rarely change now sit under Advanced at the bottom, in
-  General, Awake, Ruler, Window Control, Input Control and Dev Sync.
+  General, Awake, Ruler, Input Control and Dev Sync.
 - Settings, empty pages and Dev Sync use plainer words. For example,
   "Parallel transfers" is now "Files copied at once".
 - Empty lists say what to do next. Remotes has an Add Remote button.
@@ -90,11 +86,12 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 ### Fixed
 
-- Window Control brings its hidden windows back when you turn it off or quit
-  MacPowerToys, and tries again when a window did not move the first time.
 - RSync UI shows transfer errors and restarts a paused queue.
 - Awake turns off at the time you set, also after a link starts it.
 - The ruler lets clicks through again.
+- An update check that fails runs again when the connection returns, and About
+  shows that it failed until then.
+- Settings shows when a change has not reached iCloud because the Mac is offline.
 - Dev Sync now copies files whose names start with `#` or `;`, checks
   symlink parents even when filenames start with combining marks, and
   reports progress for hard links. Cancelling before rsync starts now
@@ -118,6 +115,10 @@ Notable changes are documented here. The project follows semantic versioning aft
 - Text Extractor: copying an older text while a new one is read no longer
   lets a second capture start beside it. Turning Text Extractor off now stops
   all reading.
+- Text Extractor reads popovers and other windows that close when you click
+  elsewhere. It takes the picture of the screen before you drag the box. The
+  crosshair is smaller, the box has a thinner line, and both also show when
+  macOS keeps another app in front.
 - Ruler: a space marked along the top or right edge of a display stays on
   that display and shows its number.
 - The RSync UI menu bar icon plays its finish animation again after you moved
@@ -146,7 +147,7 @@ Notable changes are documented here. The project follows semantic versioning aft
 - Text Extractor keeps accents and umlauts, such as é and ü, when no language
   is set. Accurate is now the default, and Fast is used only with a language
   that it can read, such as en-US.
-- Turning Awake, Text Extractor, Color Picker, Window Control or RSync UI off
+- Turning Awake, Text Extractor, Color Picker or RSync UI off
   and on with its page open no longer leaves an old copy running. Awake could
   keep the Mac awake after it was turned off.
 - Ruler comes back to the main screen when its display is unplugged, and its

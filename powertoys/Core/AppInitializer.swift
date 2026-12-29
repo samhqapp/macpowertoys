@@ -76,9 +76,9 @@ final class AppInitializer {
         DemoDirector.playRequestedScene()
         #else
         _ = GlobalShortcutManager.shared
-        IndividualMenuBarController.shared.start()
+        if Self.usesIndividualMenus { IndividualMenuBarController.shared.start() }
         #if MPT_EXTRAS
-        PortmanMenuController.shared.start()
+        if Companion.shows("portman") { PortmanMenuController.shared.start() }
         #endif
         ProPackage.start()
         let builtIns = [
@@ -99,6 +99,11 @@ final class AppInitializer {
 
         restorationTask = Task { await restoreServices() }
         #endif
+    }
+
+    private static var usesIndividualMenus: Bool {
+        guard let tool = Companion.toolID else { return true }
+        return IndividualMenuBarTool.allCases.contains { $0.id == tool }
     }
 
     private func restoreServices() async {
@@ -203,11 +208,11 @@ final class AppInitializer {
             }
             throw error
         }
-        IndividualMenuBarController.shared.stop()
+        if Self.usesIndividualMenus { IndividualMenuBarController.shared.stop() }
         StageManagerService.current?.shutdownForTermination()
         #if MPT_EXTRAS
-        PortmanMenuController.shared.stop()
-        FanMonitor.shared.stop()
+        if Companion.shows("portman") { PortmanMenuController.shared.stop() }
+        if FanPageView.isAvailable { FanMonitor.shared.stop() }
         #endif
         #endif
     }

@@ -6,14 +6,34 @@ import Vision
 
 @MainActor
 final class CoreModelTests: XCTestCase {
-    func testHTMLFallbackAfterDowngrade() {
+    func testLocalWebFiles() {
+        for ending in ["html", "HTM", "xhtml", "xht", "shtml", "svg", "mhtml", "mht"] {
+            let file = URL(fileURLWithPath: "/tmp/My page.\(ending)")
+            XCTAssertTrue(OpenWithBrowsers.isWebFile(file), ending)
+            #if MPT_PRO
+            XCTAssertEqual(linkType(of: file), "htmlFile", ending)
+            #endif
+        }
+        for other in ["pdf", "txt", "xml", "png", "webloc", ""] {
+            XCTAssertFalse(OpenWithBrowsers.isWebFile(URL(fileURLWithPath: "/tmp/page").appendingPathExtension(other)), other)
+        }
+        XCTAssertFalse(OpenWithBrowsers.isWebFile(URL(string: "https://example.com/page.html")!))
+        XCTAssertFalse(OpenWithBrowsers.isWebFile(URL(string: "macpowertoys://open/page.html")!))
+        // Launch Services sends every ending of a type, so each one must be known here.
+        for file in OpenWithFileType.all {
+            guard let endings = file.type?.tags[.filenameExtension] else { continue }
+            XCTAssertEqual(Set(endings), Set(file.endings), file.id)
+        }
+    }
+
+    func testFileFallbackAfterDowngrade() {
         func candidates(_ current: String?, ruled: Bool = false) -> [String] {
-            OpenWithBrowsers.htmlCandidates(ruled: ruled, current: current, previous: "editor", fallback: "browser")
+            OpenWithBrowsers.fileCandidates(ruled: ruled, current: current, previous: "editor", fallback: "browser")
                 .compactMap { $0 }
         }
         XCTAssertEqual(candidates(nil), ["editor", "browser"])
         XCTAssertEqual(candidates("new").first, "new")
-        XCTAssertEqual(candidates("new", ruled: true), ["browser", "new"])
+        XCTAssertEqual(candidates("new", ruled: true), ["browser", "new", "editor"])
     }
 
     func testScreenCaptureDeniedMessageFollowsReason() {
@@ -279,7 +299,7 @@ final class CoreModelTests: XCTestCase {
         XCTAssertEqual(openCount, 0)
     }
 
-    func testDeactivationDuringSelectionReturnsToIdleAndAllowsNewSelection() {
+    func testDeactivationDuringSelectionReturnsToIdleAndAllowsNewSelection() async {
         let suiteName = "TextExtractorSelectionTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -287,13 +307,14 @@ final class CoreModelTests: XCTestCase {
             defaults: defaults,
             screenCapturePermission: { .granted },
             openTextExtractor: {},
-            selectionScreens: { [] }
+            freezeScreens: { _, _ in [] }
         )
 
         service.begin()
         XCTAssertEqual(service.state, .selecting)
         NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
         XCTAssertEqual(service.state, .idle)
+        XCTAssertNil(service.captureTask)
 
         service.begin()
         XCTAssertEqual(service.state, .selecting)
@@ -304,6 +325,25 @@ final class CoreModelTests: XCTestCase {
         XCTAssertEqual(service.state, .selecting)
         service.stop()
         XCTAssertEqual(service.state, .idle, "Turning the tool off closes an open selection.")
+    }
+
+    func testAScreenThatCannotBeCapturedShowsTheErrorInsteadOfAnEmptySelection() async {
+        let suiteName = "TextExtractorFreezeTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        var openCount = 0
+        let service = TextExtractorService(
+            defaults: defaults,
+            screenCapturePermission: { .granted },
+            openTextExtractor: { openCount += 1 },
+            freezeScreens: { _, _ in throw CocoaError(.fileReadUnknown) }
+        )
+
+        service.begin()
+        await service.captureTask?.value
+
+        guard case .failed = service.state else { return XCTFail("Expected a visible error, got \(service.state)") }
+        XCTAssertEqual(openCount, 1)
     }
 
     func testLanguagesHaveNamesAndSayWhichWorkInFast() {
@@ -570,7 +610,7 @@ final class CoreModelTests: XCTestCase {
             pasteboard: pasteboard,
             screenCapturePermission: { .granted },
             openTextExtractor: {},
-            selectionScreens: { [] }
+            freezeScreens: { _, _ in [] }
         )
         let image = try XCTUnwrap(TextExtractorService.prewarmImage())
         let png = try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
@@ -648,28 +688,6 @@ final class CoreModelTests: XCTestCase {
         let detached = await select(3)
         XCTAssertNil(detached)
         XCTAssertEqual(refreshes, 2)
-    }
-
-    func testTextExtractorCaptureRectIsIntegralAndClampedToItsDisplay() {
-        let screen = CGRect(x: 100, y: 200, width: 800, height: 600)
-        let selection = CGRect(x: 98.4, y: 788.2, width: 24.7, height: 18.1)
-
-        let rect = TextExtractorService.captureRect(selection: selection, screenFrame: screen)
-
-        XCTAssertEqual(rect, CGRect(x: 0, y: 0, width: 24, height: 12))
-    }
-
-    func testTextSelectionUsesOneCompositorDrivenHighContrastCursor() throws {
-        XCTAssertEqual(TextSelectionCursor.cursor.image.size, NSSize(width: 36, height: 36))
-        XCTAssertEqual(TextSelectionCursor.cursor.hotSpot, NSPoint(x: 18, y: 18))
-
-        let sourceURL = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .appendingPathComponent("powertoys/Services/TextExtractorService.swift")
-        let source = try String(contentsOf: sourceURL, encoding: .utf8)
-        XCTAssertFalse(source.contains("mouseLocationOutsideOfEventStream"))
-        XCTAssertFalse(source.contains("override func mouseMoved"))
     }
 
     func testOnlyWebLinksInATextOpen() {
