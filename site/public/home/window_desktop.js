@@ -122,7 +122,7 @@ export function desk(box) {
     strip.replaceChildren(...slots.map((id, i) => {
       const b = document.createElement('button'), wins = byId(id).wins; b._id = id; b.type = 'button'; b.className = 'wc-c';
       b.setAttribute('aria-label', 'Show ' + wins.map((n) => WINS[n][0]).join(', ')); b.style.cssText = `left:0;top:${slotY(i) - GAP * K / 2}px;width:${BAND * K}px;height:${(SLOT + GAP) * K}px;--k:${K}`;
-      b.innerHTML = `<img src="${IMG}${WINS[wins[0]][1]}" alt="" draggable="false">`; return b;
+      b.innerHTML = `<img width="34" height="34" src="${IMG}${WINS[wins[0]][1]}" alt="" draggable="false">`; return b;
     }));
     if (had >= 0) strip.children[had]?.focus({ preventScroll: true });
   };
