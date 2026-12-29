@@ -791,7 +791,7 @@ final class DevSyncPlannerTests: XCTestCase {
 
     func testLinkedPlainFolderStaysExternalResidentAcrossCatalogRefreshes() {
         let pair = makePair(mode: .devOneWay)
-        var project = DevProject(pairID: pair.id, relativePath: "organization/lambton/meallens-data", residency: .externalResident, kind: .nonGit)
+        var project = DevProject(pairID: pair.id, relativePath: "organization/example/sample-data", residency: .externalResident, kind: .nonGit)
         project.state = .clean
         let link = DevManagedLink(
             projectID: project.id,
@@ -818,22 +818,22 @@ final class DevSyncPlannerTests: XCTestCase {
                 pair: makePair(mode: .devOneWay),
                 knownProjects: [],
                 internalDiscovery: DevDiscoveryResult(projects: [], candidates: [], unreadablePaths: [], complete: true, symlinksToExternal: [:]),
-                externalDiscovery: DevDiscoveryResult(projects: [], candidates: [], unreadablePaths: [], complete: true, symlinksToExternal: [:], externalOnlyDirectories: ["organization/lambton/meallens-data"]),
+                externalDiscovery: DevDiscoveryResult(projects: [], candidates: [], unreadablePaths: [], complete: true, symlinksToExternal: [:], externalOnlyDirectories: ["organization/example/sample-data"]),
                 links: [],
                 internalIdentities: [:],
                 externalIdentities: [:],
                 excludedProjectPaths: [],
                 includedCandidatePaths: [],
                 adoptedLinkPaths: [],
-                linkableExternalDirectories: ["organization/lambton/meallens-data"]
+                linkableExternalDirectories: ["organization/example/sample-data"]
             )
         )
-        XCTAssertEqual(output.projects.map(\.relativePath), ["organization/lambton/meallens-data", ""])
+        XCTAssertEqual(output.projects.map(\.relativePath), ["organization/example/sample-data", ""])
         XCTAssertEqual(output.projects.last?.residency, .mirrored)
         XCTAssertEqual(output.projects.last?.explicitlyIncluded, true)
         XCTAssertEqual(output.projects.first?.residency, .externalOnlyPendingLink)
         XCTAssertEqual(output.projects.first?.kind, .nonGit)
-        XCTAssertEqual(output.projectsToLink.map(\.relativePath), ["organization/lambton/meallens-data"])
+        XCTAssertEqual(output.projectsToLink.map(\.relativePath), ["organization/example/sample-data"])
     }
 
     private func catalog(

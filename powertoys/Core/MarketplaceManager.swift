@@ -503,8 +503,8 @@ final class MarketplaceManager {
     /// Quits every running copy of the app at `url`, and waits until it has.
     func quit(_ url: URL) async throws {
         let path = url.resolvingSymlinksInPath().path
-        // Another copy with the same bundle ID may be running outside the Marketplace. A helper app inside the tool, such as
-        // Agents in Agent Control, can outlive it, so it quits too.
+        // Another copy with the same bundle ID may be running outside the Marketplace.
+        // Quit embedded helpers too, since they can outlive the app.
         func runningCopies() -> [NSRunningApplication] {
             NSWorkspace.shared.runningApplications.filter {
                 !$0.isTerminated && (($0.bundleURL?.resolvingSymlinksInPath().path ?? "") + "/").hasPrefix(path + "/")
@@ -529,7 +529,7 @@ final class MarketplaceManager {
     /// An app that was already closed runs none of its own code, so it cannot stop this itself. A helper that does
     /// not answer never holds up Off or Uninstall.
     private func stopLeftovers(of bundleID: String) async {
-        guard bundleID == SeparateAppLeftovers.agentControl else { return }
+        guard bundleID == SeparateAppLeftovers.recoveryClient else { return }
         let message = await stopSandboxRecovery()
         guard !message.isEmpty else { return }
         LogManager.shared.warning("Sandbox recovery may still be on: \(message)", source: "MarketplaceManager")

@@ -69,12 +69,13 @@ final class CompanionTests: XCTestCase {
     }
 
     func testASeparateAppsOwnLinksReachItsTool() throws {
-        XCTAssertFalse(DeepLinkHandler.isSupportedScheme("macpowertoys.agent-control"))
-        XCTAssertTrue(DeepLinkHandler.isSupportedScheme("macpowertoys.agent-control", companion: "macpowertoys.agent-control"))
-        XCTAssertFalse(DeepLinkHandler.isSupportedScheme("macpowertoys.portman", companion: "macpowertoys.agent-control"))
+        let scheme = "macpowertoys.example-tool"
+        XCTAssertFalse(DeepLinkHandler.isSupportedScheme(scheme))
+        XCTAssertTrue(DeepLinkHandler.isSupportedScheme(scheme, companion: scheme))
+        XCTAssertFalse(DeepLinkHandler.isSupportedScheme("macpowertoys.portman", companion: scheme))
         // The button in the menu opens the app's own window, so its link must name the scheme that only this app takes.
-        let link = try XCTUnwrap(SeparateApps.windowLink(id: "example", bundleID: "com.surajmandal.macpowertoys.example"))
-        XCTAssertEqual(link.absoluteString, "macpowertoys.example://open/example/window")
-        XCTAssertTrue(DeepLinkHandler.isSupportedScheme(link.scheme, companion: "macpowertoys.example"))
+        let link = try XCTUnwrap(SeparateApps.windowLink(id: "example", bundleID: "com.surajmandal.macpowertoys.example-tool"))
+        XCTAssertEqual(link.absoluteString, "macpowertoys.example-tool://open/example/window")
+        XCTAssertTrue(DeepLinkHandler.isSupportedScheme(link.scheme, companion: scheme))
     }
 }

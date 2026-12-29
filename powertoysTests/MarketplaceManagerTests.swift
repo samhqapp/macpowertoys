@@ -564,35 +564,35 @@ final class MarketplaceManagerTests: XCTestCase {
 
     private static let fans = "com.surajmandal.macpowertoys.fan"
 
-    func testOffStopsSandboxRecoveryOfAClosedAgentControl() async throws {
+    func testOffStopsSandboxRecoveryOfAClosedApp() async throws {
         let stops = StopLog()
         let manager = makeManager(stops: stops)
         // Nothing runs from this folder, so both apps are closed and none of their own code can stop anything.
         let fans = SeparateAppTool(id: "fan", app: root.appendingPathComponent("Fans.app", isDirectory: true),
                                    bundleID: Self.fans, iconFileURL: nil)
-        let agentControl = SeparateAppTool(id: "agent-lock", app: root.appendingPathComponent("Agent Control.app", isDirectory: true),
-                                           bundleID: SeparateAppLeftovers.agentControl, iconFileURL: nil)
+        let client = SeparateAppTool(id: "agent-lock", app: root.appendingPathComponent("Example.app", isDirectory: true),
+                                     bundleID: SeparateAppLeftovers.recoveryClient, iconFileURL: nil)
 
         try await SeparateApps.shared.setRunning(false, fans, marketplace: manager)
         XCTAssertEqual(stops.count, 0, "Fans leaves no recovery on")
-        try await SeparateApps.shared.setRunning(false, agentControl, marketplace: manager)
+        try await SeparateApps.shared.setRunning(false, client, marketplace: manager)
         XCTAssertEqual(stops.count, 1)
         // An app in Applications has no receipt. Its Uninstall takes the same way out before the app goes to the Trash.
-        try await manager.shutDown(agentControl.app, bundleID: agentControl.bundleID)
+        try await manager.shutDown(client.app, bundleID: client.bundleID)
         XCTAssertEqual(stops.count, 2)
     }
 
-    func testUninstallStopsSandboxRecoveryOfAClosedAgentControl() async throws {
+    func testUninstallStopsSandboxRecoveryOfAClosedApp() async throws {
         let stops = StopLog()
         let manager = makeManager(stops: stops)
         let fans = try receipt(toolID: "fan", bundleID: Self.fans)
-        let agentControl = try receipt(toolID: "agent-lock", bundleID: SeparateAppLeftovers.agentControl)
+        let client = try receipt(toolID: "agent-lock", bundleID: SeparateAppLeftovers.recoveryClient)
         try await manager.recordInstall(fans)
-        try await manager.recordInstall(agentControl)
+        try await manager.recordInstall(client)
 
         try await manager.uninstall(fans)
         XCTAssertEqual(stops.count, 0, "Fans leaves no recovery on")
-        try await manager.uninstall(agentControl)
+        try await manager.uninstall(client)
         XCTAssertEqual(stops.count, 1)
         XCTAssertTrue(manager.receipts.isEmpty)
     }
@@ -600,11 +600,11 @@ final class MarketplaceManagerTests: XCTestCase {
     func testAHelperThatDoesNotAnswerNeverHoldsUpOffOrUninstall() async throws {
         let stops = StopLog()
         let manager = makeManager(stops: stops, answer: "The helper did not answer.")
-        let agentControl = try receipt(toolID: "agent-lock", bundleID: SeparateAppLeftovers.agentControl)
-        try await manager.recordInstall(agentControl)
+        let client = try receipt(toolID: "agent-lock", bundleID: SeparateAppLeftovers.recoveryClient)
+        try await manager.recordInstall(client)
 
-        try await manager.shutDown(root.appendingPathComponent("Agent Control.app", isDirectory: true), bundleID: agentControl.bundleID)
-        try await manager.uninstall(agentControl)
+        try await manager.shutDown(root.appendingPathComponent("Example.app", isDirectory: true), bundleID: client.bundleID)
+        try await manager.uninstall(client)
 
         XCTAssertEqual(stops.count, 2)
         XCTAssertTrue(manager.receipts.isEmpty)
@@ -614,9 +614,9 @@ final class MarketplaceManagerTests: XCTestCase {
         XCTAssertEqual(SeparateAppLeftovers.helper, MacPowerToysHelperContract.machServiceName)
         XCTAssertEqual(SeparateAppLeftovers.helperPath, MacPowerToysHelperContract.installedPath)
         XCTAssertEqual(SeparateAppLeftovers.helperRequirement, MacPowerToysHelperContract.helperRequirement)
-        // The helper answers only the apps it knows by bundle ID: MacPowerToys asks, for Agent Control.
+        // Both the host and the recovery client need access to the helper.
         XCTAssertTrue(MacPowerToysHelperContract.clients.contains("com.surajmandal.macpowertoys"))
-        XCTAssertTrue(MacPowerToysHelperContract.clients.contains(SeparateAppLeftovers.agentControl))
+        XCTAssertTrue(MacPowerToysHelperContract.clients.contains(SeparateAppLeftovers.recoveryClient))
         // The same selectors with the same argument types as the helper's own protocol.
         for selector in ["setSandboxRecovery:reply:", "removeHelperWithReply:"].map(NSSelectorFromString) {
             let asked = protocol_getMethodDescription(SandboxRecoverySwitch.self, selector, true, true)
