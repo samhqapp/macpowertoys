@@ -83,8 +83,10 @@ final class MainMenuBarController: NSObject {
         if hosting == nil || maximumHeight != ceiling {
             // Use the current tab's measured width and natural height together.
             let root = AnyView(content().environment(\.samMenuMaximumHeight, ceiling)
-                .onGeometryChange(for: CGSize.self, of: { $0.size }) { [weak panel] size in
-                    panel?.contentSize = size
+                .onGeometryChange(for: CGSize.self, of: { $0.size }) { [weak self] size in
+                    // While the closed panel fades, its picture must not move. The next open sets the size again.
+                    guard let self, panel.isShown || hosting?.view.window?.isVisible != true else { return }
+                    panel.contentSize = size
                 })
             if let hosting { hosting.rootView = root }
             else { hosting = NSHostingController(rootView: root) }

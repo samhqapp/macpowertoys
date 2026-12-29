@@ -61,7 +61,8 @@ nonisolated struct AppletHooks: Sendable {
     var separateSettings: (@MainActor @Sendable () -> [SeparateAppSettingGroup])?
     /// The app's own tab in the MacPowerToys menu. Without one, the menu has a row on Home.
     var separateTab: (@MainActor @Sendable () -> SeparateAppTabSource)?
-    /// The help text of a button in the MacPowerToys menu that opens the app's own window. Nil shows no button.
+    /// The help text of a button that opens the app's own window. It stands in the MacPowerToys menu while that menu holds the
+    /// app, and in the app's own popover otherwise. Nil shows no button.
     var menuButton: String?
     /// Folders in Application Support that the app fills under another name than its own.
     var supportFolders: [String]?
