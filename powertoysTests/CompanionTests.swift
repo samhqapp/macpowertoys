@@ -52,20 +52,61 @@ final class CompanionTests: XCTestCase {
         XCTAssertEqual(defaults.integer(forKey: "cableTester.driveTestGB"), 1)
     }
 
-    /// Task Manager Pro reads this to show a separate app under MacPowerToys.
-    func testASeparateAppNamesMacPowerToysAsItsParent() throws {
+    private func infoPlist(of tool: String) throws -> NSDictionary {
         let plist = FileManager.default.temporaryDirectory.appendingPathComponent("companion-\(UUID().uuidString).plist")
         defer { try? FileManager.default.removeItem(at: plist) }
         let repo = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let script = Process()
         script.executableURL = URL(filePath: "/bin/zsh")
-        script.arguments = [repo.appending(path: "scripts/companion.zsh").path, "example", "Example", plist.path]
+        script.arguments = [repo.appending(path: "scripts/companion.zsh").path, tool, "Example", plist.path]
         try script.run()
         script.waitUntilExit()
         XCTAssertEqual(script.terminationStatus, 0)
-        let info = try XCTUnwrap(NSDictionary(contentsOf: plist))
+        return try XCTUnwrap(NSDictionary(contentsOf: plist))
+    }
+
+    /// Task Manager Pro reads this to show a separate app under MacPowerToys.
+    func testASeparateAppNamesMacPowerToysAsItsParent() throws {
+        let info = try infoPlist(of: "example")
         XCTAssertEqual(info["SamParentBundleIdentifier"] as? String, AppIdentity.bundleIdentifier)
         XCTAssertEqual(info["MPTCompanionTool"] as? String, "example")
+    }
+
+    /// Every separate app once stood in the Dock and in Command-Tab all day.
+    func testASeparateAppIsInTheDockOnlyWhileAWindowIsOpen() throws {
+        XCTAssertEqual(try infoPlist(of: "example")["LSUIElement"] as? Bool, true)
+        XCTAssertNil(try infoPlist(of: "logs")["LSUIElement"], "It has no menu bar icon, only its window.")
+        XCTAssertTrue(DockPresence.isMenuBarApp("example"))
+        for tool in [nil, "logs"] { XCTAssertFalse(DockPresence.isMenuBarApp(tool)) }
+
+        XCTAssertEqual(DockPresence.policy(hasWindow: false, isOpening: false), .accessory)
+        XCTAssertEqual(DockPresence.policy(hasWindow: false, isOpening: true), .regular)
+        XCTAssertEqual(DockPresence.policy(hasWindow: true, isOpening: false), .regular)
+
+        final class Shown: NSWindow { override var isVisible: Bool { true } }
+        final class ShownPanel: NSPanel { override var isVisible: Bool { true } }
+        let frame = NSRect(x: 0, y: 0, width: 100, height: 100)
+        XCTAssertTrue(DockPresence.isOpenWindow(Shown(contentRect: frame, styleMask: [.titled, .closable], backing: .buffered, defer: true)))
+        XCTAssertFalse(DockPresence.isOpenWindow(NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: true)), "Closed")
+        XCTAssertFalse(DockPresence.isOpenWindow(ShownPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)), "Popover")
+    }
+
+    func testOnlyAPersonsSecondOpenAsksForTheFront() {
+        func event(_ id: AEEventID, _ value: Int32?) -> NSAppleEventDescriptor {
+            let event = NSAppleEventDescriptor(eventClass: kCoreEventClass, eventID: id, targetDescriptor: nil,
+                                               returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+            if let value { event.setParam(NSAppleEventDescriptor(int32: value), forKeyword: 0x6161_7064) }
+            return event
+        }
+        XCTAssertTrue(AppDelegate.asksForFront(event(kAEReopenApplication, 1)))
+        XCTAssertFalse(AppDelegate.asksForFront(event(kAEReopenApplication, nil)), "open -g")
+        XCTAssertFalse(AppDelegate.asksForFront(event(kAEOpenApplication, 1)))
+        XCTAssertFalse(AppDelegate.asksForFront(nil))
+    }
+
+    func testAButtonInMacPowerToysBringsTheSeparateAppForward() {
+        for id in ["com.surajmandal.macpowertoys", "com.surajmandal.macpowertoys.example"] { XCTAssertTrue(AppDelegate.isOwnApp(id), id) }
+        for id in [nil, "com.surajmandal.macpowertoysX", "com.example.browser"] { XCTAssertFalse(AppDelegate.isOwnApp(id)) }
     }
 
     func testASeparateAppsOwnLinksReachItsTool() throws {
