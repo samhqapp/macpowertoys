@@ -198,10 +198,11 @@ struct MainPanelFrame<Regions: View>: View {
 
     var body: some View {
         TimelineView(.animation(paused: resize.start == nil)) { frame in panel(resize.progress(at: frame.date)) }
-            // The menu can close during the move, and then no more frames come.
-            .task(id: resize.start) {
-                guard resize.start != nil, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
-                resize.end()
+            // Also ends a move without frames: the menu can close on the way.
+            .task(id: resize.number) {
+                guard (try? await Task.sleep(for: MainPanelResize.settling)) != nil else { return }
+                if resize.start != nil { guard (try? await Task.sleep(for: .milliseconds(300))) != nil else { return } }
+                resize.settle()
             }
             .fixedSize(horizontal: false, vertical: true)
             .samDensity(.compact)
@@ -230,8 +231,9 @@ struct MainPanelFrame<Regions: View>: View {
             }
         } content: {
             let inset = 2 * TrayPopoverLayout.style.bodyInset
-            MainPanelResizeLayout(width: width - inset, startHeight: resize.start?.height, progress: progress) {
+            MainPanelResizeLayout(width: width - inset, startHeight: resize.start?.height, target: resize.target, progress: progress) {
                 MainPanelBodyLayout(maximumHeight: maximumHeight) { regions }
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { resize.follow($0) }
             }
             .onGeometryChange(for: CGSize.self, of: { $0.size }) {
                 resize.shown = CGSize(width: $0.width + inset, height: $0.height)
