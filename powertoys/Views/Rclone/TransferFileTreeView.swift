@@ -145,7 +145,7 @@ struct TransferFileTreeView: View {
                     help: "Edit ignore patterns",
                     size: SamLinearMetrics.toolbarButton
                 ) {
-                    showPatternEditor.toggle()
+                    withAnimation(SamMotion.reveal) { showPatternEditor.toggle() }
                 }
             }
 
@@ -159,6 +159,7 @@ struct TransferFileTreeView: View {
                     .padding(6)
                     .background(SamLinearColor.barTrack)
                     .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .transition(.samReveal)
             }
         }
         .padding(.horizontal, 16)

@@ -373,13 +373,18 @@ struct MenuBarDeskView: View {
         }
     }
 
+    /// The card follows the corner of the panel, and a lit row the one of its card.
+    private static let panelRadius: CGFloat = 13
+    private static let cardRadius = SamCorner.inner(panelRadius, gap: 7, normal: 9)
+    private static let rowRadius = SamCorner.inner(cardRadius, gap: 3, normal: 6)
+
     private func panel(@ViewBuilder head: () -> some View, @ViewBuilder card: () -> some View) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Self.panelRadius, style: .continuous)
         return VStack(alignment: .leading, spacing: 6) {
             head()
             VStack(alignment: .leading, spacing: 0) { card() }
                 .padding(3).frame(maxWidth: .infinity, alignment: .leading)
-                .background(PlacementPaint.card, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .background(PlacementPaint.card, in: RoundedRectangle(cornerRadius: Self.cardRadius, style: .continuous))
         }
         .font(.system(size: 13)).foregroundStyle(PlacementPaint.ink)
         .padding(7).frame(width: Self.panelWidth)
@@ -395,7 +400,7 @@ struct MenuBarDeskView: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 7).frame(height: 28)
-        .background { Glow(isLit: isLit, mode: mode, rest: 0.6, color: PlacementPaint.glow) }
+        .background { Glow(isLit: isLit, mode: mode, rest: 0.6, color: PlacementPaint.glow, radius: Self.rowRadius) }
     }
 
     /// With no icon left, the tool is found in the MacPowerToys window.
@@ -442,11 +447,12 @@ private struct Glow: View {
     let mode: MenuBarDisplayMode
     let rest: Double
     let color: Color
+    var radius: CGFloat = 6
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let light = isLit ? rest : 0, swells = !reduceMotion
-        RoundedRectangle(cornerRadius: 6, style: .continuous).fill(color)
+        RoundedRectangle(cornerRadius: radius, style: .continuous).fill(color)
             .keyframeAnimator(initialValue: 1.0, trigger: mode) { view, swell in
                 view.opacity(light * (swells ? swell : 1))
             } keyframes: { _ in
