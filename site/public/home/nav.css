@@ -15,7 +15,7 @@
 @media (min-width: 1181px) { .p-nav .nv.low { --out: 0px; } .p-nav .nv.low :is(.nv-m, .nv-r) { translate: 0px; } }
 
 .p-nav .nv-m { display: inline-flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px 0 6px; border-radius: 18px; font-weight: 600; font-size: 16px; letter-spacing: -.01em; transition: background-color .15s; }
-.p-nav .nv-m img { flex: none; width: 28px; height: 28px; border-radius: 6.4px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .16); }
+.p-nav .nv-m img { flex: none; width: 28px; height: 28px; border-radius: 6.4px; }
 .p-nav .nv nav { display: flex; align-items: center; }
 .p-nav .nv nav :is(a, button) { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 18px; font-weight: 500; transition: background-color .15s; }
 .p-nav .nv :is(nav a, nav button, .nv-m):is(:hover, :focus-visible) { background: rgba(255, 255, 255, .13); }
