@@ -39,9 +39,9 @@ NOTARY_KEY := --key "$$ASC_KEY_PATH" --key-id "$$ASC_KEY_ID" --issuer "$$ASC_ISS
 NOTARY_HINT := Read the log with notarytool log <id> and the key in $(ASC_ENV).
 NOTARY_ZIP := $(DERIVED_DATA)/MacPowerToys-notarize.zip
 
-# MacPowerToys Pro: with the private ../pro-checkout checkout here, its sources are copied into the ignored
-# powertoys/Pro folder and MPT_PRO turns on the hook in Core/ProPackage.swift. Builds and releases include Pro
-# whenever that checkout exists; PRO=0 builds the free app, as a public clone does.
+# When PRO_ROOT contains the optional sources, builds and releases copy them into the ignored
+# powertoys/Pro folder and set MPT_PRO for Core/ProPackage.swift.
+# Use PRO=0 to build the free app even when those sources are available.
 PRO_ROOT ?= ../pro-checkout
 PRO_SOURCES := $(abspath $(PRO_ROOT)/Sources/MacPowerToysPro)
 # The Notes strips run in the Pro helper app, which the private checkout builds and embeds in Contents/Helpers.
@@ -232,8 +232,8 @@ notes:
 	@test -f "$(PRO_AGENT)/update-installed.zsh" || (echo "No Pro helper at $(PRO_AGENT). Pass PRO_ROOT=<pro checkout>." && exit 1)
 	@zsh "$(PRO_AGENT)/update-installed.zsh" "$(CURDIR)"
 
-# make helper: puts a new MacPowerToys Helper in the installed app and restarts only Helper. MacPowerToys and Notes keep
-# running. It stops when a question waits for an answer, because a restart ends that question.
+# Update and restart only the installed helper. Skip the update while a request
+# awaits a reply because restarting would cancel the request.
 helper:
 	@test -f "$(PRO_AGENT)/update_helper.zsh" || (echo "No Pro helper at $(PRO_AGENT). Pass PRO_ROOT=<pro checkout>." && exit 1)
 	@zsh "$(PRO_AGENT)/update_helper.zsh" "$(CURDIR)"

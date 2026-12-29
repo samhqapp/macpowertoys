@@ -494,8 +494,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         for url in urls {
             let scheme = url.scheme?.lowercased()
             guard scheme == "http" || scheme == "https" || scheme == "mailto" || OpenWithBrowsers.isWebFile(url) else {
-                // A link from one of our own apps (Helper, Notes, the separate apps) is a click, so its window may come
-                // forward. A separate app that passes a background link on marks it quiet.
+                // Treat links from our apps as clicks so the window can come forward.
+                // Apps mark links they forward in the background as quiet.
                 MacPowerToysApp.handleIncomingURL(url, activateApp: source?.hasPrefix("com.surajmandal.macpowertoys.") == true
                     && url.query != SeparateAppPage.quiet)
                 continue
