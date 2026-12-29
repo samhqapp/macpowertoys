@@ -132,6 +132,8 @@ nonisolated struct SeparateAppPage: Codable, Equatable, Sendable {
     var price: String?
     /// Folders in Application Support that the app fills under another name than its own. Remove takes them too.
     var supportFolders: [String]?
+    /// The app has a tab of its own in the MacPowerToys menu, see `SeparateAppTab`.
+    var hasTab: Bool?
 
     /// The page that opens a tool's own working window, for the rows that name one. Every other way in ends at the
     /// tool's page in MacPowerToys.
@@ -151,7 +153,7 @@ nonisolated struct SeparateAppPage: Codable, Equatable, Sendable {
     /// The row of an app that can show its live reading beside its icon.
     static let menuBarReadingID = "fan.menuBarTemperature"
     var showsReading: Bool { sections.contains { $0.rows.contains { $0.id == Self.menuBarReadingID && $0.control == .toggle(true) } } }
-    /// The MacPowerToys menu holds a row for the app.
+    /// The MacPowerToys menu holds the app: a tab when it has one, and a row on Home otherwise.
     var isInCombinedMenu: Bool { menuBar.flatMap { MenuBarDisplayMode(rawValue: $0.value) }?.includes(.combined) == true }
     var opensAtLogin: Bool { sections.contains { $0.rows.contains { $0.id == Self.loginID && $0.control == .toggle(true) } } }
     /// The first thing the page can open, such as a list of all processes.

@@ -104,8 +104,7 @@ nonisolated enum DiagnosticsPanel: String, CaseIterable, Sendable {
         guard let id else { return }
         switch self {
         case .main:
-            guard let tab = TrayTab(panelID: id), tab.panelID == id,
-                  tab == .home || TrayPopoverLayout.defaultComplexTabs.contains(tab) else { return }
+            guard let tab = (TrayTab.allCases + TrayTab.separate).first(where: { $0.panelID == id }) else { return }
             if defaults.string(forKey: "tray.selectedTab.v2") != tab.rawValue {
                 defaults.set(tab.rawValue, forKey: "tray.selectedTab.v2")
             }
