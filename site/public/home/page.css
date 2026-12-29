@@ -14,7 +14,7 @@
 .cap { width: 100%; height: 100%; overflow: hidden; } .cap img { width: 100%; max-width: none; } .v-color img { margin-top: -10.8%; } .v-text img { margin-top: -9.2%; } .v-input img { margin-top: -11.5%; } .v-rsync img { margin-top: -3.3%; } .v-ruler img { width: 1560px; margin-top: -40px; }
 .view .film, .view .film video { width: 100%; height: 100%; } .film { background: #a9c8ec; }
 .back { position: absolute; z-index: 2; overflow: hidden; border-radius: 14px; background: #17151a; opacity: 0; scale: .94; visibility: hidden; box-shadow: 0 0 0 .5px rgba(0, 0, 0, .7), 0 30px 70px -10px rgba(0, 0, 0, .6); transition: opacity .16s, scale .16s, visibility 0s .16s; } .back.on { opacity: 1; scale: 1; visibility: visible; transition: opacity .25s .1s, scale .6s .1s var(--soft-spring); }
-.back::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); } .back[data-for="color"] { left: 0; top: 0; width: 640px; height: 410px; } .back[data-for="text"] { left: 0; top: 0; width: 640px; height: 360px; } .back[data-for="input"] { left: 0; top: 124px; width: 500px; height: 312px; padding: 24px 0 0; } .back > img { width: 100%; height: 100%; object-fit: cover; }
+.back::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); } .back[data-for="color"] { left: 0; top: 0; width: 640px; height: 410px; } .back[data-for="text"] { left: 0; top: 0; width: 640px; height: 360px; } .back[data-for="input"] { left: 0; top: 124px; width: 500px; height: 312px; padding: 24px 0 0; } .back img { width: 100%; height: 100%; object-fit: cover; }
 .bl { position: absolute; left: 25%; top: 41%; width: 96px; height: 96px; margin: -48px; border-radius: 50%; border: 5px solid #17151a; box-shadow: 0 0 0 1px rgba(255, 255, 255, .5), 0 12px 30px rgba(0, 0, 0, .5); background: #E8563F; } .on .bl { animation: hunt 1.5s .1s var(--soft-spring) both; } @keyframes hunt { from { translate: 190px 90px; background: #14191b; } 60% { background: #a06a57; } }
 .bs { position: absolute; left: 26.4%; top: 14.8%; width: 46.8%; height: 25%; border: 2px solid #0a84ff; background: rgba(10, 132, 255, .16); } .on .bs { animation: grab 1s .35s cubic-bezier(.5, 0, .2, 1) both; } @keyframes grab { from { width: 0; height: 0; } }
 .hc { width: 100%; height: 236px; fill: none; stroke-width: 3; } .hc path { vector-effect: non-scaling-stroke; } .hc .s { stroke: rgba(255, 255, 255, .34); stroke-dasharray: 5 5; } .hc .m { stroke: var(--c); stroke-width: 4; } .on .hc .m { animation: draw 1.3s .2s cubic-bezier(.4, 0, .2, 1) both; } @keyframes draw { from { clip-path: inset(-10px 100% -10px 0); } to { clip-path: inset(-10px 0 -10px 0); } }
@@ -123,5 +123,15 @@ html:root .sh[data-app] > div { grid-column: 3; grid-row: 1 / 3; align-self: end
 /* Large background pictures. home.js adds .near when a part is one screen away. */
 .part.near {
   --peaks: url(/assets/home/notes/w_peaks.webp); --cat: url(/assets/home/notes/cat_sheet.webp);
-  --ridge: url(/assets/home/text/w_ridge.webp); --dune: url(/assets/home/rsync/dune.webp); --ranges: url(/assets/home/window/d_ranges.webp);
+  --ridge: url(/assets/home/text/w_ridge.webp); --dune: url(/assets/home/rsync/dune.webp); --ranges: url(/assets/home/window/d_ranges.webp); --clips: url(/assets/home/rsync/clips.webp);
+}
+@supports (background: image-set("a" type("image/avif"))) {
+  :root:not(.no-avif) .part.near {
+    --peaks: image-set(url(/assets/home/notes/w_peaks_1280.avif) type("image/avif") 1x, url(/assets/home/notes/w_peaks.avif) type("image/avif") 2x, url(/assets/home/notes/w_peaks.webp) type("image/webp") 1x);
+    --cat: image-set(url(/assets/home/notes/cat_sheet_900.avif) type("image/avif") 1x, url(/assets/home/notes/cat_sheet.avif) type("image/avif") 2x, url(/assets/home/notes/cat_sheet.webp) type("image/webp") 1x);
+    --ridge: image-set(url(/assets/home/text/w_ridge.avif) type("image/avif"), url(/assets/home/text/w_ridge.webp) type("image/webp"));
+    --dune: image-set(url(/assets/home/rsync/dune.avif) type("image/avif"), url(/assets/home/rsync/dune.webp) type("image/webp"));
+    --ranges: image-set(url(/assets/home/window/d_ranges.avif) type("image/avif"), url(/assets/home/window/d_ranges.webp) type("image/webp"));
+    --clips: image-set(url(/assets/home/rsync/clips.avif) type("image/avif"), url(/assets/home/rsync/clips.webp) type("image/webp"));
+  }
 }
