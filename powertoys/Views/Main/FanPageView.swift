@@ -405,7 +405,7 @@ struct FanPageIcon: View {
     let size: CGFloat
 
     var body: some View {
-        Image("FanLogo")
+        Image(nsImage: (NSImage(named: "FanLogo") ?? NSImage()).smoothed())
             .resizable().scaledToFit()
             .toolIconTile(size: size)
             .accessibilityHidden(true)
