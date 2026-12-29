@@ -159,7 +159,8 @@ func problem(_ image: Bitmap) -> String? {
         if outer - light(at: side * 0.06) > 14 { bright += 1 }
     }
     let share = Double(bright) / Double(max(edges, 1))
-    return share > 0.06 ? "has a light edge on \(Int((share * 100).rounded()))% of its outline" : nil
+    // A drawing that crosses the edge, such as the dark ruler on orange, counts for up to 7%. A rim starts at 30%.
+    return share > 0.15 ?"has a light edge on \(Int((share * 100).rounded()))% of its outline" : nil
 }
 
 do {
