@@ -1,4 +1,4 @@
-// The example of the Cloud Sync part: one 200 GB folder. time = size / (speed per file x files), until the connection is full.
+// The example of the RSync UI part: one 200 GB folder. time = size / (speed per file x files), until the connection is full.
 export const SIZE = 200000, EACH = 7, MOST = 35, DRIVE = 0.33;      // MB, MB/s for one file, MB/s at most, MB/s of the Google Drive app
 const speed = (n) => Math.min(n * EACH, MOST);
 const near = (m, step) => Math.round(m / step) * step;
