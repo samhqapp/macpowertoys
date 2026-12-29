@@ -22,13 +22,26 @@ enum TrayPopoverLayout {
         max(minimumBodyHeight, panelCeiling - chromeHeight)
     }
 
-    static func orderedComplexTabs(available: [TrayTab], savedIDs: [String]) -> [TrayTab] {
-        let availableSet = Set(available)
+    static func ids(_ order: String) -> [String] { order.split(separator: ",").map(String.init) }
+
+    /// The saved order, and behind it every tab the user never moved. Home was not in the order before it could move, and
+    /// then it is first.
+    static func orderedTabs(_ available: [TrayTab], savedIDs: [String]) -> [TrayTab] {
         var seen = Set<TrayTab>()
-        let saved = savedIDs.compactMap(TrayTab.init(rawValue:)).filter {
-            $0 != .home && availableSet.contains($0) && seen.insert($0).inserted
+        let ids = savedIDs.contains(TrayTab.home.rawValue) ? savedIDs : [TrayTab.home.rawValue] + savedIDs
+        let saved = ids.compactMap { id in available.first { $0.rawValue == id } }.filter { seen.insert($0).inserted }
+        return saved + available.filter { !seen.contains($0) }
+    }
+
+    /// The order to save after a move. A tab that does not show now, such as one of an app that is updating, keeps its place
+    /// behind the tab it followed.
+    static func savedOrder(_ shown: [String], keeping old: [String]) -> [String] {
+        var order = shown
+        for (index, id) in old.enumerated() where !order.contains(id) {
+            let before = old[..<index].last { order.contains($0) }.flatMap(order.firstIndex)
+            order.insert(id, at: before.map { $0 + 1 } ?? 0)
         }
-        return saved + defaultComplexTabs.filter { availableSet.contains($0) && !seen.contains($0) }
+        return order
     }
 
     static func visibleTransferJobs(

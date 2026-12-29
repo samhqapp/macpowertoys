@@ -31,14 +31,20 @@ final class TrayPopoverLayoutTests: XCTestCase {
         restore(restoredOrder, key: "tray.tabOrder.v2")
     }
 
-    func testComplexTabOrderUsesSavedUniqueAvailableTabsThenDefaults() {
-        XCTAssertEqual(
-            TrayPopoverLayout.orderedComplexTabs(
-                available: [.cloudSync, .inputDevices],
-                savedIDs: ["input-devices", "unknown", "nettoys", "rclone", "input-devices"]
-            ),
-            [.inputDevices, .cloudSync]
-        )
+    func testTabOrderUsesSavedUniqueAvailableTabsThenDefaults() {
+        let app = TrayTab.separate("some-app"), tabs: [TrayTab] = [.home, .cloudSync, .inputDevices, app]
+        XCTAssertEqual(TrayPopoverLayout.orderedTabs(tabs, savedIDs: []), tabs)
+        // An order from before Home could move, with tabs that are gone and one named twice.
+        XCTAssertEqual(TrayPopoverLayout.orderedTabs(tabs, savedIDs: ["input-devices", "unknown", "nettoys", "rclone", "input-devices"]),
+                       [.home, .inputDevices, .cloudSync, app])
+        XCTAssertEqual(TrayPopoverLayout.orderedTabs(tabs, savedIDs: ["some-app", "rclone", "home"]), [app, .cloudSync, .home, .inputDevices])
+    }
+
+    func testAMoveKeepsThePlaceOfTabsThatDoNotShowNow() {
+        XCTAssertEqual(TrayPopoverLayout.savedOrder(["rclone", "home"], keeping: []), ["rclone", "home"])
+        XCTAssertEqual(TrayPopoverLayout.savedOrder(["rclone", "home"], keeping: ["home", "some-app", "rclone"]), ["rclone", "home", "some-app"])
+        XCTAssertEqual(TrayPopoverLayout.savedOrder(["home", "rclone"], keeping: ["some-app", "other", "rclone", "home"]), ["some-app", "other", "home", "rclone"])
+        XCTAssertEqual(TrayPopoverLayout.ids("home,,rclone"), ["home", "rclone"])
     }
 
     /// The panel body keeps its region heights between layout passes; every kind of change must still reach them.
