@@ -10,6 +10,7 @@ private enum TabMotion {
 
 struct SeparateAppPartView: View {
     let part: SeparateAppTab.Part
+    let spots: Set<String>
     let model: SeparateAppTabModel
     let state: SeparateAppTabState
     let act: (_ value: String, _ id: String) -> Void
@@ -17,7 +18,7 @@ struct SeparateAppPartView: View {
 
     var body: some View {
         switch part {
-        case .picture(let picture): SeparateAppPictureView(picture: picture, image: model.image(picture.image), state: state)
+        case .picture(let picture): SeparateAppPictureView(picture: picture, pageSpots: spots, image: model.image(picture.image), state: state)
         case .card(let title, let rows): SeparateAppCard(title: title, rows: rows, state: state, act: act, saved: saved)
         case .path(let stops): SeparateAppPath(stops: stops)
         case .chart(let chart): SeparateAppTrace(chart: chart)
@@ -40,9 +41,10 @@ struct SeparateAppQuietLine: View {
 struct SeparateAppAmount: View {
     let amount: SeparateAppTab.Amount
     var size: CGFloat = 15
+    var gap: CGFloat = 3
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 3) {
+        HStack(alignment: .firstTextBaseline, spacing: gap) {
             Text(amount.value).linearText(size, weight: .semibold)
             if !amount.unit.isEmpty { Text(amount.unit).linearText(SamLinearMetrics.caption, color: SamLinearColor.secondary) }
         }
@@ -103,6 +105,7 @@ private struct SeparateAppWideButton: View {
 /// The app's own drawing with its names, and one ring that glides to the spot under the pointer.
 private struct SeparateAppPictureView: View {
     let picture: SeparateAppTab.Picture
+    let pageSpots: Set<String>
     let image: NSImage?
     let state: SeparateAppTabState
 
@@ -111,7 +114,7 @@ private struct SeparateAppPictureView: View {
             if let image { Image(nsImage: image).resizable().frame(width: picture.width, height: picture.height) }
             let shifts = shifts
             ForEach(picture.spots, id: \.mark) {
-                SpotLabel(spot: $0, top: picture.namesAt, shift: shifts[$0.mark] ?? 0, spots: picture.spots, state: state)
+                SpotLabel(spot: $0, top: picture.namesAt, shift: shifts[$0.mark] ?? 0, pageSpots: pageSpots, state: state)
             }
             SpotRing(spots: picture.spots, state: state)
         }
@@ -136,7 +139,7 @@ private struct SeparateAppPictureView: View {
         // Two that touch both give way, which can push the next one.
         for _ in 0..<12 {
             for index in places.indices.dropFirst() {
-                let missing = (widths[index - 1] + widths[index]) / 2 + 8 - (places[index] - places[index - 1])
+                let missing = (widths[index - 1] + widths[index]) / 2 + 5 - (places[index] - places[index - 1])
                 if missing > 0 { places[index - 1] -= missing / 2; places[index] += missing / 2 }
             }
             for index in places.indices { places[index] = min(max(places[index], widths[index] / 2 + 4), picture.width - widths[index] / 2 - 4) }
@@ -155,20 +158,23 @@ private struct SpotLabel: View {
     let spot: SeparateAppTab.Spot
     let top: Double
     let shift: CGFloat
-    let spots: [SeparateAppTab.Spot]
+    let pageSpots: Set<String>
     let state: SeparateAppTabState
+
+    /// Small enough that the texts of two neighbors both fit under their own spots.
+    private static let size: CGFloat = 13, gap: CGFloat = 2
 
     /// The width of its two texts, as `body` draws them.
     static func width(_ spot: SeparateAppTab.Spot) -> CGFloat {
         func width(_ text: String, _ size: CGFloat, _ weight: NSFont.Weight = .regular) -> CGFloat {
             (text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: size, weight: weight)]).width
         }
-        let unit = spot.amount.unit.isEmpty ? 0 : 3 + width(spot.amount.unit, SamLinearMetrics.caption)
-        return max(width(spot.amount.value, 14, .semibold) + unit, width(spot.name, SamLinearMetrics.caption)).rounded(.up)
+        let unit = spot.amount.unit.isEmpty ? 0 : gap + width(spot.amount.unit, SamLinearMetrics.caption)
+        return max(width(spot.amount.value, size, .semibold) + unit, width(spot.name, SamLinearMetrics.caption)).rounded(.up)
     }
 
     var body: some View {
-        let hot = spots.contains { $0.mark == state.hot } ? state.hot : nil
+        let hot = state.hot.flatMap { pageSpots.contains($0) ? $0 : nil }
         let isHot = hot == spot.mark, isDim = hot != nil && !isHot
         ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: spot.radius).stroke(spot.ink.color, lineWidth: 1.5)
@@ -178,7 +184,7 @@ private struct SpotLabel: View {
             VStack(spacing: 0) {
                 SamLinearColor.ink.opacity(0.34).frame(width: 1, height: 8)
                 VStack(spacing: 0) {
-                    SeparateAppAmount(amount: spot.amount, size: 14).padding(.top, 2)
+                    SeparateAppAmount(amount: spot.amount, size: Self.size, gap: Self.gap).padding(.top, 2)
                     Text(spot.name).linearText(SamLinearMetrics.caption, color: SamLinearColor.secondary).fixedSize()
                 }
                 .offset(x: shift)
@@ -263,7 +269,8 @@ private struct SeparateAppCard: View {
             GeometryReader { room in
                 BranchLine(ends: family.branches.compactMap { row in
                     guard let ink = row.branch, let middle = middles[row.id] else { return nil }
-                    return (room[middle].y, ink)
+                    // On half a point, so a line 1 pt wide fills whole pixels on every display.
+                    return (room[middle].y.rounded(.down) + 0.5, ink)
                 })
             }
         }
@@ -283,7 +290,7 @@ private struct BranchMiddles: PreferenceKey {
 /// branch to branch.
 private struct BranchLine: View {
     let ends: [(y: CGFloat, ink: SeparateAppTab.Ink)]
-    private static let x: CGFloat = 17, top: CGFloat = 38, reach: CGFloat = 13, radius: CGFloat = 7
+    private static let x: CGFloat = 17.5, top: CGFloat = 38, reach: CGFloat = 13, radius: CGFloat = 7
 
     var body: some View {
         if let last = ends.last {
@@ -302,7 +309,7 @@ private struct BranchLine: View {
                         path.addLine(to: CGPoint(x: Self.x + Self.reach, y: end.y))
                     }
                 }
-                .stroke(style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                .stroke(style: StrokeStyle(lineWidth: 1, lineCap: .butt, lineJoin: .round))
             }
             .allowsHitTesting(false).accessibilityHidden(true)
         }
@@ -322,6 +329,8 @@ private struct SeparateAppRow: View {
     private var isButton: Bool { !row.opens.isEmpty && row.tools.isEmpty }
     /// Where the texts start.
     private var inset: CGFloat { row.symbol.isEmpty ? 12 : isBranch ? 30 : 41 }
+    /// The box around a branch is 4 pt narrower than the card, so its amounts end below the one of the main row.
+    private var end: CGFloat { isBranch ? 8 : 12 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -335,7 +344,7 @@ private struct SeparateAppRow: View {
             }
             .anchorPreference(key: BranchMiddles.self, value: .center) { isBranch ? [row.id: $0] : [:] }
             if let tool = row.tools.first(where: { $0.id == state.asked }) { ask(tool) }
-            if isOpen { Details(details: row.opens, inset: inset, act: act) }
+            if isOpen { Details(details: row.opens, inset: inset, end: end, isBranch: isBranch, act: act) }
         }
         .opacity(row.state == .gone ? 0.6 : 1)
         .accessibilityIdentifier("tray.separate.row.\(row.id)")
@@ -357,7 +366,7 @@ private struct SeparateAppRow: View {
             Spacer(minLength: 0)
             trailing
         }
-        .padding(.leading, isBranch ? 7 : 12).padding(.trailing, 12).padding(.vertical, isBranch ? 3 : 5)
+        .padding(.leading, isBranch ? 7 : 12).padding(.trailing, end).padding(.vertical, isBranch ? 3 : 5)
         .frame(minHeight: isBranch ? 30 : isButton ? 42 : 32)
         .contentShape(Rectangle())
     }
@@ -501,6 +510,8 @@ private struct FadesIn: ViewModifier {
 private struct Details: View {
     let details: [SeparateAppTab.Detail]
     let inset: CGFloat
+    let end: CGFloat
+    let isBranch: Bool
     let act: (String, String) -> Void
 
     var body: some View {
@@ -515,7 +526,7 @@ private struct Details: View {
                 }
             }
         }
-        .padding(.leading, inset).padding(.trailing, 12).padding(.top, 3).padding(.bottom, 12)
+        .padding(.leading, inset).padding(.trailing, end).padding(.top, 3).padding(.bottom, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .modifier(FadesIn())
     }
@@ -544,10 +555,13 @@ private struct Details: View {
     }
 
     private func facts(_ facts: [SeparateAppTab.Fact]) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
+        // The values start below the second of three stops, or after the longest title.
+        let font = NSFont.systemFont(ofSize: SamLinearMetrics.control)
+        let titles = facts.map { ($0.title as NSString).size(withAttributes: [.font: font]).width.rounded(.up) + 1 }.reduce(isBranch ? 82 : 89, max)
+        return VStack(alignment: .leading, spacing: 5) {
             ForEach(Array(facts.enumerated()), id: \.offset) { _, fact in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(fact.title).linearText(SamLinearMetrics.control, color: SamLinearColor.panelMuted).frame(width: 100, alignment: .leading)
+                    Text(fact.title).linearText(SamLinearMetrics.control, color: SamLinearColor.panelMuted).frame(width: titles, alignment: .leading)
                     Text(fact.value).linearText(SamLinearMetrics.control, color: fact.isWarning ? SamLinearColor.warning : SamLinearColor.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -561,9 +575,10 @@ private struct Details: View {
             // Room above the button, so it does not sit on what stands over it.
             if details.count > 1 { SamLinearColor.line.frame(height: 1).padding(.top, 6).padding(.bottom, 4) }
             HStack(spacing: 10) {
-                text(trial.title, trial.detail)
-                Spacer(minLength: 0)
-                Button(trial.button.title) { act("", trial.button.id) }.buttonStyle(SamLinearKeyButtonStyle.compact)
+                text(trial.title, trial.detail).frame(maxWidth: .infinity, alignment: .leading)
+                Button(trial.button.title) { act("", trial.button.id) }.buttonStyle(SamLinearKeyButtonStyle.compact).fixedSize()
+                    // The key and the box of a branch have nearly the same fill.
+                    .overlay { if isBranch { RoundedRectangle(cornerRadius: 8).strokeBorder(SamLinearColor.ink.opacity(0.16), lineWidth: 1).allowsHitTesting(false) } }
                     .disabled(!trial.button.isEnabled).accessibilityIdentifier("tray.separate.tool.\(trial.button.id)")
             }
             ForEach(Array(trial.meters.enumerated()), id: \.offset) { _, meter in
@@ -581,6 +596,7 @@ private struct Details: View {
             facts(trial.facts)
             SeparateAppNote(text: trial.note)
         }
+        .padding(.top, details.count > 1 ? 0 : 10)
     }
 
     private func log(_ log: SeparateAppTab.Log) -> some View {
@@ -659,8 +675,8 @@ private struct SeparateAppTrace: View {
             ZStack(alignment: .topLeading) {
                 ForEach([0, 0.5, 1], id: \.self) { SamLinearColor.line.frame(height: 1).offset(y: $0 * (size.height - 1)) }
                 if let limit = chart.limit {
-                    // Beside the scale's text and not through it.
-                    let top = y(limit, size), crosses = top < 18 || top > size.height - 18
+                    // Beside the lower text of the scale and not through it.
+                    let top = y(limit, size), crosses = top > size.height - 18
                     Rule().stroke(SamLinearColor.panelMuted, style: StrokeStyle(lineWidth: 1, dash: [3, 3])).frame(height: 1)
                         .padding(.leading, crosses ? 40 : 0).offset(y: top)
                 }
@@ -675,11 +691,12 @@ private struct SeparateAppTrace: View {
                 if chart.values.allSatisfy({ $0 == nil }) {
                     Text(chart.empty).linearText(SamLinearMetrics.control, color: SamLinearColor.panelMuted).frame(width: size.width, height: size.height)
                 }
-                scale(chart.high).offset(y: 3)
+                // Each stands on its own line.
+                scale(chart.high).offset(y: -15)
                 scale(chart.low).offset(y: size.height - 16)
             }
         }
-        .frame(height: Self.height)
+        .frame(height: Self.height).padding(.top, 14)
         .accessibilityElement().accessibilityLabel(chart.title).accessibilityValue(chart.amount.map { "\($0.value) \($0.unit)" } ?? chart.waiting)
     }
 

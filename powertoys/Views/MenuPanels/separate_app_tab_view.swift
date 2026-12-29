@@ -157,7 +157,7 @@ struct SeparateAppTabView: View {
                 bar(tab)
                 if let strip = tab.strip, state.open != strip.row || !marks.contains(strip.row) { SeparateAppStrip(strip: strip, act: act) }
                 ForEach(Array(shown.parts.enumerated()), id: \.offset) { _, part in
-                    SeparateAppPartView(part: part, model: model, state: state, act: act, saved: saved)
+                    SeparateAppPartView(part: part, spots: spots, model: model, state: state, act: act, saved: saved)
                 }
                 .id(shown.id)
             } else {
@@ -182,6 +182,11 @@ struct SeparateAppTabView: View {
         .onReceive(DistributedNotificationCenter.default().publisher(for: SeparateAppPage.readingNotification, object: tool.bundleID as NSString)) {
             if isVisible { model.receive($0) }
         }
+    }
+
+    /// Every spot on the page: the light on one dims the others, also on another picture.
+    private var spots: Set<String> {
+        Set((shown?.parts ?? []).flatMap { part -> [String] in if case .picture(let picture) = part { picture.spots.map(\.mark) } else { [] } })
     }
 
     private var marks: Set<String> {
