@@ -15,7 +15,7 @@ struct FanControlView: View {
 
     var body: some View {
         MainPanelFanRow(status: display.rpm, cpuCelsius: display.cpuCelsius, inputName: display.inputName, selection: presetBinding,
-                                isChoiceEnabled: { !display.isChanging && display.canSelect($0) }) {
+                                isChoiceEnabled: { !display.isChanging && display.canSelect(FanPreset(rawValue: $0)) }) {
             if display.hasError || (display.hasCompletedRead && !display.canControl) {
                 setupButton
             }
@@ -35,22 +35,8 @@ struct FanControlView: View {
         .samPopover(isPresented: $showsSetup) { setupPopover }
     }
 
-    private static let glyphOpticalOffset: CGFloat = 0.5
-
     private var setupButton: some View {
-        Button { showsSetup = true } label: {
-            Image(systemName: "exclamationmark.triangle")
-                .font(.system(size: SamLinearMetrics.caption))
-                .foregroundStyle(SamColor.warn)
-                // The symbol box sits 0.5 pt above the row's cap center; this centers its ink on the "Fan" caps.
-                .offset(y: Self.glyphOpticalOffset)
-                .frame(width: SamLinearMetrics.segment.height + 4, height: SamLinearMetrics.segment.height + 4)
-        }
-        .buttonStyle(SamLinearButtonStyle())
-        .accessibilityLabel(!display.hasError ? "Set up fan control" : "Fan control issue")
-        .accessibilityHint(detail)
-        .accessibilityIdentifier("fan-control.setup")
-        .help(detail)
+        FanProblemKey(label: !display.hasError ? "Set up fan control" : "Fan control issue", detail: detail) { showsSetup = true }
     }
 
     private var setupPopover: some View {
@@ -92,13 +78,12 @@ struct FanControlView: View {
     }
 
     /// Only a user choice writes: reading the binding never selects, and a choice the helper cannot apply does nothing.
-    private var presetBinding: Binding<FanPreset?> {
+    private var presetBinding: Binding<String?> {
         Binding(
-            get: { activePreset },
-            set: { if let preset = $0, display.canSelect(preset) { service.select(preset) } }
+            get: { activePreset?.rawValue },
+            set: { if let preset = $0.flatMap(FanPreset.init(rawValue:)), display.canSelect(preset) { service.select(preset) } }
         )
     }
-
 }
 
 /// The Fan row's place on a Mac without fans: "Temperature" left, the CPU average right, since there are no buttons.
@@ -114,100 +99,6 @@ struct FanTemperatureRow: View {
                 if isVisible { service.start(owner: owner) } else { service.stop(owner: owner) }
             }
             .onDisappear { service.stop(owner: owner) }
-    }
-}
-
-struct MainPanelTemperatureRow: View {
-    let reading: String
-
-    var body: some View {
-        SamLinearControlRow("Temperature", systemImage: "thermometer.medium", titleWidth: nil) {
-            Text(reading).linearText(SamLinearMetrics.caption, color: SamLinearColor.panelMuted).lineLimit(1).monospacedDigit()
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// The Fan row: RPM, the CPU thermometer, and the Auto, Curve, Max control. Curve follows the Fan page pick.
-/// Only a click on a choice changes `selection`.
-struct MainPanelFanRow<Setup: View>: View {
-    let status: String
-    var cpuCelsius: Int?
-    var inputName = FanInput.cpuName
-    @Binding var selection: FanPreset?
-    let isChoiceEnabled: (FanPreset) -> Bool
-    @ViewBuilder let setup: Setup
-    /// The clicked choice, shown at once while the helper applies it; cleared when the service reports back.
-    @State private var requested: FanPreset?
-
-    private var shownSelection: Binding<FanPreset?> {
-        Binding(get: { requested ?? selection }, set: { requested = $0; selection = $0 })
-    }
-
-    private var choices: [(FanPreset?, String)] { FanPreset.allCases.map { (Optional($0), $0.rawValue) } }
-
-    var body: some View {
-        // No fixed title width: "Fan" is short, and the room keeps the RPM whole beside the fitted segments.
-        SamLinearControlRow("Fan", systemImage: SidebarGlyph.fan, status: status, titleWidth: nil) {
-            HStack(spacing: SamLinearMetrics.rowGap) {
-                setup
-                if let cpuCelsius { CPUThermometer(celsius: cpuCelsius, name: inputName) }
-                SamLinearSegmented(choices: choices, selection: shownSelection, accessibilityLabel: "Fan preset",
-                                       sizing: .snug, isChoiceEnabled: { $0.map(isChoiceEnabled) ?? false || $0 == requested })
-                    .onChange(of: selection) { requested = nil }
-                    .task(id: requested) {
-                        // A command that fails never reports back, so the pill returns to the real state.
-                        guard requested != nil else { return }
-                        try? await Task.sleep(for: .seconds(3))
-                        requested = nil
-                    }
-                    .help("Auto follows macOS. Curve follows the pick on the Fan page, full speed at an 80 °C CPU average. Max runs fans at their hardware maximum.")
-            }
-        }
-    }
-}
-
-/// A thermometer tinted by `CPUHeat`: gray while the CPU is at normal temperatures, then yellow, orange, and red.
-/// A click opens the reading in a popover, since a tooltip needs a hover dwell.
-struct CPUThermometer: View {
-    let celsius: Int
-    var name = FanInput.cpuName
-
-    @State private var showsReading = false
-    @Environment(\.samIsVisible) private var isVisible
-
-    private var reading: String { CPUHeat.help(celsius, name: name) }
-
-    var body: some View {
-        Button { showsReading.toggle() } label: {
-            Image(systemName: "thermometer.medium")
-                .font(.system(size: SamLinearMetrics.rowStatusGlyph))
-                .foregroundStyle(Self.color(CPUHeat(celsius: Double(celsius))))
-                .frame(width: SamLinearMetrics.segment.height, height: SamLinearMetrics.segment.height)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .samLinkPointer()
-        .help(reading)
-        .accessibilityLabel(reading)
-        .accessibilityIdentifier("fan-control.thermometer")
-        .samPopover(isPresented: $showsReading) {
-            Text(reading)
-                .linearText(SamLinearMetrics.control, weight: .medium, color: SamLinearColor.secondary)
-                .padding(SamLinearMetrics.appletRowPadding)
-        }
-        .onChange(of: isVisible) { if !isVisible { showsReading = false } }
-    }
-
-    static func color(_ heat: CPUHeat) -> Color {
-        switch heat {
-        case .normal: SamLinearColor.panelMuted
-        case .warm: SamLinearColor.temperatureWarm
-        case .hot: SamLinearColor.temperatureHot
-        case .veryHot: SamLinearColor.temperatureVeryHot
-        case .nearLimit: SamLinearColor.temperatureCritical
-        }
     }
 }
 #endif
