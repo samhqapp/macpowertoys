@@ -40,6 +40,9 @@ nonisolated enum MacPowerToysHelperContract {
     /// Turns recovery of a stuck sandboxd on or off. The helper owns the check, the limits and the target, and keeps
     /// the choice after a restart. Replies "" on success.
     func setSandboxRecovery(_ on: Bool, reply: @escaping (String) -> Void)
+    /// Deletes the helper's own files and stops it, when the last app that uses it is removed. Takes no input: the helper
+    /// owns the list of files. Replies "" when they are gone.
+    func removeHelper(reply: @escaping (String) -> Void)
 }
 
 /// What the helper last saw while sandboxd recovery is on.

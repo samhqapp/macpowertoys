@@ -81,7 +81,7 @@ final class FanControlTests: XCTestCase {
         XCTAssertEqual(launchd["Label"] as? String, contract.label)
         XCTAssertEqual(launchd["MachServices"] as? [String: Bool], [contract.machServiceName: true])
         for name in ["writeFanKey:value:reply:","neighborSnapshotWithReply:", "restartAudioWithReply:",
-                     "setSandboxRecovery:reply:"] {
+                     "setSandboxRecovery:reply:", "removeHelperWithReply:"] {
             XCTAssertNotNil(protocol_getMethodDescription(MacPowerToysHelperXPCProtocol.self,
                                                           NSSelectorFromString(name), true, true).name, name)
         }
