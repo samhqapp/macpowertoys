@@ -61,6 +61,8 @@ nonisolated struct AppletHooks: Sendable {
     var separateSettings: (@MainActor @Sendable () -> [SeparateAppSettingGroup])?
     /// The help text of a button in the MacPowerToys menu that opens the app's own window. Nil shows no button.
     var menuButton: String?
+    /// Folders in Application Support that the app fills under another name than its own.
+    var supportFolders: [String]?
     #endif
     var panel: (@MainActor @Sendable (_ separate: Bool) -> AnyView)?
     /// Outer width in points for both menu-bar placements. Use a Sam UI panel metric.
@@ -110,6 +112,24 @@ extension ProPackage: AppletProvider {
     nonisolated static let proPageID = "pro-tools"
     static let proPageTitle = "Pro tools"
     static let settingsIDs = Set(tools.map(\.id) + AppletHooks.all.filter { $0.settings != nil }.map(\.id))
+
+    /// The price of one tool on its own, such as "$9.99/yr". Nil when it has none.
+    @MainActor static func price(_ toolID: String) -> String? {
+        #if MPT_PRO
+        ProLicense.tools[toolID] == nil ? nil : MarketplacePrice.short(ProLicense.price(toolID))
+        #else
+        nil
+        #endif
+    }
+
+    /// The price of every Pro tool together. Nil in the free build.
+    @MainActor static var proPrice: String? {
+        #if MPT_PRO
+        MarketplacePrice.short(ProLicense.proPrice)
+        #else
+        nil
+        #endif
+    }
 
     /// Every Pro tool, whether its code ships in Pro or is gated here.
     @MainActor static func sells(_ toolID: String) -> Bool {
