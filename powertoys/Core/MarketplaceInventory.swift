@@ -11,7 +11,7 @@ nonisolated struct InstalledApp: Codable, Equatable, Identifiable, Sendable {
     let app: URL
     let bundleID: String
     var icon: URL?
-    /// Such as "$9.99 yearly". Nil when nobody has set one.
+    /// Such as "$9.99/yr". Nil when nobody has set one.
     var price: String?
     /// The ID of the app that holds this one. It comes and goes with that app.
     var partOf: String?
@@ -20,8 +20,8 @@ nonisolated struct InstalledApp: Codable, Equatable, Identifiable, Sendable {
     var bytes: Int64?
 }
 
-/// Apps that only this Mac's owner knows about: a JSON file in the Marketplace data folder, never a web address. It names
-/// apps that no catalog lists, with their prices. The app itself ships none.
+/// A list of apps for this Mac only: a JSON file in the Marketplace data folder, never a web address. It can name apps that
+/// no catalog lists, their prices, and which app each one belongs to. The app itself ships none.
 nonisolated struct PrivateListing: Decodable, Equatable, Sendable {
     struct App: Decodable, Equatable, Identifiable, Sendable {
         let id: String
@@ -50,6 +50,49 @@ nonisolated struct PrivateListing: Decodable, Equatable, Sendable {
                 return nil
             }
             return list
+        }
+    }
+}
+
+/// One row of the Marketplace list: an app on this Mac, or one that a private list names and that is not here.
+nonisolated enum MarketplaceItem: Equatable, Identifiable, Sendable {
+    case installed(InstalledApp)
+    case missing(PrivateListing.App)
+
+    var id: String { switch self { case .installed(let app): app.id; case .missing(let app): app.id } }
+    var name: String { switch self { case .installed(let app): app.name; case .missing(let app): app.name } }
+    var partOf: String? { switch self { case .installed(let app): app.partOf; case .missing(let app): app.partOf } }
+    var addOnTo: String? { switch self { case .installed(let app): app.addOnTo; case .missing(let app): app.addOnTo } }
+    var installed: InstalledApp? { if case .installed(let app) = self { app } else { nil } }
+}
+
+/// An app with everything that belongs to it: its parts, then its add-ons.
+nonisolated struct MarketplaceTree: Equatable, Identifiable, Sendable {
+    let top: MarketplaceItem
+    var children: [MarketplaceItem] = []
+
+    var id: String { top.id }
+    var items: [MarketplaceItem] { [top] + children }
+    /// The whole tree stays under Installed while any app of it is on this Mac.
+    var isInstalled: Bool { items.contains { $0.installed != nil } }
+
+    /// Every app once, by name. An app that is missing keeps its place in its tree.
+    static func all(_ apps: [InstalledApp], lists: [PrivateListing]) -> [Self] {
+        var seen = Set(apps.map(\.id))
+        let missing = lists.flatMap(\.apps).filter { seen.insert($0.id).inserted }
+        let items = apps.map(MarketplaceItem.installed) + missing.map(MarketplaceItem.missing)
+        let bases = Dictionary(items.map { ($0.id, $0.partOf ?? $0.addOnTo) }, uniquingKeysWith: { first, _ in first })
+        // One level only: an add-on of an add-on, or of an app that nobody lists, stands on its own.
+        func isTop(_ item: MarketplaceItem) -> Bool {
+            guard let base = item.partOf ?? item.addOnTo, let above = bases[base] else { return true }
+            return above.map { bases[$0] != nil } ?? false
+        }
+        let order = Dictionary(lists.flatMap(\.apps).enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let tops = items.filter { isTop($0) && ($0.installed != nil || $0.partOf == nil) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        let others = items.filter { !isTop($0) }.sorted { order[$0.id, default: .max] < order[$1.id, default: .max] }
+        return tops.map { top in
+            Self(top: top, children: others.filter { $0.partOf == top.id } + others.filter { $0.partOf == nil && $0.addOnTo == top.id })
         }
     }
 }
@@ -153,10 +196,7 @@ final class MarketplaceInventory {
         return separate + others
     }
 
-    /// The apps of the private lists that are not on this Mac.
-    var listedOnly: [PrivateListing.App] {
-        privateLists.flatMap(\.apps).filter { item in item.partOf == nil && !apps.contains { $0.id == item.id } }
-    }
+    var trees: [MarketplaceTree] { MarketplaceTree.all(apps, lists: privateLists) }
 
     /// The name of an app that is installed or listed.
     func name(of id: String) -> String {
@@ -183,11 +223,7 @@ final class MarketplaceInventory {
             apps.append(InstalledApp(id: item.id, name: item.name, summary: item.summary, version: version(of: app), app: app, bundleID: bundleID,
                                      icon: SeparateApps.icon(of: app, id: item.id), price: item.price?.text, partOf: item.partOf, addOnTo: item.addOnTo))
         }
-        // By name, with the parts of an app and then its add-ons right under it.
-        let ids = Set(apps.map(\.id))
-        let tops = apps.filter { $0.partOf == nil && !($0.addOnTo.map(ids.contains) ?? false) }
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        return tops.flatMap { top in [top] + apps.filter { $0.partOf == top.id } + apps.filter { $0.addOnTo == top.id } }
+        return apps
     }
 
     nonisolated private static func version(of app: URL) -> String { AppBundles.info(app)?["CFBundleShortVersionString"] as? String ?? "" }

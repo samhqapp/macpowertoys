@@ -70,7 +70,8 @@ struct MarketplaceSettingsView: View {
     // MARK: Installed
 
     private var installedSection: some View {
-        VStack(alignment: .leading, spacing: SamLinearMetrics.sectionCaptionBelow) {
+        let trees = inventory.trees.filter(\.isInstalled)
+        return VStack(alignment: .leading, spacing: SamLinearMetrics.sectionCaptionBelow) {
             SamLinearSectionCaption("Installed", count: inventory.apps.count + 1)
             SamCard {
                 MarketplaceColumns { Text("App") } state: { Text("State") } size: { Text("Size") } price: { Text("Price") } actions: { EmptyView() }
@@ -79,7 +80,7 @@ struct MarketplaceSettingsView: View {
                     .overlay(alignment: .bottom) { SamLinearColor.lineSoft.frame(height: 1) }
                     .accessibilityHidden(true)
                 hostRow
-                ForEach(inventory.apps) { app in installedRow(app) }
+                ForEach(trees) { tree in treeRows(tree, isLast: tree.id == trees.last?.id) }
             }
             if !included.isEmpty {
                 SamLinearSlimDisclosure("Tools inside MacPowerToys", systemImage: "square.grid.2x2", isExpanded: $showsIncluded) {
@@ -95,14 +96,40 @@ struct MarketplaceSettingsView: View {
             isLast: inventory.apps.isEmpty) { stateText(true) } actions: { EmptyView() }
     }
 
-    private func installedRow(_ app: InstalledApp) -> some View {
+    /// An app with its parts and add-ons under it.
+    @ViewBuilder private func treeRows(_ tree: MarketplaceTree, isLast: Bool) -> some View {
+        itemRow(tree.top, place: tree.children.isEmpty ? .alone : .top, isLast: isLast && tree.children.isEmpty)
+        ForEach(tree.children) { child in
+            let isEnd = child.id == tree.children.last?.id
+            itemRow(child, place: .child(isFirst: child.id == tree.children.first?.id, isEnd: isEnd), isLast: isLast && isEnd)
+        }
+    }
+
+    @ViewBuilder private func itemRow(_ item: MarketplaceItem, place: MarketplaceTreePlace, isLast: Bool) -> some View {
+        switch item {
+        case .installed(let app): installedRow(app, place: place, isLast: isLast)
+        case .missing(let app): missingRow(app, place: place, isLast: isLast)
+        }
+    }
+
+    /// A part is in the price of its app. An add-on comes on top of it.
+    private func priceText(_ price: String?, partOf: String?, addOnTo: String?) -> String? {
+        if partOf != nil { return price ?? "Included" }
+        return addOnTo == nil ? price : price.map(MarketplacePrice.added)
+    }
+
+    private func installedRow(_ app: InstalledApp, place: MarketplaceTreePlace, isLast: Bool) -> some View {
         let version = app.version.isEmpty ? "" : "Version \(app.version)"
-        let detail = app.partOf.map { "Part of \(inventory.name(of: $0))" } ?? app.addOnTo.map(addOnText) ?? version
-        return row(icon: MarketplaceIcon.image(app), hasMargin: app.icon == nil, name: app.name, detail: detail,
-                   help: app.summary, bytes: app.bytes, price: app.price ?? (app.partOf == nil ? nil : "Included"), isLast: app.id == inventory.apps.last?.id) {
+        // An add-on works through its app. One that runs already can still be turned off.
+        let isStuck = app.addOnTo.map { base in !inventory.apps.contains { $0.id == base && inventory.isRunning($0) } } ?? false && !inventory.isRunning(app)
+        return row(icon: MarketplaceIcon.image(app), hasMargin: app.icon == nil, name: app.name,
+                   detail: place.isChild ? nil : version, note: isStuck ? "Cannot run" : nil,
+                   help: place.isChild && !version.isEmpty ? "\(app.summary)\n\(version)" : app.summary, bytes: app.bytes,
+                   price: priceText(app.price, partOf: app.partOf, addOnTo: app.addOnTo), isIncluded: app.partOf != nil, place: place, isLast: isLast) {
             if app.partOf == nil {
                 Toggle(app.name, isOn: Binding(get: { inventory.isRunning(app) }, set: { setRunning($0, app) }))
-                    .labelsHidden().toggleStyle(SamSwitchStyle()).disabled(busy)
+                    .labelsHidden().toggleStyle(SamSwitchStyle()).disabled(busy || isStuck)
+                    .help(isStuck ? app.addOnTo.map { "\(has($0) ? "Turn on" : "Install") \(inventory.name(of: $0)) first" } ?? "" : "")
             } else { stateText(inventory.isRunning(app)) }
         } actions: {
             if let update = updates[app.id] {
@@ -123,6 +150,22 @@ struct MarketplaceSettingsView: View {
         }
     }
 
+    /// An app of a private list that is not here. It installs from a source that has it; the list itself holds no download.
+    private func missingRow(_ app: PrivateListing.App, place: MarketplaceTreePlace, isLast: Bool) -> some View {
+        let entry = available.first { $0.id == app.id }
+        let needs = app.addOnTo.flatMap { has($0) ? nil : "Install \(inventory.name(of: $0)) first" }
+        let help = needs ?? entry.map { $0.status == .incompatible ? requirement($0) : "Install \(app.name)" } ?? "No download yet"
+        return row(icon: nil, name: app.name, detail: place.isChild ? nil : "Not installed", isDim: true, help: app.summary, bytes: nil, showsSize: false,
+                   price: priceText(app.price?.text ?? entry?.manifest?.price?.text, partOf: app.partOf, addOnTo: app.addOnTo),
+                   isIncluded: app.partOf != nil, place: place, isLast: isLast) { EmptyView() } actions: {
+            // A part comes with its app.
+            if app.partOf == nil {
+                Button("Install") { if let entry { install(entry) } }.buttonStyle(SamButtonStyle(.neutral))
+                    .disabled(busy || needs != nil || entry == nil || entry?.status == .incompatible).help(help)
+            }
+        }
+    }
+
     private func includedRow(_ tool: any Tool) -> some View {
         let settings = SettingsManager.shared
         return row(icon: MainToolIcon.image(for: tool, size: MarketplaceColumnMetrics.icon), name: tool.name, detail: nil, help: tool.description,
@@ -139,21 +182,26 @@ struct MarketplaceSettingsView: View {
 
     private func has(_ id: String) -> Bool { inventory.apps.contains { $0.id == id } }
 
-    private func addOnText(_ base: String) -> String { (has(base) ? "Add-on of " : "Needs ") + inventory.name(of: base) }
-
     private func stateText(_ on: Bool) -> some View {
         Text(on ? "On" : "Off").linearText(color: SamLinearColor.secondary)
     }
 
     private func row<State: View, Actions: View>(
-        icon: Image, hasMargin: Bool = false, name: String, detail: String?, help: String, bytes: Int64?, showsSize: Bool = true, price: String?, isLast: Bool,
+        icon: Image?, hasMargin: Bool = false, name: String, detail: String?, note: String? = nil, isDim: Bool = false, help: String,
+        bytes: Int64?, showsSize: Bool = true, price: String?, isIncluded: Bool = false, place: MarketplaceTreePlace = .alone, isLast: Bool,
         @ViewBuilder state: () -> State, @ViewBuilder actions: () -> Actions
     ) -> some View {
-        MarketplaceColumns {
-            HStack(spacing: SamCatalogMetrics.gap) {
-                icon.resizable().scaleEffect(hasMargin ? MarketplaceColumnMetrics.iconMargin : 1).toolIconTile(size: MarketplaceColumnMetrics.icon).accessibilityHidden(true)
+        let iconSize = place.isChild ? MarketplaceColumnMetrics.childIcon : MarketplaceColumnMetrics.icon
+        return MarketplaceColumns {
+            HStack(spacing: place.isChild ? MarketplaceColumnMetrics.childGap : SamCatalogMetrics.gap) {
+                Group {
+                    if let icon { icon.resizable().scaleEffect(hasMargin ? MarketplaceColumnMetrics.iconMargin : 1) } else { MarketplaceIcon.placeholder(iconSize) }
+                }.toolIconTile(size: iconSize).opacity(isDim ? 0.55 : 1).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: SamCatalogMetrics.titleGap) {
-                    Text(name).linearText(weight: .medium).lineLimit(1)
+                    HStack(spacing: SamMetrics.actionSpacing) {
+                        Text(name).linearText(weight: .medium, color: isDim ? SamLinearColor.muted : SamLinearColor.ink).lineLimit(1).layoutPriority(1)
+                        if let note { Text(note).linearText(SamLinearMetrics.caption, color: SamLinearColor.muted).lineLimit(1) }
+                    }
                     if let detail, !detail.isEmpty { Text(detail).linearText(SamLinearMetrics.caption, color: SamLinearColor.muted).lineLimit(1) }
                 }.help(help)
             }
@@ -161,26 +209,33 @@ struct MarketplaceSettingsView: View {
             // The row keeps its place while a big app is still being added up.
             Text(showsSize ? bytes?.formatted(.byteCount(style: .file)) ?? "…" : "").linearText(color: SamLinearColor.secondary)
         } price: {
-            Text(price ?? "No price").linearText(color: price == nil ? SamLinearColor.muted : SamLinearColor.ink).lineLimit(1)
+            Text(price ?? "No price").linearText(color: price == nil || isIncluded ? SamLinearColor.muted : SamLinearColor.ink).lineLimit(1)
         } actions: { actions() }
         .frame(height: detail == nil ? SamMetrics.settingRow : SamMetrics.captionedSettingRow)
-        .padding(.horizontal, SamMetrics.compactCardPadding)
+        .padding(.leading, place.isChild ? MarketplaceColumnMetrics.childInset : SamMetrics.compactCardPadding)
+        .padding(.trailing, SamMetrics.compactCardPadding)
         .samRowHover()
-        .overlay(alignment: .bottom) { if !isLast { SamLinearColor.lineSoft.frame(height: 1) } }
+        .overlay(alignment: .bottom) {
+            if !isLast { SamLinearColor.lineSoft.frame(height: 1).padding(.leading, place.continuesBelow ? MarketplaceColumnMetrics.childInset : 0) }
+        }
+        .overlay {
+            if case .child(let isFirst, let isEnd) = place {
+                MarketplaceTreeLine(isFirst: isFirst, isEnd: isEnd).stroke(SamLinearColor.tertiary, lineWidth: 1).allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
     }
 
     // MARK: More apps
 
     private var availableSection: some View {
         VStack(alignment: .leading, spacing: SamLinearMetrics.sectionCaptionBelow) {
-            let listed = inventory.listedOnly.filter { item in !available.contains { $0.id == item.id } }
-            let count = available.count + listed.count
+            // An app of a tree has its row there, with the Install button of its source.
+            let all = inventory.trees, trees = all.filter { !$0.isInstalled }
+            let others = available.filter { entry in !all.contains { $0.items.contains { $0.id == entry.id } } }
+            let count = others.count + trees.reduce(0) { $0 + $1.items.count }
             SamLinearSectionCaption("More apps", count: count == 0 ? nil : count)
             SamCard {
-                ForEach(listed) { item in
-                    listedRow(item)
-                        .overlay(alignment: .bottom) { SamLinearColor.lineSoft.frame(height: 1) }
-                }
+                ForEach(trees) { tree in treeRows(tree, isLast: tree.id == trees.last?.id && others.isEmpty && !available.isEmpty) }
                 if available.isEmpty {
                     Text(manager.catalogs.isEmpty
                          ? sources.contains { $0.lastError != nil } ? "The app list could not load. See Sources below." : "No source has loaded a list yet."
@@ -189,12 +244,12 @@ struct MarketplaceSettingsView: View {
                         .frame(maxWidth: .infinity, minHeight: SamMetrics.settingRow, alignment: .leading)
                         .padding(.horizontal, SamMetrics.compactCardPadding)
                 }
-                ForEach(available) { entry in availableRow(entry) }
+                ForEach(others) { entry in availableRow(entry, isLast: entry.id == others.last?.id) }
             }
         }
     }
 
-    private func availableRow(_ entry: MarketplaceEntry) -> some View {
+    private func availableRow(_ entry: MarketplaceEntry, isLast: Bool) -> some View {
         HStack(spacing: SamCatalogMetrics.gap) {
             MarketplaceToolIcon(entry: entry)
             VStack(alignment: .leading, spacing: SamCatalogMetrics.titleGap) {
@@ -205,28 +260,12 @@ struct MarketplaceSettingsView: View {
             Text(entry.manifest?.price?.text ?? "No price").linearText(color: entry.manifest?.price == nil ? SamLinearColor.muted : SamLinearColor.ink)
             if busyID == entry.id { ProgressView().controlSize(.small).accessibilityLabel("Installing \(entry.name)") }
             Button("Install") { install(entry) }.buttonStyle(SamButtonStyle(.neutral)).disabled(busy || entry.status == .incompatible)
+                .frame(minWidth: MarketplaceColumnMetrics.actions, alignment: .trailing)
         }
         .frame(height: SamMetrics.captionedSettingRow)
         .padding(.horizontal, SamMetrics.compactCardPadding)
         .samRowHover()
-        .overlay(alignment: .bottom) { if entry.id != available.last?.id { SamLinearColor.lineSoft.frame(height: 1) } }
-    }
-
-    /// An app of a private list. The list holds no download, so Install stays off and says why.
-    private func listedRow(_ item: PrivateListing.App) -> some View {
-        HStack(spacing: SamCatalogMetrics.gap) {
-            MarketplaceIcon.placeholder.toolIconTile(size: MarketplaceColumnMetrics.icon).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: SamCatalogMetrics.titleGap) {
-                Text(item.name).linearText(weight: .medium).lineLimit(1)
-                Text(item.addOnTo.map(addOnText) ?? item.summary).linearText(SamLinearMetrics.caption, color: SamLinearColor.muted).lineLimit(1)
-            }.frame(maxWidth: .infinity, alignment: .leading)
-            Text(item.price?.text ?? "No price").linearText(color: item.price == nil ? SamLinearColor.muted : SamLinearColor.ink)
-            Button("Install") {}.buttonStyle(SamButtonStyle(.neutral)).disabled(true)
-                .help(item.addOnTo.flatMap { has($0) ? nil : "Install \(inventory.name(of: $0)) first" } ?? "No download yet")
-        }
-        .frame(height: SamMetrics.captionedSettingRow)
-        .padding(.horizontal, SamMetrics.compactCardPadding)
-        .samRowHover()
+        .overlay(alignment: .bottom) { if !isLast { SamLinearColor.lineSoft.frame(height: 1) } }
     }
 
     private func requirement(_ entry: MarketplaceEntry) -> String {
@@ -421,6 +460,39 @@ private enum MarketplaceColumnMetrics {
     static let size: CGFloat = 72
     static let price: CGFloat = 104
     static let actions: CGFloat = 64
+    static let childIcon: CGFloat = 22
+    static let childGap: CGFloat = 10
+    /// Where a part or an add-on starts, 26 pt in from the middle of the icon above it.
+    static let childInset: CGFloat = 52
+}
+
+/// Where a row stands in its tree.
+private enum MarketplaceTreePlace {
+    case alone, top, child(isFirst: Bool, isEnd: Bool)
+
+    var isChild: Bool { if case .child = self { true } else { false } }
+    /// The next row belongs to the same tree, so the separator starts after the line.
+    var continuesBelow: Bool { switch self { case .alone: false; case .top: true; case .child(_, let isEnd): !isEnd } }
+}
+
+/// The line from an app to one of its parts: down from the icon above, then around a soft corner to the icon of this row.
+private struct MarketplaceTreeLine: Shape {
+    let isFirst: Bool, isEnd: Bool
+
+    func path(in rect: CGRect) -> Path {
+        // Half points keep a 1 pt line sharp. One point of overlap closes the gap between two rows.
+        let x = SamMetrics.compactCardPadding + MarketplaceColumnMetrics.icon / 2 + 0.5, y = rect.midY + 0.5, radius: CGFloat = 8
+        var path = Path()
+        path.move(to: CGPoint(x: x, y: isFirst ? -11 : -1))
+        if !isEnd {
+            path.addLine(to: CGPoint(x: x, y: rect.maxY))
+            path.move(to: CGPoint(x: x, y: y - radius))
+        }
+        path.addLine(to: CGPoint(x: x, y: y - radius))
+        path.addQuadCurve(to: CGPoint(x: x + radius, y: y), control: CGPoint(x: x, y: y))
+        path.addLine(to: CGPoint(x: MarketplaceColumnMetrics.childInset - 4, y: y))
+        return path
+    }
 }
 
 /// The columns that the header and every installed row share.
@@ -447,10 +519,11 @@ private enum MarketplaceIcon {
         Image(nsImage: app.icon.map(NSImage.init(byReferencing:)) ?? NSWorkspace.shared.icon(forFile: app.app.path))
     }
 
-    static var placeholder: some View {
+    static func placeholder(_ size: CGFloat = MarketplaceColumnMetrics.icon) -> some View {
         Image(systemName: "shippingbox").samText(.sectionTitle)
             .frame(width: MarketplaceColumnMetrics.icon, height: MarketplaceColumnMetrics.icon)
             .background(SamColor.raised)
+            .scaleEffect(size / MarketplaceColumnMetrics.icon)
     }
 }
 
@@ -475,5 +548,5 @@ private struct MarketplaceToolIcon: View {
         .accessibilityHidden(true)
     }
 
-    private var placeholder: some View { MarketplaceIcon.placeholder }
+    private var placeholder: some View { MarketplaceIcon.placeholder() }
 }

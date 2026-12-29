@@ -109,10 +109,10 @@ extension ProPackage: AppletProvider {
     static let proPageTitle = "Pro tools"
     static let settingsIDs = Set(tools.map(\.id) + AppletHooks.all.filter { $0.settings != nil }.map(\.id))
 
-    /// The price of one tool on its own, such as "$9.99 yearly". Nil when it has none.
+    /// The price of one tool on its own, such as "$9.99/yr". Nil when it has none.
     @MainActor static func price(_ toolID: String) -> String? {
         #if MPT_PRO
-        ProLicense.tools[toolID] == nil ? nil : ProLicense.price(toolID)
+        ProLicense.tools[toolID] == nil ? nil : MarketplacePrice.short(ProLicense.price(toolID))
         #else
         nil
         #endif
@@ -121,7 +121,7 @@ extension ProPackage: AppletProvider {
     /// The price of every Pro tool together. Nil in the free build.
     @MainActor static var proPrice: String? {
         #if MPT_PRO
-        ProLicense.proPrice
+        MarketplacePrice.short(ProLicense.proPrice)
         #else
         nil
         #endif
