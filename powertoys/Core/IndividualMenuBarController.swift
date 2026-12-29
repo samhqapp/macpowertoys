@@ -63,6 +63,8 @@ nonisolated struct IndividualMenuBarTool: RegisteredID, Identifiable, Sendable {
     private static let builtIns: [Self] = [.cloudSync, .awake, .colorPicker, .textExtractor, .inputDevices, .stageManager, .ruler]
     /// Tools that are in the combined menu until the user moves them.
     private static let startsCombined: Set<String> = ["rclone", "awake", "ruler", "open-with"]
+    /// Tools with their own icon until the user moves them: files are dropped on Convert Control's.
+    private static let startsSeparate: Set<String> = ["media-control"]
     static let allCases = builtIns + AppletHooks.all.filter { $0.panel != nil }
         .map { Self($0.id) }.filter { !builtIns.contains($0) }
 
@@ -79,7 +81,7 @@ nonisolated struct IndividualMenuBarTool: RegisteredID, Identifiable, Sendable {
            let mode = MenuBarDisplayMode(rawValue: rawValue) {
             return mode
         }
-        if defaults.bool(forKey: legacyPreferenceKey) {
+        if defaults.bool(forKey: legacyPreferenceKey) || Self.startsSeparate.contains(rawValue) {
             return .separate
         }
         return Self.startsCombined.contains(rawValue) ? .combined : .none
@@ -543,9 +545,11 @@ final class IndividualMenuBarController: NSObject {
                   identifier == "individual-menu.\($0.id)"
               }) else { return }
 
-        switch Self.clickResult(for: tool, secondary: StatusItemClick.isSecondary(NSApp.currentEvent)) {
+        switch Self.clickResult(for: tool, secondary: StatusItemClick.isSecondary(NSApp.currentEvent),
+                                 opensPanel: AppletHooks.find(tool.id)?.clickOpensPanel?() ?? false) {
         case .execute(let action):
-            popovers[tool]?.performClose(nil)
+            // Text Extractor dismisses all panels and waits for any fade before taking the picture.
+            if action != .textExtractorCapture { popovers[tool]?.performClose(nil) }
             SamPanelTimings.shared.cancel(panel: tool.id)
             ToolActionRouter.shared.execute(ToolActionRequest(action: action))
         case .appMenu:
@@ -573,13 +577,11 @@ final class IndividualMenuBarController: NSObject {
     }
 
     /// A one-action item runs its action on left click and opens its panel on right
-    /// click; a panel-only item toggles its panel on left click and shows the app menu on right click.
-    nonisolated static func clickResult(for tool: IndividualMenuBarTool, secondary: Bool) -> ClickResult {
-        switch (tool.quickAction, secondary) {
-        case (let action?, false): .execute(action)
-        case (_?, true), (nil, false): .togglePanel
-        case (nil, true): .appMenu
-        }
+    /// click, or the other way round with `opensPanel`; a panel-only item toggles its panel on left click and shows
+    /// the app menu on right click.
+    nonisolated static func clickResult(for tool: IndividualMenuBarTool, secondary: Bool, opensPanel: Bool = false) -> ClickResult {
+        guard let action = tool.quickAction else { return secondary ? .appMenu : .togglePanel }
+        return secondary == opensPanel ? .execute(action) : .togglePanel
     }
 
     /// The tool's menu bar icon in screen coordinates, or nil when its icon is not shown.

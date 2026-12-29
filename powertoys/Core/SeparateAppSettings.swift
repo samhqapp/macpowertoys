@@ -73,6 +73,14 @@ struct SeparateAppSettingGroup {
 /// sends every open of its window there. Without MacPowerToys on this Mac, the app opens its own window.
 @MainActor
 final class SeparateAppSettings {
+    let viewer = ViewerLifetime(tool: Companion.toolID, delay: AppDelegate.launchActivationWindow + 1, hasWindow: {
+        NSApp.windows.contains { window in
+            window.isMiniaturized || (window.canBecomeMain && (window.isVisible || NSApp.isHidden))
+        }
+    }, quit: {
+        NSApp.sendAction(#selector(NSApplication.terminate(_:)), to: NSApp, from: nil)
+    })
+
     static let shared = SeparateAppSettings()
     private static let appliedKey = "settingsApplied"
     private let defaults = UserDefaults.standard
@@ -179,7 +187,9 @@ final class SeparateAppSettings {
 
     func publishSoon() {
         guard publishing == nil else { return }
+        viewer?.beginWork()
         publishing = Task {
+            defer { viewer?.endWork() }
             try? await Task.sleep(for: .milliseconds(300))
             await LoginItemStatus.shared.refresh()
             publishing = nil
@@ -247,7 +257,9 @@ final class SeparateAppSettings {
             },
             .toggle(SeparateAppPage.loginID, "Open at login", detail: login == .requiresApproval ? "Allow it in System Settings, Login Items" : "", symbol: "power",
                     login == .enabled || login == .requiresApproval) { on in
+                Self.shared.viewer?.beginWork()
                 Task {
+                    defer { Self.shared.viewer?.endWork() }
                     do { try await LoginItemStatus.set(on) }
                     catch { LogManager.shared.warning("Could not change Login Items: \(error.localizedDescription)", source: "SeparateAppSettings") }
                     Self.shared.publishSoon()

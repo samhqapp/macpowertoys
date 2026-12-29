@@ -29,11 +29,11 @@ final class PortmanHostStoreTests: XCTestCase {
     }
 
     func testLegacySingleHostBecomesAMonitoredHost() throws {
-        defaults.set("oci2", forKey: "systemMonitor.remoteHost")
+        defaults.set("web2", forKey: "systemMonitor.remoteHost")
         let hosts = PortmanHostStore.load(defaults)
-        XCTAssertEqual(hosts, [PortmanHost(destination: "oci2", mode: .monitor)])
+        XCTAssertEqual(hosts, [PortmanHost(destination: "web2", mode: .monitor)])
         XCTAssertEqual(try savedJSON()["version"] as? Int, 1)
-        XCTAssertEqual(defaults.string(forKey: "systemMonitor.remoteHost"), "oci2", "legacy key stays for a downgrade")
+        XCTAssertEqual(defaults.string(forKey: "systemMonitor.remoteHost"), "web2", "legacy key stays for a downgrade")
         XCTAssertEqual(PortmanHostStore.load(defaults), hosts, "second load reads the new key")
     }
 
@@ -56,8 +56,8 @@ final class PortmanHostStoreTests: XCTestCase {
 
     func testEmptyLegacyProfilesFallBackToTheSingleHost() throws {
         defaults.set(Data("[]".utf8), forKey: "systemMonitor.remoteHosts")
-        defaults.set("oci2", forKey: "systemMonitor.remoteHost")
-        XCTAssertEqual(PortmanHostStore.load(defaults).map(\.destination), ["oci2"])
+        defaults.set("web2", forKey: "systemMonitor.remoteHost")
+        XCTAssertEqual(PortmanHostStore.load(defaults).map(\.destination), ["web2"])
     }
 
     func testInvalidLegacyHostIsSkipped() {
@@ -67,20 +67,20 @@ final class PortmanHostStoreTests: XCTestCase {
     }
 
     func testNewKeyWinsOverLegacy() {
-        PortmanHostStore.save([PortmanHost(destination: "lin1", mode: .forward)], defaults)
-        defaults.set("oci2", forKey: "systemMonitor.remoteHost")
-        XCTAssertEqual(PortmanHostStore.load(defaults).map(\.destination), ["lin1"])
+        PortmanHostStore.save([PortmanHost(destination: "app1", mode: .forward)], defaults)
+        defaults.set("web2", forKey: "systemMonitor.remoteHost")
+        XCTAssertEqual(PortmanHostStore.load(defaults).map(\.destination), ["app1"])
     }
 
     func testSavedEmptyListStaysEmpty() {
         PortmanHostStore.save([], defaults)
-        defaults.set("oci2", forKey: "systemMonitor.remoteHost")
+        defaults.set("web2", forKey: "systemMonitor.remoteHost")
         XCTAssertEqual(PortmanHostStore.load(defaults), [], "removing every host must not bring the legacy host back")
     }
 
     func testRoundTripKeepsForwardsAndPort() {
         let hosts = [
-            PortmanHost(destination: "oci1", mode: .both, port: 2200, forwards: [
+            PortmanHost(destination: "web1", mode: .both, port: 2200, forwards: [
                 PortmanForwardSpec(remotePort: 8080, localPort: 18080),
                 PortmanForwardSpec(remotePort: 5432, localPort: 15432),
             ]),
@@ -155,15 +155,15 @@ final class PortmanHostStoreTests: XCTestCase {
 
     func testOldSavedDataLoadsInItsSavedOrderAndTakesAMove() throws {
         // Written by the build before reordering: version 1, no order field; the array order is the card order.
-        let old = #"{"version":1,"hosts":[{"destination":"oci2","mode":"monitor"},{"destination":"lin1","mode":"both","forwards":[{"remotePort":5432,"localPort":5432},{"remotePort":80,"localPort":8080}]},{"destination":"oci1","mode":"forward"}]}"#
+        let old = #"{"version":1,"hosts":[{"destination":"web2","mode":"monitor"},{"destination":"app1","mode":"both","forwards":[{"remotePort":5432,"localPort":5432},{"remotePort":80,"localPort":8080}]},{"destination":"web1","mode":"forward"}]}"#
         defaults.set(Data(old.utf8), forKey: PortmanHostStore.key)
         let hosts = PortmanHostList(defaults: defaults)
-        XCTAssertEqual(order(hosts), ["oci2", "lin1", "oci1"])
-        hosts.moveHost("oci1", to: 0)
-        hosts.moveForward(host: "lin1", localPort: 8080, to: 0)
+        XCTAssertEqual(order(hosts), ["web2", "app1", "web1"])
+        hosts.moveHost("web1", to: 0)
+        hosts.moveForward(host: "app1", localPort: 8080, to: 0)
         let reloaded = PortmanHostList(defaults: defaults)
-        XCTAssertEqual(order(reloaded), ["oci1", "oci2", "lin1"])
-        XCTAssertEqual(reloaded.host("lin1")?.forwards.map(\.localPort), [8080, 5432])
+        XCTAssertEqual(order(reloaded), ["web1", "web2", "app1"])
+        XCTAssertEqual(reloaded.host("app1")?.forwards.map(\.localPort), [8080, 5432])
         XCTAssertEqual(try savedJSON()["version"] as? Int, PortmanHostStore.version)
     }
 
@@ -202,8 +202,8 @@ final class PortmanHostStoreTests: XCTestCase {
     func testUnreadableDataIsKeptAsideNotOverwritten() {
         let junk = Data("not json".utf8)
         defaults.set(junk, forKey: PortmanHostStore.key)
-        defaults.set("oci2", forKey: "systemMonitor.remoteHost")
-        XCTAssertEqual(PortmanHostStore.load(defaults).map(\.destination), ["oci2"])
+        defaults.set("web2", forKey: "systemMonitor.remoteHost")
+        XCTAssertEqual(PortmanHostStore.load(defaults).map(\.destination), ["web2"])
         XCTAssertEqual(defaults.data(forKey: PortmanHostStore.unreadableKey), junk)
         defaults.set(Data("again".utf8), forKey: PortmanHostStore.key)
         _ = PortmanHostStore.load(defaults)
@@ -253,13 +253,13 @@ final class PortmanHostStoreTests: XCTestCase {
         let list = PortmanHostList(defaults: defaults)
         var reported: [[PortmanHost]] = []
         list.onChange = { reported.append($0) }
-        XCTAssertTrue(list.add("oci2", mode: .monitor))
+        XCTAssertTrue(list.add("web2", mode: .monitor))
         XCTAssertFalse(list.add("bad host", mode: .both))
-        XCTAssertTrue(list.add("oci2", mode: .both), "adding again updates the mode")
-        XCTAssertEqual(list.hosts, [PortmanHost(destination: "oci2", mode: .both)])
-        list.setMode(.forward, for: "oci2")
+        XCTAssertTrue(list.add("web2", mode: .both), "adding again updates the mode")
+        XCTAssertEqual(list.hosts, [PortmanHost(destination: "web2", mode: .both)])
+        list.setMode(.forward, for: "web2")
         XCTAssertEqual(PortmanHostList(defaults: defaults).hosts.first?.mode, .forward)
-        list.remove("oci2")
+        list.remove("web2")
         XCTAssertEqual(PortmanHostList(defaults: defaults).hosts, [])
         XCTAssertEqual(reported.count, 4)
     }
@@ -318,11 +318,11 @@ final class PortmanHostStoreTests: XCTestCase {
     }
 
     func testScanMarksSavedForwardsAndLiveTunnelsOfThatHostOnly() {
-        let hosts = [PortmanHost(destination: "oci2", mode: .both, forwards: [PortmanForwardSpec(remotePort: 5432, localPort: 15432)]),
-                     PortmanHost(destination: "oci1", mode: .monitor, forwards: [PortmanForwardSpec(remotePort: 80, localPort: 8080)])]
-        let tunnels = [PortmanTunnel(id: UUID(), host: "oci2", remotePort: 6379, localPort: 6379, state: .running),
-                       PortmanTunnel(id: UUID(), host: "oci1", remotePort: 22, localPort: 2222, state: .running)]
-        XCTAssertEqual(PortmanForwardTree.addedRemotePorts(host: "oci2", hosts: hosts, tunnels: tunnels), [5432, 6379])
+        let hosts = [PortmanHost(destination: "web2", mode: .both, forwards: [PortmanForwardSpec(remotePort: 5432, localPort: 15432)]),
+                     PortmanHost(destination: "web1", mode: .monitor, forwards: [PortmanForwardSpec(remotePort: 80, localPort: 8080)])]
+        let tunnels = [PortmanTunnel(id: UUID(), host: "web2", remotePort: 6379, localPort: 6379, state: .running),
+                       PortmanTunnel(id: UUID(), host: "web1", remotePort: 22, localPort: 2222, state: .running)]
+        XCTAssertEqual(PortmanForwardTree.addedRemotePorts(host: "web2", hosts: hosts, tunnels: tunnels), [5432, 6379])
         XCTAssertEqual(PortmanForwardTree.addedRemotePorts(host: "lab", hosts: hosts, tunnels: tunnels), [])
     }
 }

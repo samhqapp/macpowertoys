@@ -107,7 +107,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // Pro art (OpenWithArt and ControlArt); a free build has none of these windows.
         "open-with": "OpenWithLogo",
         "sound-control": "SoundControlLogo",
-        "camera-control": "CameraControlLogo",
         "media-control": "MediaControlLogo",
         "mic-control": "MicControlLogo",
         "share-control": "ShareControlLogo"
@@ -474,6 +473,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        #if MPT_EXTRAS
+        SeparateAppSettings.shared.viewer?.checkAfterGrace()
+        #endif
         return false
     }
 
@@ -482,14 +484,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
+        #if MPT_EXTRAS
+        SeparateAppSettings.shared.viewer?.checkAfterGrace()
+        #endif
         cancelAutomaticMainWindow()
         if !didFinishLaunching { receivedLaunchLink = true }
         let source = Self.sourceBundleID(from: NSAppleEventManager.shared().currentAppleEvent)
         let modifiers = NSEvent.modifierFlags.intersection(.deviceIndependentFlagsMask)
         for url in urls {
             let scheme = url.scheme?.lowercased()
-            let localHTML = url.isFileURL && ["html", "htm"].contains(url.pathExtension.lowercased())
-            guard scheme == "http" || scheme == "https" || scheme == "mailto" || localHTML else {
+            guard scheme == "http" || scheme == "https" || scheme == "mailto" || OpenWithBrowsers.isWebFile(url) else {
                 // A link from one of our own apps (Agents, Notes, the separate apps) is a click, so its window may come
                 // forward. A separate app that passes a background link on marks it quiet.
                 MacPowerToysApp.handleIncomingURL(url, activateApp: source?.hasPrefix("com.surajmandal.macpowertoys.") == true
@@ -526,6 +530,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         guard !AppRuntime.isRunningUnitTests else { return false }
+        #if MPT_EXTRAS
+        SeparateAppSettings.shared.viewer?.checkAfterGrace()
+        #endif
         return handleReopen(hasVisibleWindows: flag, isActive: NSApp.isActive)
     }
 

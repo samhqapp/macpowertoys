@@ -34,7 +34,7 @@ struct MacPowerToysApp: App {
             } else { AppIdentity.migrateLegacyPreferences() }
         }
         #if MPT_EXTRAS
-        if !DemoMode.isActive { PortmanShortcuts.updateAppShortcutParameters() }
+        if Companion.shows("portman"), !DemoMode.isActive { PortmanShortcuts.updateAppShortcutParameters() }
         #endif
     }
 
@@ -278,9 +278,8 @@ final class BackgroundToolWindow: NSWindow {
 
     override func close() {
         super.close()
-        // Detached content gets no more updates, so it must first hear that it is hidden (`samIsVisible`): that ends a
-        // camera preview. The wait also covers an open context menu, which keeps a closed window on screen: the main
-        // queue runs only after the menu's tracking loop returns.
+        // Detached content gets no more updates, so publish `samIsVisible` before parking it.
+        // An open context menu keeps a closed window on screen until its tracking loop returns.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.parkContent() }
     }
 

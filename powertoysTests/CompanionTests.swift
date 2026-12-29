@@ -31,7 +31,7 @@ final class CompanionTests: XCTestCase {
             try? FileManager.default.removeItem(at: root)
         }
         defaults.setPersistentDomain(["cableTester.driveTestGB": 4, "app.appearance": "light", "portman.hosts": "private",
-                                      "camera-control.script": "private", "main.page": "settings"], forName: host)
+                                      "notes.text": "private", "main.page": "settings"], forName: host)
         for name in ["cable-history.json", "notes.json"] { try Data("old".utf8).write(to: hostFolder.appendingPathComponent(name)) }
 
         func copy() { Companion.copyHostSettings(tool: "cable-tester", from: host, into: defaults, hostFolder: hostFolder, folder: folder) }
@@ -43,7 +43,7 @@ final class CompanionTests: XCTestCase {
         copy()
         XCTAssertEqual(defaults.integer(forKey: "cableTester.driveTestGB"), 4)
         XCTAssertEqual(defaults.string(forKey: "app.appearance"), "light")
-        for key in ["portman.hosts", "camera-control.script", "main.page"] { XCTAssertNil(defaults.object(forKey: key), key) }
+        for key in ["portman.hosts", "notes.text", "main.page"] { XCTAssertNil(defaults.object(forKey: key), key) }
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["cable-history.json"])
 
         // A later start keeps what the user changed in the separate app.
@@ -69,8 +69,9 @@ final class CompanionTests: XCTestCase {
     }
 
     func testASeparateAppsOwnLinksReachItsTool() throws {
-        XCTAssertFalse(DeepLinkHandler.isSupportedScheme("macpowertoys.agent-control"))
-        XCTAssertTrue(DeepLinkHandler.isSupportedScheme("macpowertoys.agent-control", companion: "macpowertoys.agent-control"))
-        XCTAssertFalse(DeepLinkHandler.isSupportedScheme("macpowertoys.portman", companion: "macpowertoys.agent-control"))
+        let scheme = "macpowertoys.example-tool"
+        XCTAssertFalse(DeepLinkHandler.isSupportedScheme(scheme))
+        XCTAssertTrue(DeepLinkHandler.isSupportedScheme(scheme, companion: scheme))
+        XCTAssertFalse(DeepLinkHandler.isSupportedScheme("macpowertoys.portman", companion: scheme))
     }
 }

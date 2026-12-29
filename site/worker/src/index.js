@@ -28,17 +28,27 @@ async function githubFacts(ctx) {
   if (hit) return hit.json();
   const facts = {};
   const [release, repo] = await Promise.all([ghJSON('/releases/latest'), ghJSON('')]);
-  if (release) {
-    const tag = String(release.tag_name || '');
-    if (/^v?\d+\.\d+\.\d+$/.test(tag)) facts.version = tag.replace(/^v/, '');
-    const dmg = (release.assets || []).find((a) => /\.dmg$/i.test(a.name || ''));
-    if (dmg && /^https:\/\/github\.com\//.test(dmg.browser_download_url)) facts.dmg = dmg.browser_download_url;
+  if (typeof release?.tag_name === 'string' && Array.isArray(release.assets)) {
+    facts.tag = release.tag_name;
+    const name = `MacPowerToys-${facts.tag.slice(1)}.dmg`;
+    facts.dmg = release.assets.find(asset => asset?.name === name);
   }
   const stars = starLabel(repo && repo.stargazers_count);
   if (stars) facts.stars = stars;
   // An empty entry is cached too, so a GitHub outage costs two calls an hour, not two per visit.
   ctx.waitUntil(cache.put(key, new Response(JSON.stringify(facts), { headers: { 'Cache-Control': `max-age=${TTL}` } })));
   return facts;
+}
+
+// Check cached metadata too. Older entries may contain only a version or a URL.
+function releasePair({ tag, dmg }) {
+  if (typeof tag !== 'string' || !/^v(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}$/.test(tag)) return {};
+  const version = tag.slice(1);
+  const name = `MacPowerToys-${version}.dmg`;
+  const url = `https://github.com/${REPO}/releases/download/${tag}/${name}`;
+  if (dmg?.name !== name || dmg.browser_download_url !== url || dmg.state !== 'uploaded' ||
+      !Number.isSafeInteger(dmg.size) || dmg.size <= 0) return {};
+  return { version, dmg: url };
 }
 
 // Safari plays a film only when the server answers byte ranges. The asset store always sends the whole file.
@@ -67,11 +77,15 @@ export default {
     const type = res.headers.get('Content-Type') || '';
     if (type.startsWith('video/') && res.status === 200) return filmPart(request, res);
     if (!type.includes('text/html')) return res;
-    const { version, dmg, stars } = await githubFacts(ctx);
-    if (!version && !dmg && !stars) return res;
+    const facts = await githubFacts(ctx);
+    const { stars } = facts;
+    const { version, dmg } = releasePair(facts);
+    if (!version && !stars) return res;
     const page = new HTMLRewriter();
-    if (version) page.on('[data-version]', { element(el) { el.setInnerContent(version); } });
-    if (dmg) page.on('a[data-download]', { element(el) { el.setAttribute('href', dmg); } });
+    if (version) {
+      page.on('[data-version]', { element(el) { el.setInnerContent(version); } });
+      page.on('a[data-download]', { element(el) { el.setAttribute('href', dmg); } });
+    }
     if (stars) page.on('[data-stars]', { element(el) { el.setInnerContent(stars); } });
     return page.transform(res);
   },

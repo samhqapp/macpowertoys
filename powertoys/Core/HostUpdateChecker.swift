@@ -33,31 +33,54 @@ final class HostUpdateChecker {
     var isChecking: Bool { state == .checking }
     private let installedVersion: String
     private let fetch: @Sendable () async throws -> Data
-    private var task: Task<Void, Never>?
-    private var daily: Task<Void, Never>?
+    private let connection: @Sendable () -> AsyncStream<Bool>
+    private let retryDelay: Duration
+    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var daily: Task<Void, Never>?
+    @ObservationIgnored private var connectionTask: Task<Void, Never>?
+    @ObservationIgnored private var lastCheckFailed = false
+    @ObservationIgnored private var connectionReturnedDuringCheck = false
 
     init(installedVersion: String = HostAppMetadata.current.version,
+         retryDelay: Duration = .seconds(3_600),
+         connection: @escaping @Sendable () -> AsyncStream<Bool> = { ConnectionWatch.changes() },
          fetch: @escaping @Sendable () async throws -> Data = { try await HostUpdateChecker.fetchRelease() }) {
         self.installedVersion = installedVersion
+        self.retryDelay = retryDelay
+        self.connection = connection
         self.fetch = fetch
     }
 
     /// The check always runs: once at launch and once a day while the app is open. No setting stops it.
+    /// A failed check runs again when the connection returns, and after an hour in case the server was down.
     func startAutomaticChecks() {
         guard daily == nil else { return }
         daily = Task(priority: .utility) { [weak self] in
             while !Task.isCancelled {
                 self?.check(quiet: true)
-                try? await Task.sleep(for: .seconds(86_400))
+                await self?.task?.value
+                guard let delay = self?.nextCheckDelay else { return }
+                try? await Task.sleep(for: delay)
             }
+        }
+        connectionTask = Task(priority: .utility) { [weak self, connection] in
+            for await online in connection() where online { self?.retryFailedCheck() }
         }
     }
 
-    /// A quiet (automatic) check that fails leaves the last result instead of showing an error.
+    private var nextCheckDelay: Duration { lastCheckFailed ? retryDelay : .seconds(86_400) }
+
+    /// A request that started before the connection returned can still fail, so that check gets one more try.
+    private func retryFailedCheck() {
+        if isChecking { connectionReturnedDuringCheck = true } else if lastCheckFailed { check(quiet: true) }
+    }
+
+    /// A quiet (automatic) check that fails keeps showing an update found earlier. Any other failure is shown.
     func check(quiet: Bool = false) {
         guard !isChecking else { return }
         let previous = state
         state = .checking
+        connectionReturnedDuringCheck = false
         task = Task(priority: quiet ? .utility : nil) {
             do {
                 let data = try await fetch()
@@ -65,9 +88,15 @@ final class HostUpdateChecker {
                 state = try await Task.detached(priority: .utility) {
                     try Self.result(for: data, installedVersion: version)
                 }.value
+                lastCheckFailed = false
             }
-            catch { state = quiet ? previous : .failed("Could not check for updates. \(error.localizedDescription) Try again.") }
+            catch {
+                lastCheckFailed = true
+                if quiet, case .available = previous { state = previous }
+                else { state = .failed("Could not check for updates. \(error.localizedDescription) Try again.") }
+            }
             task = nil
+            if lastCheckFailed, connectionReturnedDuringCheck { check(quiet: true) }
         }
     }
 
