@@ -20,6 +20,10 @@ Notable changes are documented here. The project follows semantic versioning aft
   previews each choice in a small menu bar.
 - Both is a new place in the menu bar: a row in the MacPowerToys menu and an
   icon of its own.
+- Drag the rows and cards of the MacPowerToys menu into the order you want.
+- A separate app can have a button beside Settings in the MacPowerToys menu that
+  opens the app's own window.
+- Click CPU or Memory above Top processes to sort the list by it.
 - The Ruler can have its own menu bar icon.
 - Ruler: hold Shift and drag to mark the space between two edges and read its
   size. Click the number to copy it, drag an end to change it, and press Delete
@@ -61,9 +65,11 @@ Notable changes are documented here. The project follows semantic versioning aft
 - Segmented controls mark the current choice with a white key that glides to
   the next one.
 - The setting None for a menu bar icon is now called Hidden.
-- Fans and System Stats no longer add a row of their own to the MacPowerToys
-  menu, which already shows their readings. Right-click a reading to open their
-  settings.
+- With Fans in the MacPowerToys menu, its row shows the fan speed, the CPU
+  temperature and the Auto, Curve and Max keys.
+- System Stats no longer adds a row of its own to the MacPowerToys menu, which
+  already shows its readings. Right-click a reading to open its settings.
+- Awake is one row in the menu. Keep display on is on the Awake page.
 - Text Extractor is one page in the main window, with the last text, the
   settings and the history. The separate history window is gone.
 - Text Extractor deletes texts after 30 days, except pinned ones, and keeps the

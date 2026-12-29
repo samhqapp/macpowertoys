@@ -66,8 +66,9 @@ final class SeparateAppsTests: XCTestCase {
         for mode in MenuBarDisplayMode.allCases {
             let tools = ["fan", "system-control", "companion-two"].map { tool($0, mode) }
             let combined = mode.includes(.combined)
-            XCTAssertEqual(CombinedMenuApps.rows(tools).map(\.id), combined ? ["companion-two"] : [], mode.id)
-            XCTAssertEqual(CombinedMenuApps.readings(tools).map(\.id), combined ? ["fan", "system-control"] : [], mode.id)
+            // The tiles show no fan speed, so Fans keeps its row.
+            XCTAssertEqual(CombinedMenuApps.rows(tools).map(\.id), combined ? ["fan", "companion-two"] : [], mode.id)
+            XCTAssertEqual(CombinedMenuApps.readings(tools).map(\.id), combined ? ["system-control"] : [], mode.id)
         }
     }
 
