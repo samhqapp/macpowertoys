@@ -23,8 +23,15 @@
 </p>
 
 <p align="center">
-  <img src="docs/readme/shots/rsync.webp" alt="RSync UI copying files to Google Drive, Backblaze and Wasabi" width="880">
+  <picture>
+    <source type="image/avif" media="(prefers-color-scheme: dark)" srcset="docs/readme/cover-dark.avif">
+    <source type="image/avif" media="(prefers-color-scheme: light)" srcset="docs/readme/cover-light.avif">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/cover-dark.webp">
+    <img src="docs/readme/cover-light.webp" alt="Six tools, each in its own window with a caption: RSync UI, Color Picker, Text Extractor, Awake, Input Control and Ruler" width="880">
+  </picture>
 </p>
+
+<!-- Intro film: replace this line with the film's github.com/user-attachments link, alone on its line. -->
 
 ## Why MacPowerToys
 
@@ -46,6 +53,7 @@ MacPowerToys gives you small tools that macOS does not have, all in one menu bar
 | <img src="site/public/assets/tools/text-extractor.webp" width="28" alt=""> | **Text Extractor** | Select part of the screen and copy its text, with its lines or table columns kept. Drop in images and PDF files, and search what you copied before. |
 | <img src="site/public/assets/tools/rsync.webp" width="28" alt=""> | **RSync UI** | Copy files to Google Drive, S3 and other clouds with rclone. Big copies can pause and continue later. |
 | <img src="site/public/assets/tools/input-devices.webp" width="28" alt=""> | **Input Control** | Set scrolling for mouse and trackpad, and every extra button and wheel tilt for all mice or each one. Middle click on the trackpad, and lock the keyboard to clean it. |
+
 ## Installation
 
 <details open>
