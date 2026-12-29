@@ -19,7 +19,6 @@ const apps = { // name, category, summary, and the file name where it is not the
   fan: ['Fans', 'system', 'Fan speed, temperature and presets'],
   logs: ['Event Viewer', 'developer', 'Read app and system logs in one place'],
   'companion-two': ['Companion Two', 'system', 'An example companion app'],
-  'companion-one': ['Companion One', 'developer', 'An example companion app'],
   'system-control': ['System Stats', 'system', 'See what your Mac is busy with and quit what you do not need', 'System Control'],
 };
 const run = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });

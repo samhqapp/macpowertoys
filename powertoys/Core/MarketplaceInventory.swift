@@ -18,6 +18,8 @@ nonisolated struct InstalledApp: Codable, Equatable, Identifiable, Sendable {
     /// The ID of the app that this one needs. It is sold and removed on its own.
     var addOnTo: String?
     var bytes: Int64?
+    /// Folders in Application Support that the app fills under another name than its own.
+    var supportFolders: [String]?
 }
 
 /// A list of apps for this Mac only: a JSON file in the Marketplace data folder, never a web address. It can name apps that
@@ -185,7 +187,7 @@ final class MarketplaceInventory {
         let catalogPrices = Dictionary(entries.compactMap { entry in entry.manifest?.price.map { (entry.id, $0) } }, uniquingKeysWith: { first, _ in first })
         let separate = tools.map { tool in
             InstalledApp(id: tool.id, name: tool.name, summary: tool.description, version: version(of: tool.app), app: tool.app, bundleID: tool.bundleID,
-                         icon: tool.iconFileURL, price: tool.page?.price ?? catalogPrices[tool.id]?.text)
+                         icon: tool.iconFileURL, price: tool.page?.price ?? catalogPrices[tool.id]?.text, supportFolders: tool.page?.supportFolders)
         }
         let others = receipts.filter { receipt in !tools.contains { $0.id == receipt.toolID } }.map { receipt in
             let app = root.appendingPathComponent("Installed/\(receipt.toolID)/\(MarketplaceInstaller.appBundleName)", isDirectory: true)

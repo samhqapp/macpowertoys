@@ -59,6 +59,8 @@ nonisolated struct AppletHooks: Sendable {
     #if MPT_EXTRAS
     /// The same settings as data, for MacPowerToys' window. Only a separate app has them.
     var separateSettings: (@MainActor @Sendable () -> [SeparateAppSettingGroup])?
+    /// Folders in Application Support that the app fills under another name than its own.
+    var supportFolders: [String]?
     #endif
     var panel: (@MainActor @Sendable (_ separate: Bool) -> AnyView)?
     /// Outer width in points for both menu-bar placements. Use a Sam UI panel metric.
