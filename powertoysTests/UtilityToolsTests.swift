@@ -92,6 +92,47 @@ final class UtilityToolsTests: XCTestCase {
         XCTAssertTrue(try cornerAlphaValues(of: image).allSatisfy { $0 < 0.01 })
     }
 
+    /// Picking single pixels out of the 512 px art gives a row icon stepped corners and stray light pixels.
+    func testRowIconIsScaledDownSmoothly() throws {
+        let side = 24
+        let art = try XCTUnwrap(NSImage(named: "AwakeLogo"))
+        let large = try bitmap(of: art, side: side * 16, interpolation: .medium)
+        func distance(_ small: NSBitmapImageRep) -> Double {
+            var sum = 0.0
+            for y in 2..<side - 2 {
+                for x in 2..<side - 2 {
+                    var average = 0.0
+                    for row in 0..<16 { for column in 0..<16 { average += light(large, x * 16 + column, y * 16 + row) / 256 } }
+                    sum += abs(light(small, x, y) - average)
+                }
+            }
+            return sum / Double((side - 4) * (side - 4))
+        }
+        let row = try XCTUnwrap(ToolIconTile.art(for: AwakeTool(), size: CGFloat(side)))
+        let smooth = try distance(bitmap(of: row, side: side, interpolation: .none))
+        let jagged = try distance(bitmap(of: art, side: side, interpolation: .none))
+        XCTAssertLessThan(smooth, jagged / 4, "The row icon is as jagged as single picked pixels.")
+        XCTAssertTrue(try cornerAlphaValues(of: row).allSatisfy { $0 < 0.05 })
+    }
+
+    private func light(_ bitmap: NSBitmapImageRep, _ x: Int, _ y: Int) -> Double {
+        let start = y * bitmap.bytesPerRow + x * 4
+        guard let data = bitmap.bitmapData else { return 0 }
+        return Double(Int(data[start]) + Int(data[start + 1]) + Int(data[start + 2])) / 3
+    }
+
+    private func bitmap(of image: NSImage, side: Int, interpolation: NSImageInterpolation) throws -> NSBitmapImageRep {
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+        NSGraphicsContext.current?.imageInterpolation = interpolation
+        image.draw(in: NSRect(x: 0, y: 0, width: side, height: side))
+        return bitmap
+    }
+
     func testAppIconUsesSystemResetPath() {
         XCTAssertNil(DockIconImage.image(named: "AppIcon"))
     }

@@ -227,7 +227,8 @@ final class SeparateApps {
             colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
-        // The tile takes 824 of the 1024 points of a macOS icon.
+        NSGraphicsContext.current?.imageInterpolation = .medium
+        // The tile takes 824 of the 1024 points of a macOS icon. `ToolIconTile` cuts off the shadow around it.
         let margin = Double(side) * 100 / 824
         image.draw(in: NSRect(x: -margin, y: -margin, width: Double(side) + 2 * margin, height: Double(side) + 2 * margin))
         NSGraphicsContext.restoreGraphicsState()
