@@ -9,7 +9,7 @@ private enum TextPanelMetrics {
     static let row: CGFloat = 32
     static let keyBar: CGFloat = 32
     static let keyInset: CGFloat = 3
-    static let wellRadius: CGFloat = 8
+    static let wellRadius = SamLinearPanelStyle.trackRadius
     static let qualityKey: CGFloat = 80
     static let lineBreaksKey: CGFloat = 100
     static let toast: CGFloat = 26
@@ -156,7 +156,7 @@ struct TextExtractorPanel: View {
                 ForEach(items) { item in TextExtractionRow(item: item, height: M.row) { openedText = item.extraction } }
             }
             .padding(.vertical, SamLinearSpace.tight)
-            .background(SamLinearColor.fillGroup, in: RoundedRectangle(cornerRadius: SamLinearMetrics.appletGroupRadius))
+            .background(SamLinearColor.fillGroup, in: RoundedRectangle(cornerRadius: SamLinearPanelStyle.groupRadius))
         }
         .padding(.bottom, SamLinearSpace.tight)
     }
@@ -211,7 +211,7 @@ struct TextExtractorKeyBar: View {
     private func key(_ title: String, symbol: String, label: String, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: SamLinearSpace.tight) {
-                Image(systemName: symbol).font(.system(size: SamLinearMetrics.caption)).foregroundStyle(SamLinearColor.softKeyTrackInk)
+                SamSymbol(symbol).font(.system(size: SamLinearMetrics.caption)).foregroundStyle(SamLinearColor.softKeyTrackInk)
                     .accessibilityHidden(true)
                 Text(title).linearText(SamLinearMetrics.control, weight: .medium, color: SamLinearColor.softKeyInk).lineLimit(1)
             }
@@ -327,7 +327,7 @@ struct TextExtractorPanelOverlay: ViewModifier {
     }
 
     private var dropArea: some View {
-        let shape = RoundedRectangle(cornerRadius: SamLinearMetrics.appletGroupRadius)
+        let shape = RoundedRectangle(cornerRadius: SamLinearPanelStyle.groupRadius)
         return VStack(spacing: SamLinearSpace.small) {
             Image(systemName: "arrow.down.doc").font(.system(size: 22)).foregroundStyle(SamLinearColor.accent)
             Text("Drop to extract text").linearText(weight: .medium)
@@ -392,7 +392,7 @@ struct TextExtractorQuickSettings: View {
 
     private func group(@ViewBuilder _ content: () -> some View) -> some View {
         content().frame(maxWidth: .infinity)
-            .background(SamLinearColor.fillGroup, in: RoundedRectangle(cornerRadius: SamLinearMetrics.appletGroupRadius))
+            .background(SamLinearColor.fillGroup, in: RoundedRectangle(cornerRadius: SamLinearPanelStyle.groupRadius))
     }
 
     private func row(_ title: String, symbol: String, isLast: Bool = false, @ViewBuilder control: () -> some View) -> some View {

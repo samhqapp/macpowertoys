@@ -5,7 +5,6 @@ import SwiftUI
 private enum TabMotion {
     /// The spring starts softly and keeps its speed when the pointer goes on, so a fast pass is one faint wave.
     static let light = Animation.smooth(duration: 0.24)
-    static let open = Animation.easeOut(duration: 0.16)
 }
 
 struct SeparateAppPartView: View {
@@ -260,7 +259,7 @@ private struct SeparateAppCard: View {
     }
 
     private func tree(_ family: Family) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 8)
+        let shape = RoundedRectangle(cornerRadius: SamLinearPanelStyle.rowRadius)
         return VStack(spacing: 0) {
             row(family.main).padding(.horizontal, -4)
             VStack(spacing: 0) { ForEach(family.branches) { row($0, isBranch: true) } }.padding(.leading, 29)
@@ -446,7 +445,7 @@ private struct SeparateAppRow: View {
             }
         }
         .padding(.leading, inset).padding(.trailing, 12).padding(.top, 4).padding(.bottom, 10)
-        .modifier(FadesIn())
+        .transition(.samRevealInPanel)
     }
 
     private var draft: String { state.draft.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -489,19 +488,11 @@ private struct RowStyle: ButtonStyle {
         let isPressed: Bool
         var body: some View {
             let isHot = mark != nil && state.hot == mark
-            RoundedRectangle(cornerRadius: 6).fill(isPressed ? SamLinearColor.pressed : SamLinearColor.selection)
+            RoundedRectangle(cornerRadius: SamLinearPanelStyle.rowRadius).fill(isPressed ? SamLinearColor.pressed : SamLinearColor.selection)
                 .opacity(isHot || isPressed ? 1 : 0)
                 .animation(TabMotion.light, value: isHot)
                 .padding(.horizontal, 4).padding(.vertical, 1)
         }
-    }
-}
-
-/// The menu takes its new height at once, and what opens in it fades in.
-private struct FadesIn: ViewModifier {
-    @State private var isShown = false
-    func body(content: Content) -> some View {
-        content.opacity(isShown ? 1 : 0).animation(TabMotion.open, value: isShown).onAppear { isShown = true }
     }
 }
 
@@ -528,7 +519,7 @@ private struct Details: View {
         }
         .padding(.leading, inset).padding(.trailing, end).padding(.top, 3).padding(.bottom, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(FadesIn())
+        .transition(.samRevealInPanel)
     }
 
     private func text(_ title: String, _ body: String) -> some View {
@@ -578,7 +569,7 @@ private struct Details: View {
                 text(trial.title, trial.detail).frame(maxWidth: .infinity, alignment: .leading)
                 Button(trial.button.title) { act("", trial.button.id) }.buttonStyle(SamLinearKeyButtonStyle.compact).fixedSize()
                     // The key and the box of a branch have nearly the same fill.
-                    .overlay { if isBranch { RoundedRectangle(cornerRadius: 8).strokeBorder(SamLinearColor.ink.opacity(0.16), lineWidth: 1).allowsHitTesting(false) } }
+                    .overlay { if isBranch { RoundedRectangle(cornerRadius: SamLinearPanelStyle.tileRadius).strokeBorder(SamLinearColor.ink.opacity(0.16), lineWidth: 1).allowsHitTesting(false) } }
                     .disabled(!trial.button.isEnabled).accessibilityIdentifier("tray.separate.tool.\(trial.button.id)")
             }
             ForEach(Array(trial.meters.enumerated()), id: \.offset) { _, meter in
@@ -635,7 +626,7 @@ private struct SeparateAppPath: View {
                 }
                 .padding(.horizontal, 9).padding(.vertical, 9)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(SamLinearColor.fillGroup, in: RoundedRectangle(cornerRadius: 10))
+                .background(SamLinearColor.fillGroup, in: RoundedRectangle(cornerRadius: SamLinearPanelStyle.groupRadius))
                 .accessibilityElement(children: .combine)
             }
         }
