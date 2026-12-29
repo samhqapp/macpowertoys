@@ -82,4 +82,5 @@
   .part.p-text .x-keys { left: calc(50% - 20px); bottom: 18px; } .part.p-text .x-short { gap: 14px; }
   .part.p-text :is(.x-sheet, .x-mail, .x-chat, .x-web) { width: 400px; height: 500px; } .part.p-text .x-sheet { height: 452px; }
 }
-.part.p-text.near .x-th { background-image: var(--pic); }
+.part.p-text .x-th { background-color: rgba(128, 128, 128, .18); } .part.p-text.near .x-th { background-image: var(--pic); }
+@supports (background: image-set("a" type("image/avif"))) { .part.p-text.near .x-th { background-image: image-set(var(--small) type("image/avif"), var(--pic) type("image/webp")); } }

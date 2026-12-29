@@ -223,6 +223,8 @@ export function verify({ files, readme }) {
     for (const s of scripts) for (const [, before, after] of s.matchAll(/\/(assets\/home\/[\w/]*)\$\{[\w.]+\}([\w.]+)/g))
       if (name.startsWith(before) && name.endsWith(after) && listed(name.slice(before.length, -after.length))) used.add(name);
   }
+  // A script can work out the width in a name: "receipt_1050.avif" is a size of "receipt.avif". `pictures.mjs --check` finds a size that is left over.
+  for (const name of names) if (used.has(name.replace(/_\d+\.avif$/, '.avif'))) used.add(name);
   // The README of the repository shows some of the pictures.
   for (const m of readme.matchAll(/site\/public\/(assets\/[\w./@-]+)/g)) if (files.has(m[1])) used.add(m[1]);
 

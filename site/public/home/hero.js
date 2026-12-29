@@ -73,5 +73,5 @@ $$('[data-desk]').forEach(desk);
   let was = room.clientWidth; new ResizeObserver(() => { if (room.clientWidth === was) return; was = room.clientWidth; size(); box.to(home, true); }).observe(room);
   open('notes', true);
   // The pictures of the other tools wait until the page has loaded.
-  addEventListener('load', () => $$('img', room).forEach((i) => { i.loading = 'eager'; }));
+  addEventListener('load', () => $$(innerWidth > 1180 ? 'img' : '.view img', room).forEach((i) => { i.loading = 'eager'; })); // no .back below that width (page.css)
 }
