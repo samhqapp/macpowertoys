@@ -57,6 +57,7 @@ struct TrayPopoverView: View {
     @State private var cloudJobs: [TransferJob]
     @State private var preparedHomeTools: [String] = []
     @State private var preparedTabs: [TrayTab] = [.home]
+    @State private var resize = MainPanelResize()
 
     init(diagnostic: Bool = false) {
         self.diagnostic = diagnostic
@@ -104,7 +105,7 @@ struct TrayPopoverView: View {
                        width: width,
                        tabs: tabs, selection: Binding(get: { selectedTab }, set: { select($0) }),
                        onMove: move, openSettings: openSettings, openApp: openApp,
-                       windowApps: SeparateApps.shared.tools.filter { $0.page?.menuButton != nil }) {
+                       windowApps: CombinedMenuApps.windows(SeparateApps.shared.tools), resize: resize) {
             let app = SeparateApps.shared.tool(selectedTab.rawValue)
             MainPanelScrollBody(width: width - 2 * TrayPopoverLayout.style.bodyInset, reachesEdges: app != nil) {
                 if let panel = applet?.panel { panel(false) }
@@ -160,6 +161,7 @@ struct TrayPopoverView: View {
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
         withTransaction(transaction) {
+            resize.begin()
             selectedTabID = tab.rawValue
         }
     }
@@ -191,10 +193,26 @@ struct MainPanelFrame<Regions: View>: View {
     let openSettings: () -> Void
     let openApp: () -> Void
     var windowApps: [SeparateAppTool] = []
+    var resize = MainPanelResize()
     @ViewBuilder let regions: Regions
 
     var body: some View {
-        SamLinearPanel(style: TrayPopoverLayout.style, width: width) {
+        TimelineView(.animation(paused: resize.start == nil)) { frame in panel(resize.progress(at: frame.date)) }
+            // The menu can close during the move, and then no more frames come.
+            .task(id: resize.start) {
+                guard resize.start != nil, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+                resize.end()
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .samDensity(.compact)
+            .samNeutralControls()
+            .samFocusPolicy()
+            .samAppAppearance()
+            .transaction { $0.animation = nil }
+    }
+
+    private func panel(_ progress: CGFloat) -> some View {
+        SamLinearPanel(style: TrayPopoverLayout.style, width: MainPanelResize.between(resize.start?.width, width, progress)) {
             SamLinearPanelFooter(edge: .top) {
                 if Companion.isActive {
                     HStack(spacing: SamLinearMetrics.rowGap) {
@@ -211,14 +229,15 @@ struct MainPanelFrame<Regions: View>: View {
                 MainPanelTrack(windowApps: windowApps,openSettings: openSettings, openApp: openApp)
             }
         } content: {
-            MainPanelBodyLayout(maximumHeight: maximumHeight) { regions }
+            let inset = 2 * TrayPopoverLayout.style.bodyInset
+            MainPanelResizeLayout(width: width - inset, startHeight: resize.start?.height, progress: progress) {
+                MainPanelBodyLayout(maximumHeight: maximumHeight) { regions }
+            }
+            .onGeometryChange(for: CGSize.self, of: { $0.size }) {
+                resize.shown = CGSize(width: $0.width + inset, height: $0.height)
+            }
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .samDensity(.compact)
-        .samNeutralControls()
-        .samFocusPolicy()
-        .samAppAppearance()
-        .transaction { $0.animation = nil }
+        .onChange(of: progress) { if progress == 1 { resize.end() } }
     }
 
     private var menuTabs: [SamMenuTab<TrayTab>] {
@@ -345,6 +364,17 @@ struct IndividualToolMenuPanel: View {
         }
     }
 
+    /// Opens the window of a separate app. While the MacPowerToys menu holds the app, the button is there (`CombinedMenuApps.windows`).
+    /// Without MacPowerToys, the arrow opens that window already.
+    private var windowButton: String? {
+        #if MPT_EXTRAS
+        guard SeparateAppSettings.hasMacPowerToys, !SeparateAppSettings.menuBarMode.includes(.combined) else { return nil }
+        return AppletHooks.find(tool.id)?.menuButton
+        #else
+        return nil
+        #endif
+    }
+
     private func barPanel(_ applet: AppletHooks?) -> some View {
         SamLinearMenuPanel(width: TrayPopoverLayout.width(for: applet)) {
             HStack(spacing: SamLinearMetrics.rowGap) {
@@ -360,6 +390,12 @@ struct IndividualToolMenuPanel: View {
         } trailing: {
             AttentionBell()
             SamLinearIconTrack {
+                if let windowButton {
+                    SamLinearIconButton(systemImage: ToolRegistry.tool(for: tool.id)?.icon ?? "macwindow", help: windowButton, size: SamLinearMetrics.iconTab) {
+                        ToolActionRouter.shared.openFromPanel(toolID: tool.id, page: SeparateAppPage.windowPage)
+                    }
+                    .accessibilityIdentifier("tray.window.\(tool.id)")
+                }
                 SamLinearIconButton(systemImage: "gearshape", help: "Open Settings", size: SamLinearMetrics.iconTab) {
                     ToolActionRouter.shared.openFromPanel(toolID: tool.id, page: "settings")
                 }
