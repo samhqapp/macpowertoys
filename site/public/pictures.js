@@ -9,7 +9,10 @@
   const failed = (img) => {
     if (img.src.startsWith('data:')) return;
     const box = img.closest('picture'), avif = box ? box.querySelectorAll('source[type="image/avif"]') : [];
-    if (avif.length) return avif.forEach((s) => s.remove()); // the browser now asks for the older format
+    if (avif.length) {
+      document.documentElement.classList.add('no-avif'); // a background tells nobody that it failed, so all of them change too
+      return avif.forEach((s) => s.remove()); // the browser now asks for the older format
+    }
     if (box) box.querySelectorAll('source').forEach((s) => { s.srcset = blank(s); });
     if (!small(img)) settle(img, 'fail');
     img.src = blank(img);

@@ -36,8 +36,7 @@ const PICTURES = {
   'home/notes/cat_sheet.webp': [28, 'clear', [900]],
   'home/notes/browser.webp': [22, 'clear', [], 940],
   'home/notes/lake.webp': [28, 'photo', [], 660],
-  // Color Picker. The loupe shows single pixels of the photo and reads its colors from them.
-  'home/color/cove.webp': [25, 'photo', [1240]],
+  // Color Picker. color/cove.webp stays out of this list: the loupe reads its colors from single pixels, and an AVIF changes them.
   'home/color/window_phone.webp': [22, 'window'],
   'home/win_color_1.webp': [22, 'window', [1240], 2480],
   // Ruler

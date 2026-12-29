@@ -10,7 +10,7 @@ p { text-wrap: pretty; }
 img, video, canvas, svg { display: block; max-width: 100%; }
 img { height: auto; }
 /* A picture that is not there yet: a quiet surface that breathes slowly. It starts after a moment, so a fast load shows nothing. When the picture cannot come, the surface stays, still (pictures.js). */
-picture { display: contents; } source { display: none; }
+picture { display: contents; border-radius: inherit; /* for a picture that takes the corners of its box */ } source { display: none; }
 :is(img, canvas):is(.wait, .fail) { color: transparent; background: rgba(128, 128, 128, .18); }
 .wait { animation: wait 1.4s ease-in-out .5s infinite alternate; } @keyframes wait { to { opacity: .55; } }
 :is(img, canvas).in { animation: come .3s ease-out; } @keyframes come { from { opacity: .3; } }
@@ -79,7 +79,7 @@ p code { white-space: nowrap; }
   --soft-spring: linear(0, .06, .195, .356, .515, .656, .77, .858, .922, .966, .994, 1.01, 1.018, 1.02, 1.019, 1.016, 1.013, 1.01, 1.007, 1.005, 1.003, 1.002, 1);
   --wall: url(/assets/home/wall.webp);
 }
-@supports (background: image-set("a" type("image/avif"))) { :root { --wall: image-set(url(/assets/home/wall.avif) type("image/avif"), url(/assets/home/wall.webp) type("image/webp")); } }
+@supports (background: image-set("a" type("image/avif"))) { :root:not(.no-avif) { --wall: image-set(url(/assets/home/wall.avif) type("image/avif"), url(/assets/home/wall.webp) type("image/webp")); } }
 html { scroll-padding-top: 72px; }
 body { background: #100e12; color: var(--ink); font: 400 17px/1.5 var(--text); }
 .wall { position: fixed; inset: 0; z-index: -1; background: linear-gradient(rgba(12, 10, 14, .1), rgba(12, 10, 14, .62)), linear-gradient(var(--dye), var(--dye)), var(--wall) center / cover; background-blend-mode: normal, color, normal; transition: --dye .7s; }

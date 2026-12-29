@@ -16,8 +16,9 @@ function page({ width = '1500', ...state } = {}) {
   const box = { querySelectorAll: (q) => sources.filter((s) => !q.includes('avif') || s.type === 'image/avif') };
   const classes = new Set(), classList = { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c) };
   const img = Object.assign(element({ width, height: '1020' }), { tagName: 'IMG', src: 'https://x/a.webp', naturalWidth: 0, complete: false, currentSrc: '', classList, closest: () => box, ...state });
-  runInNewContext(script, { document: { images: [img], addEventListener: (name, f) => { on[name] = () => f({ target: img }); } } });
-  return { img, sources, on, state: () => [...classes].join(' ') };
+  const root = new Set();
+  runInNewContext(script, { document: { documentElement: { classList: root }, images: [img], addEventListener: (name, f) => { on[name] = () => f({ target: img }); } } });
+  return { img, sources, on, root, state: () => [...classes].join(' ') };
 }
 
 test('a picture waits, then comes in', () => {
@@ -31,7 +32,9 @@ test('a picture that is already there stays as it is', () => assert.equal(page({
 
 test('without the AVIF it asks for the older format, and then keeps the empty shape', () => {
   const p = page();
+  assert.equal(p.root.has('no-avif'), false);
   p.on.error();
+  assert.equal(p.root.has('no-avif'), true); // the backgrounds ask for it too
   assert.equal(p.sources.length, 1);
   assert.equal(p.state(), 'wait');
   p.on.error();
