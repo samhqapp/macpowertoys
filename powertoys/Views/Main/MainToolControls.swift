@@ -79,7 +79,12 @@ enum CombinedMenuApps {
     static let shownByReadings = [systemStatsID]
 
     static func rows(_ tools: [SeparateAppTool]) -> [SeparateAppTool] {
-        tools.filter { $0.page?.isInCombinedMenu == true && !shownByReadings.contains($0.id) }
+        tools.filter { $0.page?.isInCombinedMenu == true && $0.page?.hasTab != true && !shownByReadings.contains($0.id) }
+    }
+
+    /// The apps with a tab of their own, which need no row.
+    static func tabs(_ tools: [SeparateAppTool]) -> [SeparateAppTool] {
+        tools.filter { $0.page?.isInCombinedMenu == true && $0.page?.hasTab == true }
     }
 
     static func readings(_ tools: [SeparateAppTool]) -> [SeparateAppTool] {
