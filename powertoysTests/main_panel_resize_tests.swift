@@ -1,0 +1,68 @@
+import SamUI
+import SwiftUI
+import XCTest
+@testable import powertoys
+
+@MainActor
+final class MainPanelResizeTests: XCTestCase {
+    func testTheMoveStartsAtTheOldSizeAndEndsAtTheNewOne() {
+        let resize = MainPanelResize()
+        resize.shown = CGSize(width: 356, height: 600)
+        resize.begin(reduceMotion: false)
+        let began = Date(timeIntervalSinceReferenceDate: 0)
+        var widths: [CGFloat] = []
+        for frame in 0...13 {
+            let progress = resize.progress(at: began.addingTimeInterval(Double(frame) / 60))
+            widths.append(MainPanelResize.between(resize.start?.width, 440, progress))
+        }
+        XCTAssertEqual(widths.first, 356)
+        XCTAssertEqual(widths.last, 440)
+        XCTAssertEqual(widths, widths.sorted(), "the panel only grows")
+        XCTAssertLessThan(zip(widths, widths.dropFirst()).map { $1 - $0 }.max() ?? 84, 84 / 5, "no frame may look like a jump")
+    }
+
+    func testASlowTabDoesNotSkipTheMove() {
+        let resize = MainPanelResize()
+        resize.shown = CGSize(width: 356, height: 600)
+        resize.begin(reduceMotion: false)
+        let began = Date(timeIntervalSinceReferenceDate: 0)
+        XCTAssertEqual(resize.progress(at: began), 0)
+        let late = resize.progress(at: began.addingTimeInterval(0.5))
+        XCTAssertLessThan(late, 0.3)
+        XCTAssertEqual(resize.progress(at: began.addingTimeInterval(0.5)), late, "the same frame gives the same size")
+    }
+
+    func testASecondTabStartsFromTheSizeOnScreen() {
+        let resize = MainPanelResize()
+        resize.shown = CGSize(width: 356, height: 600)
+        resize.begin(reduceMotion: false)
+        _ = resize.progress(at: .now)
+        resize.shown = CGSize(width: 400, height: 580)
+        resize.begin(reduceMotion: false)
+        XCTAssertEqual(resize.start, CGSize(width: 400, height: 580))
+        XCTAssertEqual(resize.progress(at: .now), 0)
+    }
+
+    func testReduceMotionAndTheFirstLayoutDoNotMove() {
+        let resize = MainPanelResize()
+        resize.begin(reduceMotion: false)
+        XCTAssertNil(resize.start, "nothing is on screen yet")
+        resize.shown = CGSize(width: 356, height: 600)
+        resize.begin(reduceMotion: true)
+        XCTAssertNil(resize.start)
+        XCTAssertEqual(resize.progress(at: .now), 1)
+        XCTAssertEqual(MainPanelResize.between(nil, 440, 1), 440)
+    }
+
+    /// Mid-way the panel has the size between the two tabs, and its body already has its final width.
+    func testTheBodyNeverTakesTheWidthOfTheMovingPanel() {
+        var widths = Set<CGFloat>()
+        let body = Color.clear.frame(height: 300).onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { widths.insert($0) }
+        let host = NSHostingView(rootView: MainPanelResizeLayout(width: 420, startHeight: 100, progress: 0.5) { body }.frame(width: 380))
+        XCTAssertEqual(host.fittingSize, CGSize(width: 380, height: 200))
+        host.frame.size = host.fittingSize
+        host.layoutSubtreeIfNeeded()
+        RunLoop.current.run(until: .now.addingTimeInterval(0.05))
+        XCTAssertEqual(widths, [420])
+    }
+}

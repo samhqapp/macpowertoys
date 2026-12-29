@@ -72,6 +72,20 @@ final class SeparateAppsTests: XCTestCase {
         }
     }
 
+    func testTheMenuShowsTheWindowButtonOnlyWhileItHoldsTheApp() {
+        func tool(_ mode: MenuBarDisplayMode, button: String?) -> SeparateAppTool {
+            let row = SeparateAppPage.Row(id: SeparateAppPage.menuBarID, title: "Menu bar icon", control: .choice(
+                mode.rawValue, MenuBarDisplayMode.allCases.map { .init(id: $0.rawValue, title: $0.title) }))
+            return SeparateAppTool(id: button ?? "none", app: URL(filePath: "/Applications/Test.app"), bundleID: "test", iconFileURL: nil,
+                                   page: SeparateAppPage(name: "Test", summary: "", category: ToolCategory.system.rawValue,
+                                                         sections: [.init(id: "app", title: "App", rows: [row])], menuButton: button))
+        }
+        for mode in MenuBarDisplayMode.allCases {
+            let shown = CombinedMenuApps.windows([tool(mode, button: "Open"), tool(mode, button: nil)]).map(\.id)
+            XCTAssertEqual(shown, mode == .combined || mode == .both ? ["Open"] : [], mode.id)
+        }
+    }
+
     private static let chart = SeparateAppPage.Chart(
         id: "line", title: "Line", valueName: "Load", levelName: "Speed", points: [.init(x: 40, level: 0), .init(x: 60, level: 0.4)],
         end: .init(x: 80, level: 1), endCaption: "", endHelp: "", minimum: 30, maximum: 90, ceiling: 79, maxPoints: 8, ticks: [40, 80],

@@ -87,6 +87,11 @@ enum CombinedMenuApps {
         tools.filter { $0.page?.isInCombinedMenu == true && $0.page?.hasTab == true }
     }
 
+    /// The apps whose button stands beside Settings. An app outside the menu has the button in its own popover.
+    static func windows(_ tools: [SeparateAppTool]) -> [SeparateAppTool] {
+        tools.filter { $0.page?.isInCombinedMenu == true && $0.page?.menuButton != nil }
+    }
+
     static func readings(_ tools: [SeparateAppTool]) -> [SeparateAppTool] {
         tools.filter { $0.page?.isInCombinedMenu == true && shownByReadings.contains($0.id) }
     }
