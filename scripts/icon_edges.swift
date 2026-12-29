@@ -95,7 +95,7 @@ func render(_ document: String, to out: String) throws {
             let pixels = points * scale, unit = CGFloat(pixels) / 1024
             guard let context = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0, space: icon.space,
                                           bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { throw Failure(description: "The icon cannot be drawn") }
-            context.interpolationQuality = .high
+            context.interpolationQuality = .medium
             context.setShadow(offset: CGSize(width: 0, height: -10 * unit), blur: 20 * unit, color: CGColor(gray: 0, alpha: 0.3))
             context.draw(picture, in: CGRect(x: 100 * unit, y: 100 * unit, width: 824 * unit, height: 824 * unit))
             guard let image = context.makeImage() else { throw Failure(description: "The icon cannot be drawn") }

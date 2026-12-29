@@ -58,7 +58,7 @@ extension NSImage {
     func smoothed(size side: CGFloat? = nil, rounded: Bool = false) -> NSImage {
         NSImage(size: side.map { NSSize(width: $0, height: $0) } ?? size, flipped: false) { frame in
             guard let context = NSGraphicsContext.current else { return false }
-            context.imageInterpolation = .high
+            context.imageInterpolation = .medium // averages the pixels; `.high` skips some
             if rounded {
                 context.cgContext.addPath(RoundedRectangle(cornerRadius: ToolIconTile.radius(frame.width)).path(in: frame).cgPath)
                 context.cgContext.clip()

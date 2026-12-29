@@ -96,7 +96,7 @@ final class UtilityToolsTests: XCTestCase {
     func testRowIconIsScaledDownSmoothly() throws {
         let side = 24
         let art = try XCTUnwrap(NSImage(named: "AwakeLogo"))
-        let large = try bitmap(of: art, side: side * 16, interpolation: .high)
+        let large = try bitmap(of: art, side: side * 16, interpolation: .medium)
         func distance(_ small: NSBitmapImageRep) -> Double {
             var sum = 0.0
             for y in 2..<side - 2 {
@@ -111,7 +111,7 @@ final class UtilityToolsTests: XCTestCase {
         let row = try XCTUnwrap(ToolIconTile.art(for: AwakeTool(), size: CGFloat(side)))
         let smooth = try distance(bitmap(of: row, side: side, interpolation: .none))
         let jagged = try distance(bitmap(of: art, side: side, interpolation: .none))
-        XCTAssertLessThan(smooth, jagged / 2, "The row icon is as jagged as single picked pixels.")
+        XCTAssertLessThan(smooth, jagged / 4, "The row icon is as jagged as single picked pixels.")
         XCTAssertTrue(try cornerAlphaValues(of: row).allSatisfy { $0 < 0.05 })
     }
 
