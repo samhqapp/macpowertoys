@@ -73,8 +73,17 @@ func render(_ document: String, to out: String) throws {
     let tile = try export(empty.path, "tile.png"), rim = side * 24 / 512
     for y in 0..<icon.height {
         // The fill runs from top to bottom, so the middle of a row has its true color. The first and last rows are all rim.
-        let fill = tile.rgb[min(max(y, rim), icon.height - 1 - rim) * icon.width + icon.width / 2]
-        for i in y * icon.width..<(y + 1) * icon.width where icon.alpha[i] > 0 { icon.rgb[i] -= tile.rgb[i] - fill }
+        // Icon Composer adds noise of up to 3 levels: the fill is the average of some rows, and a light below 3 is none.
+        let middle = min(max(y, rim), icon.height - 1 - rim), near = max(middle - 6, rim)...min(middle + 6, icon.height - 1 - rim)
+        let fill = near.reduce(SIMD3<Double>()) { $0 + tile.rgb[$1 * icon.width + icon.width / 2] } / Double(near.count)
+        for i in y * icon.width..<(y + 1) * icon.width where icon.alpha[i] > 0 {
+            var light = tile.rgb[i] - fill
+            for c in 0..<3 { light[c] = light[c] > 3 ? light[c] - 3 : light[c] < -3 ? light[c] + 3 : 0 }
+            // The light is white, but a bright fill has no room for all of it. A drawing over the edge got the full light.
+            let full = light.max() > -light.min() ? light.max() : light.min()
+            for c in 0..<3 where abs(icon.rgb[i][c] - tile.rgb[i][c]) > 40 { light[c] = full }
+            icon.rgb[i] -= light
+        }
     }
     guard isApp else { return try write(icon.image(), to: out) }
 
