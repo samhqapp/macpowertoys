@@ -2,8 +2,8 @@
 //  DemoMarketplace.swift
 //  powertoys
 //
-//  Marketplace in the demo build shows the apps of a JSON file: `-MPTDemoMarketplace <file>`. The file stays out of this
-//  repo, so a picture can show apps that are not public. `-MPTDemoRemove <tool id>` opens the Remove sheet of one app, and
+//  Marketplace in the demo build shows the apps of a JSON file: `-MPTDemoMarketplace <file>`. The file is not in this
+//  repo, so each picture can show its own apps. `-MPTDemoRemove <tool id>` opens the Remove sheet of one app, and
 //  `-MPTDemoIncluded YES` opens the list of tools inside MacPowerToys. Nothing is ever removed: `AppRemover` is blocked.
 //
 

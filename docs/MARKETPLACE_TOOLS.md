@@ -26,7 +26,7 @@ notarization before installation. Keep credentials and private data inside
 your tool. The optional `settingsSync.keys` list is only for preferences that
 are safe to sync through the host's allowlist.
 
-The optional `price` shows what your tool costs, such as "$12.00 yearly".
+The optional `price` shows what your tool costs, such as "$12.00/yr".
 Marketplace takes no payment: sell the tool on your own site. Without a
 `price`, Marketplace shows "No price". A price of 0 cents shows "Free".
 

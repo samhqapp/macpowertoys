@@ -105,16 +105,24 @@ nonisolated struct MarketplacePrice: Codable, Equatable, Sendable {
     let currency: String
     let period: Period
 
-    /// "$9.99 yearly", the wording of every price in the app.
+    /// "$9.99/yr", the wording of every price in Marketplace.
     var text: String {
         guard cents > 0 else { return "Free" }
         let amount = (Decimal(cents) / 100).formatted(.currency(code: currency).locale(Locale(identifier: "en_US")))
         return switch period {
-        case .month: amount + " monthly"
-        case .year: amount + " yearly"
+        case .month: amount + "/mo"
+        case .year: amount + "/yr"
         case .once: amount
         }
     }
+
+    /// The same wording for a price that comes as text: "$9.99 yearly" becomes "$9.99/yr".
+    static func short(_ text: String) -> String {
+        text.replacing(" monthly", with: "/mo").replacing(" yearly", with: "/yr")
+    }
+
+    /// The price of an add-on, which comes on top of its app: "+$9.99/mo". "Free" stays as it is.
+    static func added(_ text: String) -> String { text.contains(where: \.isNumber) ? "+" + text : text }
 
     var isValid: Bool { cents >= 0 && currency.wholeMatch(of: /[A-Z]{3}/) != nil }
 }

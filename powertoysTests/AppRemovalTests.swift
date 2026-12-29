@@ -196,15 +196,39 @@ final class AppRemovalTests: XCTestCase {
         known.price = "$1.00 yearly"
         let apps = MarketplaceInventory.merge([known], lists: lists, folders: [applications])
 
-        XCTAssertEqual(apps.map(\.id), ["agent-lock", "agents", "shed", "garden", "pond"], "Parts, then add-ons, stand right under their app")
-        XCTAssertEqual(apps.map(\.price), ["$7.00 monthly", nil, nil, "$12.50 monthly", nil], "The price of a list wins")
-        XCTAssertEqual(apps[1].partOf, "agent-lock")
-        XCTAssertEqual(apps[2].addOnTo, "agent-lock")
-        XCTAssertEqual(apps[3].version, "2.2.0")
+        let found = Dictionary(uniqueKeysWithValues: apps.map { ($0.id, $0) })
+        XCTAssertEqual(Set(apps.map(\.id)), ["agent-lock", "agents", "shed", "garden", "pond"])
+        XCTAssertEqual(found["agent-lock"]?.price, "$7.00/mo", "The price of a list wins")
+        XCTAssertEqual(found["garden"]?.price, "$12.50/mo")
+        XCTAssertEqual(found["agents"]?.partOf, "agent-lock")
+        XCTAssertEqual(found["shed"]?.addOnTo, "agent-lock")
+        XCTAssertEqual(found["garden"]?.version, "2.2.0")
+
+        // Parts, then add-ons, stand under their app, also the one that is not here. A part of nothing has no row.
+        func shape(_ apps: [InstalledApp]) -> [String] {
+            MarketplaceTree.all(apps, lists: lists).map { tree in
+                (tree.isInstalled ? "" : "more: ") + tree.items.map { $0.id + ($0.installed == nil ? "?" : "") }.joined(separator: " > ")
+            }
+        }
+        XCTAssertEqual(shape(apps), ["agent-lock > agents > shed > idea?", "garden", "missing? > pond"])
+        XCTAssertEqual(shape(apps.filter { $0.id == "shed" }), ["agent-lock? > agents? > shed > idea?", "more: garden?", "more: missing? > pond?"],
+                       "A tree stays while one app of it is here")
+        XCTAssertEqual(shape([]), ["more: agent-lock? > agents? > shed? > idea?", "more: garden?", "more: missing? > pond?"])
+    }
+
+    func testAnAddOnOfAnAddOnKeepsARow() {
+        func app(_ id: String, on base: String?) -> InstalledApp {
+            InstalledApp(id: id, name: id, app: applications.appendingPathComponent(id), bundleID: "org.example.\(id)", addOnTo: base)
+        }
+        let trees = MarketplaceTree.all([app("a", on: nil), app("b", on: "a"), app("c", on: "b"), app("x", on: "y"), app("y", on: "x")], lists: [])
+        XCTAssertEqual(trees.map { $0.items.map(\.id) }, [["a", "b"], ["c"], ["x"], ["y"]])
     }
 
     func testPriceText() {
-        XCTAssertEqual(MarketplacePrice(cents: 999, currency: "USD", period: .year).text, "$9.99 yearly")
+        XCTAssertEqual(MarketplacePrice.short("$2.99 yearly"), "$2.99/yr")
+        XCTAssertEqual(MarketplacePrice.added("$4.00/mo"), "+$4.00/mo")
+        XCTAssertEqual(MarketplacePrice.added("Free"), "Free")
+        XCTAssertEqual(MarketplacePrice(cents: 999, currency: "USD", period: .year).text, "$9.99/yr")
         XCTAssertEqual(MarketplacePrice(cents: 3900, currency: "USD", period: .once).text, "$39.00")
         XCTAssertEqual(MarketplacePrice(cents: 0, currency: "USD", period: .once).text, "Free")
         XCTAssertFalse(MarketplacePrice(cents: -1, currency: "USD", period: .once).isValid)
