@@ -516,7 +516,7 @@ private struct MarketplaceColumns<Name: View, State: View, Size: View, Price: Vi
 
 private enum MarketplaceIcon {
     static func image(_ app: InstalledApp) -> Image {
-        Image(nsImage: app.icon.map(NSImage.init(byReferencing:)) ?? NSWorkspace.shared.icon(forFile: app.app.path))
+        Image(nsImage: (app.icon.flatMap(NSImage.init(contentsOf:)) ?? NSWorkspace.shared.icon(forFile: app.app.path)).smoothed())
     }
 
     static func placeholder(_ size: CGFloat = MarketplaceColumnMetrics.icon) -> some View {
@@ -533,8 +533,8 @@ private struct MarketplaceToolIcon: View {
 
     var body: some View {
         Group {
-            if let iconURL {
-                AsyncImage(url: iconURL) { image in image.resizable().scaledToFit() } placeholder: { placeholder }
+            if let icon = iconURL.flatMap(NSImage.init(contentsOf:)) {
+                Image(nsImage: icon.smoothed()).resizable().scaledToFit()
             } else { placeholder }
         }
         .toolIconTile(size: MarketplaceColumnMetrics.icon)

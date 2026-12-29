@@ -182,7 +182,7 @@ final class SystemMonitorProcessIcons {
             }.value
             loaded.formUnion(group)
             for (path, image) in prepared {
-                images[path] = NSImage(cgImage: image, size: NSSize(width: SamMetrics.navIcon, height: SamMetrics.navIcon))
+                images[path] = NSImage(cgImage: image, size: NSSize(width: SamMetrics.navIcon, height: SamMetrics.navIcon)).smoothed()
             }
         }
     }

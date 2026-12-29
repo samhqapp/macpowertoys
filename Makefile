@@ -84,10 +84,17 @@ version-guard:
 	@sh scripts/test-check-version.sh >/dev/null
 	@sh scripts/check-version.sh
 
-build: version-guard signing-guard pro-sources
+# Every tool icon that the app, the readme and the site show. A bad one fails the build with the command that fixes it.
+icon-guard: pro-sources
+	@zsh scripts/test_icon_edges.zsh
+	@swift scripts/icon_edges.swift check $$(find powertoys -path '*Logo*.imageset/icon.png') site/public/assets/tools/*.webp \
+		site/public/assets/home/i_*.webp site/public/assets/home/p_*.webp site/public/assets/home/app.webp site/public/assets/home/install/icon.webp
+
+build: version-guard signing-guard icon-guard
 	$(if $(filter 1,$(PRO)),$(MAKE) pro-info)
 	@rm -rf "$(DERIVED_DATA)/Build/Products/Release/MacPowerToys.app" # Xcode keeps files that embed.zsh added earlier
 	$(XCODEBUILD) -scheme $(SCHEME) -configuration Release $(SIGNING) $(NO_ROOT_HELPER) $(if $(filter 1,$(PRO)),MPT_PRO_CONDITION=MPT_PRO MPT_HOST_INFO_PLIST="$(PRO_INFO_PLIST)") build
+	@zsh scripts/clean_app_icon.zsh "$(DERIVED_DATA)/Build/Products/Release/MacPowerToys.app" powertoys/AppIcon.icon
 	@if [ "$(PRO)" = 1 ]; then zsh "$(PRO_AGENT)/embed.zsh" "$(DERIVED_DATA)/Build/Products/Release/MacPowerToys.app" \
 		"$(CURDIR)/$(PROJECT)/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" "$(DERIVED_DATA)/ProAgent"; fi
 
@@ -108,7 +115,7 @@ COMPANION_APP = $(DERIVED_DATA)/Build/Products/Release/$(COMPANION_NAME).app
 COMPANION_INFO = $(abspath $(DERIVED_DATA))/Companion-Info.plist
 
 companion: PRO = $(if $(filter logs,$(TOOL)),0,1)
-companion: pro-sources
+companion: icon-guard
 	@test -n "$(COMPANION_NAME)" || (echo "TOOL must be portman, fan, logs, cable-tester, agent-lock or system-control." && exit 1)
 	@zsh scripts/companion.zsh "$(TOOL)" "$(COMPANION_LABEL)" "$(COMPANION_INFO)"
 	@rm -rf "$(COMPANION_APP)"
@@ -116,6 +123,7 @@ companion: pro-sources
 		MPT_APP_NAME="$(COMPANION_NAME)" MPT_APP_LABEL="$(COMPANION_LABEL)" MPT_DEMO_BUNDLE_SUFFIX=.$(COMPANION_ID) $(if $(filter 1,$(PRO)),MPT_PRO_CONDITION=MPT_PRO) \
 		ASSETCATALOG_COMPILER_APPICON_NAME="AppIcon-$(TOOL)" $(if $(filter fan agent-lock,$(TOOL)),,$(NO_ROOT_HELPER)) build
 	@test -f "$(COMPANION_APP)/Contents/Resources/AppIcon-$(TOOL).icns" || (echo "$(COMPANION_NAME) has no icon of its own: add powertoys/CompanionIcons/AppIcon-$(TOOL).icon." && exit 1)
+	@zsh scripts/clean_app_icon.zsh "$(COMPANION_APP)" "powertoys/CompanionIcons/AppIcon-$(TOOL).icon"
 	@if [ "$(TOOL)" = agent-lock ]; then zsh "$(PRO_AGENT)/embed.zsh" "$(COMPANION_APP)" \
 		"$(CURDIR)/$(PROJECT)/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" "$(DERIVED_DATA)/ProAgent"; fi
 	@codesign --verify --deep --strict -R='identifier "com.surajmandal.macpowertoys.$(COMPANION_ID)" and anchor apple generic and certificate leaf[subject.OU] = "GF57JXJF5A"' "$(COMPANION_APP)"
@@ -286,4 +294,4 @@ release: release-preflight build verify-app notarize-app
 	cd "$(RELEASE_DIR)"; \
 	sh "$(CURDIR)/scripts/release_upload.sh" "$$VERSION" $(EDITION) "$(SAMHQ_BACKEND)" $(BUILD_NUMBER)
 
-.PHONY: version-guard signing-guard pro-guard pro-sources pro-info build companion build-for-testing props test demo raycast-assets raycast raycast-install install install-companion install-preflight notes agents verify-app notarize-app release release-preflight
+.PHONY: version-guard signing-guard icon-guard pro-guard pro-sources pro-info build companion build-for-testing props test demo raycast-assets raycast raycast-install install install-companion install-preflight notes agents verify-app notarize-app release release-preflight
