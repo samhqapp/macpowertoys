@@ -10,6 +10,10 @@ final class IndividualMenuBarControllerTests: XCTestCase {
 
         XCTAssertEqual(IndividualMenuBarTool.cloudSync.displayMode(in: defaults), .combined)
         XCTAssertEqual(IndividualMenuBarTool.colorPicker.displayMode(in: defaults), .none)
+        // Files are dropped on Convert Control's icon, so it shows with no setup. The free build does not have the tool.
+        if let convert = IndividualMenuBarTool(rawValue: "media-control") {
+            XCTAssertEqual(convert.displayMode(in: defaults), .separate)
+        }
 
         defaults.set(true, forKey: IndividualMenuBarTool.colorPicker.legacyPreferenceKey)
         XCTAssertEqual(IndividualMenuBarTool.colorPicker.displayMode(in: defaults), .separate)

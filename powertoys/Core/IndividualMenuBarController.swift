@@ -63,6 +63,8 @@ nonisolated struct IndividualMenuBarTool: RegisteredID, Identifiable, Sendable {
     private static let builtIns: [Self] = [.cloudSync, .awake, .colorPicker, .textExtractor, .inputDevices, .stageManager, .ruler]
     /// Tools that are in the combined menu until the user moves them.
     private static let startsCombined: Set<String> = ["rclone", "awake", "ruler", "open-with"]
+    /// Tools with their own icon until the user moves them: files are dropped on Convert Control's.
+    private static let startsSeparate: Set<String> = ["media-control"]
     static let allCases = builtIns + AppletHooks.all.filter { $0.panel != nil }
         .map { Self($0.id) }.filter { !builtIns.contains($0) }
 
@@ -79,7 +81,7 @@ nonisolated struct IndividualMenuBarTool: RegisteredID, Identifiable, Sendable {
            let mode = MenuBarDisplayMode(rawValue: rawValue) {
             return mode
         }
-        if defaults.bool(forKey: legacyPreferenceKey) {
+        if defaults.bool(forKey: legacyPreferenceKey) || Self.startsSeparate.contains(rawValue) {
             return .separate
         }
         return Self.startsCombined.contains(rawValue) ? .combined : .none
