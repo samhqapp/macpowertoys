@@ -27,7 +27,7 @@
     <source type="image/avif" media="(prefers-color-scheme: dark)" srcset="docs/readme/cover-dark.avif">
     <source type="image/avif" media="(prefers-color-scheme: light)" srcset="docs/readme/cover-light.avif">
     <source media="(prefers-color-scheme: dark)" srcset="docs/readme/cover-dark.webp">
-    <img src="docs/readme/cover-light.webp" alt="Six tools, each in its own window with a caption: RSync UI, Color Picker, Text Extractor, Awake, Input Control and Ruler" width="880">
+    <img src="docs/readme/cover-light.webp" alt="Eight pictures of the app, each with a caption: RSync UI, Color Picker, the menu bar panel, Text Extractor, Awake, Keyboard cleaning (next release), Input Control and Ruler" width="880">
   </picture>
 </p>
 
@@ -89,20 +89,6 @@ Then:
 | RSync UI | [rclone](https://rclone.org/install/): `brew install rclone` |
 
 </details>
-
-## Screenshots
-
-RSync UI, Color Picker, Text Extractor, Input Control, and Ruler. Click one to see it full size.
-
-<sub>Every shot uses made-up sample data.</sub>
-
-<p>
-<a href="docs/readme/shots/rsync.webp"><img src="docs/readme/shots/rsync.webp" alt="RSync UI" width="120"></a>
-<a href="docs/readme/shots/color-picker.webp"><img src="docs/readme/shots/color-picker.webp" alt="Color Picker" width="120"></a>
-<a href="docs/readme/shots/text-extractor.webp"><img src="docs/readme/shots/text-extractor.webp" alt="Text Extractor" width="120"></a>
-<a href="docs/readme/shots/input-devices.webp"><img src="docs/readme/shots/input-devices.webp" alt="Input Control" width="120"></a>
-<a href="docs/readme/shots/ruler.webp"><img src="docs/readme/shots/ruler.webp" alt="Ruler" width="120"></a>
-</p>
 
 ## Learn more
 
