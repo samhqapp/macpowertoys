@@ -27,9 +27,11 @@
     <source type="image/avif" media="(prefers-color-scheme: dark)" srcset="docs/readme/cover-dark.avif">
     <source type="image/avif" media="(prefers-color-scheme: light)" srcset="docs/readme/cover-light.avif">
     <source media="(prefers-color-scheme: dark)" srcset="docs/readme/cover-dark.webp">
-    <img src="docs/readme/cover-light.webp" alt="Eight pictures of the app, each with a caption: RSync UI, Color Picker, the menu bar panel, Text Extractor, Awake, Keyboard cleaning (next release), Input Control and Ruler" width="880">
+    <img src="docs/readme/cover-light.webp" alt="Eight pictures of the app, each a whole window with a caption: RSync UI, Color Picker, Awake, Text Extractor, Input Control, Ruler, Keyboard cleaning (next release) and the All tools page" width="880">
   </picture>
 </p>
+
+<p align="center"><sub>The pictures show the next release. Keyboard cleaning is not in version 2.2.0.</sub></p>
 
 <!-- Intro film: replace this line with the film's github.com/user-attachments link, alone on its line. -->
 
