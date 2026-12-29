@@ -11,7 +11,7 @@ final class MainPanelResizeTests: XCTestCase {
         resize.begin(reduceMotion: false)
         let began = Date(timeIntervalSinceReferenceDate: 0)
         var widths: [CGFloat] = []
-        for frame in 0...13 {
+        for frame in 0...14 {
             let progress = resize.progress(at: began.addingTimeInterval(Double(frame) / 60))
             widths.append(MainPanelResize.between(resize.start?.width, 440, progress))
         }
@@ -27,9 +27,12 @@ final class MainPanelResizeTests: XCTestCase {
         resize.begin(reduceMotion: false)
         let began = Date(timeIntervalSinceReferenceDate: 0)
         XCTAssertEqual(resize.progress(at: began), 0)
-        let late = resize.progress(at: began.addingTimeInterval(0.5))
-        XCTAssertLessThan(late, 0.3)
-        XCTAssertEqual(resize.progress(at: began.addingTimeInterval(0.5)), late, "the same frame gives the same size")
+        // Two slow frames while the tab is built, then frames on time.
+        let seen = [0.06, 0.12, 0.137, 0.154].map { resize.progress(at: began.addingTimeInterval($0)) }
+        XCTAssertEqual(seen.prefix(3), [0, 0, 0], "nothing is lost before the tab is on screen")
+        XCTAssertLessThan(seen[3], 0.2)
+        XCTAssertGreaterThan(seen[3], 0)
+        XCTAssertEqual(resize.progress(at: began.addingTimeInterval(0.154)), seen[3], "the same frame gives the same size")
     }
 
     /// Ten frames a second: the move shows few frames and still ends in time. The same holds after a closed menu opens again.
@@ -45,22 +48,30 @@ final class MainPanelResizeTests: XCTestCase {
     /// A tab whose list comes during the move: the height goes on from where it is, without a jump, and ends at the full height.
     func testAListThatComesDuringTheMoveDoesNotMakeItJump() {
         let resize = MainPanelResize()
-        resize.shown = CGSize(width: 356, height: 586)
-        resize.begin(reduceMotion: false)
         let began = Date(timeIntervalSinceReferenceDate: 0)
-        var heights: [CGFloat] = []
-        for frame in 0...20 {
-            if frame == 5 { resize.follow() }
-            let progress = resize.progress(at: began.addingTimeInterval(Double(frame) / 60))
-            let height = MainPanelResize.between(resize.start?.height, frame < 5 ? 340 : 565, progress)
-            heights.append(height)
-            resize.shown = CGSize(width: 440, height: height)
+        // During the move, and just after it.
+        for late in [6, 20] {
+            resize.shown = CGSize(width: 356, height: 586)
+            resize.follow(586)
+            resize.begin(reduceMotion: false)
+            var heights: [CGFloat] = []
+            for frame in 0...40 {
+                let progress = resize.progress(at: began.addingTimeInterval(Double(late * 100 + frame) / 60))
+                let height = MainPanelResize.between(resize.start?.height, resize.target ?? 0, progress)
+                heights.append(height)
+                resize.shown = CGSize(width: 440, height: height)
+                if progress == 1 { resize.end() }
+                // As in the menu: the body has its new height in this layout, and the panel hears of it after.
+                if frame == 0 { resize.follow(340) }
+                if frame == late { resize.follow(565) }
+            }
+            XCTAssertEqual(heights.last, 565)
+            XCTAssertLessThan(zip(heights, heights.dropFirst()).map { abs($1 - $0) }.max() ?? 999, 60, "it was over 200 pt in one frame")
         }
-        XCTAssertEqual(heights.last, 565)
-        XCTAssertLessThan(abs(heights[5] - heights[4]), 60, "it was over 100 pt in one frame")
-        resize.end()
-        resize.follow()
-        XCTAssertNil(resize.start, "at rest a new height is taken at once")
+        resize.settle()
+        resize.follow(700)
+        XCTAssertNil(resize.start, "once the tab has settled, a new height is taken at once")
+        XCTAssertNil(resize.target)
     }
 
     func testAGrowingPanelShowsTheLeftSideAndAShrinkingOneTheMiddle() {
