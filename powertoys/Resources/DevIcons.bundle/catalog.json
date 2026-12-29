@@ -11745,7 +11745,7 @@
     "iconSource": "https://github.com/devicons/devicon/blob/v2.18.0/icons/ssh/ssh-original.svg",
     "iconLicense": "MIT",
     "examples": [
-      "/usr/bin/ssh -N -T -o ExitOnForwardFailure=yes -L 6768:localhost:6768 web2",
+      "/usr/bin/ssh -N -T -o ExitOnForwardFailure=yes -L 6768:localhost:6768 user@example.com",
       "ssh -N -D 1080 user@example.com",
       "ssh -N -R 9000:localhost:9000 user@example.com"
     ],

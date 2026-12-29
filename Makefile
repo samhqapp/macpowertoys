@@ -73,7 +73,7 @@ pro-info:
 	@# macOS itself does not know MHTML; browsers bring the type.
 	@plutil -insert UTImportedTypeDeclarations -json '[{"UTTypeIdentifier":"org.ietf.mhtml","UTTypeDescription":"MIME HTML document","UTTypeConformsTo":["public.data","public.content"],"UTTypeTagSpecification":{"public.filename-extension":["mht","mhtml"],"public.mime-type":["multipart/related","application/x-mimearchive"]}}]' "$(PRO_INFO_PLIST)"
 
-# The root helper and its launch daemon belong to Fans and Companion One only.
+# Only companions that use the root helper need its launch daemon.
 NO_ROOT_HELPER := EXCLUDED_SOURCE_FILE_NAMES="com.surajmandal.macpowertoys.helper com.surajmandal.macpowertoys.nettoys-neighbor.plist"
 
 # Without this, a Mac without the certificate fails late with an Xcode message that names no fix.
@@ -97,7 +97,7 @@ COMPANION_portman := Portman
 COMPANION_fan := Fans
 COMPANION_logs := Event Viewer
 COMPANION_companion-two := Companion Two
-COMPANION_companion-one := Companion One
+COMPANION_companion-one = $(shell echo '$(COMPANION_ID)' | awk -F- '{print toupper(substr($$1,1,1)) substr($$1,2), toupper(substr($$2,1,1)) substr($$2,2)}')
 COMPANION_system-control := System Control
 COMPANION_NAME = $(COMPANION_$(TOOL))
 # The name people see, where it is not the file name: a renamed .app would leave its old copy in /Applications on update.

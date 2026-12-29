@@ -80,7 +80,7 @@ final class FanHelperService {
         return status(running: running)
     }
 
-    /// The first helper that answers the separate apps (Fans, Companion One). An older one refuses their
+    /// The first helper that answers the separate apps. An older one refuses their
     /// calls, so its silence means it needs the update.
     nonisolated static let separateAppsVersion = 5
     nonisolated static func status(silent installed: Int?) -> Status {
