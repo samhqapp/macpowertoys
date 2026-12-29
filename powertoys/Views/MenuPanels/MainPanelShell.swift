@@ -103,7 +103,8 @@ struct TrayPopoverView: View {
         MainPanelFrame(maximumHeight: TrayPopoverLayout.maximumBodyHeight(panelCeiling: panelCeiling),
                        width: width,
                        tabs: tabs, selection: Binding(get: { selectedTab }, set: { select($0) }),
-                       onMove: move, openSettings: openSettings, openApp: openApp) {
+                       onMove: move, openSettings: openSettings, openApp: openApp,
+                       agentControl: SeparateApps.shared.tool("agent-lock")) {
             MainPanelScrollBody(width: width - 2 * TrayPopoverLayout.style.bodyInset) {
                 if let panel = applet?.panel { panel(false) }
                 else { builtInTab }
@@ -197,6 +198,7 @@ struct MainPanelFrame<Regions: View>: View {
     let onMove: (Int, Int) -> Void
     let openSettings: () -> Void
     let openApp: () -> Void
+    var agentControl: SeparateAppTool? = nil
     @ViewBuilder let regions: Regions
 
     var body: some View {
@@ -214,13 +216,7 @@ struct MainPanelFrame<Regions: View>: View {
                 }
             } trailing: {
                 AttentionBell()
-                SamLinearIconTrack {
-                    SamLinearIconButton(systemImage: "gearshape", help: "Open Settings",
-                                            size: SamLinearMetrics.iconTab, action: openSettings)
-                    SamLinearIconButton(systemImage: "arrow.up.right", help: "Open \(AppIdentity.displayName)",
-                                            size: SamLinearMetrics.iconTab, action: openApp)
-                        .accessibilityIdentifier("tray.open-app")
-                }
+                MainPanelTrack(agentControl: agentControl, openSettings: openSettings, openApp: openApp)
             }
         } content: {
             MainPanelBodyLayout(maximumHeight: maximumHeight) { regions }
