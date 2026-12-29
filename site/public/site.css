@@ -19,6 +19,12 @@ html::-webkit-scrollbar{display:none}
 body{margin:0;background:transparent!important;color:var(--ink)!important;font:400 18px/1.5 var(--font)!important;letter-spacing:-.01em;-webkit-font-smoothing:antialiased;overflow-x:clip}
 ::selection{background:rgba(10,132,255,.45);color:#fff}
 img{display:block;max-width:100%;height:auto}
+/* A picture that is not there yet, or cannot come: see home/base.css and pictures.js */
+picture{display:contents}
+img:is(.wait,.fail){color:transparent;border-radius:12px;background:rgba(128,128,128,.18)}
+img.wait{animation:wait 1.4s ease-in-out .5s infinite alternate}@keyframes wait{to{opacity:.55}}
+img.in{animation:come .3s ease-out}@keyframes come{from{opacity:.3}}
+@media (prefers-reduced-motion:reduce){img:is(.wait,.in){animation:none}}
 a{color:inherit;text-decoration:none}
 h1,h2,h3{margin:0;font-weight:600;text-wrap:balance}
 h1{font-size:var(--t-h1);line-height:1.02;letter-spacing:-.035em}
@@ -46,7 +52,9 @@ header.nav,.hero,.foot{zoom:var(--z,1)}
   radial-gradient(40% 36% at 14% 8%,rgba(96,120,255,.10),transparent 70%),
   radial-gradient(36% 32% at 88% 70%,rgba(255,110,80,.06),transparent 70%),
   linear-gradient(rgba(5,5,7,.5),rgba(5,5,7,.5)),
-  url(assets/wall/maze-blur.webp) center/cover no-repeat,var(--base)}
+  var(--maze) center/cover no-repeat,var(--base)}
+:root{--maze:url(/assets/wall/maze-blur.webp)}
+@supports (background:image-set("a" type("image/avif"))){:root:not(.no-avif){--maze:image-set(url(/assets/wall/maze-blur.avif) type("image/avif"),url(/assets/wall/maze-blur.webp) type("image/webp"))}}
 .grain{position:fixed;z-index:-1;inset:0;width:100%;height:100%;pointer-events:none}
 
 /* Scroll bar: drawn by site.js over a hidden native one */

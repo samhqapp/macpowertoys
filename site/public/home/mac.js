@@ -10,7 +10,7 @@ export const icon = (name, size = 16, cls = '') => {
   const [x, y, w, h, d] = ICONS[name], k = size / 100;
   return `<svg class="mw-i ${cls}" width="${(w * k).toFixed(2)}" height="${(h * k).toFixed(2)}" viewBox="${x} ${y} ${w} ${h}" aria-hidden="true"><path d="${d}"/></svg>`;
 };
-const pic = (name, cls = '', w = '', h = '') => `<img class="${cls}" src="${IMG}${name}.webp" ${w && `width="${w}" height="${h}"`} ${BASE}>`;
+const pic = (name, cls = '', w = '', h = '') => `<picture><source type="image/avif" srcset="${IMG}${name}.avif"><img class="wait ${cls}" src="${IMG}${name}.webp" ${w && `width="${w}" height="${h}"`} ${BASE}></picture>`;
 const lights = '<div class="mw-lights"><i></i><i></i><i></i></div>';
 // A glass group of the toolbar. Items: icon name, or ready HTML. '|' is a thin line.
 const glass = (items, cls = '') => `<div class="mw-g ${cls}">${items.map((i) => (i === '|' ? '<i class="mw-bar"></i>' : `<span>${i.startsWith('<') ? i : icon(i, 17)}</span>`)).join('')}</div>`;

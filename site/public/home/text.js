@@ -25,7 +25,7 @@ export const mount = (root) => {
   world.setAttribute('role', 'img');
   world.innerHTML = IDS.map((id) => `<div class="x-scene off" data-id="${id}">${docWin(id)}${DEST[id]()}</div>`).join('') + SHADE + POINTER;
   stage.insertAdjacentHTML('beforeend', IDS.map(result).join('') + KEYS); [...stage.children].forEach((e) => { if (e !== world) e.setAttribute('aria-hidden', 'true'); });
-  pick.innerHTML = IDS.map((id) => `<button type="button" data-id="${id}" aria-pressed="false"><span class="x-th" style="--pic:url(/assets/home/text/${id}.webp);--z:${THUMB[id][0]};--p:${THUMB[id][1]}"></span><span><b>${DOCS[id].name}</b><small>${DOCS[id].to}</small></span></button>`).join('');
+  pick.innerHTML = IDS.map((id) => `<button type="button" data-id="${id}" aria-pressed="false"><span class="x-th" style="--pic:url(/assets/home/text/${id}.webp);--small:url(/assets/home/text/${id}_240.avif);--z:${THUMB[id][0]};--p:${THUMB[id][1]}"></span><span><b>${DOCS[id].name}</b><small>${DOCS[id].to}</small></span></button>`).join('');
   const time = clock(stage), st = makeStage(stage, 1240, 720, time), scenes = [...world.querySelectorAll('.x-scene')], cards = [...stage.querySelectorAll('.x-res-card')], buttons = [...pick.children];
   let run = 0, now = 0, paused = calm, asStill = false;   // asStill: an example that was chosen while the film was paused shows its last picture
   const show = async (i) => {

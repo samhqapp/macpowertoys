@@ -35,7 +35,7 @@
 .part.p-rsync .rs-side { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; } .part.p-rsync .rs-side h3 { font-size: 22px; line-height: 28px; } .part.p-rsync .rs-got { justify-self: end; font-weight: 600; font-size: 16px; line-height: 24px; font-variant-numeric: tabular-nums; }
 .part.p-rsync .rs-pics { position: relative; grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 14px 0 22px; }
 .part.p-rsync .rs-pics i { position: relative; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; background: rgba(0, 0, 0, .3); font-style: normal; }
-.part.p-rsync .near .rs-pics i::before { content: ""; position: absolute; inset: 0; background: url(/assets/home/rsync/clips.webp) var(--x) var(--y) / 400% 500%; filter: grayscale(1); opacity: .26; }
+.part.p-rsync .near .rs-pics i::before { content: ""; position: absolute; inset: 0; background: var(--clips, none) var(--x) var(--y) / 400% 500%; filter: grayscale(1); opacity: .26; }
 .part.p-rsync .rs-pics canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: var(--left, 1); pointer-events: none; } /* --left: fades the color before the copy starts again */
 .part.p-rsync .rs-pics b { position: absolute; right: 4px; bottom: 4px; z-index: 1; padding: 0 5px; border-radius: 4px; background: rgba(12, 10, 14, .6); font-weight: 600; font-size: 12px; line-height: 17px; font-variant-numeric: tabular-nums; white-space: nowrap; color: rgba(255, 255, 255, .62); } .part.p-rsync .rs-pics .in b { color: #fff; }
 .part.p-rsync .rs-film { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; } /* the canvas shows it, it is never shown itself */
