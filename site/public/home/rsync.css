@@ -1,4 +1,4 @@
-/* Cloud Sync. Every class starts with rs-. */
+/* RSync UI. Every class starts with rs-. */
 .p-rsync .rs-panel { background: color-mix(in srgb, color-mix(in oklab, var(--c) 13%, #161419) 93%, transparent); }
 .p-rsync .rs-t { font-weight: 700; font-size: 64px; line-height: 1; letter-spacing: -.035em; white-space: nowrap; }
 .p-rsync .rs-t small { margin-left: .26em; font-size: .46em; font-weight: 600; letter-spacing: -.01em; }
@@ -53,7 +53,7 @@
   .part.p-rsync .rs-side h3 { font-size: 17px; line-height: 22px; } .part.p-rsync .rs-got { font-size: 15px; } .part.p-rsync .rs-pics { gap: 4px; margin: 10px 0 14px; } .part.p-rsync .rs-pics b { right: 3px; bottom: 3px; padding: 0 3px; font-size: 11px; line-height: 15px; } .part.p-rsync .rs-side .rs-t { font-size: 36px; } .part.p-rsync .rs-all { font-size: 15px; }
   .part.p-rsync .rs-ctl { padding-top: 20px; }
   .part.p-rsync .rs-src { flex-wrap: wrap; row-gap: 16px; } .part.p-rsync .rs-src > p:first-of-type { flex: 1; } .part.p-rsync .rs-clock { flex-basis: 100%; gap: 12px; } .part.p-rsync .rs-clock svg { width: 44px; height: 44px; margin: 0 4px; }
-  /* The Pause button stands beside the last line of the Cloud Sync tiles, so it is on the screen together with them. */
+  /* The Pause button stands beside the last line of the RSync UI tiles, so it is on the screen together with them. */
   .part.p-rsync .rs-src { grid-area: 1 / 1; } .part.p-rsync .rs-side { grid-area: 2 / 1; } .part.p-rsync .rs-side ~ .rs-side { grid-area: 3 / 1; } .part.p-rsync .rs-ctl { grid-area: 4 / 1; }
   .part.p-rsync .film-p { position: relative; right: auto; bottom: auto; grid-area: 3 / 1; place-self: end; } .part.p-rsync .rs-side ~ .rs-side .rs-all { padding-right: 52px; } .part.p-rsync .rs-says { padding-right: 0; }
 }
