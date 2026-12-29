@@ -6,8 +6,10 @@ import SwiftUI
 @Observable
 final class MainPanelResize {
     static let duration: TimeInterval = 0.2
-    /// To build a tab can take longer than one frame. The move then waits for it and does not skip ahead.
+    /// To build a tab can take longer than one frame. The move then waits for it and does not skip ahead. Only the first two
+    /// steps are held back like this, so a busy Mac shows fewer frames and not a slower move.
     static let longestStep: TimeInterval = 1 / 40
+    static let heldSteps = 2
 
     /// The size the move started from: the width of the panel and the height of its body. Nil at rest.
     private(set) var start: CGSize?
@@ -15,10 +17,12 @@ final class MainPanelResize {
     @ObservationIgnored var shown: CGSize?
     @ObservationIgnored private var elapsed: TimeInterval = 0
     @ObservationIgnored private var lastFrame: Date?
+    @ObservationIgnored private var steps = 0
 
     /// Called with the new tab. A tab picked during a move starts from the size on screen.
     func begin(reduceMotion: Bool = SamMotion.reducesMotion) {
         elapsed = 0
+        steps = 0
         lastFrame = nil
         start = reduceMotion ? nil : shown
     }
@@ -28,7 +32,11 @@ final class MainPanelResize {
     /// From 0 to 1. The same date gives the same answer.
     func progress(at date: Date) -> CGFloat {
         guard start != nil else { return 1 }
-        if let lastFrame { elapsed += min(max(0, date.timeIntervalSince(lastFrame)), Self.longestStep) }
+        if let lastFrame, date > lastFrame {
+            let step = date.timeIntervalSince(lastFrame)
+            elapsed += steps < Self.heldSteps ? min(step, Self.longestStep) : step
+            steps += 1
+        }
         lastFrame = date
         return SamMotion.glideCurve.value(at: min(1, elapsed / Self.duration))
     }
@@ -40,7 +48,8 @@ final class MainPanelResize {
     }
 }
 
-/// Gives the panel the height of the move, and the body its final size: centered, from the top. The panel cuts what is outside.
+/// Gives the panel the height of the move, and the body its final size from the top. A growing panel keeps the left side of the
+/// body in view, where the names are, and cuts the right. In a shrinking panel the body stands in the middle.
 struct MainPanelResizeLayout: Layout {
     let width: CGFloat
     let startHeight: CGFloat?
@@ -52,6 +61,7 @@ struct MainPanelResizeLayout: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        subviews.first?.place(at: CGPoint(x: bounds.midX, y: bounds.minY), anchor: .top, proposal: ProposedViewSize(width: width, height: nil))
+        let x = max(bounds.minX, bounds.midX - width / 2)
+        subviews.first?.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: width, height: nil))
     }
 }

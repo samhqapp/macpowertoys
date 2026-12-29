@@ -365,7 +365,7 @@ struct IndividualToolMenuPanel: View {
     }
 
     /// Opens the window of a separate app. While the MacPowerToys menu holds the app, the button is there (`CombinedMenuApps.windows`).
-    /// Without MacPowerToys, Settings opens that window already.
+    /// Without MacPowerToys, the arrow opens that window already.
     private var windowButton: String? {
         #if MPT_EXTRAS
         guard SeparateAppSettings.hasMacPowerToys, !SeparateAppSettings.menuBarMode.includes(.combined) else { return nil }
