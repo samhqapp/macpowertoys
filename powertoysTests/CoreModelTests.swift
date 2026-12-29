@@ -6,14 +6,34 @@ import Vision
 
 @MainActor
 final class CoreModelTests: XCTestCase {
-    func testHTMLFallbackAfterDowngrade() {
+    func testLocalWebFiles() {
+        for ending in ["html", "HTM", "xhtml", "xht", "shtml", "svg", "mhtml", "mht"] {
+            let file = URL(fileURLWithPath: "/tmp/My page.\(ending)")
+            XCTAssertTrue(OpenWithBrowsers.isWebFile(file), ending)
+            #if MPT_PRO
+            XCTAssertEqual(linkType(of: file), "htmlFile", ending)
+            #endif
+        }
+        for other in ["pdf", "txt", "xml", "png", "webloc", ""] {
+            XCTAssertFalse(OpenWithBrowsers.isWebFile(URL(fileURLWithPath: "/tmp/page").appendingPathExtension(other)), other)
+        }
+        XCTAssertFalse(OpenWithBrowsers.isWebFile(URL(string: "https://example.com/page.html")!))
+        XCTAssertFalse(OpenWithBrowsers.isWebFile(URL(string: "macpowertoys://open/page.html")!))
+        // Launch Services sends every ending of a type, so each one must be known here.
+        for file in OpenWithFileType.all {
+            guard let endings = file.type?.tags[.filenameExtension] else { continue }
+            XCTAssertEqual(Set(endings), Set(file.endings), file.id)
+        }
+    }
+
+    func testFileFallbackAfterDowngrade() {
         func candidates(_ current: String?, ruled: Bool = false) -> [String] {
-            OpenWithBrowsers.htmlCandidates(ruled: ruled, current: current, previous: "editor", fallback: "browser")
+            OpenWithBrowsers.fileCandidates(ruled: ruled, current: current, previous: "editor", fallback: "browser")
                 .compactMap { $0 }
         }
         XCTAssertEqual(candidates(nil), ["editor", "browser"])
         XCTAssertEqual(candidates("new").first, "new")
-        XCTAssertEqual(candidates("new", ruled: true), ["browser", "new"])
+        XCTAssertEqual(candidates("new", ruled: true), ["browser", "new", "editor"])
     }
 
     func testScreenCaptureDeniedMessageFollowsReason() {
