@@ -6,6 +6,15 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 ### Added
 
+- Marketplace lists every app that belongs to MacPowerToys on your Mac, with
+  its state, size and price. You can turn each one on or off, open its
+  settings, and remove it. The parts and add-ons of an app stand under it,
+  joined by lines, also when one of them is not installed.
+- Remove takes the whole app: its settings, saved data, caches, logs, login
+  item, background jobs, and the helper tool when no other app uses it. Before
+  that it lists what goes to the Trash and what stays.
+- The MacPowerToys app list is always one of the Marketplace sources.
+- A Marketplace catalog can name the price of a tool.
 - Every tool that can show in the menu bar has a control at the right of the
   title bar: Combined, Separate, Both or Hidden, and On or Off. Its list
   previews each choice in a small menu bar.

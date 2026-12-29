@@ -128,6 +128,10 @@ nonisolated struct SeparateAppPage: Codable, Equatable, Sendable {
     var glyph: Data?
     /// The help text of a button in the MacPowerToys menu that opens the app's own window. Nil shows no button.
     var menuButton: String?
+    /// Such as "$9.99/yr", for Marketplace.
+    var price: String?
+    /// Folders in Application Support that the app fills under another name than its own. Remove takes them too.
+    var supportFolders: [String]?
 
     /// The page that opens a tool's own working window, for the rows that name one. Every other way in ends at the
     /// tool's page in MacPowerToys.

@@ -101,6 +101,9 @@ nonisolated final class SandboxdGuard: @unchecked Sendable {
         }
     }
 
+    /// For the helper's own removal, after recovery is off.
+    static func deleteFolder() { try? FileManager.default.removeItem(atPath: folder) }
+
     private func start() {
         policy = SandboxdPolicy()
         let timer = DispatchSource.makeTimerSource(queue: queue)

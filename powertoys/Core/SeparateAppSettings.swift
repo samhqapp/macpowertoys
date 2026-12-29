@@ -208,7 +208,8 @@ final class SeparateAppSettings {
         return SeparateAppPage(name: AppIdentity.displayName, summary: tool.description, category: tool.category.rawValue,
                                sections: groups.map { .init(id: $0.id, title: $0.title, rows: $0.settings.map(\.row), chart: $0.chart) },
                                applied: defaults.double(forKey: Self.appliedKey), symbol: tool.icon, glyph: Self.glyph,
-                               menuButton: AppletHooks.find(tool.id)?.menuButton)
+                               menuButton: AppletHooks.find(tool.id)?.menuButton, price: ProPackage.price(tool.id),
+                               supportFolders: AppletHooks.find(tool.id)?.supportFolders)
     }
 
     private static let glyph = Companion.toolID.flatMap { $0 == FanPageView.pageID ? SidebarGlyph.fan : SidebarGlyph.assetName(for: $0) }

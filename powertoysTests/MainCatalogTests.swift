@@ -67,8 +67,8 @@ final class MainCatalogTests: XCTestCase {
         XCTAssertTrue(home.contains("ForEach(shortcutTools.indices"))
 
         let marketplace = try sourceFile("powertoys/Views/Marketplace/MarketplaceSettingsView.swift")
-        XCTAssertTrue(marketplace.contains("@State private var installed: [MarketplaceEntry]"))
-        XCTAssertFalse(marketplace.contains("private var installed: [MarketplaceEntry] { manager.entries.filter"))
+        XCTAssertTrue(marketplace.contains("@State private var available: [MarketplaceEntry]"))
+        XCTAssertFalse(marketplace.contains("private var available: [MarketplaceEntry] { manager.entries.filter"))
     }
 
     func testSearchMatchesEveryFieldAndRequiresEveryTerm() {

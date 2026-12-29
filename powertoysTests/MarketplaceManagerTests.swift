@@ -149,26 +149,34 @@ final class MarketplaceManagerTests: XCTestCase {
         XCTAssertTrue(entries.allSatisfy(\.sourceAvailable))
     }
 
-    func testSeparateAppsSourceIsAddedOnceAndStaysRemoved() async throws {
-        let suite = "com.surajmandal.powertoysTests.separate-apps", url = MarketplaceManager.separateAppsURL
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func testTheBuiltInSourceStaysFirstAlsoWhenItCannotLoad() async throws {
+        let url = MarketplaceManager.separateAppsURL
+        let manager = try makeManager(responses: [Self.acmeURL: .success(CatalogFetchResult(data: acmeData(), etag: nil))])
+        try await manager.addSource(Self.acmeURL)
+        await manager.addBuiltInSource()
+        await manager.addBuiltInSource()
+        XCTAssertEqual(manager.sources.map(\.url), [url, Self.acmeURL])
 
-        let offline = makeManager(responses: [:])
-        await offline.addSeparateApps(defaults: defaults)
-        XCTAssertTrue(offline.sources.isEmpty)
+        await manager.refresh(url)
+        XCTAssertNotNil(manager.sources[0].lastError)
+        XCTAssertTrue(manager.needsRefresh(manager.sources[0]), "The page tries again each time it opens")
 
-        // The offline start above left no mark, so this one tries again.
-        let manager = makeManager(responses: [url: .success(CatalogFetchResult(data: betaData, etag: nil))])
-        await manager.addSeparateApps(defaults: defaults)
+        // Another Mac's list never adds or removes it.
+        XCTAssertFalse(MarketplaceSource.canSync(url))
+        _ = await manager.applySyncedSourceURLs([])
         XCTAssertEqual(manager.sources.map(\.url), [url])
-        try await manager.removeSourceOnly(url)
-        await manager.addSeparateApps(defaults: defaults)
-        XCTAssertTrue(manager.sources.isEmpty)
+
+        let restored = makeManager(responses: [url: .success(CatalogFetchResult(data: betaData, etag: nil))])
+        await restored.restore()
+        await restored.addBuiltInSource()
+        await restored.refresh(url)
+        XCTAssertEqual(restored.sources.count, 1)
+        XCTAssertNil(restored.sources[0].lastError)
+        XCTAssertFalse(restored.entries.isEmpty)
     }
 
     func testSourceChangesThatOverlapLoseNothing() async throws {
-        let acme = try acmeData(), beta = betaData, betaURL = MarketplaceManager.separateAppsURL
+        let acme = try acmeData(), beta = betaData, betaURL = Self.betaURL
         let manager = MarketplaceManager(rootDirectory: root, reservedToolIDs: Self.builtInToolIDs, hostEnvironment: Self.host, fetch: { url, _ in
             try await Task.sleep(for: .milliseconds(50))
             return CatalogFetchResult(data: url == betaURL ? beta : acme, etag: nil)
@@ -609,12 +617,13 @@ final class MarketplaceManagerTests: XCTestCase {
         // Both the host and the recovery client need access to the helper.
         XCTAssertTrue(MacPowerToysHelperContract.clients.contains("com.surajmandal.macpowertoys"))
         XCTAssertTrue(MacPowerToysHelperContract.clients.contains(SeparateAppLeftovers.recoveryClient))
-        // The same selector with the same argument types as the helper's own protocol.
-        let selector = NSSelectorFromString("setSandboxRecovery:reply:")
-        let asked = protocol_getMethodDescription(SandboxRecoverySwitch.self, selector, true, true)
-        let answered = protocol_getMethodDescription(MacPowerToysHelperXPCProtocol.self, selector, true, true)
-        XCTAssertNotNil(asked.name)
-        XCTAssertNotNil(asked.types)
-        XCTAssertEqual(asked.types.map { String(cString: $0) }, answered.types.map { String(cString: $0) })
+        // The same selectors with the same argument types as the helper's own protocol.
+        for selector in ["setSandboxRecovery:reply:", "removeHelperWithReply:"].map(NSSelectorFromString) {
+            let asked = protocol_getMethodDescription(SandboxRecoverySwitch.self, selector, true, true)
+            let answered = protocol_getMethodDescription(MacPowerToysHelperXPCProtocol.self, selector, true, true)
+            XCTAssertNotNil(asked.name)
+            XCTAssertNotNil(asked.types)
+            XCTAssertEqual(asked.types.map { String(cString: $0) }, answered.types.map { String(cString: $0) })
+        }
     }
 }
