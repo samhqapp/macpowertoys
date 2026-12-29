@@ -42,6 +42,27 @@ final class MainPanelResizeTests: XCTestCase {
         XCTAssertEqual(seen.firstIndex(of: 1), 4)
     }
 
+    /// A tab whose list comes during the move: the height goes on from where it is, without a jump, and ends at the full height.
+    func testAListThatComesDuringTheMoveDoesNotMakeItJump() {
+        let resize = MainPanelResize()
+        resize.shown = CGSize(width: 356, height: 586)
+        resize.begin(reduceMotion: false)
+        let began = Date(timeIntervalSinceReferenceDate: 0)
+        var heights: [CGFloat] = []
+        for frame in 0...20 {
+            if frame == 5 { resize.follow() }
+            let progress = resize.progress(at: began.addingTimeInterval(Double(frame) / 60))
+            let height = MainPanelResize.between(resize.start?.height, frame < 5 ? 340 : 565, progress)
+            heights.append(height)
+            resize.shown = CGSize(width: 440, height: height)
+        }
+        XCTAssertEqual(heights.last, 565)
+        XCTAssertLessThan(abs(heights[5] - heights[4]), 60, "it was over 100 pt in one frame")
+        resize.end()
+        resize.follow()
+        XCTAssertNil(resize.start, "at rest a new height is taken at once")
+    }
+
     func testAGrowingPanelShowsTheLeftSideAndAShrinkingOneTheMiddle() {
         for (panel, left) in [(CGFloat(356), CGFloat(0)), (440, 10)] {
             var found: CGFloat?

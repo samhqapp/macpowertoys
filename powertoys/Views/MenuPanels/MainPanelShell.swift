@@ -232,6 +232,7 @@ struct MainPanelFrame<Regions: View>: View {
             let inset = 2 * TrayPopoverLayout.style.bodyInset
             MainPanelResizeLayout(width: width - inset, startHeight: resize.start?.height, progress: progress) {
                 MainPanelBodyLayout(maximumHeight: maximumHeight) { regions }
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { _ in resize.follow() }
             }
             .onGeometryChange(for: CGSize.self, of: { $0.size }) {
                 resize.shown = CGSize(width: $0.width + inset, height: $0.height)

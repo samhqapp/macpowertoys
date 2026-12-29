@@ -27,6 +27,14 @@ final class MainPanelResize {
         start = reduceMotion ? nil : shown
     }
 
+    /// Called when the body gets another height, such as a list that comes a moment later. A running move goes on from the size on
+    /// screen to the new one. At rest the panel takes it at once.
+    func follow() {
+        guard start != nil else { return }
+        elapsed = 0
+        start = shown
+    }
+
     func end() { start = nil }
 
     /// From 0 to 1. The same date gives the same answer.
