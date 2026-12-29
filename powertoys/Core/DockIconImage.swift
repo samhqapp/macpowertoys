@@ -39,7 +39,7 @@ enum DockIconImage {
                 width: contentSize.width,
                 height: contentSize.height
             )
-            NSGraphicsContext.current?.imageInterpolation = .high
+            NSGraphicsContext.current?.imageInterpolation = .medium
             appearance.performAsCurrentDrawingAppearance {
                 source.draw(in: contentRect)
             }
