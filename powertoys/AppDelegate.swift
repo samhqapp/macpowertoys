@@ -120,6 +120,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if !AppRuntime.isUITesting {
             UserDefaults.standard.set(false, forKey: "NSQuitAlwaysKeepsWindows")
         }
+        #if MPT_EXTRAS
+        DockPresence.shared.willFinishLaunching()
+        #endif
         ownsInstance = AppInstanceCoordinator.shared.ownsInstance
     }
 
@@ -130,6 +133,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
+        #if MPT_EXTRAS
+        DockPresence.shared.didFinishLaunching()
+        #endif
         ActivationDiagnostics.install()
         if !Companion.isActive {
             DailyCounts.start()
@@ -187,6 +193,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func beginLaunchMainWindow(userInfo: [AnyHashable: Any]?, isActive: Bool,
                                isRunningUnitTests: Bool = AppRuntime.isRunningUnitTests) {
         guard Self.shouldOpenMainWindowAfterLaunch(userInfo: userInfo, isRunningUnitTests: isRunningUnitTests) else { return }
+        #if MPT_EXTRAS
+        // macOS never activates it for a launch, so the next activation is a click on its icon.
+        guard !DockPresence.isMenuBarApp else { return }
+        #endif
         launchWaitsForLinks = true
         guard !isActive else { openLaunchMainWindowAfterLinkGrace(); return }
         openMainWindowOnNextActivation()
@@ -496,8 +506,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             guard scheme == "http" || scheme == "https" || scheme == "mailto" || OpenWithBrowsers.isWebFile(url) else {
                 // Treat links from our apps as clicks so the window can come forward.
                 // Apps mark links they forward in the background as quiet.
-                MacPowerToysApp.handleIncomingURL(url, activateApp: source?.hasPrefix("com.surajmandal.macpowertoys.") == true
-                    && url.query != SeparateAppPage.quiet)
+                MacPowerToysApp.handleIncomingURL(url, activateApp: Self.isOwnApp(source) && url.query != SeparateAppPage.quiet)
                 continue
             }
             guard !DemoMode.blocks("open-with") else { continue }
@@ -509,6 +518,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 pendingWebLinks -= 1
             }
         }
+    }
+
+    /// MacPowerToys itself, a helper of it, or a separate app.
+    static func isOwnApp(_ bundleID: String?) -> Bool {
+        bundleID == "com.surajmandal.macpowertoys" || bundleID?.hasPrefix("com.surajmandal.macpowertoys.") == true
+    }
+
+    /// A reopen that asks to come to the front carries `aapd` = 1; one from `open -g` carries nothing (macOS 27.3).
+    static func asksForFront(_ event: NSAppleEventDescriptor?) -> Bool {
+        event?.eventID == kAEReopenApplication && event?.paramDescriptor(forKeyword: 0x6161_7064)?.int32Value == 1
     }
 
     private static func sourceBundleID(from event: NSAppleEventDescriptor?) -> String? {
@@ -532,6 +551,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         guard !AppRuntime.isRunningUnitTests else { return false }
         #if MPT_EXTRAS
         SeparateAppSettings.shared.viewer?.checkAfterGrace()
+        // A menu bar app has no Dock icon to click, so a second open is how a person asks for its window.
+        if DockPresence.isMenuBarApp, Self.asksForFront(NSAppleEventManager.shared().currentAppleEvent) {
+            return handleReopen(hasVisibleWindows: flag, isActive: true)
+        }
         #endif
         return handleReopen(hasVisibleWindows: flag, isActive: NSApp.isActive)
     }
