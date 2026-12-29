@@ -83,7 +83,8 @@ final class CompanionTests: XCTestCase {
         XCTAssertEqual(DockPresence.policy(hasWindow: false, isOpening: true), .regular)
         XCTAssertEqual(DockPresence.policy(hasWindow: true, isOpening: false), .regular)
 
-        final class Shown: NSWindow { override var isVisible: Bool { true } }
+        // AppKit lets only a window that is really on the screen become main, and the test shows none.
+        final class Shown: NSWindow { override var isVisible: Bool { true }; override var canBecomeMain: Bool { true } }
         final class ShownPanel: NSPanel { override var isVisible: Bool { true } }
         let frame = NSRect(x: 0, y: 0, width: 100, height: 100)
         XCTAssertTrue(DockPresence.isOpenWindow(Shown(contentRect: frame, styleMask: [.titled, .closable], backing: .buffered, defer: true)))
