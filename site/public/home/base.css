@@ -33,11 +33,11 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .9em; 
 
 /* The whole field is one button. "Copied" takes the same space as the command. */
 .brew { display: inline-grid; grid-template-columns: 1fr 16px; align-items: center; gap: 14px; max-width: 100%; transition: background-color .15s; }
-.brew code, .brew b { grid-area: 1 / 1; transition: opacity .15s; }
-.brew b { font-weight: 500; opacity: 0; }
-.brew .ic { grid-area: 1 / 2; width: 16px; height: 16px; transition: opacity .15s; }
-.brew .ok, .brew.done code, .brew.done .cp { opacity: 0; }
-.brew.done .ok, .brew.done b { opacity: 1; }
+.brew code, .brew b { grid-area: 1 / 1; transition: opacity .16s, filter .16s; }
+.brew b { font-weight: 500; opacity: 0; filter: blur(3px); }
+.brew .ic { grid-area: 1 / 2; width: 16px; height: 16px; transition: opacity .16s, filter .16s; }
+.brew .ok, .brew.done code, .brew.done .cp { opacity: 0; filter: blur(3px); }
+.brew.done .ok, .brew.done b { opacity: 1; filter: none; }
 
 /* Film */
 .film { position: relative; overflow: hidden; background: #b5cfe8; }
