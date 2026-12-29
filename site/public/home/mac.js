@@ -10,7 +10,9 @@ export const icon = (name, size = 16, cls = '') => {
   const [x, y, w, h, d] = ICONS[name], k = size / 100;
   return `<svg class="mw-i ${cls}" width="${(w * k).toFixed(2)}" height="${(h * k).toFixed(2)}" viewBox="${x} ${y} ${w} ${h}" aria-hidden="true"><path d="${d}"/></svg>`;
 };
-const pic = (name, cls = '', w = '', h = '') => `<picture><source type="image/avif" srcset="${IMG}${name}.avif"><img class="wait ${cls}" src="${IMG}${name}.webp" ${w && `width="${w}" height="${h}"`} ${BASE}></picture>`;
+const photoSizes = { 3: [227, 340], 4: [340, 226], 5: [340, 255], 6: [340, 170], 7: [227, 340], 9: [340, 255], 12: [228, 340], 16: [227, 340] };
+const photo = (i) => pic(`p_${(i % 20) + 1}`, '', ...(photoSizes[(i % 20) + 1] || [340, 227]));
+const pic = (name, cls, w, h) => `<picture><source type="image/avif" srcset="${IMG}${name}.avif"><img class="wait ${cls}" src="${IMG}${name}.webp" width="${w}" height="${h}" ${BASE}></picture>`;
 const lights = '<div class="mw-lights"><i></i><i></i><i></i></div>';
 // A glass group of the toolbar. Items: icon name, or ready HTML. '|' is a thin line.
 const glass = (items, cls = '') => `<div class="mw-g ${cls}">${items.map((i) => (i === '|' ? '<i class="mw-bar"></i>' : `<span>${i.startsWith('<') ? i : icon(i, 17)}</span>`)).join('')}</div>`;
@@ -115,7 +117,7 @@ export const notes = ({ off } = {}) => frame('notes', `<div class="mw-cols">
 export const photos = ({ off } = {}) => frame('photos', `<div class="mw-cols">
   <div class="mw-side"><div class="mw-side-t">${glass(['sidebar.left'])}</div>${row('photo.on.rectangle.angled', 'Library', { on: true })}${row('square.grid.2x2', 'Collections')}<div class="mw-sec">Pinned</div>${row('heart', 'Favorites')}${row('square.and.arrow.down', 'Recently Saved')}${row('map', 'Map')}${row('video', 'Videos')}${row('camera.viewfinder', 'Screenshots')}<div class="mw-sec">Albums</div>${row('photo', 'Night train')}${row('photo', 'Lake weekend')}${row('photo', 'Coast walk')}</div>
   <div class="mw-lib"><div class="mw-tb"><div class="mw-ttl mw-after"><b>Library</b><span>May 9 to Jun 8, 2026</span></div>${glass(['minus', 'plus'], 'mw-r1')}<div class="mw-g mw-seg"><span>Years</span><span>Months</span><span class="mw-on">All Photos</span></div>${glass(['line.3.horizontal.decrease', 'info.circle'], 'mw-x1')}${more(780)}${glass(['magnifyingglass'])}</div>
-    <div class="mw-pics">${Array.from({ length: 40 }, (_, i) => `<div>${pic(`p_${(i % 20) + 1}`)}</div>`).join('')}</div></div></div>`, { dark: true, off });
+    <div class="mw-pics">${Array.from({ length: 40 }, (_, i) => `<div>${photo(i)}</div>`).join('')}</div></div></div>`, { dark: true, off });
 
 // ---------- Menu bar ----------
 // app: the bold name. menus: the words after it. time: the clock text.
