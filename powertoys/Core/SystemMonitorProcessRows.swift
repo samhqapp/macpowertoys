@@ -188,21 +188,36 @@ final class SystemMonitorProcessIcons {
     }
 }
 
-/// The busiest processes by CPU for the combined menu panel, with app icons.
-/// Samples off the main thread. Keeps its five rows while closed, so a reopen never starts with an empty list.
+/// The busiest processes by CPU and by memory for the combined menu panel, with app icons.
+/// Samples off the main thread. Keeps its rows while closed, so a reopen never starts with an empty list.
 @Observable
 final class MenuPanelTopProcesses {
     static let shared = MenuPanelTopProcesses()
+    static let sortKey = "tray.topProcesses.sort"
+    nonisolated static let sortColumns: [ProcessSortColumn] = [.cpu, .memory]
 
     @ObservationIgnored let sampler = SystemMonitorProcessSampler()
     private(set) var icons = SystemMonitorProcessIcons()
-    private(set) var rows: [SystemMonitorProcessHierarchy.Row] = []
+    /// Every refresh sorts both ways, so a click on the other header shows its rows at once.
+    private var busiest: [ProcessSortColumn: [SystemMonitorProcessHierarchy.Row]] = [:]
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private let defaults: UserDefaults
+
+    /// What the list is sorted by, highest first.
+    var sort: ProcessSortColumn {
+        didSet { defaults.set(sort.rawValue, forKey: Self.sortKey) }
+    }
+    var rows: [SystemMonitorProcessHierarchy.Row] { busiest[sort] ?? [] }
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        let saved = defaults.string(forKey: Self.sortKey).flatMap(ProcessSortColumn.init(rawValue:)) ?? .cpu
+        sort = Self.sortColumns.contains(saved) ? saved : .cpu
+    }
 
     func releaseUnusedIcons() {
         refreshTask?.cancel()
-        let visible = Set(rows.compactMap(\.appBundlePath))
-        icons.retainOnly(visible)
+        icons.retainOnly(Set(busiest.values.joined().compactMap(\.appBundlePath)))
     }
 
     /// The first sample sets the CPU baseline, so CPU readings start with the second call.
@@ -215,13 +230,15 @@ final class MenuPanelTopProcesses {
             let processes = await sampler.sample()
             #endif
             let prepared = await Task.detached(priority: .userInitiated) {
-                SystemMonitorProcessRows.prepare(processes, column: .cpu, descending: true, limit: limit)
+                Dictionary(uniqueKeysWithValues: Self.sortColumns.map {
+                    ($0, SystemMonitorProcessRows.prepare(processes, column: $0, descending: true, limit: limit))
+                })
             }.value
             // Without a CPU reading yet, the order would mean nothing.
-            guard !Task.isCancelled, prepared.first?.process.cpuPercent != nil else { return }
-            await icons.load(for: prepared, live: processes)
+            guard !Task.isCancelled, prepared[.cpu]?.first?.process.cpuPercent != nil else { return }
+            await icons.load(for: Self.sortColumns.flatMap { prepared[$0] ?? [] }, live: processes)
             guard !Task.isCancelled else { return }
-            if rows != prepared { rows = prepared }
+            if busiest != prepared { busiest = prepared }
         }
         refreshTask = task
         await task.value
