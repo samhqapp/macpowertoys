@@ -249,7 +249,7 @@ final class PortmanTests: XCTestCase {
         XCTAssertEqual(identify(["node", "/Volumes/External1TB/dev/organization/samhq/indiecrumb/site/dashboard/node_modules/.bin/vite"]), "vite")
         XCTAssertEqual(identify(["node", "server.js"]), "node")
         XCTAssertEqual(identify(["next-server (v15.1.0)"]), "next")
-        XCTAssertEqual(identify(["/usr/bin/ssh", "-N", "-T", "-L", "6768:localhost:6768", "oci2"]), "ssh")
+        XCTAssertEqual(identify(["/usr/bin/ssh", "-N", "-T", "-L", "6768:localhost:6768", "web2"]), "ssh")
         XCTAssertNil(identify(["/System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter"]))
         XCTAssertEqual(PortmanCommandContext.split(#"node "my app/server.js" --name='a b' x\ y"#),
                        ["node", "my app/server.js", "--name=a b", "x y"])
@@ -288,7 +288,7 @@ final class PortmanTests: XCTestCase {
         XCTAssertEqual(resolve(["node", "server.js"], nil, orca).iconSource, .runtime)
         XCTAssertEqual(resolve(["deno", "run", "main.ts"], nil, orca).iconPath, orca.path)
         XCTAssertEqual(resolve(["deno"], nil, nil).iconSource, .fallback)
-        let ssh = resolve(["/usr/bin/ssh", "-N", "oci2"], "/Applications/Ghostty.app", orca)
+        let ssh = resolve(["/usr/bin/ssh", "-N", "web2"], "/Applications/Ghostty.app", orca)
         XCTAssertEqual(ssh.symbol, PortmanRowIcon.sshSymbol)
         XCTAssertNil(ssh.iconPath)
     }
@@ -509,7 +509,7 @@ final class PortmanTests: XCTestCase {
         XCTAssertEqual(name("webdav-engine", "/Applications/WebDAV Lite.app/Contents/Resources/webdav-engine -p 8088",
                             path: "/Applications/WebDAV Lite.app/Contents/Resources/webdav-engine",
                             folder: "/Users/a/Library/Containers/app.tapfun.webdavlite/Data"), "WebDAV Lite")
-        XCTAssertEqual(name("ssh", "/usr/bin/ssh -N -T -L 6768:localhost:6768 oci2", folder: "/"), "ssh")
+        XCTAssertEqual(name("ssh", "/usr/bin/ssh -N -T -L 6768:localhost:6768 web2", folder: "/"), "ssh")
         XCTAssertEqual(name("python3", "python3 -m http.server", folder: "/x/site"), "site")
         XCTAssertEqual(name("node", "node server.js", folder: NSHomeDirectory()), "node")
         XCTAssertEqual(name("node", "Raycast Backend"), "Raycast Backend")
@@ -598,7 +598,7 @@ final class PortmanTests: XCTestCase {
           701     1   501 \(tunnel)
           702   900   501 \(tunnel)
           703     1   502 \(tunnel)
-          704     1   501 /usr/bin/ssh -N -T -o BatchMode=yes -o ExitOnForwardFailure=yes -o ConnectTimeout=10 -L 127.0.0.1:6768:127.0.0.1:6768 lin1
+          704     1   501 /usr/bin/ssh -N -T -o BatchMode=yes -o ExitOnForwardFailure=yes -o ConnectTimeout=10 -L 127.0.0.1:6768:127.0.0.1:6768 app1
           705     1   501 /usr/bin/ssh-agent -l
         """
         XCTAssertEqual(PortmanScanner.orphanTunnelPIDs(psOutput: ps, userID: 501), [701])
@@ -1188,7 +1188,7 @@ final class PortmanTests: XCTestCase {
             service.isLoadingRemote = scanning
             for scheme in [ColorScheme.light, .dark] {
                 let host = NSHostingView(rootView: PortmanPanelView(
-                    initialPage: page, initialHost: scanning ? "oci1" : nil
+                    initialPage: page, initialHost: scanning ? "web1" : nil
                 )
                     .environment(\.colorScheme, scheme))
                 host.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
