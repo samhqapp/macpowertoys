@@ -46,8 +46,10 @@ nonisolated struct HomeStackLayout: Equatable {
 
     func space(below index: Int, in parts: [Part]) -> CGFloat { parts[index].isRow && endsCard(index, in: parts) ? rowPadding : 0 }
 
+    typealias Frames = (tops: [String: CGFloat], height: CGFloat)
+
     /// The top of each part, and the height of the whole stack.
-    func frames(_ parts: [Part], heights: [String: CGFloat]) -> (tops: [String: CGFloat], height: CGFloat) {
+    func frames(_ parts: [Part], heights: [String: CGFloat]) -> Frames {
         var tops: [String: CGFloat] = [:], y: CGFloat = 0
         for (index, part) in parts.enumerated() {
             y += space(above: index, in: parts)

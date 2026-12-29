@@ -835,7 +835,7 @@
 			repositoryURL = "https://github.com/samhqapp/sam-ui.git";
 			requirement = {
 				kind = exactVersion;
-				version = 2.4.62;
+				version = 2.4.63;
 			};
 		};
 		B30000000000000000000012 /* XCRemoteSwiftPackageReference "samhq-telemetry-swift" */ = {
