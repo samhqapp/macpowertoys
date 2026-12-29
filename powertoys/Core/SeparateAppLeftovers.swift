@@ -1,10 +1,9 @@
 import Foundation
 
-/// What a separate app can leave running after it has quit. Companion One keeps "Restart a stuck sandbox service" on in
-/// the root helper, and a closed app runs none of its own code when MacPowerToys turns it off or uninstalls it. So
-/// MacPowerToys asks the helper itself. This one call is all it holds of the helper.
+/// Sandbox recovery can keep running in the root helper after a separate app quits.
+/// MacPowerToys asks the helper to stop recovery when disabling or uninstalling the app.
 nonisolated enum SeparateAppLeftovers {
-    static let companionOne = "com.surajmandal.macpowertoys.companion-one"
+    static let recoveryClient = "com.surajmandal.macpowertoys.companion-one"
     // The helper's contract is not part of MacPowerToys, so its values stand here again. A test keeps them equal.
     static let helper = "com.surajmandal.macpowertoys.helper"
     static let helperPath = "/Library/PrivilegedHelperTools/" + helper

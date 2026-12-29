@@ -106,9 +106,6 @@ Notable changes are documented here. The project follows semantic versioning aft
   Accessibility, and its "Trying again" message goes away once it works.
 - When MacPowerToys cannot quit, for example because a save failed, every tool
   that is on keeps working. Before, some could stay off until the next start.
-- Turning Companion One off or uninstalling it stops "Restart a stuck sandbox
-  service", also when Companion One was already closed. Before, the helper
-  went on restarting the service.
 - Input Control: smooth scrolling also comes back when MacPowerToys cannot
   quit. Before, it stayed off until the next start.
 - Text Extractor: copying an older text while a new one is read no longer

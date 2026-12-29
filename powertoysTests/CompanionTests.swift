@@ -69,8 +69,9 @@ final class CompanionTests: XCTestCase {
     }
 
     func testASeparateAppsOwnLinksReachItsTool() throws {
-        XCTAssertFalse(DeepLinkHandler.isSupportedScheme("macpowertoys.companion-one"))
-        XCTAssertTrue(DeepLinkHandler.isSupportedScheme("macpowertoys.companion-one", companion: "macpowertoys.companion-one"))
-        XCTAssertFalse(DeepLinkHandler.isSupportedScheme("macpowertoys.portman", companion: "macpowertoys.companion-one"))
+        let scheme = "macpowertoys.example-tool"
+        XCTAssertFalse(DeepLinkHandler.isSupportedScheme(scheme))
+        XCTAssertTrue(DeepLinkHandler.isSupportedScheme(scheme, companion: scheme))
+        XCTAssertFalse(DeepLinkHandler.isSupportedScheme("macpowertoys.portman", companion: scheme))
     }
 }
