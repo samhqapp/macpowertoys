@@ -2,8 +2,8 @@ import SamUI
 import SwiftUI
 
 #if !MPT_PRO
-/// The free build has no Pro tools. With the private macpowertoys-pro checkout next to this repo, the Makefile copies
-/// its sources into the ignored `powertoys/Pro` folder and sets `MPT_PRO`; that code supplies the real `ProPackage`.
+/// The free build has no Pro tools. For Pro builds, the Makefile copies sources from `PRO_ROOT`
+/// into the ignored `powertoys/Pro` folder and sets `MPT_PRO` to use their `ProPackage` implementation.
 enum ProPackage {
     static let tools: [any Tool] = []
     static func start() {}
