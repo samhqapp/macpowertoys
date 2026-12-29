@@ -61,7 +61,10 @@ final class SeparateAppTabTests: XCTestCase {
         XCTAssertNil(Self.tab().filled(from: nil))
     }
 
-    @Observable final class Lamp { var title = "Lamp", picture = "front" }
+    @Observable final class Lamp {
+        var title = "Lamp"
+        var picture = "front"
+    }
 
     func testTheAppSendsOnlyWhatChangedAndOnlyWhileTheTabShows() async throws {
         let defaults = try suite(), lamp = Lamp()
