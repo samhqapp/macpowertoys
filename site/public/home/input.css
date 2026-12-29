@@ -1,6 +1,6 @@
 /* Input Control. A real window picture: its own corners, a hairline on top and a deep shadow. */
 .p-input .ic-w { position: relative; isolation: isolate; display: block; border-radius: 13px; box-shadow: 0 0 0 .5px rgba(0, 0, 0, .7), 0 6px 18px rgba(0, 0, 0, .28), 0 30px 70px -6px rgba(0, 0, 0, .58); }
-.p-input .ic-w > img { display: block; width: 100%; height: auto; border-radius: inherit; }
+.p-input .ic-w img { display: block; width: 100%; height: auto; border-radius: inherit; }
 .p-input .ic-w::after { content: ""; position: absolute; inset: 0; z-index: 9; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .13); pointer-events: none; }
 /* Pictures on top of each other that change with a soft fade. The first one gives the size. */
 /* Phone: parts of the window at a size that can be read. The pictures are cut from the window, without the empty middle of a row. */

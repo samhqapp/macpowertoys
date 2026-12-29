@@ -30,10 +30,10 @@ const outline = (R, th, w, sq, pull, drag) => {
   return { pts, mid: warp(...o) };
 };
 
-// stage: where the loupe is drawn. pic: the box that shows the photo. inset, floor: the part at the right and at the bottom that something else covers. Positions are 0 to 1 of the photo box.
+// stage: where the loupe is drawn. pic: the box that shows the photo. src: the photo 1240 px wide, the full one, and the older format. inset, floor: the part at the right and at the bottom that something else covers. Positions are 0 to 1 of the photo box.
 export const picker = (stage, { pic = stage, src, at = [.5, .5], focus = [.5, .5], open = true, inset = 0, floor = 0, onPick = () => {}, onUser = () => {} }) => {
   const small = innerWidth < 760, R = small ? 38 : 44, CELL = R * .4, K = R / 20, HALF = Math.ceil(R * 2.6 + 46), D = Math.min(2, devicePixelRatio || 1), N = 11, C = 5;
-  const cv = node('canvas', 'ck-pic'), g = cv.getContext('2d', { willReadFrequently: true }), lens = node('canvas', 'ck-lens'), l = lens.getContext('2d'), img = new Image(); let dead = false;
+  const cv = node('canvas', 'ck-pic wait'), g = cv.getContext('2d', { willReadFrequently: true }), lens = node('canvas', 'ck-lens'), l = lens.getContext('2d'), img = new Image(); let dead = false;
   pic.prepend(cv); stage.append(lens); lens.width = lens.height = HALF * 2 * D; lens.style.cssText = `width:${HALF * 2}px;height:${HALF * 2}px`; lens.setAttribute('aria-hidden', 'true');
   let w = 0, h = 0, ox = 0, oy = 0, x = 0, y = 0, bx = 0, by = 0, vx = 0, vy = 0, s = 0, sv = 0, sTo = open ? 1 : 0, th = 0, tv = 0, thTo = 0, kicks = [], flood = -1e4, raf = 0, last = 0, cells = null, lim = [], color = [0, 0, 0], loaded = false, fitted = [0, 0, 1, 1];
 
@@ -99,7 +99,9 @@ export const picker = (stage, { pic = stage, src, at = [.5, .5], focus = [.5, .5
     on(pic, 'keydown', (e) => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], n = e.shiftKey ? 12 : 1 / D; if (d) { e.preventDefault(); onUser(); move(x + d[0] * n, y + d[1] * n); } if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onUser(); pick(); } });
     on(pic, 'focus', wake); on(pic, 'blur', wake);
   }
-  const ro = new ResizeObserver(size); const ready = new Promise((done) => { img.onload = () => { if (dead) return; loaded = true; size(); ro.observe(pic); ro.observe(stage); done(); }; new IntersectionObserver(([e], io) => { if (e.isIntersecting) { io.disconnect(); img.src = src; } }, { rootMargin: '100% 0px' }).observe(pic); });   // the photo is large: it waits until the part is one screen away
+  const ro = new ResizeObserver(size); const ready = new Promise((done) => { img.onload = () => { if (dead) return; loaded = true; size(); ro.observe(pic); ro.observe(stage); cv.className = 'ck-pic in'; done(); };
+    img.onerror = () => { if (img.src.endsWith(src[2])) cv.className = 'ck-pic fail'; else img.src = src[2]; };
+    new IntersectionObserver(([e], io) => { if (e.isIntersecting) { io.disconnect(); img.src = src[Math.max(pic.clientWidth, pic.clientHeight * 1.5) * D > 1300 ? 1 : 0]; } }, { rootMargin: '100% 0px' }).observe(pic); });   // the photo is large: it waits until the part is one screen away
   return {
     ready, pick, move: (a, b, jump) => move(a * w, b * h, jump), show(v) { sTo = v ? 1 : 0; if (v) { sv = 0; kick(1); } wake(); },
     // A point of the whole photo (0 to 1) as a point of the box, which shows only a part of it.
