@@ -13,7 +13,7 @@ nonisolated enum MacPowerToysHelperContract {
     static let recoveryStatusPath = "/var/run/" + label + ".recovery.json"
     static let teamIdentifier = "GF57JXJF5A"
     static let teamRequirement = "anchor apple generic and certificate leaf[subject.OU] = \"\(teamIdentifier)\""
-    /// The apps that may install and call the helper: Fans and Agent Control. MacPowerToys itself no longer
+    /// The apps that may install and call the helper. MacPowerToys itself no longer
     /// uses it, but its test builds hold those tools too.
     static let clients = ["", ".fan", ".agent-control"].map { "com.surajmandal.macpowertoys" + $0 }
     static let clientRequirement = "(" + clients.map { "identifier \"\($0)\"" }.joined(separator: " or ") + ") and " + teamRequirement
