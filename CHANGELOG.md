@@ -69,10 +69,7 @@ Notable changes are documented here. The project follows semantic versioning aft
 - Segmented controls mark the current choice with a white key that glides to
   the next one.
 - The setting None for a menu bar icon is now called Hidden.
-- With Fans in the MacPowerToys menu, its row shows the fan speed, the CPU
-  temperature and the Auto, Curve and Max keys.
-- System Stats no longer adds a row of its own to the MacPowerToys menu, which
-  already shows its readings. Right-click a reading to open its settings.
+- Right-click a reading in the combined menu to open its settings.
 - Awake is one row in the menu. Keep display on is on the Awake page.
 - Text Extractor is one page in the main window, with the last text, the
   settings and the history. The separate history window is gone.
@@ -116,11 +113,9 @@ Notable changes are documented here. The project follows semantic versioning aft
 - Ruler skips redraws when the mouse tick stays hidden or outside the ruler.
 - Less runs in the background: the menu panel graphs sample only for 5 minutes
   after you close the panel, Awake and RSync UI are not started for menu bar
-  items you do not use, saved transfers are not read while RSync UI is off, and
-  the fan sensors are not read with the heat alert and menu bar temperature off.
+  items you do not use, and saved transfers are not read while RSync UI is off.
 - The open Home panel uses less CPU: its rolling numbers are drawn once, not
   again on every frame.
-
 - Input Control keeps trying for the full 30 seconds after you allow
   Accessibility, and its "Trying again" message goes away once it works.
 - When MacPowerToys cannot quit, for example because a save failed, every tool
@@ -171,11 +166,6 @@ Notable changes are documented here. The project follows semantic versioning aft
   they could disappear at the next launch.
 - The sleep timer tells you when it missed its time or macOS refused to sleep.
 - Network totals no longer start again at 4 GB.
-- Fan control comes back after sleep in the middle of a mode change, and it
-  reacts to a chip above 110 °C.
-- Portman shows long commands in full, and hosts from Include lines in your
-  SSH config.
-- Event Viewer says why it cannot read the system log.
 - In Apps by Sam, Get opens the download page of every app. For three apps
   it did nothing.
 
