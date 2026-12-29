@@ -47,7 +47,7 @@ These picks are settled. Change them only with a new pick.
 - Ruler: a film that checks a page: the size of a button, the space around it, and what stands out of line.
 - Text Extractor: a film with five examples.
 - Input Control: lines from the buttons of a mouse to their settings.
-- Cloud Sync: the same files after one hour, in Cloud Sync and in the Google Drive app.
+- RSync UI: the same files after one hour, in RSync UI and in the Google Drive app.
 - Window Control: a film of a full desktop, with the key caps under it.
 - Awake: the real settings.
 - "One app instead of ten+": old app icons fall into a tray and turn into the icons of the tools. Beside it, seven points with an icon each.
