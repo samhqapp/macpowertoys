@@ -52,6 +52,8 @@ PRO ?= $(if $(wildcard $(PRO_SOURCES)),1,0)
 # release.json names the edition of the published app.
 EDITION = $(if $(filter 1,$(PRO)),pro,free)
 PRO_COMMIT := $(if $(filter 1,$(PRO)),$(shell git -C "$(PRO_ROOT)" rev-parse HEAD))
+# macOS blocks MacPowerToys Camera in an app that Apple has not notarized, so make install notarizes a build that holds it.
+NOTARIZE_INSTALL := $(or $(NOTARIZE),$(if $(filter 1,$(PRO)),$(if $(wildcard $(PRO_ROOT)/CameraExtension/MacPowerToys.provisionprofile),1)))
 XCODEBUILD += MPT_PRO_SOURCE_COMMIT=$(PRO_COMMIT) $(SCM_FLAGS)
 
 # make install never drops Pro by accident: a checkout with no Pro beside it (an Orca worktree, a tmp clone) must say PRO=0.
@@ -168,6 +170,7 @@ check-pro-source:
 
 install-preflight: pro-guard check-pro-source pro-sources
 	@zsh scripts/test-pro-guard.sh
+	@zsh scripts/test_check_camera_notarized.zsh
 	@test "$(ALLOW_INSTALL)" = "1" || (echo "Refusing to install. Re-run with ALLOW_INSTALL=1 after all RSync UI transfers finish." && exit 1)
 	@test -z "$$(git status --porcelain)" || (echo "Refusing to install from a dirty worktree. Commit the complete source state first." && exit 1)
 	@zsh scripts/live-transfers.sh
@@ -175,7 +178,7 @@ install-preflight: pro-guard check-pro-source pro-sources
 	@zsh scripts/test-check-relaunch-pitfalls.sh
 	@zsh scripts/check-relaunch-pitfalls.sh
 	@out=$$(zsh scripts/demo-safety.sh 2>&1) || (echo "$$out" | grep -v '^ok ' && exit 1)
-ifeq ($(NOTARIZE),1)
+ifeq ($(NOTARIZE_INSTALL),1)
 	@($(NOTARY) history $(NOTARY_KEY)) >/dev/null 2>&1 || (echo "Notarization needs a working App Store Connect key in ASC_ENV ($(ASC_ENV))." && exit 1)
 endif
 
@@ -210,7 +213,8 @@ notarize-app:
 # RAYCAST=0 leaves the Raycast extension alone.
 RAYCAST ?= 1
 
-install: $(if $(filter 0,$(RAYCAST)),,raycast-assets) install-preflight $(if $(filter 0,$(RAYCAST)),,raycast-install) $(INSTALL_BUILD) verify-app $(if $(filter 1,$(NOTARIZE)),notarize-app)
+install: $(if $(filter 0,$(RAYCAST)),,raycast-assets) install-preflight $(if $(filter 0,$(RAYCAST)),,raycast-install) $(INSTALL_BUILD) verify-app $(if $(filter 1,$(NOTARIZE_INSTALL)),notarize-app)
+	@zsh scripts/check_camera_notarized.zsh "$(INSTALL_APP)"
 	@zsh scripts/stop-installed-app.sh
 	@! pgrep -f '^/Applications/MacPowerToys.app/Contents/MacOS/MacPowerToys( .*)?$$' >/dev/null || (echo "Refusing to replace the running installed MacPowerToys app." && exit 1)
 	@zsh scripts/swap-installed-app.sh "$(INSTALL_APP)"
