@@ -15,7 +15,7 @@
 ## Tools
 
 - [Ruler](https://macpowertoys.samhq.app/ruler): measure anything on screen in pixels, millimeters, or inches. No permission needed.
-- [Awake](https://macpowertoys.samhq.app/awake): keep the Mac awake for a set time, until a set time, or while an app runs. No permission needed.
+- [Awake](https://macpowertoys.samhq.app/awake): keep the Mac awake for a set time or until a time you choose. No permission needed.
 - [Color Picker](https://macpowertoys.samhq.app/color-picker): pick any pixel, copy it in nine formats, and keep colors in projects. Shortcut: Command-Shift-3, which needs Accessibility access.
 - [Text Extractor](https://macpowertoys.samhq.app/text-extractor): select part of the screen and copy its text (OCR). The text is read on the Mac. Shortcut: Command-Shift-2. Needs Screen Recording access.
 - [RSync UI](https://macpowertoys.samhq.app/rsync-ui): copy, sync, or move files to Google Drive, Amazon S3, and other clouds. Needs rclone, a free command-line tool.
