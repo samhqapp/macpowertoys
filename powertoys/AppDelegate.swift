@@ -494,8 +494,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let modifiers = NSEvent.modifierFlags.intersection(.deviceIndependentFlagsMask)
         for url in urls {
             let scheme = url.scheme?.lowercased()
-            let localHTML = url.isFileURL && ["html", "htm"].contains(url.pathExtension.lowercased())
-            guard scheme == "http" || scheme == "https" || scheme == "mailto" || localHTML else {
+            guard scheme == "http" || scheme == "https" || scheme == "mailto" || OpenWithBrowsers.isWebFile(url) else {
                 // A link from one of our own apps (Agents, Notes, the separate apps) is a click, so its window may come
                 // forward. A separate app that passes a background link on marks it quiet.
                 MacPowerToysApp.handleIncomingURL(url, activateApp: source?.hasPrefix("com.surajmandal.macpowertoys.") == true
