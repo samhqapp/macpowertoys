@@ -3,7 +3,7 @@ import Foundation
 
 /// Everything that leaves this Mac with one app, and what stays. The user sees it before anything happens.
 nonisolated struct AppRemovalPlan: Equatable, Sendable {
-    /// The root helper in /Library that Fans and Agent Control share.
+    /// The root helper in /Library that some separate apps share.
     enum Helper: Equatable, Sendable {
         case none, usedBy(String), goes
         /// An older helper that cannot delete itself.
@@ -25,8 +25,11 @@ nonisolated struct AppRemovalPlan: Equatable, Sendable {
     var helper = Helper.none
 
     static let userLibrary = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library", isDirectory: true)
-    /// The apps that install and call the root helper.
-    static let helperClients = ["com.surajmandal.macpowertoys.fan", SeparateAppLeftovers.agentControl]
+
+    /// An app that installs and calls the root helper names it in its Info.plist, as macOS demands.
+    private static func usesHelper(_ app: InstalledApp) -> Bool {
+        (AppBundles.info(app.app)?["SMPrivilegedExecutables"] as? [String: Any])?[SeparateAppLeftovers.helper] != nil
+    }
 
     /// Reads the disk, so it must not run on the main thread.
     static func make(for app: InstalledApp, others: [InstalledApp], library: URL = userLibrary,
@@ -50,8 +53,8 @@ nonisolated struct AppRemovalPlan: Equatable, Sendable {
         let extensions = app.app.appendingPathComponent("Contents/Library/SystemExtensions")
         plan.systemExtensions = ((try? FileManager.default.contentsOfDirectory(at: extensions, includingPropertiesForKeys: nil)) ?? [])
             .filter { $0.pathExtension == "systemextension" }.compactMap(AppBundles.id).sorted()
-        if helperClients.contains(app.bundleID), let helperVersion {
-            plan.helper = others.first { $0.id != app.id && helperClients.contains($0.bundleID) }.map { .usedBy($0.name) }
+        if let helperVersion, usesHelper(app) {
+            plan.helper = others.first { $0.id != app.id && usesHelper($0) }.map { .usedBy($0.name) }
                 ?? (helperVersion >= SeparateAppLeftovers.selfRemovalVersion ? .goes : .needsAdministrator)
         }
         return plan
@@ -65,7 +68,11 @@ nonisolated struct AppRemovalPlan: Equatable, Sendable {
              "HTTPStorages/\(id).binarycookies", "WebKit/\(id)", "Saved Application State/\(id).savedState"]
         }
         if app.bundleID.hasPrefix("com.surajmandal.macpowertoys.") { paths.append("Application Support/MacPowerToys-\(app.id)") }
-        paths += SeparateAppLeftovers.supportFolders[app.bundleID] ?? []
+        // The app names these itself. None may reach outside Application Support or take the whole folder of MacPowerToys.
+        paths += (app.supportFolders ?? []).filter { folder in
+            let parts = folder.split(separator: "/", omittingEmptySubsequences: false)
+            return !parts.contains { ["", ".", ".."].contains($0) } && folder.lowercased() != "macpowertoys"
+        }.map { "Application Support/" + $0 }
         return paths.map { library.appendingPathComponent($0) }.filter { FileManager.default.fileExists(atPath: $0.path) }
     }
 

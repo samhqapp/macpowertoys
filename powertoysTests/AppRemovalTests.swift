@@ -7,7 +7,7 @@ final class AppRemovalTests: XCTestCase {
     private var root: URL!
     private var library: URL { root.appendingPathComponent("Library", isDirectory: true) }
     private var applications: URL { root.appendingPathComponent("Applications", isDirectory: true) }
-    private static let host = "com.surajmandal.macpowertoys"
+    private static let host = "com.surajmandal.macpowertoys", workshop = host + ".workshop"
 
     override func setUpWithError() throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("app-removal-\(UUID().uuidString)", isDirectory: true)
@@ -31,21 +31,24 @@ final class AppRemovalTests: XCTestCase {
         try data.write(to: file(path))
     }
 
-    private func bundle(_ path: String, id: String) throws -> URL {
-        try plist(path + "/Contents/Info.plist", ["CFBundleIdentifier": id, "CFBundleShortVersionString": "2.2.0"])
+    private func bundle(_ path: String, id: String, usesHelper: Bool = false) throws -> URL {
+        try plist(path + "/Contents/Info.plist", ["CFBundleIdentifier": id, "CFBundleShortVersionString": "2.2.0",
+                                                  "SMPrivilegedExecutables": usesHelper ? [SeparateAppLeftovers.helper: "requirement"] : [:]])
         return root.appendingPathComponent(path, isDirectory: true)
     }
 
-    private func agentControl() throws -> InstalledApp {
-        let app = try bundle("Applications/Agent Control.app", id: SeparateAppLeftovers.agentControl)
-        _ = try bundle("Applications/Agent Control.app/Contents/Helpers/Agents.app", id: Self.host + ".agents")
-        _ = try bundle("Applications/Agent Control.app/Contents/Frameworks/Sparkle.framework/Updater.app", id: "org.sparkle-project.Sparkle.Updater")
-        _ = try bundle("Applications/Agent Control.app/Contents/Helpers/Host.app", id: Self.host)
-        return InstalledApp(id: "agent-lock", name: "Agent Control", app: app, bundleID: SeparateAppLeftovers.agentControl)
+    private func workshopApp() throws -> InstalledApp {
+        let app = try bundle("Applications/Workshop.app", id: Self.workshop, usesHelper: true)
+        _ = try bundle("Applications/Workshop.app/Contents/Helpers/Bench.app", id: Self.host + ".bench")
+        _ = try bundle("Applications/Workshop.app/Contents/Frameworks/Sparkle.framework/Updater.app", id: "org.sparkle-project.Sparkle.Updater")
+        _ = try bundle("Applications/Workshop.app/Contents/Helpers/Host.app", id: Self.host)
+        // The last three are refused: they would take the data of other apps.
+        return InstalledApp(id: "workshop", name: "Workshop", app: app, bundleID: Self.workshop,
+                            supportFolders: ["WorkshopBench", "MacPowerToys/Workshop", "MacPowerToys", "../Preferences", ""])
     }
 
-    private func fans() -> InstalledApp {
-        InstalledApp(id: "fan", name: "Fans", app: applications.appendingPathComponent("Fans.app"), bundleID: Self.host + ".fan")
+    private func fans() throws -> InstalledApp {
+        InstalledApp(id: "fan", name: "Fans", app: try bundle("Applications/Fans.app", id: Self.host + ".fan", usesHelper: true), bundleID: Self.host + ".fan")
     }
 
     private func plan(_ app: InstalledApp, others: [InstalledApp] = [], helper: Int? = nil) -> AppRemovalPlan {
@@ -55,22 +58,22 @@ final class AppRemovalTests: XCTestCase {
     // MARK: The plan
 
     func testThePlanTakesEveryFileOfTheAppAndNoneOfAnother() throws {
-        let app = try agentControl()
+        let app = try workshopApp()
         let mine = try [
-            "Library/Preferences/\(Self.host).agent-control.plist", "Library/Preferences/\(Self.host).agents.plist",
-            "Library/WebKit/\(Self.host).agents/data", "Library/Caches/\(Self.host).agent-control/data",
-            "Library/Application Support/MacPowerToys-agent-lock/store", "Library/Application Support/MPTAgents/inbox.json",
-            "Library/Application Support/MacPowerToys/AgentLock/cover",
+            "Library/Preferences/\(Self.host).workshop.plist", "Library/Preferences/\(Self.host).bench.plist",
+            "Library/WebKit/\(Self.host).bench/data", "Library/Caches/\(Self.host).workshop/data",
+            "Library/Application Support/MacPowerToys-workshop/store", "Library/Application Support/WorkshopBench/inbox.json",
+            "Library/Application Support/MacPowerToys/Workshop/cover",
         ].map { try file($0) }
         let others = try [
             "Library/Preferences/\(Self.host).plist", "Library/Preferences/\(Self.host).fan.plist", "Library/Application Support/MacPowerToys/history.json",
             "Library/Application Support/MacPowerToys-fan/store", "Library/Preferences/org.sparkle-project.Sparkle.Updater.plist",
-            "Library/Preferences/\(Self.host).agent-control-test.plist",
+            "Library/Preferences/\(Self.host).workshop-test.plist",
         ].map { try file($0) }
 
-        let plan = plan(app, others: [fans()])
+        let plan = plan(app, others: [try fans()])
 
-        XCTAssertEqual(plan.bundleIDs, [SeparateAppLeftovers.agentControl, Self.host + ".agents"])
+        XCTAssertEqual(plan.bundleIDs, [Self.workshop, Self.host + ".bench"])
         func goes(_ url: URL) -> Bool { plan.data.contains { url.path == $0.path || url.path.hasPrefix($0.path + "/") } }
         for url in mine { XCTAssertTrue(goes(url), url.path) }
         for url in others { XCTAssertFalse(goes(url), url.path) }
@@ -79,25 +82,25 @@ final class AppRemovalTests: XCTestCase {
     }
 
     func testAJobOfTheUserStaysAndIsNamed() throws {
-        let app = try agentControl()
-        let program = app.app.path + "/Contents/Helpers/Agents.app/Contents/MacOS/Agents"
-        try plist("Library/LaunchAgents/own.plist", ["Label": SeparateAppLeftovers.agentControl + ".watch", "ProgramArguments": [program]])
+        let app = try workshopApp()
+        let program = app.app.path + "/Contents/Helpers/Bench.app/Contents/MacOS/Bench"
+        try plist("Library/LaunchAgents/own.plist", ["Label": Self.workshop + ".watch", "ProgramArguments": [program]])
         try plist("Library/LaunchAgents/user.plist", ["Label": "me.backup", "ProgramArguments": [program, "--exec", "/bin/ls"]])
         try plist("Library/LaunchAgents/other.plist", ["Label": "me.other", "Program": "/bin/ls"])
 
         let plan = plan(app)
 
-        XCTAssertEqual(plan.jobs.keys.sorted(), [SeparateAppLeftovers.agentControl + ".watch"])
+        XCTAssertEqual(plan.jobs.keys.sorted(), [Self.workshop + ".watch"])
         XCTAssertEqual(plan.brokenJobs, ["me.backup"])
     }
 
     func testTheSharedHelperGoesOnlyWithTheLastAppThatUsesIt() throws {
-        let app = try agentControl()
+        let app = try workshopApp()
         XCTAssertEqual(plan(app).helper, .none)
-        XCTAssertEqual(plan(app, others: [fans()], helper: 7).helper, .usedBy("Fans"))
+        XCTAssertEqual(plan(app, others: [try fans()], helper: 7).helper, .usedBy("Fans"))
         XCTAssertEqual(plan(app, helper: 7).helper, .goes)
         XCTAssertEqual(plan(app, helper: 6).helper, .needsAdministrator)
-        let portman = InstalledApp(id: "portman", name: "Portman", app: applications.appendingPathComponent("Portman.app"), bundleID: Self.host + ".portman")
+        let portman = InstalledApp(id: "portman", name: "Portman", app: try bundle("Applications/Portman.app", id: Self.host + ".portman"), bundleID: Self.host + ".portman")
         XCTAssertEqual(plan(portman, helper: 7).helper, .none)
     }
 
@@ -123,28 +126,28 @@ final class AppRemovalTests: XCTestCase {
     private func manager() -> MarketplaceManager { MarketplaceManager(rootDirectory: root.appendingPathComponent("Marketplace"), reservedToolIDs: []) }
 
     func testRemovingTakesTheAppFirstAndReportsWhatIsLeft() async throws {
-        let app = try agentControl()
-        try file("Library/Preferences/\(Self.host).agent-control.plist")
-        try file("Library/Application Support/MPTAgents/inbox.json")
-        try plist("Library/LaunchAgents/own.plist", ["Label": SeparateAppLeftovers.agentControl, "Program": "/bin/ls"])
+        let app = try workshopApp()
+        try file("Library/Preferences/\(Self.host).workshop.plist")
+        try file("Library/Application Support/WorkshopBench/inbox.json")
+        try plist("Library/LaunchAgents/own.plist", ["Label": Self.workshop, "Program": "/bin/ls"])
         let extensionID = Self.host + ".camera"
-        _ = try bundle("Applications/Agent Control.app/Contents/Library/SystemExtensions/camera.systemextension", id: extensionID)
+        _ = try bundle("Applications/Workshop.app/Contents/Library/SystemExtensions/camera.systemextension", id: extensionID)
         let plan = plan(app, helper: 7), log = Log()
         XCTAssertEqual(plan.systemExtensions, [extensionID])
 
         let left = try await AppRemover.remove(plan, manager: manager(), steps: steps(
-            log, extensions: "*\t*\tGF57JXJF5A\t\(extensionID) (1.0/11)\tCamera\t[activated enabled]", helper: "The helper did not answer.", failing: "MPTAgents"))
+            log, extensions: "*\t*\tGF57JXJF5A\t\(extensionID) (1.0/11)\tCamera\t[activated enabled]", helper: "The helper did not answer.", failing: "WorkshopBench"))
 
-        XCTAssertEqual(log.trashed.first, "Agent Control.app")
-        XCTAssertEqual(log.ended, [SeparateAppLeftovers.agentControl])
+        XCTAssertEqual(log.trashed.first, "Workshop.app")
+        XCTAssertEqual(log.ended, [Self.workshop])
         XCTAssertEqual(log.forgotten, plan.bundleIDs)
         XCTAssertEqual(left.count, 3, "\(left)")
-        for part in ["MPTAgents", SeparateAppLeftovers.helperPath, extensionID] { XCTAssertTrue(left.contains { $0.contains(part) }, part) }
+        for part in ["WorkshopBench", SeparateAppLeftovers.helperPath, extensionID] { XCTAssertTrue(left.contains { $0.contains(part) }, part) }
     }
 
     func testAnAppThatDoesNotQuitKeepsEverything() async throws {
-        let app = try agentControl()
-        try file("Library/Preferences/\(Self.host).agent-control.plist")
+        let app = try workshopApp()
+        try file("Library/Preferences/\(Self.host).workshop.plist")
         let log = Log()
         var steps = steps(log)
         steps.stop = { _ in throw MarketplaceInstallError.toolStillRunning }
@@ -157,7 +160,7 @@ final class AppRemovalTests: XCTestCase {
     }
 
     func testMacPowerToysAndAPartOfAnAppAreNeverRemoved() async throws {
-        var part = try agentControl()
+        var part = try workshopApp()
         part.partOf = "other"
         let host = InstalledApp(id: "host", name: "MacPowerToys", app: part.app, bundleID: AppIdentity.bundleIdentifier)
         for app in [part, host] {
@@ -179,12 +182,12 @@ final class AppRemovalTests: XCTestCase {
         { "formatVersion": 1, "name": "Mine", "apps": [
           { "id": "garden", "name": "Garden", "summary": "Plants", "bundleID": "org.example.garden", "price": { "cents": 1250, "currency": "USD", "period": "month" } },
           { "id": "missing", "name": "Missing", "summary": "", "bundleID": "org.example.missing" },
-          { "id": "agents", "name": "Agents", "summary": "", "bundleID": "\(Self.host).agents", "partOf": "agent-lock" },
-          { "id": "agent-lock", "name": "Agent Control", "summary": "", "price": { "cents": 700, "currency": "USD", "period": "month" } },
-          { "id": "shed", "name": "Shed", "summary": "", "bundleID": "org.example.shed", "addOnTo": "agent-lock" },
+          { "id": "bench", "name": "Bench", "summary": "", "bundleID": "\(Self.host).bench", "partOf": "workshop" },
+          { "id": "workshop", "name": "Workshop", "summary": "", "price": { "cents": 700, "currency": "USD", "period": "month" } },
+          { "id": "shed", "name": "Shed", "summary": "", "bundleID": "org.example.shed", "addOnTo": "workshop" },
           { "id": "pond", "name": "Pond", "summary": "", "bundleID": "org.example.pond", "addOnTo": "missing" },
-          { "id": "idea", "name": "Idea", "summary": "", "addOnTo": "agent-lock" },
-          { "id": "lost-part","name": "Lost part", "summary": "", "bundleID": "\(Self.host).agents", "partOf": "nobody" }
+          { "id": "idea", "name": "Idea", "summary": "", "addOnTo": "workshop" },
+          { "id": "lost-part","name": "Lost part", "summary": "", "bundleID": "\(Self.host).bench", "partOf": "nobody" }
         ] }
         """.utf8).write(to: folder.appendingPathComponent("mine.json"))
         try Data("{}".utf8).write(to: folder.appendingPathComponent("broken.json"))
@@ -192,16 +195,16 @@ final class AppRemovalTests: XCTestCase {
 
         let lists = PrivateListing.load(from: root.appendingPathComponent("Marketplace"))
         XCTAssertEqual(lists.map(\.name), ["Mine"])
-        var known = try agentControl()
+        var known = try workshopApp()
         known.price = "$1.00 yearly"
         let apps = MarketplaceInventory.merge([known], lists: lists, folders: [applications])
 
         let found = Dictionary(uniqueKeysWithValues: apps.map { ($0.id, $0) })
-        XCTAssertEqual(Set(apps.map(\.id)), ["agent-lock", "agents", "shed", "garden", "pond"])
-        XCTAssertEqual(found["agent-lock"]?.price, "$7.00/mo", "The price of a list wins")
+        XCTAssertEqual(Set(apps.map(\.id)), ["workshop", "bench", "shed", "garden", "pond"])
+        XCTAssertEqual(found["workshop"]?.price, "$7.00/mo", "The price of a list wins")
         XCTAssertEqual(found["garden"]?.price, "$12.50/mo")
-        XCTAssertEqual(found["agents"]?.partOf, "agent-lock")
-        XCTAssertEqual(found["shed"]?.addOnTo, "agent-lock")
+        XCTAssertEqual(found["bench"]?.partOf, "workshop")
+        XCTAssertEqual(found["shed"]?.addOnTo, "workshop")
         XCTAssertEqual(found["garden"]?.version, "2.2.0")
 
         // Parts, then add-ons, stand under their app, also the one that is not here. A part of nothing has no row.
@@ -210,10 +213,10 @@ final class AppRemovalTests: XCTestCase {
                 (tree.isInstalled ? "" : "more: ") + tree.items.map { $0.id + ($0.installed == nil ? "?" : "") }.joined(separator: " > ")
             }
         }
-        XCTAssertEqual(shape(apps), ["agent-lock > agents > shed > idea?", "garden", "missing? > pond"])
-        XCTAssertEqual(shape(apps.filter { $0.id == "shed" }), ["agent-lock? > agents? > shed > idea?", "more: garden?", "more: missing? > pond?"],
+        XCTAssertEqual(shape(apps), ["garden", "missing? > pond", "workshop > bench > shed > idea?"])
+        XCTAssertEqual(shape(apps.filter { $0.id == "shed" }), ["more: garden?", "more: missing? > pond?", "workshop? > bench? > shed > idea?"],
                        "A tree stays while one app of it is here")
-        XCTAssertEqual(shape([]), ["more: agent-lock? > agents? > shed? > idea?", "more: garden?", "more: missing? > pond?"])
+        XCTAssertEqual(shape([]), ["more: garden?", "more: missing? > pond?", "more: workshop? > bench? > shed? > idea?"])
     }
 
     func testAnAddOnOfAnAddOnKeepsARow() {

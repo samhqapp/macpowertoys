@@ -12,8 +12,6 @@ nonisolated enum SeparateAppLeftovers {
 
     /// The first helper that can remove itself.
     static let selfRemovalVersion = 7
-    /// Folders in the user's Library that an app fills under another name than its own.
-    static let supportFolders = [agentControl: ["Application Support/MPTAgents", "Application Support/MacPowerToys/AgentLock"]]
 
     /// Turns sandbox recovery off in the root helper. Returns "" when it is off or no helper is installed, else the
     /// reason. Tests never reach the real helper.
