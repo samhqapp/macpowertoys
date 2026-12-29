@@ -13,6 +13,9 @@ nonisolated struct TrayTab: RegisteredID, Identifiable, Sendable {
     private static let builtIns: [Self] = [.home, .cloudSync, .inputDevices, .stageManager, .openWith]
     static let allCases = builtIns + AppletHooks.all.filter { $0.panel != nil }
         .map { Self($0.id) }.filter { !builtIns.contains($0) }
+    /// The tab of a separate app. It is not in `allCases`, because apps come and go while MacPowerToys runs.
+    static func separate(_ toolID: String) -> Self { Self(toolID) }
+    @MainActor static var separate: [Self] { CombinedMenuApps.tabs(SeparateApps.shared.tools).map { .separate($0.id) } }
 
     var id: String { rawValue }
 
@@ -59,7 +62,7 @@ struct TrayPopoverView: View {
         self.diagnostic = diagnostic
         let order = UserDefaults.standard.string(forKey: "tray.tabOrder.v2") ?? ""
         _preparedHomeTools = State(initialValue: Self.homeToolIDs())
-        _preparedTabs = State(initialValue: [.home] + Self.complexTabs(order: order))
+        _preparedTabs = State(initialValue: Self.tabs(order: order))
         _cloudJobs = State(initialValue: TrayPopoverLayout.visibleTransferJobs(RcloneJobManager.current?.jobs ?? []))
     }
 
@@ -69,7 +72,7 @@ struct TrayPopoverView: View {
         }
     }
 
-    private static func complexTabs(order: String) -> [TrayTab] {
+    private static func tabs(order: String) -> [TrayTab] {
         let available = TrayPopoverLayout.defaultComplexTabs.filter { tab in
             guard let toolID = tab.toolID,
                   SettingsManager.shared.isToolEnabled(toolID),
@@ -81,15 +84,12 @@ struct TrayPopoverView: View {
             }
             return true
         }
-        return TrayPopoverLayout.orderedComplexTabs(
-            available: available,
-            savedIDs: order.split(separator: ",").map(String.init)
-        )
+        return TrayPopoverLayout.orderedTabs([.home] + available + TrayTab.separate, savedIDs: TrayPopoverLayout.ids(order))
     }
 
     private var tabs: [TrayTab] { preparedTabs }
     private var selectedTab: TrayTab {
-        guard let tab = TrayTab(rawValue: selectedTabID), tabs.contains(tab),
+        guard let tab = tabs.first(where: { $0.rawValue == selectedTabID }),
               tab.toolID.map(SettingsManager.shared.isToolEnabled) ?? true else { return .home }
         return tab
     }
@@ -105,8 +105,10 @@ struct TrayPopoverView: View {
                        tabs: tabs, selection: Binding(get: { selectedTab }, set: { select($0) }),
                        onMove: move, openSettings: openSettings, openApp: openApp,
                        windowApps: SeparateApps.shared.tools.filter { $0.page?.menuButton != nil }) {
-            MainPanelScrollBody(width: width - 2 * TrayPopoverLayout.style.bodyInset) {
+            let app = SeparateApps.shared.tool(selectedTab.rawValue)
+            MainPanelScrollBody(width: width - 2 * TrayPopoverLayout.style.bodyInset, reachesEdges: app != nil) {
                 if let panel = applet?.panel { panel(false) }
+                else if let app { SeparateAppTabView(tool: app, model: .of(app.bundleID)).id(app.id) }
                 else { builtInTab }
             }
         }
@@ -114,9 +116,10 @@ struct TrayPopoverView: View {
         .samPanelTimings(panel: "main", tab: selectedTab.panelID)
         .focusedValue(\.appOpenSettings, openSettings)
         .onOpenToolPage(diagnostic ? "menu.main" : nil) { id in
-            if let tab = TrayTab(panelID: id), tabs.contains(tab) { select(tab) }
+            if let tab = tabs.first(where: { $0.panelID == id }) { select(tab) }
         }
         .onAppear(perform: prepareTabs)
+        .onChange(of: TrayTab.separate) { prepareTabs() }
         .onChange(of: MainPanelAwakeMark.shared.pending) { _, pending in if pending && !diagnostic { select(.home) } }
         .onChange(of: storedTabOrder) { prepareTabs() }
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
@@ -163,29 +166,18 @@ struct TrayPopoverView: View {
 
     private func prepareTabs() {
         let home = Self.homeToolIDs()
-        let available = [.home] + Self.complexTabs(order: storedTabOrder)
+        let available = Self.tabs(order: storedTabOrder)
         if preparedHomeTools != home { preparedHomeTools = home }
         if preparedTabs != available { preparedTabs = available }
         guard !tabs.contains(where: { $0.rawValue == selectedTabID }) else { return }
         selectedTabID = TrayTab.home.rawValue
     }
 
-    /// Home stays first; the tool tabs move among themselves.
     private func move(from source: Int, to destination: Int) {
-        guard tabs.indices.contains(source), tabs.indices.contains(destination) else { return }
-        reorder(tabs[source], before: tabs[destination])
-    }
-
-    private func reorder(_ source: TrayTab, before destination: TrayTab) {
-        let complexTabs = Array(tabs.dropFirst())
-        guard source != .home, destination != .home, source != destination,
-              let sourceIndex = complexTabs.firstIndex(of: source),
-              let destinationIndex = complexTabs.firstIndex(of: destination)
-        else { return }
-        var reordered = complexTabs
-        let tab = reordered.remove(at: sourceIndex)
-        reordered.insert(tab, at: min(destinationIndex, reordered.count))
-        storedTabOrder = reordered.map(\.rawValue).joined(separator: ",")
+        guard tabs.indices.contains(source), tabs.indices.contains(destination), source != destination else { return }
+        var ids = tabs.map(\.rawValue)
+        ids.insert(ids.remove(at: source), at: destination)
+        storedTabOrder = TrayPopoverLayout.savedOrder(ids, keeping: TrayPopoverLayout.ids(storedTabOrder)).joined(separator: ",")
     }
 }
 
@@ -231,8 +223,9 @@ struct MainPanelFrame<Regions: View>: View {
 
     private var menuTabs: [SamMenuTab<TrayTab>] {
         tabs.map { tab in
-            SamMenuTab(tab, tab.title, systemImage: tab.symbol, image: ToolGlyph(rawValue: tab.rawValue)?.assetImage,
-                           accessibilityIdentifier: "tray.tab.\(tab.rawValue)")
+            SamMenuTab(tab, tab.title, systemImage: tab.symbol,
+                       image: ToolGlyph(rawValue: tab.rawValue)?.assetImage ?? SeparateApps.shared.tool(tab.rawValue)?.glyph?.renderingMode(.template),
+                       accessibilityIdentifier: "tray.tab.\(tab.rawValue)")
         }
     }
 }
@@ -253,14 +246,18 @@ struct CompanionPanelIcon: View {
 /// The tab body: natural height, scrolling only when the panel reaches its display ceiling.
 struct MainPanelScrollBody<Content: View>: View {
     var width: CGFloat = TrayPopoverLayout.bodyWidth
+    /// The content may draw over the panel's side margins. Its cards keep them.
+    var reachesEdges = false
     @ViewBuilder let content: Content
 
     var body: some View {
+        let inset = TrayPopoverLayout.style.bodyInset
         ScrollView(.vertical) {
-            content.frame(width: width)
+            content.frame(width: width).padding(.horizontal, reachesEdges ? inset : 0)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .samScrollIndicators(axes: .vertical, gutter: TrayPopoverLayout.style.bodyInset)
+        .samScrollIndicators(axes: .vertical, gutter: reachesEdges ? 0 : inset)
+        .padding(.horizontal, reachesEdges ? -inset : 0)
         .layoutValue(key: MainPanelScrollingBody.self, value: true)
     }
 }
