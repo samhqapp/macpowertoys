@@ -9,10 +9,10 @@ dest=/Applications/$name.app
 tool=$(plutil -extract MPTCompanionTool raw "$app/Contents/Info.plist" 2>/dev/null) || { echo "$app is not a separate app."; exit 1 }
 codesign --verify --deep --strict -R='anchor apple generic and certificate leaf[subject.OU] = "GF57JXJF5A"' "$app" || exit 1
 
-# Agent Control restarts Agents from the new copy, and that ends every question an agent waits for.
+# Restarting the embedded helper ends any pending questions.
 inbox="$HOME/Library/Application Support/MPTAgents/inbox.json"
 if [[ $tool == agent-lock && -f $inbox ]] && jq -e 'any(.[]; .state == "waiting" or .state == "reviewing")' "$inbox" >/dev/null; then
-  echo "An agent waits for your answer in Agent Control. Answer it, then run this again."
+  echo "An agent waits for your answer in $name. Answer it, then run this again."
   exit 1
 fi
 
@@ -29,7 +29,7 @@ for asn in ${(f)"$(lsappinfo find bundleid="$(plutil -extract CFBundleIdentifier
   stray=$(lsappinfo info -only pid "${asn%:}" | sed -n 's/.*pid = \([0-9]*\).*/\1/p')
   [[ -n $stray ]] && kill "$stray" 2>/dev/null && ran=1
 done
-# Agents outlives Agent Control. A new Agent Control replaces an Agents app that still runs from the old copy.
+# The embedded helper can keep running after the parent app quits.
 agents="^$dest/Contents/Helpers/MacPowerToys Agents.app/Contents/MacOS/MacPowerToysAgents( --sam-permission.*)?\$"
 old=$(pgrep -f "$agents" | head -1)
 [[ -n $old ]] && ran=1
@@ -49,5 +49,5 @@ for _ in {1..60}; do
   [[ -n $now && $now != $old ]] && { echo "Agents restarted."; exit 0 }
   sleep 0.5
 done
-echo "Agents did not restart. Open Agent Control and click Open."
+echo "Agents did not restart. Open $name and click Open."
 exit 1
