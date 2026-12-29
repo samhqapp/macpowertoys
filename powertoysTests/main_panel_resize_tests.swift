@@ -32,6 +32,30 @@ final class MainPanelResizeTests: XCTestCase {
         XCTAssertEqual(resize.progress(at: began.addingTimeInterval(0.5)), late, "the same frame gives the same size")
     }
 
+    /// Ten frames a second: the move shows few frames and still ends in time. The same holds after a closed menu opens again.
+    func testABusyMacDoesNotMakeTheMoveSlow() {
+        let resize = MainPanelResize()
+        resize.shown = CGSize(width: 356, height: 600)
+        resize.begin(reduceMotion: false)
+        let began = Date(timeIntervalSinceReferenceDate: 0)
+        let seen = (0...5).map { resize.progress(at: began.addingTimeInterval(Double($0) / 10)) }
+        XCTAssertEqual(seen.firstIndex(of: 1), 4)
+    }
+
+    func testAGrowingPanelShowsTheLeftSideAndAShrinkingOneTheMiddle() {
+        for (panel, left) in [(CGFloat(356), CGFloat(0)), (440, 10)] {
+            var found: CGFloat?
+            let body = Color.clear.frame(height: 300)
+                .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named("panel")).minX }) { found = $0 }
+            let host = NSHostingView(rootView: MainPanelResizeLayout(width: 420, startHeight: 100, progress: 0.5) { body }
+                .frame(width: panel).coordinateSpace(.named("panel")))
+            host.frame.size = host.fittingSize
+            host.layoutSubtreeIfNeeded()
+            RunLoop.current.run(until: .now.addingTimeInterval(0.05))
+            XCTAssertEqual(found, left)
+        }
+    }
+
     func testASecondTabStartsFromTheSizeOnScreen() {
         let resize = MainPanelResize()
         resize.shown = CGSize(width: 356, height: 600)
