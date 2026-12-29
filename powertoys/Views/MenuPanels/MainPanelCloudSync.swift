@@ -184,9 +184,11 @@ private struct TrayTransferRow: View {
                     Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(SamLinearColor.panelMuted)
                         .rotationEffect(.degrees(job.isExpanded ? 90 : 0))
-                        .frame(width: 14, height: 14).contentShape(Rectangle())
+                        // It takes clicks 5 pt past its slot on every side, and the row stays as it is.
+                        .frame(width: 24, height: 24).contentShape(Rectangle())
                 }
                 .buttonStyle(SamLinearPlainRowStyle())
+                .padding(-5)
                 .accessibilityLabel(job.isExpanded ? "Hide transfer files" : "Show transfer files")
                 .help(job.isExpanded ? "Hide transfer files" : "Show transfer files")
                 Image(systemName: job.operation.icon).font(.system(size: 12)).foregroundStyle(SamLinearColor.panelMuted)
@@ -204,12 +206,9 @@ private struct TrayTransferRow: View {
                 // One fixed key slot, so the state text lines up in rows with and without a key.
                 Color.clear.frame(width: SamLinearMetrics.panelAccessory, height: SamLinearMetrics.panelAccessory)
                     .overlay {
-                        if job.canPause {
-                            transferButton("Pause transfer", symbol: "pause.fill") { manager.pause(job) }
-                        } else if job.canResume {
-                            transferButton("Resume transfer", symbol: "play.fill") { manager.resume(job) }
-                        } else if manager.canRunAgain(job) {
-                            transferButton(job.canRetry ? "Retry transfer" : "Sync now",symbol: "arrow.clockwise") { manager.retry(job) }
+                        // One key whose glyph changes in place.
+                        if let key {
+                            SamLinearIconButton(systemImage: key.symbol, help: key.title, size: SamLinearMetrics.panelAccessory, action: key.press)
                         }
                     }
             }
@@ -217,9 +216,9 @@ private struct TrayTransferRow: View {
             if job.effectiveTotalBytes > 0 || job.state.isActive { progress }
             if showsError, let error = job.errorMessage, !error.isEmpty {
                 Text(error).linearText(SamLinearMetrics.caption, color: SamLinearColor.destructiveText)
-                    .lineLimit(2).help(error)
+                    .lineLimit(2).help(error).transition(.samRevealInPanel)
             }
-            if job.isExpanded { files }
+            if job.isExpanded { files.transition(.samRevealInPanel) }
         }
         .padding(.horizontal, SamLinearMetrics.panelRowInset).padding(.vertical, 6)
         .linearRowHover($hover, sample: sample, enabled: true, panelStyle: panelStyle)
@@ -275,8 +274,11 @@ private struct TrayTransferRow: View {
         }
     }
 
-    private func transferButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
-        SamLinearIconButton(systemImage: symbol, help: title, size: SamLinearMetrics.panelAccessory, action: action)
+    private var key: (title: String, symbol: String, press: () -> Void)? {
+        if job.canPause { return ("Pause transfer", "pause.fill", { manager.pause(job) }) }
+        if job.canResume { return ("Resume transfer", "play.fill", { manager.resume(job) }) }
+        guard manager.canRunAgain(job) else { return nil }
+        return (job.canRetry ? "Retry transfer" : "Sync now", "arrow.clockwise", { manager.retry(job) })
     }
 }
 

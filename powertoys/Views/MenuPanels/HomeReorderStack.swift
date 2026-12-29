@@ -30,7 +30,7 @@ struct HomeReorderStack: View {
     private static let dragStart: CGFloat = 4
     private static let slide: TimeInterval = 0.2
     /// The radius of `SamLinearList(style: .panel)` under fill steps.
-    private static let cardRadius: CGFloat = 10
+    private static let cardRadius = SamLinearPanelStyle.groupRadius
 
     @State private var heights: [String: CGFloat] = [:]
     @State private var drag: Drag?
@@ -50,8 +50,8 @@ struct HomeReorderStack: View {
                     .frame(maxWidth: .infinity)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights[part.id] = $0 }
                     .background { if isLifted { lift(part) } else if part.isRow { card(part.id, in: shown) } }
-                    .offset(y: offset(part.id, slot: slot))
-                    .animation(slideAnimation(part.id), value: offset(part.id, slot: slot))
+                    .offset(y: offset(part.id, slot: slot, rest: from))
+                    .animation(slideAnimation(part.id), value: offset(part.id, slot: slot, rest: from))
                     // The dragged row's new place in its card stays filled under it.
                     .background { if isLifted, part.isRow { card(part.id, in: shown).offset(y: slot) } }
                     .zIndex(isLifted ? 1 : 0)
@@ -81,9 +81,15 @@ struct HomeReorderStack: View {
         }
     }
 
-    private func offset(_ id: String, slot: CGFloat) -> CGFloat {
-        if let drag { return drag.id == id ? drag.distance : slot }
+    private func offset(_ id: String, slot: CGFloat, rest: HomeStackLayout.Frames) -> CGFloat {
+        if let drag { return drag.id == id ? banded(drag.distance, id, rest: rest) : slot }
         return landing?.id == id ? landing?.distance ?? 0 : 0
+    }
+
+    /// The dragged part follows the pointer inside the stack. Past the first or the last place it gives only a little.
+    private func banded(_ distance: CGFloat, _ id: String, rest: HomeStackLayout.Frames) -> CGFloat {
+        let top = rest.tops[id] ?? 0
+        return SamMotion.rubberBand(distance, in: -top...max(-top, rest.height - (heights[id] ?? 0) - top))
     }
 
     /// On a drop the parts already stand in their new places, so only the dropped one still moves.
@@ -117,10 +123,10 @@ struct HomeReorderStack: View {
             .onEnded { value in
                 let distance = value.translation.height
                 let next = Self.layout.order(parts, heights: heights, dragging: id, by: distance)
-                let old = Self.layout.frames(parts, heights: heights).tops[id] ?? 0
+                let rest = Self.layout.frames(parts, heights: heights)
                 let new = Self.layout.frames(next, heights: heights).tops[id] ?? 0
                 drag = nil
-                landing = Landing(id: id, distance: old + distance - new)
+                landing = Landing(id: id, distance: (rest.tops[id] ?? 0) + banded(distance, id, rest: rest) - new)
                 if next != parts { move(next.map(\.id)) }
             }
     }

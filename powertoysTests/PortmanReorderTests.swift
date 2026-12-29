@@ -30,7 +30,12 @@ final class PortmanReorderTests: XCTestCase {
 
     func testOthersSlideOneSlotAndTheLineMarksTheGap() {
         let down = drag(source: 0, by: 120)
-        XCTAssertEqual(down.offset(of: 0, movable: 3, spacing: 10), 120)
+        XCTAssertEqual(drag(source: 0, by: 90).offset(of: 0, movable: 3, spacing: 10), 90, "inside the list it follows the pointer")
+        let past = down.offset(of: 0, movable: 3, spacing: 10)
+        XCTAssertGreaterThan(past, 100, "past the last place it gives a little")
+        XCTAssertLessThan(past, 112, "and never more than 12 pt")
+        XCTAssertLessThan(drag(source: 0, by: -40).offset(of: 0, movable: 3, spacing: 10), 0)
+        XCTAssertGreaterThan(drag(source: 0, by: -40).offset(of: 0, movable: 3, spacing: 10), -12)
         XCTAssertEqual(down.offset(of: 1, movable: 3, spacing: 10), -50)
         XCTAssertEqual(down.offset(of: 2, movable: 3, spacing: 10), -50)
         XCTAssertEqual(down.indicator(movable: 3, spacing: 10), 95, "gap between the moved-up row 2 and the slot")

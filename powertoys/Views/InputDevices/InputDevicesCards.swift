@@ -167,7 +167,7 @@ struct InputDeviceCard: View {
             if !advanced.isEmpty {
                 AdvancedRow(isExpanded: $showsAdvanced)
                 if showsAdvanced {
-                    ForEach(advanced, id: \.label) { row in SamLinearAppletRow(row.label, value: row.value) }
+                    ForEach(advanced, id: \.label) { row in SamLinearAppletRow(row.label, value: row.value).transition(.samReveal) }
                 }
             }
         }
