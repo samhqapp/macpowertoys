@@ -1,217 +1,316 @@
 import SwiftUI
 import SamUI
 
+/// Everything installed with its state, size and price, then what the sources offer, then the sources.
 struct MarketplaceSettingsView: View {
-    private var manager: MarketplaceManager { MarketplaceManager.shared }
+    private var manager: MarketplaceManager { .shared }
+    private var inventory: MarketplaceInventory { .shared }
     @State private var newSourceText = ""
     @State private var sourceError: String?
     @State private var toolError: String?
     @State private var removalTarget: MarketplaceSource?
-    @State private var uninstallTarget: MarketplaceEntry?
+    @State private var removal: AppRemovalPlan?
     @State private var operation: Task<Void, Never>?
     @State private var busyID: String?
     @State private var refreshing = false
+    @State private var showsIncluded = false
     @State private var sources: [MarketplaceSource] = []
-    @State private var installed: [MarketplaceEntry] = []
     @State private var available: [MarketplaceEntry] = []
+    @State private var updates: [String: MarketplaceEntry] = [:]
+    @State private var included: [any Tool] = []
 
     private var busy: Bool { busyID != nil || refreshing }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: SamMetrics.cardGap) {
+        VStack(alignment: .leading, spacing: SamLinearMetrics.sectionGap) {
             if let toolError { SamBanner(toolError, tone: .error).textSelection(.enabled) }
-            toolCards
-            sourcesCard
-            sourceEntry
+            installedSection
+            availableSection
+            sourcesSection
         }
-        .task {
-            await manager.restore()
-            #if !MPT_EXTRAS
-            await manager.addSeparateApps()
-            #endif
-            refreshPresentation()
-            SettingsSyncManager.shared.retryUnaddedSources()
-            let stale = sources.filter { manager.needsRefresh($0) }
-            guard !stale.isEmpty else { return }
-            refreshing = true
-            defer { refreshing = false; refreshPresentation() }
-            for source in stale {
-                guard !Task.isCancelled else { return }
-                await manager.refresh(source.url)
-            }
-        }
+        .task { await load() }
         .onReceive(NotificationCenter.default.publisher(for: .marketplaceSourcesChanged)) { _ in refreshPresentation() }
-        .onReceive(NotificationCenter.default.publisher(for: .marketplaceReceiptsChanged)) { _ in refreshPresentation() }
+        .onReceive(NotificationCenter.default.publisher(for: .marketplaceReceiptsChanged)) { _ in Task { await inventory.refresh(); refreshPresentation() } }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) { _ in inventory.readRunning() }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { _ in inventory.readRunning() }
+        .onChange(of: inventory.apps.map(\.id)) { refreshPresentation() }
         .onDisappear { operation?.cancel(); operation = nil }
-        .confirmationDialog(removalTitle, isPresented: removalPresented, titleVisibility: .visible) {
-            removalButtons
+        .appRemovalSheet($removal)
+        .confirmationDialog("Remove \(removalTarget?.displayName ?? "source")?", isPresented: sourceRemovalPresented, titleVisibility: .visible) {
+            sourceRemovalButtons
         } message: {
-            Text(removalTarget == nil
-                 ? "This quits the tool and deletes its app. Its settings stay on this Mac. If it changed other apps or macOS, turn that off in the tool first."
-                 : "Remove the source only to keep its apps. Removing associated apps also quits and deletes them. Their settings stay on this Mac.")
+            Text("Remove the source only to keep its apps. Removing associated apps also quits and deletes them, but their settings stay on this Mac. To take those too, remove each app in the list first.")
         }
     }
 
-    private var toolCards: some View {
-        let layout = installed.isEmpty && available.isEmpty
-            ? AnyLayout(HStackLayout(alignment: .top, spacing: SamMetrics.cardGap))
-            : AnyLayout(VStackLayout(alignment: .leading, spacing: SamMetrics.cardGap))
-        return layout {
-            toolsCard("Installed tools", entries: installed,
-                      empty: "Tools you install from your sources appear here.")
-                .frame(maxWidth: .infinity)
-            toolsCard("Available tools", entries: available,
-                      empty: "Add a catalog URL below to find more tools.")
-                .frame(maxWidth: .infinity)
+    private func load() async {
+        await manager.restore()
+        #if !MPT_EXTRAS || MPT_DEMO
+        await manager.addBuiltInSource()
+        #endif
+        await SeparateApps.shared.scan()
+        await inventory.load()
+        refreshPresentation()
+        #if MPT_DEMO
+        showsIncluded = DemoMarketplace.showsIncluded
+        if let app = inventory.apps.first(where: { $0.id == DemoMarketplace.removing }) { removal = await AppRemover.plan(for: app) }
+        #endif
+        async let sizes: Void = inventory.refresh()
+        SettingsSyncManager.shared.retryUnaddedSources()
+        let stale = sources.filter { manager.needsRefresh($0) }
+        if !stale.isEmpty {
+            refreshing = true
+            for source in stale where !Task.isCancelled { await manager.refresh(source.url) }
+            refreshing = false
+            refreshPresentation()
+        }
+        await sizes
+    }
+
+    // MARK: Installed
+
+    private var installedSection: some View {
+        VStack(alignment: .leading, spacing: SamLinearMetrics.sectionCaptionBelow) {
+            SamLinearSectionCaption("Installed", count: inventory.apps.count + 1)
+            SamCard {
+                MarketplaceColumns { Text("App") } state: { Text("State") } size: { Text("Size") } price: { Text("Price") } actions: { EmptyView() }
+                    .linearText(SamLinearMetrics.caption, color: SamLinearColor.muted)
+                    .frame(height: 28).padding(.horizontal, SamMetrics.compactCardPadding)
+                    .overlay(alignment: .bottom) { SamLinearColor.lineSoft.frame(height: 1) }
+                    .accessibilityHidden(true)
+                hostRow
+                ForEach(inventory.apps) { app in installedRow(app) }
+            }
+            if !included.isEmpty {
+                SamLinearSlimDisclosure("Tools inside MacPowerToys", systemImage: "square.grid.2x2", isExpanded: $showsIncluded) {
+                    SamCard { ForEach(included, id: \.id) { tool in includedRow(tool) } }
+                }.padding(.top, 6)
+            }
         }
     }
 
-    private var sourcesCard: some View {
-        VStack(alignment: .leading, spacing: SamMetrics.actionSpacing) {
-            HStack {
-                SamSectionTitle("Sources")
-                if refreshing { ProgressView().controlSize(.small).accessibilityLabel("Refreshing sources") }
+    private var hostRow: some View {
+        row(icon: MainToolIcon.app, hasMargin: true, name: "MacPowerToys", detail: "Version \(inventory.hostVersion)",
+            help: "The app you are in now.", bytes: inventory.hostBytes, price: inventory.hostPrice,
+            isLast: inventory.apps.isEmpty) { stateText(true) } actions: { EmptyView() }
+    }
+
+    private func installedRow(_ app: InstalledApp) -> some View {
+        let version = app.version.isEmpty ? "" : "Version \(app.version)"
+        let detail = app.partOf.map { "Part of \(inventory.name(of: $0))" } ?? app.addOnTo.map(addOnText) ?? version
+        return row(icon: MarketplaceIcon.image(app), hasMargin: app.icon == nil, name: app.name, detail: detail,
+                   help: app.summary, bytes: app.bytes, price: app.price ?? (app.partOf == nil ? nil : "Included"), isLast: app.id == inventory.apps.last?.id) {
+            if app.partOf == nil {
+                Toggle(app.name, isOn: Binding(get: { inventory.isRunning(app) }, set: { setRunning($0, app) }))
+                    .labelsHidden().toggleStyle(SamSwitchStyle()).disabled(busy)
+            } else { stateText(inventory.isRunning(app)) }
+        } actions: {
+            if let update = updates[app.id] {
+                Button("Update") { install(update) }.buttonStyle(SamButtonStyle(.neutral)).disabled(busy)
+                    .help("Update to version \(update.manifest?.version ?? "?")")
             }
-            SamSettingRow("Built-in tools", separator: !sources.isEmpty) {
-                Text(String(ToolRegistry.builtInTools.count)).samText(.caption)
+            // The demo finds no separate apps, so it goes by the bundle ID.
+            let hasPage = SeparateApps.shared.tool(app.id) != nil || DemoMode.isActive && app.bundleID.hasPrefix("com.surajmandal.macpowertoys.") && app.addOnTo == nil
+            if app.partOf == nil, hasPage {
+                SamLinearIconButton(systemImage: "gearshape", help: "\(app.name) settings") { ToolActionRouter.shared.openMainPage(toolID: app.id) }
+            } else if app.partOf == nil {
+                SamLinearIconButton(systemImage: "arrow.up.right", help: "Open \(app.name)") { open(app, activates: true) }
             }
-            ForEach(sources) { source in sourceRow(source) }
+            if app.partOf == nil {
+                SamLinearIconButton(systemImage: "trash", help: "Remove \(app.name)", busy: busyID == app.id ? "Working" : nil) { askToRemove(app) }
+                    .disabled(busy).accessibilityIdentifier("marketplace.remove.\(app.id)")
+            }
         }
-        .environment(\.samCardPadding, 0)
+    }
+
+    private func includedRow(_ tool: any Tool) -> some View {
+        let settings = SettingsManager.shared
+        return row(icon: MainToolIcon.image(for: tool, size: MarketplaceColumnMetrics.icon), name: tool.name, detail: nil, help: tool.description,
+                   bytes: nil, showsSize: false, price: inventory.price(ofTool: tool.id),
+                   isLast: tool.id == included.last?.id) {
+            Toggle(tool.name, isOn: Binding(get: { settings.isToolEnabled(tool.id) }, set: { settings.setToolEnabled($0, for: tool.id) }))
+                .labelsHidden().toggleStyle(SamSwitchStyle()).disabled(settings.isToolTransitioning(tool.id))
+        } actions: {
+            SamLinearIconButton(systemImage: "gearshape", help: "\(tool.name) settings") { ToolActionRouter.shared.openMainPage(toolID: tool.id) }
+            // Holds the place of the trash, so the gear is in one column in both lists.
+            SamLinearIconButton(systemImage: "trash", help: "") {}.hidden().accessibilityHidden(true)
+        }
+    }
+
+    private func has(_ id: String) -> Bool { inventory.apps.contains { $0.id == id } }
+
+    private func addOnText(_ base: String) -> String { (has(base) ? "Add-on of " : "Needs ") + inventory.name(of: base) }
+
+    private func stateText(_ on: Bool) -> some View {
+        Text(on ? "On" : "Off").linearText(color: SamLinearColor.secondary)
+    }
+
+    private func row<State: View, Actions: View>(
+        icon: Image, hasMargin: Bool = false, name: String, detail: String?, help: String, bytes: Int64?, showsSize: Bool = true, price: String?, isLast: Bool,
+        @ViewBuilder state: () -> State, @ViewBuilder actions: () -> Actions
+    ) -> some View {
+        MarketplaceColumns {
+            HStack(spacing: SamCatalogMetrics.gap) {
+                icon.resizable().scaleEffect(hasMargin ? MarketplaceColumnMetrics.iconMargin : 1).toolIconTile(size: MarketplaceColumnMetrics.icon).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: SamCatalogMetrics.titleGap) {
+                    Text(name).linearText(weight: .medium).lineLimit(1)
+                    if let detail, !detail.isEmpty { Text(detail).linearText(SamLinearMetrics.caption, color: SamLinearColor.muted).lineLimit(1) }
+                }.help(help)
+            }
+        } state: { state() } size: {
+            // The row keeps its place while a big app is still being added up.
+            Text(showsSize ? bytes?.formatted(.byteCount(style: .file)) ?? "…" : "").linearText(color: SamLinearColor.secondary)
+        } price: {
+            Text(price ?? "No price").linearText(color: price == nil ? SamLinearColor.muted : SamLinearColor.ink).lineLimit(1)
+        } actions: { actions() }
+        .frame(height: detail == nil ? SamMetrics.settingRow : SamMetrics.captionedSettingRow)
+        .padding(.horizontal, SamMetrics.compactCardPadding)
+        .samRowHover()
+        .overlay(alignment: .bottom) { if !isLast { SamLinearColor.lineSoft.frame(height: 1) } }
+    }
+
+    // MARK: More apps
+
+    private var availableSection: some View {
+        VStack(alignment: .leading, spacing: SamLinearMetrics.sectionCaptionBelow) {
+            let listed = inventory.listedOnly.filter { item in !available.contains { $0.id == item.id } }
+            let count = available.count + listed.count
+            SamLinearSectionCaption("More apps", count: count == 0 ? nil : count)
+            SamCard {
+                ForEach(listed) { item in
+                    listedRow(item)
+                        .overlay(alignment: .bottom) { SamLinearColor.lineSoft.frame(height: 1) }
+                }
+                if available.isEmpty {
+                    Text(manager.catalogs.isEmpty
+                         ? sources.contains { $0.lastError != nil } ? "The app list could not load. See Sources below." : "No source has loaded a list yet."
+                         : "Every app in your sources is installed.")
+                        .linearText(color: SamLinearColor.muted)
+                        .frame(maxWidth: .infinity, minHeight: SamMetrics.settingRow, alignment: .leading)
+                        .padding(.horizontal, SamMetrics.compactCardPadding)
+                }
+                ForEach(available) { entry in availableRow(entry) }
+            }
+        }
+    }
+
+    private func availableRow(_ entry: MarketplaceEntry) -> some View {
+        HStack(spacing: SamCatalogMetrics.gap) {
+            MarketplaceToolIcon(entry: entry)
+            VStack(alignment: .leading, spacing: SamCatalogMetrics.titleGap) {
+                Text(entry.name).linearText(weight: .medium).lineLimit(1)
+                Text(entry.status == .incompatible ? requirement(entry) : entry.summary)
+                    .linearText(SamLinearMetrics.caption, color: SamLinearColor.muted).lineLimit(1).help(entry.summary)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            Text(entry.manifest?.price?.text ?? "No price").linearText(color: entry.manifest?.price == nil ? SamLinearColor.muted : SamLinearColor.ink)
+            if busyID == entry.id { ProgressView().controlSize(.small).accessibilityLabel("Installing \(entry.name)") }
+            Button("Install") { install(entry) }.buttonStyle(SamButtonStyle(.neutral)).disabled(busy || entry.status == .incompatible)
+        }
+        .frame(height: SamMetrics.captionedSettingRow)
+        .padding(.horizontal, SamMetrics.compactCardPadding)
+        .samRowHover()
+        .overlay(alignment: .bottom) { if entry.id != available.last?.id { SamLinearColor.lineSoft.frame(height: 1) } }
+    }
+
+    /// An app of a private list. The list holds no download, so Install stays off and says why.
+    private func listedRow(_ item: PrivateListing.App) -> some View {
+        HStack(spacing: SamCatalogMetrics.gap) {
+            MarketplaceIcon.placeholder.toolIconTile(size: MarketplaceColumnMetrics.icon).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: SamCatalogMetrics.titleGap) {
+                Text(item.name).linearText(weight: .medium).lineLimit(1)
+                Text(item.addOnTo.map(addOnText) ?? item.summary).linearText(SamLinearMetrics.caption, color: SamLinearColor.muted).lineLimit(1)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            Text(item.price?.text ?? "No price").linearText(color: item.price == nil ? SamLinearColor.muted : SamLinearColor.ink)
+            Button("Install") {}.buttonStyle(SamButtonStyle(.neutral)).disabled(true)
+                .help(item.addOnTo.flatMap { has($0) ? nil : "Install \(inventory.name(of: $0)) first" } ?? "No download yet")
+        }
+        .frame(height: SamMetrics.captionedSettingRow)
+        .padding(.horizontal, SamMetrics.compactCardPadding)
+        .samRowHover()
+    }
+
+    private func requirement(_ entry: MarketplaceEntry) -> String {
+        "Needs MacPowerToys \(entry.manifest?.minHostVersion ?? "?") and macOS \(entry.manifest?.minMacOSVersion ?? "?")"
+    }
+
+    // MARK: Sources
+
+    private var sourcesSection: some View {
+        VStack(alignment: .leading, spacing: SamLinearMetrics.sectionCaptionBelow) {
+            SamLinearSectionCaption("Sources")
+            SamCard {
+                ForEach(sources) { source in sourceRow(source) }
+                ForEach(inventory.privateLists, id: \.name) { list in
+                    HStack(spacing: SamCatalogMetrics.gap) {
+                        Text(list.name).linearText(weight: .medium).lineLimit(1)
+                        Spacer()
+                        Text("Only on this Mac").linearText(SamLinearMetrics.caption, color: SamLinearColor.muted)
+                    }
+                    .frame(height: SamMetrics.settingRow).padding(.horizontal, SamMetrics.compactCardPadding)
+                    .overlay(alignment: .bottom) { SamLinearColor.lineSoft.frame(height: 1) }
+                }
+                sourceEntry
+            }
+        }
     }
 
     private var sourceEntry: some View {
         VStack(alignment: .leading, spacing: SamMetrics.actionSpacing) {
             HStack(spacing: SamMetrics.actionSpacing) {
-                Text("Catalog URL").samText(.row).fixedSize()
-                SamTextField("https://raw.githubusercontent.com/user/repo/main/catalog.json", text: $newSourceText,
-                                 onSubmit: addSource)
+                SamTextField("https://raw.githubusercontent.com/user/repo/main/catalog.json", text: $newSourceText, onSubmit: addSource)
                     .frame(maxWidth: .infinity)
                     .accessibilityLabel("Catalog URL")
                     .accessibilityHint(sourceError ?? "")
                 Button(busyID == "add-source" ? "Adding…" : "Add source", action: addSource)
-                    .buttonStyle(SamButtonStyle(.primary))
+                    .buttonStyle(SamButtonStyle(.neutral))
                     .fixedSize(horizontal: true, vertical: false)
                     .disabled(busy || newSourceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-            .frame(height: SamMetrics.settingRow)
-            if let sourceError {
-                SamBanner(sourceError, tone: .error)
-            }
+            if let sourceError { SamBanner(sourceError, tone: .error) }
         }
+        .padding(SamMetrics.compactCardPadding)
     }
 
     private func sourceRow(_ source: MarketplaceSource) -> some View {
-        VStack(alignment: .leading, spacing: SamMetrics.actionSpacing) {
-            HStack(spacing: SamCatalogMetrics.gap) {
-                Text(source.displayName).samText(.cardTitle).lineLimit(1).help(source.displayName)
-                Text(source.url.absoluteString).samText(.mono).lineLimit(1).truncationMode(.middle)
-                    .help(source.url.absoluteString).textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                if let refreshed = source.lastRefreshed, source.lastError == nil {
-                    Text(refreshed.formatted(.relative(presentation: .named))).samText(.caption)
-                        .fixedSize()
-                        .help("Last updated \(refreshed.formatted())")
+        HStack(spacing: SamCatalogMetrics.gap) {
+            VStack(alignment: .leading, spacing: SamCatalogMetrics.titleGap) {
+                HStack(spacing: SamCatalogMetrics.gap) {
+                    Text(source.displayName).linearText(weight: .medium).lineLimit(1).layoutPriority(1).help(source.displayName)
+                    Text(source.url.absoluteString).samText(.mono).lineLimit(1).truncationMode(.middle)
+                        .help(source.url.absoluteString).textSelection(.enabled)
                 }
-                if busyID == source.id { ProgressView().controlSize(.small) }
-                Button { run(id: source.id) { await manager.refresh(source.url) } } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(SamButtonStyle(.icon)).help("Refresh \(source.displayName)")
-                    .accessibilityLabel("Refresh \(source.displayName)").disabled(busy)
-                Button { removalTarget = source } label: { Image(systemName: "trash") }
-                    .buttonStyle(SamButtonStyle(.icon)).help("Remove \(source.displayName)")
-                    .accessibilityLabel("Remove \(source.displayName)").disabled(busy)
+                Text(sourceState(source)).linearText(SamLinearMetrics.caption, color: source.lastError == nil ? SamLinearColor.muted : SamLinearColor.warning)
+                    .lineLimit(1).help(source.lastError ?? "")
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            SamLinearIconButton(systemImage: "arrow.clockwise", help: "Refresh \(source.displayName)",
+                                busy: busyID == source.id || refreshing && source.lastRefreshed == nil ? "Refreshing" : nil) {
+                run(id: source.id) { await manager.refresh(source.url) }
+            }.disabled(busy)
+            if !source.isBuiltIn {
+                SamLinearIconButton(systemImage: "trash", help: "Remove \(source.displayName)") { removalTarget = source }.disabled(busy)
             }
-            if let error = source.lastError { SamBanner(error, tone: .error).textSelection(.enabled) }
         }
-        .padding(SamMetrics.cardPadding)
-        .overlay(alignment: .bottom) { SamColor.lineSoft.frame(height: 1) }
+        .frame(height: SamMetrics.captionedSettingRow)
+        .padding(.horizontal, SamMetrics.compactCardPadding)
+        .overlay(alignment: .bottom) { SamLinearColor.lineSoft.frame(height: 1) }
         .contextMenu {
             Button("Refresh source") { run(id: source.id) { await manager.refresh(source.url) } }.disabled(busy)
             Button("Copy URL") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(source.url.absoluteString, forType: .string) }
-            Button("Remove source…", role: .destructive) { removalTarget = source }.disabled(busy)
+            if !source.isBuiltIn { Button("Remove source…", role: .destructive) { removalTarget = source }.disabled(busy) }
         }
     }
 
-    private func toolsCard(_ title: String, entries: [MarketplaceEntry], empty: String) -> some View {
-        VStack(alignment: .leading, spacing: SamMetrics.actionSpacing) {
-            HStack {
-                SamSectionTitle(title)
-                Text(String(entries.count)).samText(.caption)
-            }
-            if entries.isEmpty { SamEmptyState("No tools here", systemImage: "shippingbox", caption: empty) }
-            else {
-                LazyVStack(spacing: 0) { ForEach(entries) { entry in toolRow(entry) } }
-            }
-        }
+    private func sourceState(_ source: MarketplaceSource) -> String {
+        if let error = source.lastError { return "Not loaded: \(error)" }
+        guard let refreshed = source.lastRefreshed else { return "Not loaded yet" }
+        return "Updated " + refreshed.formatted(.relative(presentation: .named))
     }
 
-    private func toolRow(_ entry: MarketplaceEntry) -> some View {
-        let versionText = version(entry)
-        return HStack(spacing: SamCatalogMetrics.gap) {
-            MarketplaceToolIcon(entry: entry)
-            VStack(alignment: .leading, spacing: SamCatalogMetrics.titleGap) {
-                HStack(spacing: SamMetrics.actionSpacing) {
-                    Text(entry.name).samText(.cardTitle).lineLimit(1).help(entry.name)
-                    Spacer(minLength: SamMetrics.actionSpacing)
-                    Text(status(entry)).samText(.caption)
-                }
-                Text(entry.summary).samText(.row, color: SamColor.secondary).lineLimit(2).help(entry.summary)
-            }.frame(maxWidth: .infinity, alignment: .leading)
-            Text(versionText).samText(.caption).lineLimit(1)
-                .help(versionText + " · " + entry.sourceName)
-                .frame(maxWidth: SamCatalogMetrics.placementWidth, alignment: .trailing)
-            HStack(spacing: SamMetrics.actionSpacing) {
-                if busyID == entry.id { ProgressView().controlSize(.small).accessibilityLabel("Updating \(entry.name)") }
-                actions(entry)
-            }.fixedSize()
-        }
-        .padding(SamMetrics.cardPadding)
-        .samRowHover()
-        .overlay(alignment: .bottom) { SamColor.lineSoft.frame(height: 1) }
-        .contextMenu { actions(entry) }
+    private var sourceRemovalPresented: Binding<Bool> {
+        Binding(get: { removalTarget != nil }, set: { if !$0 { removalTarget = nil } })
     }
 
-    @ViewBuilder private func actions(_ entry: MarketplaceEntry) -> some View {
-        if entry.status == .available || entry.status == .updateAvailable {
-            Button(entry.status == .available ? "Install" : "Update") { install(entry) }
-                .buttonStyle(SamButtonStyle(.neutral)).disabled(busy)
-        }
-        if entry.receipt != nil {
-            MainOpenToolButton(toolID: entry.id, toolName: entry.name).disabled(busy)
-            Button("Uninstall") { uninstallTarget = entry }
-                .buttonStyle(SamButtonStyle(.neutral)).disabled(busy)
-        }
-    }
-
-    private func status(_ entry: MarketplaceEntry) -> String {
-        switch entry.status {
-        case .installed: entry.sourceAvailable ? "Installed" : "Source unavailable"
-        case .updateAvailable: "Update available"
-        case .incompatible: "Incompatible"
-        case .available: "Available"
-        }
-    }
-
-    private func version(_ entry: MarketplaceEntry) -> String {
-        switch entry.status {
-        case .updateAvailable: "Version \(entry.receipt?.version ?? "?") → \(entry.manifest?.version ?? "?")"
-        case .incompatible: "Requires MacPowerToys \(entry.manifest?.minHostVersion ?? "?") and macOS \(entry.manifest?.minMacOSVersion ?? "?")"
-        default: "Version \(entry.receipt?.version ?? entry.manifest?.version ?? "?")"
-        }
-    }
-
-    private var removalTitle: String {
-        if let source = removalTarget { return "Remove \(source.displayName)?" }
-        return "Uninstall \(uninstallTarget?.name ?? "tool")?"
-    }
-
-    private var removalPresented: Binding<Bool> {
-        Binding(get: { removalTarget != nil || uninstallTarget != nil }, set: {
-            if !$0 { removalTarget = nil; uninstallTarget = nil }
-        })
-    }
-
-    @ViewBuilder private var removalButtons: some View {
+    @ViewBuilder private var sourceRemovalButtons: some View {
         if let source = removalTarget {
             Button("Remove source only") { run(id: source.id) { try await manager.removeSourceOnly(source.url) } }
             Button("Remove source and associated apps", role: .destructive) {
@@ -220,10 +319,32 @@ struct MarketplaceSettingsView: View {
                     if !failed.isEmpty { toolError = "Could not remove: " + failed.joined(separator: ", ") }
                 }
             }
-        } else if let entry = uninstallTarget, let receipt = entry.receipt {
-            Button("Uninstall", role: .destructive) { run(id: entry.id) { try await manager.uninstall(receipt) } }
         }
         Button("Cancel", role: .cancel) {}
+    }
+
+    // MARK: Actions
+
+    private func askToRemove(_ app: InstalledApp) {
+        run(id: app.id) { removal = await AppRemover.plan(for: app) }
+    }
+
+    private func setRunning(_ on: Bool, _ app: InstalledApp) {
+        run(id: app.id) {
+            if let tool = SeparateApps.shared.tool(app.id) { try await SeparateApps.shared.setRunning(on, tool) }
+            else if on { open(app, activates: false) }
+            else { try await manager.shutDown(app.app, bundleID: app.bundleID) }
+            inventory.readRunning()
+        }
+    }
+
+    private func open(_ app: InstalledApp, activates: Bool) {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = activates
+        NSWorkspace.shared.openApplication(at: app.app, configuration: configuration) { _, error in
+            guard let message = error?.localizedDescription else { return }
+            Task { @MainActor in toolError = message }
+        }
     }
 
     private func addSource() {
@@ -258,12 +379,13 @@ struct MarketplaceSettingsView: View {
 
     private func refreshPresentation() {
         sources = manager.sources
-        let entries = manager.entries
-        installed = entries.filter { $0.receipt != nil }
-        available = entries.filter { $0.receipt == nil }
+        let entries = manager.entries, apps = Set(inventory.apps.map(\.id))
+        available = entries.filter { $0.receipt == nil && !apps.contains($0.id) }
+        updates = Dictionary(entries.filter { $0.status == .updateAvailable }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        included = ToolRegistry.builtInTools.filter { !apps.contains($0.id) }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    private static func describe(_ error: Error) -> String {
+    static func describe(_ error: Error) -> String {
         switch error {
         case MarketplaceSourceError.invalidURL: "Enter a valid https:// catalog URL."
         case MarketplaceSourceError.duplicateSource: "This source is already added."
@@ -291,6 +413,47 @@ struct MarketplaceSettingsView: View {
     }
 }
 
+private enum MarketplaceColumnMetrics {
+    static let icon: CGFloat = 28
+    /// An app icon has a clear margin: its tile is 824 of 1024 px. This makes that tile as large as the others.
+    static let iconMargin: CGFloat = 1024 / 824
+    static let state: CGFloat = 40
+    static let size: CGFloat = 72
+    static let price: CGFloat = 104
+    static let actions: CGFloat = 64
+}
+
+/// The columns that the header and every installed row share.
+private struct MarketplaceColumns<Name: View, State: View, Size: View, Price: View, Actions: View>: View {
+    @ViewBuilder let name: Name
+    @ViewBuilder let state: State
+    @ViewBuilder let size: Size
+    @ViewBuilder let price: Price
+    @ViewBuilder let actions: Actions
+
+    var body: some View {
+        HStack(spacing: SamCatalogMetrics.gap) {
+            name.frame(maxWidth: .infinity, alignment: .leading)
+            state.frame(width: MarketplaceColumnMetrics.state, alignment: .leading)
+            size.frame(width: MarketplaceColumnMetrics.size, alignment: .trailing)
+            price.frame(width: MarketplaceColumnMetrics.price, alignment: .trailing)
+            HStack(spacing: SamMetrics.actionSpacing) { actions }.fixedSize().frame(minWidth: MarketplaceColumnMetrics.actions, alignment: .trailing)
+        }
+    }
+}
+
+private enum MarketplaceIcon {
+    static func image(_ app: InstalledApp) -> Image {
+        Image(nsImage: app.icon.map(NSImage.init(byReferencing:)) ?? NSWorkspace.shared.icon(forFile: app.app.path))
+    }
+
+    static var placeholder: some View {
+        Image(systemName: "shippingbox").samText(.sectionTitle)
+            .frame(width: MarketplaceColumnMetrics.icon, height: MarketplaceColumnMetrics.icon)
+            .background(SamColor.raised)
+    }
+}
+
 private struct MarketplaceToolIcon: View {
     let entry: MarketplaceEntry
     @State private var iconURL: URL?
@@ -301,7 +464,7 @@ private struct MarketplaceToolIcon: View {
                 AsyncImage(url: iconURL) { image in image.resizable().scaledToFit() } placeholder: { placeholder }
             } else { placeholder }
         }
-        .toolIconTile(size: SamCatalogMetrics.iconSize)
+        .toolIconTile(size: MarketplaceColumnMetrics.icon)
         .task(id: [entry.id, entry.sourceURL?.absoluteString, entry.manifest?.iconURL.absoluteString]) {
             guard let source = entry.sourceURL ?? entry.receipt?.sourceURL else { return }
             iconURL = await MarketplaceManager.shared.cachedIconURL(for: entry.id, source: source)
@@ -312,9 +475,5 @@ private struct MarketplaceToolIcon: View {
         .accessibilityHidden(true)
     }
 
-    private var placeholder: some View {
-        Image(systemName: "shippingbox").samText(.sectionTitle)
-            .frame(width: SamCatalogMetrics.iconSize, height: SamCatalogMetrics.iconSize)
-            .background(SamColor.raised)
-    }
+    private var placeholder: some View { MarketplaceIcon.placeholder }
 }

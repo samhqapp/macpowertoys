@@ -66,7 +66,8 @@ final class SeparateApps {
         return "tool/" + parts[1]
     }
 
-    private func scan() async {
+    func scan() async {
+        guard !Self.isOff else { return }
         let folders = Self.folders
         show(await Task.detached(priority: .utility) { Self.find(in: folders) }.value)
     }
@@ -118,11 +119,14 @@ final class SeparateApps {
 
     func isRunning(_ tool: SeparateAppTool) -> Bool { running.contains(tool.bundleID) }
 
+    /// Remembers that the app opened at login before it was turned off.
+    static func loginKey(_ toolID: String) -> String { "separate.\(toolID).loginWhenOn" }
+
     /// On starts the app. Off quits it and takes it out of Login Items; On puts it back there.
     func setRunning(_ on: Bool, _ tool: SeparateAppTool, marketplace: MarketplaceManager? = nil) async throws {
         guard switching.insert(tool.id).inserted else { return }
         defer { switching.remove(tool.id) }
-        let defaults = UserDefaults.standard, key = "separate.\(tool.id).loginWhenOn"
+        let defaults = UserDefaults.standard, key = Self.loginKey(tool.id)
         if on {
             if defaults.bool(forKey: key) { send("true", row: SeparateAppPage.loginID, tool: tool.id) }
             defaults.removeObject(forKey: key)
@@ -142,19 +146,6 @@ final class SeparateApps {
         let next = Set(NSWorkspace.shared.runningApplications.filter { !$0.isTerminated }.compactMap(\.bundleIdentifier))
             .filter { $0.hasPrefix("com.surajmandal.macpowertoys.") }
         if next != running { running = next }
-    }
-
-    /// Quits the app and moves it to the Trash. An app from Marketplace leaves through Marketplace, so its receipt goes too.
-    func uninstall(_ tool: SeparateAppTool) async throws {
-        let marketplace = MarketplaceManager.shared
-        if let receipt = marketplace.receipts.first(where: { $0.toolID == tool.id }), !tool.app.path.hasPrefix("/Applications/") {
-            try await marketplace.uninstall(receipt)
-        } else {
-            try await marketplace.shutDown(tool.app, bundleID: tool.bundleID)
-            try FileManager.default.trashItem(at: tool.app, resultingItemURL: nil)
-        }
-        LogManager.shared.info("Uninstalled \(tool.name)", source: "SeparateApps")
-        await scan()
     }
 
     /// Starts the app in the background, so it saves its page and applies changes.
@@ -206,8 +197,8 @@ final class SeparateApps {
 
     /// The app's icon without the margin that macOS icons have, because every tool icon here fills its tile. Kept as a
     /// file for this version of the app.
-    nonisolated private static func icon(of app: URL, info: NSDictionary, id: String) -> URL? {
-        guard let name = info["CFBundleIconFile"] as? String else { return nil }
+    nonisolated static func icon(of app: URL, info: NSDictionary? = nil, id: String) -> URL? {
+        guard let info = info ?? AppBundles.info(app), let name = info["CFBundleIconFile"] as? String else { return nil }
         let source = app.appendingPathComponent("Contents/Resources/" + (name as NSString).deletingPathExtension + ".icns")
         guard let changed = (try? FileManager.default.attributesOfItem(atPath: source.path))?[.modificationDate] as? Date,
               let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }

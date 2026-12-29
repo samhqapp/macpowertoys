@@ -32,7 +32,8 @@
       },
       "settingsSync": {
         "keys": ["snapper.gridColumns", "snapper.showOverlay"]
-      }
+      },
+      "price": { "cents": 1200, "currency": "USD", "period": "year" }
     },
     {
       "id": "clip-stack",
