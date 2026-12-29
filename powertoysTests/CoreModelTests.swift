@@ -1,6 +1,7 @@
 import XCTest
 import CoreImage
 import SamPermissions
+import UniformTypeIdentifiers
 import Vision
 @testable import powertoys
 
