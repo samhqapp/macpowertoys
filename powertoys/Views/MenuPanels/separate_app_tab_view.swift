@@ -150,14 +150,16 @@ struct SeparateAppTabView: View {
             if !isRunning {
                 SamLinearList(style: .panel) {
                     SamLinearControlRow(tool.name, systemImage: "power", status: "Off", titleWidth: nil) {
-                        Button("Turn On") { apps.start(tool) }.buttonStyle(SamLinearKeyButtonStyle.compact)
+                        // Also puts the app back in Login Items when turning it off took it out.
+                        Button("Turn On") { Task { try? await apps.setRunning(true, tool) } }.buttonStyle(SamLinearKeyButtonStyle.compact)
+                            .disabled(apps.switching.contains(tool.id))
                     }
                 }
             } else if let tab = model.tab, let shown {
                 bar(tab)
                 if let strip = tab.strip, state.open != strip.row || !marks.contains(strip.row) { SeparateAppStrip(strip: strip, act: act) }
                 ForEach(Array(shown.parts.enumerated()), id: \.offset) { _, part in
-                    SeparateAppPartView(part: part, spots: spots, model: model, state: state, act: act, saved: saved)
+                    SeparateAppPartView(part: part, spots: spots, model: model, state: state, act: act, press: press, saved: saved)
                 }
                 .id(shown.id)
             } else {
@@ -216,6 +218,11 @@ struct SeparateAppTabView: View {
     }
 
     private func act(_ value: String, _ id: String) { apps.send(value, row: id, tool: tool.id) }
+    /// The button may open a window of the app. The menu closes first, like a native one, so it never covers that window.
+    private func press(_ id: String) {
+        DiagnosticsMenuPanels.shared.closeMenuPanels()
+        apps.press(id, tool: tool)
+    }
     /// What the person picked last, until the app has saved it.
     private func saved(_ id: String, _ value: String) -> String { apps.changes[tool.id]?[id]?.value ?? value }
 }
@@ -236,6 +243,7 @@ private struct SeparateAppStrip: View {
                     Spacer(minLength: 0)
                     SeparateAppAmount(amount: strip.amount)
                     Button(strip.button.title) { act("", strip.button.id) }.buttonStyle(SamLinearKeyButtonStyle.compact)
+                        .disabled(!strip.button.isEnabled)
                 }
                 SeparateAppBar(fraction: strip.fraction, ink: strip.ink)
             }

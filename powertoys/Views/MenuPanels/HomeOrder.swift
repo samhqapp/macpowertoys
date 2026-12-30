@@ -19,6 +19,9 @@ nonisolated enum HomeOrder {
         return result
     }
 
+    /// A press that goes up or down moves its part. One that slips sideways is still a click.
+    static func isDrag(_ translation: CGSize) -> Bool { abs(translation.height) > abs(translation.width) }
+
     /// Puts the parts on screen in their new order. A part that is not on screen, such as a tool that is off, keeps its place.
     static func saving(_ shown: [String], into all: [String]) -> [String] {
         var next = shown.makeIterator()
