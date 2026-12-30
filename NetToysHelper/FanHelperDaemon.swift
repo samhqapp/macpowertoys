@@ -10,9 +10,12 @@ nonisolated final class FanHelperDaemon: NSObject, NSXPCListenerDelegate, @unche
     }
 
     static func run() -> Never {
+        guard let clients = MacPowerToysHelperContract.clientRequirement(in: Bundle.main.infoDictionary) else {
+            fatalError("The helper's Info.plist names no apps that may call it")
+        }
         let delegate = FanHelperDaemon()
         let listener = NSXPCListener(machServiceName: MacPowerToysHelperContract.machServiceName)
-        listener.setConnectionCodeSigningRequirement(MacPowerToysHelperContract.clientRequirement)
+        listener.setConnectionCodeSigningRequirement(clients)
         listener.delegate = delegate
         listener.resume()
         RunLoop.current.run()

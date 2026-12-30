@@ -68,7 +68,23 @@ final class FanControlTests: XCTestCase {
         XCTAssertTrue(companion.contains(contract.helperRequirement))
         let helper = try plist("NetToysHelper/Info.plist")
         XCTAssertEqual(helper["CFBundleIdentifier"] as? String, contract.label)
-        XCTAssertEqual(helper["SMAuthorizedClients"] as? [String], [contract.clientRequirement])
+        // The build fills in the apps of the Pro checkout (Makefile, PRIVATE_HELPER_CLIENTS), or nothing.
+        let clients = try XCTUnwrap(helper["SMAuthorizedClients"] as? [String])
+        func built(_ added: String) -> [String: Any] {
+            ["SMAuthorizedClients": clients.map { $0.replacingOccurrences(of: "$(MPT_PRIVATE_HELPER_CLIENTS)", with: added) }]
+        }
+        let host = "identifier \"com.surajmandal.macpowertoys\"", fans = "identifier \"com.surajmandal.macpowertoys.fan\""
+        XCTAssertEqual(contract.clientRequirement(in: built("")), "(\(host) or \(fans)) and \(contract.teamRequirement)")
+        let example = " or identifier \"com.surajmandal.macpowertoys.example\""
+        let full = try XCTUnwrap(contract.clientRequirement(in: built(example)))
+        XCTAssertEqual(full, "(\(host) or \(fans)\(example)) and \(contract.teamRequirement)")
+        var requirement: SecRequirement?
+        XCTAssertEqual(SecRequirementCreateWithString(full as CFString, [], &requirement), errSecSuccess)
+        // Without a list, or with one that does not ask for our team, nobody may call the helper.
+        for loose in [nil, [:], ["SMAuthorizedClients": [String]()], ["SMAuthorizedClients": [host]],
+                      ["SMAuthorizedClients": [full, host]], ["SMAuthorizedClients": ["(\(host)) or \(contract.teamRequirement)"]]] as [[String: Any]?] {
+            XCTAssertNil(contract.clientRequirement(in: loose))
+        }
         // The helper that MacPowerToys installed refuses the separate apps, so they must offer the update.
         XCTAssertGreaterThanOrEqual(try XCTUnwrap((helper["CFBundleVersion"] as? String).flatMap(Int.init)),
                                     FanHelperService.separateAppsVersion)

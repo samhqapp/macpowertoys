@@ -4,7 +4,7 @@ import XCTest
 @MainActor
 final class ViewerLifetimeTests: XCTestCase {
     func testHostAndMonitoringAppsStayUp() {
-        for id in [nil, "fan", "portman", "agent-lock", "cable-tester", "system-control", "unknown"] {
+        for id in [nil, "fan", "portman", "system-control", "unknown"] {
             XCTAssertNil(ViewerLifetime(tool: id, delay: .zero, hasWindow: { false }, quit: { XCTFail() }))
         }
     }
