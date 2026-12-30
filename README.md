@@ -164,6 +164,8 @@ The build needs two private packages, so a public clone cannot build the app. Th
 
 Ruler includes [Free Ruler](https://github.com/pascalpp/FreeRuler) by Pascal Balthrop (MIT, [license](powertoys/FreeRuler/FreeRuler-LICENSE.txt)). RSync UI is a native app for [rclone](https://rclone.org/). The menu bar glyph is adapted from [Lucide](https://lucide.dev) (ISC).
 
+Music: "Today's Your Day" by Steve Combs (cut), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) https://freemusicarchive.org/music/Steve_Combs/The_Green_Album/02_Todays_Your_Day/
+
 </details>
 
 <br>
