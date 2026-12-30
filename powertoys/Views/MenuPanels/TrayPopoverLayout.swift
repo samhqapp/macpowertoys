@@ -24,12 +24,15 @@ enum TrayPopoverLayout {
 
     static func ids(_ order: String) -> [String] { order.split(separator: ",").map(String.init) }
 
-    /// The saved order, and behind it every tab the user never moved. Home was not in the order before it could move, and
-    /// then it is first.
+    /// Home was not in the order before it could move, and then it is first.
+    private static func withHome(_ ids: [String]) -> [String] {
+        ids.contains(TrayTab.home.rawValue) ? ids : [TrayTab.home.rawValue] + ids
+    }
+
+    /// The saved order, and behind it every tab the user never moved.
     static func orderedTabs(_ available: [TrayTab], savedIDs: [String]) -> [TrayTab] {
         var seen = Set<TrayTab>()
-        let ids = savedIDs.contains(TrayTab.home.rawValue) ? savedIDs : [TrayTab.home.rawValue] + savedIDs
-        let saved = ids.compactMap { id in available.first { $0.rawValue == id } }.filter { seen.insert($0).inserted }
+        let saved = withHome(savedIDs).compactMap { id in available.first { $0.rawValue == id } }.filter { seen.insert($0).inserted }
         return saved + available.filter { !seen.contains($0) }
     }
 
@@ -37,6 +40,7 @@ enum TrayPopoverLayout {
     /// behind the tab it followed.
     static func savedOrder(_ shown: [String], keeping old: [String]) -> [String] {
         var order = shown
+        let old = withHome(old)
         for (index, id) in old.enumerated() where !order.contains(id) {
             let before = old[..<index].last { order.contains($0) }.flatMap(order.firstIndex)
             order.insert(id, at: before.map { $0 + 1 } ?? 0)
