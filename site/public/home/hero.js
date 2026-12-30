@@ -67,7 +67,8 @@ $$('[data-desk]').forEach(desk);
   const later = (next, ms) => { clearTimeout(turn); turn = setTimeout(() => { const r = room.getBoundingClientRect(); if (r.bottom < 120 || r.top > innerHeight - 120) return later(next, 1000); if (!film.hasAttribute('data-held')) go(next); }, ms); };
   const start = () => { video.currentTime = 0; video.play().catch(() => {}); };
   const go = (next) => { open(next); if (next === 'notes') start(); else later(IDS[IDS.indexOf(next) + 1] || 'notes', 4000); };
-  const pick = (next) => { clearTimeout(turn); open(next); if (next !== 'notes') later('notes', 8000); else if (video.ended) start(); };
+  const NOTES_AT = 20;                                            // the second where the film shows Notes
+  const pick = (next) => { clearTimeout(turn); open(next); if (next !== 'notes') later('notes', 8000); else { video.currentTime = NOTES_AT; if (!film.hasAttribute('data-held')) video.play().catch(() => {}); } };
   video.loop = false; video.addEventListener('ended', () => later(IDS[1], 0));
   for (const n of ['pointerdown', 'keydown']) $('.stage').addEventListener(n, () => { if (id !== 'notes') later('notes', 8000); });
   document.addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (!b) return; pick(b.dataset.open); });
