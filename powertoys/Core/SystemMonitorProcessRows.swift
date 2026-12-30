@@ -234,11 +234,13 @@ final class MenuPanelTopProcesses {
                     ($0, SystemMonitorProcessRows.prepare(processes, column: $0, descending: true, limit: limit))
                 })
             }.value
-            // Without a CPU reading yet, the order would mean nothing.
-            guard !Task.isCancelled, prepared[.cpu]?.first?.process.cpuPercent != nil else { return }
-            await icons.load(for: Self.sortColumns.flatMap { prepared[$0] ?? [] }, live: processes)
+            guard !Task.isCancelled, !processes.isEmpty else { return }
+            var next = prepared
+            // Without a CPU reading yet, that order would mean nothing. Memory is known from the first sample.
+            if prepared[.cpu]?.first?.process.cpuPercent == nil { next[.cpu] = busiest[.cpu] }
+            await icons.load(for: Self.sortColumns.flatMap { next[$0] ?? [] }, live: processes)
             guard !Task.isCancelled else { return }
-            if busiest != prepared { busiest = prepared }
+            if busiest != next { busiest = next }
         }
         refreshTask = task
         await task.value

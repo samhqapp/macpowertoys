@@ -35,6 +35,9 @@ struct HomeReorderStack: View {
     @State private var heights: [String: CGFloat] = [:]
     @State private var drag: Drag?
     @State private var landing: Landing?
+    /// Whether the press that goes on now moves its part. Nil until the pointer has moved far enough to tell.
+    @State private var movesPart: Bool?
+    @GestureState private var isPressed = false
     @State private var space = UUID()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -55,7 +58,8 @@ struct HomeReorderStack: View {
                     // The dragged row's new place in its card stays filled under it.
                     .background { if isLifted, part.isRow { card(part.id, in: shown).offset(y: slot) } }
                     .zIndex(isLifted ? 1 : 0)
-                    .highPriorityGesture(dragGesture(part.id, parts: rest), including: parts.count > 1 ? .all : .subviews)
+                    .simultaneousGesture(dragGesture(part.id, parts: rest),
+                                         including: parts.count < 2 ? .subviews : drag?.id == part.id ? .gesture : .all)
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel(part.name)
                     .accessibilityActions {
@@ -70,6 +74,10 @@ struct HomeReorderStack: View {
         // A row that leaves its card makes the stack a little taller, and the panel follows during the drag.
         .frame(height: drag == nil ? nil : to.height, alignment: .top)
         .coordinateSpace(.named(space))
+        // Also after a press that macOS cancels, which has no end.
+        .onChange(of: isPressed) { if !isPressed { (movesPart, drag) = (nil, nil) } }
+        // A tool that turns on or off makes the places of a drag wrong. A move only changes the order.
+        .onChange(of: Set(parts.map(\.id))) { (movesPart, drag, landing) = (isPressed ? false : nil, nil, nil) }
         .onChange(of: landing) { _, landing in
             guard let landing, !landing.isMoving else { return }
             self.landing = Landing(id: landing.id, distance: 0, isMoving: true)
@@ -114,19 +122,25 @@ struct HomeReorderStack: View {
             .shadow(color: SamLinearColor.fillTileShadow, radius: 8, y: 2)
     }
 
+    /// It runs beside the clicks of the part, so a click that slips sideways still reaches its control. Once the part is
+    /// lifted, only the drag goes on.
     private func dragGesture(_ id: String, parts: [HomeStackLayout.Part]) -> some Gesture {
         DragGesture(minimumDistance: Self.dragStart, coordinateSpace: .named(space))
+            .updating($isPressed) { _, isPressed, _ in isPressed = true }
             .onChanged { value in
+                if movesPart == nil { movesPart = HomeOrder.isDrag(value.translation) }
+                guard movesPart == true else { return }
                 landing = nil
                 drag = Drag(id: id, distance: value.translation.height)
             }
             .onEnded { value in
+                guard drag?.id == id else { return }
                 let distance = value.translation.height
                 let next = Self.layout.order(parts, heights: heights, dragging: id, by: distance)
                 let rest = Self.layout.frames(parts, heights: heights)
                 let new = Self.layout.frames(next, heights: heights).tops[id] ?? 0
                 drag = nil
-                landing = Landing(id: id, distance: (rest.tops[id] ?? 0) + banded(distance, id, rest: rest) - new)
+                landing = reduceMotion ? nil : Landing(id: id, distance: (rest.tops[id] ?? 0) + banded(distance, id, rest: rest) - new)
                 if next != parts { move(next.map(\.id)) }
             }
     }
