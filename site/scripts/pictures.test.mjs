@@ -9,10 +9,10 @@ import { runInNewContext } from 'node:vm';
 const script = readFileSync(join(import.meta.dirname, '..', 'public', 'pictures.js'), 'utf8');
 
 // Just enough of a page: one picture with an AVIF source, a WebP source for phones, and the img.
-function page({ width = '1500', ...state } = {}) {
+function page({ width = '1500', sourceSize = { width: '568', height: '536' }, ...state } = {}) {
   const on = {}, sources = [];
   const element = (attrs) => ({ ...attrs, getAttribute: (n) => attrs[n] ?? null, hasAttribute: (n) => n in attrs });
-  for (const type of ['image/avif', undefined]) { const s = element({ type, width: '568', height: '536', srcset: 'x' }); s.remove = () => sources.splice(sources.indexOf(s), 1); sources.push(s); }
+  for (const type of ['image/avif', undefined]) { const s = element({ type, ...sourceSize, srcset: 'x' }); s.remove = () => sources.splice(sources.indexOf(s), 1); sources.push(s); }
   const box = { querySelectorAll: (q) => sources.filter((s) => !q.includes('avif') || s.type === 'image/avif') };
   const classes = new Set(), classList = { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c) };
   const img = Object.assign(element({ width, height: '1020' }), { tagName: 'IMG', src: 'https://x/a.webp', naturalWidth: 0, complete: false, currentSrc: '', classList, closest: () => box, ...state });
@@ -38,6 +38,13 @@ test('a browser that skipped AVIF blanks a failed WebP on the first error', () =
   assert.equal(p.sources.length, 2);
   assert.match(decodeURIComponent(p.img.src), /width="1500" height="1020"/);
   for (const source of p.sources) assert.match(source.srcset, /^data:image\/svg\+xml,/);
+});
+
+test('a source without its own size keeps the shape of the img', () => {
+  const p = page({ sourceSize: {}, currentSrc: 'https://x/a.webp' });
+  p.on.error();
+  assert.equal(p.sources.length, 2);
+  for (const source of p.sources) assert.match(decodeURIComponent(source.srcset), /width="1500" height="1020"/);
 });
 
 test('without the AVIF it asks for the older format, and then keeps the empty shape', () => {
@@ -67,6 +74,13 @@ test('an icon never shows a surface', () => {
   p.on.error(); p.on.error();
   assert.equal(p.state(), '');
   assert.match(p.img.src, /^data:/);
+});
+
+test('a picture that nobody can see yet waits without moving', () => {
+  const css = readFileSync(join(import.meta.dirname, '..', 'public', 'home', 'base.css'), 'utf8');
+  // From the start of a line, so a rule inside @media (prefers-reduced-motion) does not count.
+  const still = [...css.matchAll(/^(\..*)\{ animation: none; \}/gm)].map((m) => m[1]).join();
+  for (const place of ['.part:not(.near) .wait', '.room:not(.visible) .wait', '.room :is(.view, .back):not(.on) .wait']) assert.ok(still.includes(place), place);
 });
 
 test('every AVIF file is there, and none is left over', () => {

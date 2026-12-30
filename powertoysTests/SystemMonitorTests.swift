@@ -45,7 +45,8 @@ final class SystemMonitorTests: XCTestCase {
         let model = MenuPanelTopProcesses(defaults: defaults)
         XCTAssertEqual(model.sort, .cpu, "The menu has no Name header")
         await model.refresh(limit: 3)
-        XCTAssertTrue(model.rows.isEmpty, "CPU needs two samples")
+        // A build that may ask `ps` has readings at once. The other build has no rows until the second sample.
+        XCTAssertTrue(model.rows.isEmpty || model.rows[0].process.cpuPercent != nil, "No CPU order without a reading")
         model.sort = .memory
         XCTAssertEqual(model.rows.count, 3, "Memory is known from the first sample")
         model.sort = .cpu
