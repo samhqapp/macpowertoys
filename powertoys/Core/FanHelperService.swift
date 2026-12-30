@@ -97,20 +97,24 @@ final class FanHelperService {
     nonisolated private static func isTeamSigned() -> Bool {
         var code: SecCode?
         var requirement: SecRequirement?
-        guard SecCodeCopySelf([], &code) == errSecSuccess, let code,
-              SecRequirementCreateWithString(MacPowerToysHelperContract.clientRequirement as CFString, [], &requirement)
-                == errSecSuccess, let requirement else { return false }
+        guard let clients = MacPowerToysHelperContract.clientRequirement(in: helperInfo(at: bundledHelper)),
+              SecCodeCopySelf([], &code) == errSecSuccess, let code,
+              SecRequirementCreateWithString(clients as CFString, [], &requirement) == errSecSuccess, let requirement else { return false }
         return SecCodeCheckValidity(code, [], requirement) == errSecSuccess
     }
 
-    nonisolated static func bundledHelperVersion() -> Int? {
-        helperVersion(at: Bundle.main.bundleURL
-            .appendingPathComponent("Contents/Library/LaunchServices/" + MacPowerToysHelperContract.label))
-    }
+    nonisolated private static let bundledHelper = Bundle.main.bundleURL
+        .appendingPathComponent("Contents/Library/LaunchServices/" + MacPowerToysHelperContract.label)
+
+    nonisolated static func bundledHelperVersion() -> Int? { helperVersion(at: bundledHelper) }
 
     nonisolated private static func helperVersion(at url: URL) -> Int? {
-        guard let info = CFBundleCopyInfoDictionaryForURL(url as CFURL) as? [String: Any] else { return nil }
-        return (info["CFBundleVersion"] as? String).flatMap(Int.init)
+        (helperInfo(at: url)?["CFBundleVersion"] as? String).flatMap(Int.init)
+    }
+
+    /// The Info.plist inside the helper's program file.
+    nonisolated private static func helperInfo(at url: URL) -> [String: Any]? {
+        CFBundleCopyInfoDictionaryForURL(url as CFURL) as? [String: Any]
     }
 
     nonisolated static let installPrompt = "MacPowerToys needs your approval once to install its helper, which controls fan speed and restarts stuck system services."

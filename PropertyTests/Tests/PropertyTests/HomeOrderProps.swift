@@ -5,7 +5,7 @@ import XCTest
 /// The order of the menu panel's Home, and where its parts sit while one is dragged.
 @MainActor
 final class HomeOrderProps: XCTestCase {
-    private let standard = ["tiles", "fan", "awake", "separate.cable-tester", "processes", "actions"]
+    private let standard = ["tiles", "fan", "awake", "separate.example", "processes", "actions"]
     private let layout = HomeStackLayout(gap: 10, rowPadding: 4)
 
     private func shuffled(_ g: inout Gen, _ ids: [String]) -> [String] {
@@ -26,7 +26,7 @@ final class HomeOrderProps: XCTestCase {
     /// An app that joins the menu later lands after the row it follows by default, and nothing else moves.
     func testANewPartJoinsWithoutMovingTheOthers() {
         XCTAssertEqual(HomeOrder.merged(["processes", "tiles", "awake", "actions"], standard: standard),
-                       ["processes", "tiles", "fan", "awake", "separate.cable-tester", "actions"])
+                       ["processes", "tiles", "fan", "awake", "separate.example", "actions"])
         forAll("merged keeps the saved order and holds every part once") { g in
             let saved = Array(self.shuffled(&g, self.standard).prefix(g.int(0...self.standard.count)))
             let merged = HomeOrder.merged(saved, standard: self.standard)

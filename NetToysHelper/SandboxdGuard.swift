@@ -57,6 +57,48 @@ nonisolated struct SandboxdPolicy {
     }
 }
 
+/// How the root helper removes itself.
+nonisolated enum HelperRemoval {
+    static let files = ["/Library/LaunchDaemons/\(MacPowerToysHelperContract.label).plist", MacPowerToysHelperContract.installedPath]
+
+    /// The launchd file first: without it the helper never starts again, whatever happens to the program. Its state goes
+    /// last, so a helper that stays keeps the limits of sandboxd recovery. The first file that stays ends the removal, and
+    /// the helper keeps running, so the app can ask again: a file that is gone already is no error.
+    /// Returns "" or the reason.
+    static func deleteFiles(unlink: (String) -> Int32 = { Darwin.unlink($0) == 0 ? 0 : errno },
+                            deleteState: () -> String = SandboxdGuard.deleteFolder) -> String {
+        for path in files {
+            let error = unlink(path)
+            guard error == 0 || error == ENOENT else { return "\(path): \(String(cString: strerror(error)))" }
+        }
+        return deleteState()
+    }
+
+    /// Takes the job out of launchd, which then ends this process. Tries again when launchd is busy, and gives up by ending
+    /// the process: its files are gone, so nothing starts it again.
+    static func leaveLaunchd(attempts: Int = 5, bootout: () -> Bool = bootout, wait: () -> Void = { _ = sleep(1) }, end: () -> Void = { exit(0) }) {
+        for _ in 0..<attempts {
+            if bootout() { break }
+            wait()
+        }
+        end()
+    }
+
+    private static func bootout() -> Bool {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        process.arguments = ["bootout", "system/" + MacPowerToysHelperContract.label]
+        for output in [\Process.standardInput, \.standardOutput, \.standardError] { process[keyPath: output] = FileHandle.nullDevice }
+        do { try process.run() } catch {
+            SandboxdGuard.logger.error("launchctl did not start: \(error.localizedDescription)")
+            return false
+        }
+        process.waitUntilExit()
+        if process.terminationStatus != 0 { SandboxdGuard.logger.error("launchctl bootout: exit \(process.terminationStatus)") }
+        return process.terminationStatus == 0
+    }
+}
+
 /// Runs inside the root helper while the user has recovery on. It signals only `/usr/libexec/sandboxd`; no caller picks
 /// the process, the signal or the limits. It never touches an external volume.
 nonisolated final class SandboxdGuard: @unchecked Sendable {
@@ -101,8 +143,13 @@ nonisolated final class SandboxdGuard: @unchecked Sendable {
         }
     }
 
-    /// For the helper's own removal, after recovery is off.
-    static func deleteFolder() { try? FileManager.default.removeItem(atPath: folder) }
+    /// For the helper's own removal, after recovery is off. Returns "" or the reason it failed.
+    static func deleteFolder() -> String {
+        do { try FileManager.default.removeItem(atPath: folder) } catch CocoaError.fileNoSuchFile {} catch {
+            return "\(folder): \(error.localizedDescription)"
+        }
+        return ""
+    }
 
     private func start() {
         policy = SandboxdPolicy()
