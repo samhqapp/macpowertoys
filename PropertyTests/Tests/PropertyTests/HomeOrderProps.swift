@@ -35,6 +35,12 @@ final class HomeOrderProps: XCTestCase {
         }
     }
 
+    func testOnlyAPressThatGoesUpOrDownMovesAPart() {
+        XCTAssertTrue(HomeOrder.isDrag(CGSize(width: 1, height: -4)))
+        XCTAssertFalse(HomeOrder.isDrag(CGSize(width: 4, height: 1)), "a click on a segment that slips sideways")
+        XCTAssertFalse(HomeOrder.isDrag(CGSize(width: -3, height: 3)))
+    }
+
     func testAPartThatIsNotOnScreenKeepsItsPlace() {
         XCTAssertEqual(HomeOrder.saving(["awake", "tiles", "processes"], into: ["tiles", "fan", "awake", "processes"]),
                        ["awake", "fan", "tiles", "processes"])
