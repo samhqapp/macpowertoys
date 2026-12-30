@@ -44,6 +44,9 @@ final class TrayPopoverLayoutTests: XCTestCase {
         XCTAssertEqual(TrayPopoverLayout.savedOrder(["rclone", "home"], keeping: []), ["rclone", "home"])
         XCTAssertEqual(TrayPopoverLayout.savedOrder(["rclone", "home"], keeping: ["home", "some-app", "rclone"]), ["rclone", "home", "some-app"])
         XCTAssertEqual(TrayPopoverLayout.savedOrder(["home", "rclone"], keeping: ["some-app", "other", "rclone", "home"]), ["some-app", "other", "home", "rclone"])
+        // An order from before Home could move: a tab that does not show now stays behind Home.
+        XCTAssertEqual(TrayPopoverLayout.savedOrder(["home", "input-devices", "rclone"], keeping: ["some-app", "rclone", "input-devices"]),
+                       ["home", "some-app", "input-devices", "rclone"])
         XCTAssertEqual(TrayPopoverLayout.ids("home,,rclone"), ["home", "rclone"])
     }
 
@@ -119,7 +122,8 @@ final class TrayPopoverLayoutTests: XCTestCase {
         let source = try sourceFile("Views/MenuPanels")
 
         XCTAssertEqual(TrayPopoverLayout.width, SamLinearMetrics.panelWidth)
-        XCTAssertTrue(source.contains("SamLinearPanel(style: TrayPopoverLayout.style, width: width) {"))
+        // The width moves with the menu's size animation from tab to tab.
+        XCTAssertTrue(source.contains("SamLinearPanel(style: TrayPopoverLayout.style, width: MainPanelResize.between(resize.start?.width, width, progress)) {"))
         XCTAssertTrue(source.contains("SamLinearPanelFooter"))
         XCTAssertTrue(source.contains("SamLinearIconTabs(tabs: menuTabs"))
         XCTAssertTrue(source.contains("SamLinearIconButton(systemImage: \"gearshape\""))
