@@ -13,7 +13,7 @@ img { height: auto; }
 picture { display: contents; border-radius: inherit; /* for a picture that takes the corners of its box */ } source { display: none; }
 :is(img, canvas):is(.wait, .fail) { color: transparent; background: rgba(128, 128, 128, .18); }
 .wait { animation: wait 1.4s ease-in-out .5s infinite alternate; } @keyframes wait { to { opacity: .55; } }
-.room:not(.visible) .wait, .room :is(.view, .back):not(.on) .wait { animation: none; }
+.part:not(.near) .wait, .room:not(.visible) .wait, .room :is(.view, .back):not(.on) .wait { animation: none; } /* nobody sees these yet; home.js sets .near one screen ahead */
 :is(img, canvas).in { animation: come .3s ease-out; } @keyframes come { from { opacity: .3; } }
 @media (prefers-reduced-motion: reduce) { .wait, :is(img, canvas).in { animation: none; } }
 a { color: inherit; }
