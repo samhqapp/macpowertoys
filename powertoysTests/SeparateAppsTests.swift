@@ -73,13 +73,20 @@ final class SeparateAppsTests: XCTestCase {
     }
 
     func testTheMenuShowsTheWindowButtonOnlyWhileItHoldsTheApp() {
-        func tool(_ mode: MenuBarDisplayMode, button: String?) -> SeparateAppTool {
+        func tool(_ mode: MenuBarDisplayMode, button: String?, symbol: String? = nil) -> SeparateAppTool {
             let row = SeparateAppPage.Row(id: SeparateAppPage.menuBarID, title: "Menu bar icon", control: .choice(
                 mode.rawValue, MenuBarDisplayMode.allCases.map { .init(id: $0.rawValue, title: $0.title) }))
             return SeparateAppTool(id: button ?? "none", app: URL(filePath: "/Applications/Test.app"), bundleID: "test", iconFileURL: nil,
                                    page: SeparateAppPage(name: "Test", summary: "", category: ToolCategory.system.rawValue,
-                                                         sections: [.init(id: "app", title: "App", rows: [row])], menuButton: button))
+                                                         sections: [.init(id: "app", title: "App", rows: [row])], symbol: symbol, menuButton: button))
         }
+        // A blank title made a button with no name, and a blank symbol an empty one.
+        for blank in ["", " ", "\n\t"] {
+            XCTAssertTrue(CombinedMenuApps.windows([tool(.combined, button: blank)]).isEmpty)
+            XCTAssertEqual(tool(.combined, button: "Open", symbol: blank).windowButton?.symbol, "macwindow")
+            XCTAssertEqual(tool(.combined, button: "Open", symbol: blank).icon, "shippingbox")
+        }
+        XCTAssertEqual(tool(.combined, button: "Open", symbol: "bolt").windowButton?.symbol, "bolt")
         for mode in MenuBarDisplayMode.allCases {
             let shown = CombinedMenuApps.windows([tool(mode, button: "Open"), tool(mode, button: nil)]).map(\.id)
             XCTAssertEqual(shown, mode == .combined || mode == .both ? ["Open"] : [], mode.id)
