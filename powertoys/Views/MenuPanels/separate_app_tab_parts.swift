@@ -102,7 +102,7 @@ private struct SeparateAppWideButton: View {
 // MARK: The picture
 
 /// The app's own drawing with its names, and one ring that glides to the spot under the pointer.
-private struct SeparateAppPictureView: View {
+struct SeparateAppPictureView: View {
     let picture: SeparateAppTab.Picture
     let pageSpots: Set<String>
     let image: NSImage?
@@ -111,11 +111,11 @@ private struct SeparateAppPictureView: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             if let image { Image(nsImage: image).resizable().frame(width: picture.width, height: picture.height) }
-            let shifts = shifts
-            ForEach(picture.spots, id: \.mark) {
+            let spots = Self.unique(picture.spots), shifts = Self.shifts(spots, width: picture.width)
+            ForEach(spots, id: \.mark) {
                 SpotLabel(spot: $0, top: picture.namesAt, shift: shifts[$0.mark] ?? 0, pageSpots: pageSpots, state: state)
             }
-            SpotRing(spots: picture.spots, state: state)
+            SpotRing(spots: spots, state: state)
         }
         .frame(width: picture.width, height: picture.height, alignment: .topLeading)
         .contentShape(Rectangle())
@@ -131,8 +131,8 @@ private struct SeparateAppPictureView: View {
     }
 
     /// How far each text moves to its side, so the texts of two spots close together never touch.
-    private var shifts: [String: CGFloat] {
-        let spots = picture.spots.sorted { $0.x < $1.x }
+    static func shifts(_ spots: [SeparateAppTab.Spot], width: Double) -> [String: CGFloat] {
+        let spots = spots.sorted { $0.x < $1.x }
         let middles = spots.map { $0.x + $0.width / 2 }, widths = spots.map(SpotLabel.width)
         var places = middles
         // Two that touch both give way, which can push the next one.
@@ -141,9 +141,15 @@ private struct SeparateAppPictureView: View {
                 let missing = (widths[index - 1] + widths[index]) / 2 + 5 - (places[index] - places[index - 1])
                 if missing > 0 { places[index - 1] -= missing / 2; places[index] += missing / 2 }
             }
-            for index in places.indices { places[index] = min(max(places[index], widths[index] / 2 + 4), picture.width - widths[index] / 2 - 4) }
+            for index in places.indices { places[index] = min(max(places[index], widths[index] / 2 + 4), width - widths[index] / 2 - 4) }
         }
-        return Dictionary(uniqueKeysWithValues: spots.indices.map { (spots[$0].mark, places[$0] - middles[$0]) })
+        return Dictionary(spots.indices.map { (spots[$0].mark, places[$0] - middles[$0]) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The first spot of each mark. An app can send one twice for a moment, such as when a device comes out.
+    static func unique(_ spots: [SeparateAppTab.Spot]) -> [SeparateAppTab.Spot] {
+        var seen: Set<String> = []
+        return spots.filter { seen.insert($0.mark).inserted }
     }
 
     /// The nearest spot within 14 pt to its side, so the light goes from one straight to the next.
