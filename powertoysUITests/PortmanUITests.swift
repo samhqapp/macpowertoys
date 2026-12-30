@@ -20,14 +20,15 @@ final class PortmanUITests: XCTestCase {
     }
 
     /// Opens the panel with the `--open` launch argument only, never with a click on the icon. The panel shows about 3 s
-    /// after the launch, or not at all when the test runner takes the focus back at that moment. So a second launch
-    /// helps and a longer wait does not.
+    /// after the launch. Once it was not there in 20 s, most likely because the test runner took the focus back at that
+    /// moment, so a longer wait does not help. A second launch then decides, and the report shows an expected failure.
     @MainActor
     private func launchIntoPanel(_ app: XCUIApplication) {
         let forward = app.buttons["portman.page.Forward"]
         app.launch()
         if forward.waitForExistence(timeout: 20) { return }
         attach(app.screenshot(), named: "Portman missing panel after the first launch")
+        XCTExpectFailure("The first launch with --open showed no panel") { XCTFail("No panel after the first launch") }
         app.terminate()
         app.launch()
         XCTAssertTrue(forward.waitForExistence(timeout: 20), "Portman did not open from the CLI route.\n\(app.debugDescription)")

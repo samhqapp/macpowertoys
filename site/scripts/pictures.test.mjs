@@ -43,6 +43,7 @@ test('a browser that skipped AVIF blanks a failed WebP on the first error', () =
 test('a source without its own size keeps the shape of the img', () => {
   const p = page({ sourceSize: {}, currentSrc: 'https://x/a.webp' });
   p.on.error();
+  assert.equal(p.sources.length, 2);
   for (const source of p.sources) assert.match(decodeURIComponent(source.srcset), /width="1500" height="1020"/);
 });
 
@@ -77,7 +78,8 @@ test('an icon never shows a surface', () => {
 
 test('a picture that nobody can see yet waits without moving', () => {
   const css = readFileSync(join(import.meta.dirname, '..', 'public', 'home', 'base.css'), 'utf8');
-  const still = [...css.matchAll(/([^{}]*)\{ animation: none; \}/g)].map((m) => m[1]).join();
+  // From the start of a line, so a rule inside @media (prefers-reduced-motion) does not count.
+  const still = [...css.matchAll(/^(\..*)\{ animation: none; \}/gm)].map((m) => m[1]).join();
   for (const place of ['.part:not(.near) .wait', '.room:not(.visible) .wait', '.room :is(.view, .back):not(.on) .wait']) assert.ok(still.includes(place), place);
 });
 
