@@ -86,8 +86,8 @@ nonisolated final class FanHelperXPCService: NSObject, MacPowerToysHelperXPCProt
         guard recovery.isEmpty else { return reply(recovery) }
         let left = HelperRemoval.deleteFiles()
         reply(left)
-        // Without its program the helper has no use, also when its state folder stayed.
-        guard access(MacPowerToysHelperContract.installedPath, F_OK) != 0 else { return }
+        // Without both files the helper has no use, also when its state folder stayed.
+        guard HelperRemoval.files.allSatisfy({ access($0, F_OK) != 0 }) else { return }
         // After the answer has left.
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) { HelperRemoval.leaveLaunchd() }
     }

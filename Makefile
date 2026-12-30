@@ -72,7 +72,7 @@ endif
 XCODEBUILD += MPT_PRIVATE_HELPER_CLIENTS='$(foreach id,$(PRIVATE_HELPER_CLIENTS), or identifier "$(id)")'
 
 pro-sources:
-	@test "$(PRO)" != 1 || test -f "$(PRO_COMPANIONS)" || (echo "$(PRO_COMPANIONS) is missing. Update the Pro checkout." && exit 1)
+	@test "$(PRO)" != 1 || test -n "$(PRIVATE_HELPER_CLIENTS)" || (echo "$(PRO_COMPANIONS) was not read. Update the Pro checkout, or pass PRO=1 as an argument." && exit 1)
 	@test "$(PRO)" != 1 || { test -n "$(PRO_COMMIT)" && test "$(PRO_SOURCES)" = "$(abspath $(PRO_ROOT)/Sources/MacPowerToysPro)" && test "$(PRO_AGENT)" = "$(abspath $(PRO_ROOT)/Agent)"; } || (echo "Set PRO_ROOT to one Pro checkout for both sources and helper." && exit 1)
 	@if [ "$(PRO)" = 1 ]; then rsync -a --delete "$(PRO_SOURCES)/" "$(CURDIR)/powertoys/Pro/"; \
 	else rm -rf "$(CURDIR)/powertoys/Pro"; fi

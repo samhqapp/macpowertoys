@@ -14,11 +14,12 @@ nonisolated enum MacPowerToysHelperContract {
     static let teamIdentifier = "GF57JXJF5A"
     static let teamRequirement = "anchor apple generic and certificate leaf[subject.OU] = \"\(teamIdentifier)\""
     static let helperRequirement = signedRequirement(label)
-    /// Who may install and call the helper, read from the helper's own signed Info.plist. Nil when it is missing or does
-    /// not ask for our team, and then nobody may.
+    /// Who may install and call the helper, read from the helper's own signed Info.plist. Nil when it is missing or is
+    /// anything but one list of bundle IDs and our team, and then nobody may.
     static func clientRequirement(in helperInfo: [String: Any]?) -> String? {
-        guard let all = helperInfo?["SMAuthorizedClients"] as? [String], all.count == 1,
-              all[0].hasPrefix("(identifier \""), all[0].hasSuffix("\") and " + teamRequirement) else { return nil }
+        let team = " and " + teamRequirement, app = #"identifier "[A-Za-z0-9.-]+""#
+        guard let all = helperInfo?["SMAuthorizedClients"] as? [String], all.count == 1, all[0].hasSuffix(team),
+              all[0].dropLast(team.count).range(of: #"\A\(\#(app)( or \#(app))*\)\z"#, options: .regularExpression) != nil else { return nil }
         return all[0]
     }
     /// The SMAppService daemon that older builds registered. Its plist stays in the bundle only so the

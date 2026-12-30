@@ -22,7 +22,7 @@ final class RemovalFoldersProps: XCTestCase {
     func testOnlySingleFoldersOfTheAppItselfAreTaken() {
         let refused = ["", ".", "..", "../Preferences", "Workshop/..", "/Users", "MacPowerToys", "macpowertoys", "MacPowerToys/Workshop",
                        "MacPowerToys-fan", ".hidden", "com.apple.sharedfilelist", "com.apple.TCC", "Garden", "a\nb", "~", "org.example.garden"]
-        let found = declaration(["WorkshopBench"] + refused, host: ["Workshop", "..", "a/b"],
+        let found = declaration(["WorkshopBench"] + refused, host: ["Workshop", "..", "a/b", "Marketplace"],
                                 helpers: ["com.surajmandal.macpowertoys.bench", "org.sparkle-project.Sparkle", "com.surajmandal.macpowertoys"],
                                 taken: ["garden", "org.example.garden"])
         XCTAssertEqual(found.supportFolders, ["WorkshopBench"])

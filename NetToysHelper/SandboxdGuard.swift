@@ -59,13 +59,15 @@ nonisolated struct SandboxdPolicy {
 
 /// How the root helper removes itself.
 nonisolated enum HelperRemoval {
+    static let files = ["/Library/LaunchDaemons/\(MacPowerToysHelperContract.label).plist", MacPowerToysHelperContract.installedPath]
+
     /// The launchd file first: without it the helper never starts again, whatever happens to the program. Its state goes
     /// last, so a helper that stays keeps the limits of sandboxd recovery. The first file that stays ends the removal, and
     /// the helper keeps running, so the app can ask again: a file that is gone already is no error.
     /// Returns "" or the reason.
     static func deleteFiles(unlink: (String) -> Int32 = { Darwin.unlink($0) == 0 ? 0 : errno },
                             deleteState: () -> String = SandboxdGuard.deleteFolder) -> String {
-        for path in ["/Library/LaunchDaemons/\(MacPowerToysHelperContract.label).plist", MacPowerToysHelperContract.installedPath] {
+        for path in files {
             let error = unlink(path)
             guard error == 0 || error == ENOENT else { return "\(path): \(String(cString: strerror(error)))" }
         }

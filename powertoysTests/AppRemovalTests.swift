@@ -90,6 +90,11 @@ final class AppRemovalTests: XCTestCase {
         XCTAssertEqual(plan.dataBytes, plan.data.reduce(0) { $0 + MarketplaceInventory.size(of: $1) })
         XCTAssertGreaterThan(plan.appBytes, 0)
 
+        // A folder that another app names too stays.
+        let twin = InstalledApp(id: "twin", name: "Twin", app: try bundle("Applications/Twin.app", id: "org.example.twin", ["MPTSupportFolders": ["workshopBench"]]),
+                                bundleID: "org.example.twin")
+        XCTAssertFalse(goes(library.appendingPathComponent("Application Support/WorkshopBench/inbox.json"), self.plan(app, others: [twin])))
+
         // Without our signature, an app takes only what carries its own bundle ID.
         let stranger = self.plan(app, others: [try fans()], isTrusted: false)
         XCTAssertEqual(stranger.bundleIDs, [Self.workshop, Self.workshop + ".bench"])
@@ -195,6 +200,8 @@ final class AppRemovalTests: XCTestCase {
         })
         try await recordInstall(of: app, in: manager)
         try file("Marketplace/Installed/workshop/Data/work.json")
+        let namesake = InstalledApp(id: app.id, name: "Other", app: try bundle("Applications/Other.app", id: "org.example.other"), bundleID: "org.example.other")
+        XCTAssertEqual(plan(namesake).data, [], "The receipt says that the folder is Workshop's")
 
         let left = try await AppRemover.remove(plan(app), manager: manager, steps: steps(log))
 
