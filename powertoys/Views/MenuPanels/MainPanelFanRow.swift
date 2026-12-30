@@ -134,18 +134,36 @@ struct SeparateFanRow: View {
     @State private var apps = SeparateApps.shared
     @State private var model = SeparateFanReading.shared
     @State private var showsProblem = false
+    /// The app has answered since the last start of `watch`.
+    @State private var hasAnswer = false
     @Environment(\.samIsVisible) private var isVisible
 
-    private var run: SeparateAppPage.Row? { tool.page?.sections.lazy.flatMap(\.rows).first { $0.id == Self.runID } }
     private var fixID: String? { tool.page?.sections.lazy.compactMap(\.chart).first?.fixID }
+    private var isWatching: Bool { isVisible && apps.isRunning(tool) }
+
+    /// What the row shows. Only a page without the fan's choice means a Mac without fans; no page yet means the app starts.
+    enum Phase: Equatable { case off, starting, fan(SeparateAppPage.Row), noFans }
+    static func phase(isRunning: Bool, page: SeparateAppPage?) -> Phase {
+        guard isRunning else { return .off }
+        guard let page else { return .starting }
+        guard let run = page.sections.lazy.flatMap(\.rows).first(where: { $0.id == runID }), case .choice = run.control else { return .noFans }
+        return .fan(run)
+    }
 
     var body: some View {
+        let phase = Self.phase(isRunning: apps.isRunning(tool), page: tool.page)
         Group {
-            if !apps.isRunning(tool) {
+            if phase == .off {
                 SamLinearControlRow("Fan", systemImage: SidebarGlyph.fan, status: "Off", titleWidth: nil) {
-                    Button("Turn On") { apps.start(tool) }.buttonStyle(SamLinearKeyButtonStyle.compact)
+                    // Also puts the app back in Login Items when turning it off took it out.
+                    Button("Turn On") { Task { try? await apps.setRunning(true, tool) } }.buttonStyle(SamLinearKeyButtonStyle.compact)
+                        .disabled(apps.switching.contains(tool.id))
                 }
-            } else if let run, case .choice(let saved, let choices) = run.control {
+            } else if phase == .starting {
+                SamLinearControlRow("Fan", systemImage: SidebarGlyph.fan, status: "Starting", titleWidth: nil) {
+                    ProgressView().controlSize(.small).accessibilityHidden(true)
+                }
+            } else if case .fan(let run) = phase, case .choice(let saved, let choices) = run.control {
                 MainPanelFanRow(status: model.last?.amountText ?? "— RPM", cpuCelsius: model.last?.x.map { Int($0.rounded()) },
                                 inputName: model.last?.title ?? "CPU avg", choices: choices.map { ($0.id, $0.title) },
                                 selection: Binding(get: { apps.changes[tool.id]?[run.id]?.value ?? saved },
@@ -162,21 +180,30 @@ struct SeparateFanRow: View {
         }
         .contextMenu { Button("\(tool.name) Settings…") { ToolActionRouter.shared.openFromPanel(toolID: tool.id) } }
         .accessibilityIdentifier("tray.separate.\(tool.id)")
-        .task(id: isVisible) { if isVisible { await watch() } else { showsProblem = false } }
+        .task(id: isWatching) { if isWatching { await watch() } else { showsProblem = false } }
         .onReceive(DistributedNotificationCenter.default().publisher(for: SeparateAppPage.readingNotification, object: tool.bundleID as NSString)) { note in
             guard isVisible, let text = note.userInfo?[SeparateAppPage.readingKey] as? String,
-                  let next = try? JSONDecoder().decode(SeparateAppPage.Reading.self, from: Data(text.utf8)), next != model.last else { return }
-            model.last = next
+                  let next = try? JSONDecoder().decode(SeparateAppPage.Reading.self, from: Data(text.utf8)) else { return }
+            hasAnswer = true
+            if next != model.last { model.last = next }
         }
     }
 
-    /// Asks for readings only while the row is on screen. The app stops its sensors soon after the asking stops.
+    /// Asks for readings only while the row is on screen and the app runs. The app stops its sensors soon after the asking stops.
     private func watch() async {
+        hasAnswer = false
+        var asked = 0
         while !Task.isCancelled {
             DistributedNotificationCenter.default().postNotificationName(SeparateAppPage.watchNotification, object: tool.bundleID, userInfo: nil,
                                                                          deliverImmediately: true)
-            try? await Task.sleep(for: .seconds(SeparateAppPage.watchInterval))
+            asked += 1
+            try? await Task.sleep(for: Self.pause(asked: asked, hasAnswer: hasAnswer))
         }
+    }
+
+    /// An app that was turned on a moment ago does not listen yet, so the first questions follow each other faster.
+    static func pause(asked: Int, hasAnswer: Bool) -> Duration {
+        !hasAnswer && asked <= 10 ? .milliseconds(500) : .seconds(SeparateAppPage.watchInterval)
     }
 
     private func popover(_ problem: String) -> some View {

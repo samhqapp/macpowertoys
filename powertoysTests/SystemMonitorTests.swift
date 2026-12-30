@@ -45,6 +45,10 @@ final class SystemMonitorTests: XCTestCase {
         let model = MenuPanelTopProcesses(defaults: defaults)
         XCTAssertEqual(model.sort, .cpu, "The menu has no Name header")
         await model.refresh(limit: 3)
+        XCTAssertTrue(model.rows.isEmpty, "CPU needs two samples")
+        model.sort = .memory
+        XCTAssertEqual(model.rows.count, 3, "Memory is known from the first sample")
+        model.sort = .cpu
         await model.refresh(limit: 3)
         XCTAssertEqual(model.rows.count, 3)
         let usage = model.rows.map { $0.process.cpuPercent ?? -1 }
