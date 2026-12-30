@@ -130,10 +130,13 @@ nonisolated struct SeparateAppPage: Codable, Equatable, Sendable {
     var menuButton: String?
     /// Such as "$9.99/yr", for Marketplace.
     var price: String?
-    /// Folders in Application Support that the app fills under another name than its own. Remove takes them too.
-    var supportFolders: [String]?
     /// The app has a tab of its own in the MacPowerToys menu, see `SeparateAppTab`.
     var hasTab: Bool?
+
+    /// A button or symbol name with nothing to see in it counts as none.
+    static func named(_ text: String?) -> String? {
+        text.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+    }
 
     /// The page that opens a tool's own working window, for the rows that name one. Every other way in ends at the
     /// tool's page in MacPowerToys.

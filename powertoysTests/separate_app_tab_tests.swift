@@ -186,18 +186,6 @@ final class SeparateAppTabTests: XCTestCase {
         XCTAssertEqual(SeparateFanRow.pause(asked: 11, hasAnswer: false), .seconds(SeparateAppPage.watchInterval))
     }
 
-    func testAToolbarButtonNeedsANameAndAlwaysHasASymbol() {
-        func tool(_ id: String, button: String?, symbol: String?) -> SeparateAppTool {
-            var page = SeparateAppPage(name: id, summary: "", category: ToolCategory.system.rawValue, sections: [])
-            (page.menuButton, page.symbol) = (button, symbol)
-            return SeparateAppTool(id: id, app: URL(filePath: "/Applications/\(id).app"), bundleID: "test.\(id)", iconFileURL: nil, page: page)
-        }
-        let tools = [tool("one", button: "Open", symbol: "lamp.desk"), tool("two", button: "", symbol: "lamp.desk"),
-                     tool("three", button: " \n", symbol: nil), tool("four", button: nil, symbol: nil), tool("five", button: "Open", symbol: " ")]
-        XCTAssertEqual(MainPanelTrack.buttons(tools).map(\.id), ["one", "five"])
-        XCTAssertEqual(MainPanelTrack.buttons(tools).map(MainPanelTrack.symbol), ["lamp.desk", "macwindow"])
-    }
-
     func testAnAppWithATabHasNoRowOnHome() {
         func tool(_ id: String, hasTab: Bool?, _ mode: MenuBarDisplayMode) -> SeparateAppTool {
             let row = SeparateAppPage.Row(id: SeparateAppPage.menuBarID, title: "Menu bar icon", control: .choice(

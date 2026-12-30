@@ -12,10 +12,14 @@ struct SeparateAppTool: Tool {
 
     var name: String { page?.name ?? app.deletingPathExtension().lastPathComponent }
     var description: String { page?.summary ?? "Open it once to see its settings here." }
-    var icon: String { page?.symbol ?? "shippingbox" }
+    var icon: String { SeparateAppPage.named(page?.symbol) ?? "shippingbox" }
     var logoAsset: String { "" }
     var category: ToolCategory { page.flatMap { ToolCategory(rawValue: $0.category) } ?? .system }
     var manual: [ToolManualSection] { [] }
+    /// The button of its own window in the MacPowerToys menu. Nil shows no button.
+    var windowButton: (symbol: String, help: String)? {
+        SeparateAppPage.named(page?.menuButton).map { (SeparateAppPage.named(page?.symbol) ?? "macwindow", $0) }
+    }
     var glyph: Image? { page?.glyph.flatMap(NSImage.init(data:)).map { Image(nsImage: $0) } }
 }
 
@@ -171,7 +175,9 @@ final class SeparateApps {
 
     /// Only `SeparateAppPage.windowPage` opens the window of the app itself. Its other links open its page in MacPowerToys.
     nonisolated static func windowLink(id: String, bundleID: String) -> URL? {
-        URL(string: "\(bundleID.replacingOccurrences(of: "com.surajmandal.", with: ""))://open/\(id)/\(SeparateAppPage.windowPage)")
+        let maker = "com.surajmandal."
+        guard bundleID.hasPrefix(maker), id.wholeMatch(of: /[a-z0-9-]+/) != nil else { return nil }
+        return URL(string: "\(bundleID.dropFirst(maker.count))://open/\(id)/\(SeparateAppPage.windowPage)")
     }
 
     /// A button may open a window of the app, so the app may come to the front.
@@ -182,17 +188,16 @@ final class SeparateApps {
 
     // MARK: Finding them
 
-    /// Applications, and one folder per app that Marketplace installed.
+    /// Both Applications folders, and one folder per app that Marketplace installed.
     private static var folders: [URL] {
         let installed = MarketplaceManager.shared.store.root.appendingPathComponent("Installed", isDirectory: true)
         let byTool = (try? FileManager.default.contentsOfDirectory(at: installed, includingPropertiesForKeys: nil)) ?? []
-        return [URL(fileURLWithPath: "/Applications", isDirectory: true)] + byTool
+        return AppBundles.applicationFolders + byTool
     }
 
     nonisolated static func find(in folders: [URL], isTrusted: (URL) -> Bool = isSignedBySamhq) -> [SeparateAppTool] {
         var seen: Set<String> = []
-        return folders.flatMap { (try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? [] }
-            .filter { $0.pathExtension == "app" }.sorted { $0.path < $1.path }
+        return AppBundles.all(in: folders)
             .compactMap { app in
                 // Read from disk: `Bundle` keeps the Info.plist from before an update.
                 guard let info = NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist")),

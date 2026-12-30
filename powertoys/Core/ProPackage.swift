@@ -43,6 +43,15 @@ enum ProPackage {
     /// The text a pick or "copy last" puts on the clipboard in Pro (format and color profile per front app). Nil: free format.
     @MainActor static func colorPickerText(_ sample: ColorSample) -> String? { nil }
 }
+
+/// What the app must know about separate apps that only the Pro checkout has. The free build knows none.
+nonisolated enum PrivateCompanions {
+    /// Per tool ID: the setting keys (as prefixes) and files it kept inside MacPowerToys (`Companion.copyHostSettings`).
+    static let ownKeys: [String: [String]] = [:]
+    static let ownFiles: [String: [String]] = [:]
+    /// The bundle ID of the app that can leave sandbox recovery on in the root helper (`SeparateAppLeftovers`).
+    static let recoveryClient: String? = nil
+}
 #endif
 
 /// Register metadata and factories only. A nil tool reuses the public catalog entry and its preferences.
@@ -64,8 +73,6 @@ nonisolated struct AppletHooks: Sendable {
     /// The help text of a button that opens the app's own window. It stands in the MacPowerToys menu while that menu holds the
     /// app, and in the app's own popover otherwise. Nil shows no button.
     var menuButton: String?
-    /// Folders in Application Support that the app fills under another name than its own.
-    var supportFolders: [String]?
     #endif
     var panel: (@MainActor @Sendable (_ separate: Bool) -> AnyView)?
     /// Outer width in points for both menu-bar placements. Use a Sam UI panel metric.
