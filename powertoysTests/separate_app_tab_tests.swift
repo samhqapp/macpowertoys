@@ -122,6 +122,16 @@ final class SeparateAppTabTests: XCTestCase {
         XCTAssertNil(state.hot, "a spot that is gone keeps no light")
     }
 
+    /// A separate app can send the same spot twice for a moment, such as when a device comes out.
+    func testTwoSpotsWithTheSameMarkAreDrawnOnce() {
+        func spot(_ mark: String, x: Double) -> Tab.Spot {
+            .init(mark: mark, x: x, y: 20, width: 30, height: 12, radius: 6, ink: Self.ink, amount: .init(value: "60", unit: "W"), name: "Left")
+        }
+        let spots = [spot("spot.1", x: 10), spot("spot.1", x: 10), spot("spot.2", x: 90)]
+        XCTAssertEqual(SeparateAppPictureView.unique(spots).map(\.mark), ["spot.1", "spot.2"])
+        XCTAssertEqual(Set(SeparateAppPictureView.shifts(spots, width: 356).keys), ["spot.1", "spot.2"])
+    }
+
     func testAnAppWithATabHasNoRowOnHome() {
         func tool(_ id: String, hasTab: Bool?, _ mode: MenuBarDisplayMode) -> SeparateAppTool {
             let row = SeparateAppPage.Row(id: SeparateAppPage.menuBarID, title: "Menu bar icon", control: .choice(
