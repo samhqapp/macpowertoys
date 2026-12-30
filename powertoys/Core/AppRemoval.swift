@@ -39,8 +39,9 @@ nonisolated struct AppRemovalPlan: Equatable, Sendable {
                      isTrusted: (URL) -> Bool = SeparateApps.isSignedBySamhq) -> Self {
         let others = others.filter { $0.id != app.id && $0.partOf != app.id }
         let kept = Set([hostID] + others.map(\.bundleID))
-        // Only our own signature makes an app's word count for files that do not carry its name.
-        let own = RemovalDeclaration(info: isTrusted(app.app) ? AppBundles.info(app.app) : nil, taken: kept)
+        // Only our own signature makes an app's word count for files that do not carry its name. What another app names too stays.
+        let shared = others.flatMap { RemovalDeclaration(info: AppBundles.info($0.app)).names }
+        let own = RemovalDeclaration(info: isTrusted(app.app) ? AppBundles.info(app.app) : nil, taken: kept.union(shared))
         // Another helper, such as Sparkle's, shares its data with other apps. MacPowerToys keeps its own.
         let helpers = AppBundles.nested(in: app.app).map(\.id).filter { $0.hasPrefix(app.bundleID + ".") || own.helperBundleIDs.contains($0) }
         var plan = Self(app: app, bundleIDs: ([app.bundleID] + Set(helpers).sorted()).filter { !kept.contains($0) }.reduce(into: []) {
@@ -48,7 +49,12 @@ nonisolated struct AppRemovalPlan: Equatable, Sendable {
         })
         plan.appBytes = MarketplaceInventory.size(of: app.app)
         // An app that Marketplace installed keeps a data folder beside it, also after someone moved it to Applications.
-        let installed = store.map { [$0.appendingPathComponent("Installed/\(app.id)/Data", isDirectory: true)] } ?? []
+        // The receipt there says whose folder it is.
+        let installed = store.map { store -> [URL] in
+            let folder = store.appendingPathComponent("Installed/\(app.id)", isDirectory: true)
+            let receipt = (try? Data(contentsOf: folder.appendingPathComponent("receipt.json"))).flatMap { try? MarketplaceReceipt.decode($0) }
+            return receipt.map { $0.bundleID == app.bundleID } ?? true ? [folder.appendingPathComponent("Data", isDirectory: true)] : []
+        } ?? []
         plan.data = RemovalFiles.existing(data(of: plan.bundleIDs, app: app, library: library) + own.folders(in: library) + installed)
         plan.dataBytes = plan.data.reduce(0) { $0 + MarketplaceInventory.size(of: $1) }
         for (label, file, programs) in launchAgents(in: library) {

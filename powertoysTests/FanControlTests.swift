@@ -82,7 +82,8 @@ final class FanControlTests: XCTestCase {
         XCTAssertEqual(SecRequirementCreateWithString(full as CFString, [], &requirement), errSecSuccess)
         // Without a list, or with one that does not ask for our team, nobody may call the helper.
         for loose in [nil, [:], ["SMAuthorizedClients": [String]()], ["SMAuthorizedClients": [host]],
-                      ["SMAuthorizedClients": [full, host]], ["SMAuthorizedClients": ["(\(host)) or \(contract.teamRequirement)"]]] as [[String: Any]?] {
+                      ["SMAuthorizedClients": [full, host]], ["SMAuthorizedClients": ["(\(host)) or \(contract.teamRequirement)"]],
+                      ["SMAuthorizedClients": ["(\(fans)) or (\(host)) and \(contract.teamRequirement)"]]] as [[String: Any]?] {
             XCTAssertNil(contract.clientRequirement(in: loose))
         }
         // The helper that MacPowerToys installed refuses the separate apps, so they must offer the update.

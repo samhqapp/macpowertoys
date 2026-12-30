@@ -10,6 +10,9 @@ nonisolated struct RemovalDeclaration: Equatable, Sendable {
     /// Helper apps inside it whose bundle ID does not start with the app's own.
     var helperBundleIDs: [String] = []
 
+    /// Every name in it, for `taken` of another app.
+    var names: [String] { supportFolders + hostFolders + helperBundleIDs }
+
     /// `taken` holds the names of other apps: their bundle IDs and folders.
     init(info: NSDictionary?, taken: Set<String> = []) {
         let taken = Set(taken.map { $0.lowercased() })
@@ -18,7 +21,8 @@ nonisolated struct RemovalDeclaration: Equatable, Sendable {
         }
         // MacPowerToys names its own folder and those of its separate apps this way.
         supportFolders = names("MPTSupportFolders").filter { !$0.lowercased().hasPrefix("macpowertoys") }
-        hostFolders = names("MPTHostFolders")
+        // Marketplace keeps the data of every installed tool in its folder.
+        hostFolders = names("MPTHostFolders").filter { $0.lowercased() != "marketplace" }
         helperBundleIDs = names("MPTHelperBundleIDs").filter { $0.hasPrefix("com.surajmandal.macpowertoys.") }
     }
 
