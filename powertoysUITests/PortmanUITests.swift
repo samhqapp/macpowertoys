@@ -19,21 +19,51 @@ final class PortmanUITests: XCTestCase {
         XCTAssertFalse(app.windows["MacPowerToys"].exists)
     }
 
+    /// Opens the panel with the `--open` launch argument only, never with a click on the icon. The panel shows about 3 s
+    /// after the launch, or not at all when the test runner takes the focus back at that moment. So a second launch
+    /// helps and a longer wait does not.
+    @MainActor
+    private func launchIntoPanel(_ app: XCUIApplication) {
+        let forward = app.buttons["portman.page.Forward"]
+        app.launch()
+        if forward.waitForExistence(timeout: 20) { return }
+        attach(app.screenshot(), named: "Portman missing panel after the first launch")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(forward.waitForExistence(timeout: 20), "Portman did not open from the CLI route.\n\(app.debugDescription)")
+    }
+
+    /// Picks with the keys: on its way to the item the pointer can leave the submenu, and then the click does nothing and
+    /// the menu stays open. The second try uses the pointer. The menu is always closed at the end.
     @MainActor
     private func chooseSort(_ name: String, on row: XCUIElement, in app: XCUIApplication) {
-        row.rightClick()
-        XCTAssertTrue(app.menuItems["Refresh Servers"].waitForExistence(timeout: 5))
-        let sort = app.menuItems["Sort by"]
-        if sort.exists { sort.hover() }
-        let item = app.menuItems[name]
-        XCTAssertTrue(item.waitForExistence(timeout: 5))
-        item.click()
+        let refresh = app.menuItems["Refresh Servers"]
         // Native menu checkmarks are not exposed as selected rows by XCTest.
         let saved = NSPredicate { _, _ in
             UserDefaults(suiteName: "com.surajmandal.macpowertoys")?.string(forKey: "portman.serverSort") == name.lowercased()
         }
-        let changed = XCTNSPredicateExpectation(predicate: saved, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed, "Expected sort by \(name)")
+        var picked = false
+        for usesKeys in [true, false] where !picked {
+            row.rightClick()
+            XCTAssertTrue(refresh.waitForExistence(timeout: 5))
+            app.menuItems["Sort by"].hover()
+            let item = app.menuItems[name]
+            XCTAssertTrue(item.waitForExistence(timeout: 5))
+            if usesKeys {
+                app.typeKey(.rightArrow, modifierFlags: [])
+                app.typeText(name)
+                app.typeKey(.return, modifierFlags: [])
+            } else {
+                item.click()
+            }
+            let changed = XCTNSPredicateExpectation(predicate: saved, object: nil)
+            picked = XCTWaiter.wait(for: [changed], timeout: 5) == .completed
+            if !picked { attach(app.screenshot(), named: "Portman sort by \(name) not saved, keys: \(usesKeys)") }
+            // One Escape closes the submenu, the next one the menu.
+            for _ in 0..<2 where refresh.exists { app.typeKey(.escape, modifierFlags: []) }
+            XCTAssertTrue(refresh.waitForNonExistence(timeout: 5), "The right-click menu stayed open")
+        }
+        XCTAssertTrue(picked, "Expected sort by \(name)")
         XCTAssertTrue(row.isHittable)
     }
 
@@ -97,7 +127,8 @@ final class PortmanUITests: XCTestCase {
         defer { app.terminate() }
 
         try openServers(app)
-        let row = app.descendants(matching: .any)["portman.local.row.7265"]
+        // Only the button: the right-click menu of the row has the same identifier.
+        let row = app.buttons["portman.local.row.7265"]
         XCTAssertTrue(row.waitForExistence(timeout: 20), "Portman did not discover the test listener")
         attach(app.screenshot(), named: "Portman server at rest")
         chooseSort("Memory", on: row, in: app)
@@ -149,11 +180,10 @@ final class PortmanUITests: XCTestCase {
         let fixture = #"{"version":1,"hosts":[{"destination":"fixture.invalid","mode":"forward"}]}"#
         let data = fixture.utf8.map { String(format: "%02x", $0) }.joined()
         app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-portman.hosts", "<\(data)>", "--open", "portman"]
-        app.launch()
+        launchIntoPanel(app)
         defer { app.terminate() }
 
         let forward = app.buttons["portman.page.Forward"]
-        XCTAssertTrue(forward.waitForExistence(timeout: 20), "Portman did not open from the CLI route.\n\(app.debugDescription)")
         let servers = app.buttons["portman.page.Servers"]
         let settings = app.buttons["portman.settings"]
         servers.click()
