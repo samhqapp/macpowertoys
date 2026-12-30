@@ -27,23 +27,29 @@ nonisolated struct AppRemovalPlan: Equatable, Sendable {
     static let userLibrary = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library", isDirectory: true)
 
     /// An app that installs and calls the root helper names it in its Info.plist, as macOS demands.
-    private static func usesHelper(_ app: InstalledApp) -> Bool {
-        (AppBundles.info(app.app)?["SMPrivilegedExecutables"] as? [String: Any])?[SeparateAppLeftovers.helper] != nil
+    private static func usesHelper(_ app: InstalledApp) -> Bool { usesHelper(app.app) }
+    private static func usesHelper(_ app: URL) -> Bool {
+        (AppBundles.info(app)?["SMPrivilegedExecutables"] as? [String: Any])?[SeparateAppLeftovers.helper] != nil
     }
 
-    /// Reads the disk, so it must not run on the main thread.
-    static func make(for app: InstalledApp, others: [InstalledApp], library: URL = userLibrary,
-                     hostID: String = AppIdentity.bundleIdentifier,
-                     helperVersion: Int? = SeparateAppLeftovers.helperVersion()) -> Self {
-        // A helper from another maker, such as Sparkle's, shares its data with other apps. MacPowerToys keeps its own.
-        let maker = app.bundleID.split(separator: ".").prefix(2).joined(separator: ".") + "."
-        let helpers = AppBundles.nested(in: app.app).map(\.id).filter { $0.hasPrefix(maker) }
-        let kept = Set([hostID] + others.filter { $0.id != app.id && $0.partOf != app.id }.map(\.bundleID))
+    /// Reads the disk, so it must not run on the main thread. `store` is the Marketplace folder of MacPowerToys.
+    static func make(for app: InstalledApp, others: [InstalledApp], library: URL = userLibrary, store: URL? = nil,
+                     folders: [URL] = AppBundles.applicationFolders, hostID: String = AppIdentity.bundleIdentifier,
+                     helperVersion: Int? = SeparateAppLeftovers.helperVersion(),
+                     isTrusted: (URL) -> Bool = SeparateApps.isSignedBySamhq) -> Self {
+        let others = others.filter { $0.id != app.id && $0.partOf != app.id }
+        let kept = Set([hostID] + others.map(\.bundleID))
+        // Only our own signature makes an app's word count for files that do not carry its name.
+        let own = RemovalDeclaration(info: isTrusted(app.app) ? AppBundles.info(app.app) : nil, taken: kept)
+        // Another helper, such as Sparkle's, shares its data with other apps. MacPowerToys keeps its own.
+        let helpers = AppBundles.nested(in: app.app).map(\.id).filter { $0.hasPrefix(app.bundleID + ".") || own.helperBundleIDs.contains($0) }
         var plan = Self(app: app, bundleIDs: ([app.bundleID] + Set(helpers).sorted()).filter { !kept.contains($0) }.reduce(into: []) {
             if !$0.contains($1) { $0.append($1) }
         })
         plan.appBytes = MarketplaceInventory.size(of: app.app)
-        plan.data = data(of: plan.bundleIDs, app: app, library: library)
+        // An app that Marketplace installed keeps a data folder beside it, also after someone moved it to Applications.
+        let installed = store.map { [$0.appendingPathComponent("Installed/\(app.id)/Data", isDirectory: true)] } ?? []
+        plan.data = RemovalFiles.existing(data(of: plan.bundleIDs, app: app, library: library) + own.folders(in: library) + installed)
         plan.dataBytes = plan.data.reduce(0) { $0 + MarketplaceInventory.size(of: $1) }
         for (label, file, programs) in launchAgents(in: library) {
             if plan.bundleIDs.contains(where: { label == $0 || label.hasPrefix($0 + ".") }) { plan.jobs[label] = file }
@@ -54,7 +60,10 @@ nonisolated struct AppRemovalPlan: Equatable, Sendable {
         plan.systemExtensions = ((try? FileManager.default.contentsOfDirectory(at: extensions, includingPropertiesForKeys: nil)) ?? [])
             .filter { $0.pathExtension == "systemextension" }.compactMap(AppBundles.id).sorted()
         if let helperVersion, usesHelper(app) {
-            plan.helper = others.first { $0.id != app.id && usesHelper($0) }.map { .usedBy($0.name) }
+            let user = others.first(where: usesHelper)?.name ?? AppBundles.all(in: folders).first {
+                $0.resolvingSymlinksInPath().path != app.app.resolvingSymlinksInPath().path && usesHelper($0)
+            }?.deletingPathExtension().lastPathComponent
+            plan.helper = user.map { .usedBy($0) }
                 ?? (helperVersion >= SeparateAppLeftovers.selfRemovalVersion ? .goes : .needsAdministrator)
         }
         return plan
@@ -68,12 +77,7 @@ nonisolated struct AppRemovalPlan: Equatable, Sendable {
              "HTTPStorages/\(id).binarycookies", "WebKit/\(id)", "Saved Application State/\(id).savedState"]
         }
         if app.bundleID.hasPrefix("com.surajmandal.macpowertoys.") { paths.append("Application Support/MacPowerToys-\(app.id)") }
-        // The app names these itself. None may reach outside Application Support or take the whole folder of MacPowerToys.
-        paths += (app.supportFolders ?? []).filter { folder in
-            let parts = folder.split(separator: "/", omittingEmptySubsequences: false)
-            return !parts.contains { ["", ".", ".."].contains($0) } && folder.lowercased() != "macpowertoys"
-        }.map { "Application Support/" + $0 }
-        return paths.map { library.appendingPathComponent($0) }.filter { FileManager.default.fileExists(atPath: $0.path) }
+        return paths.map { library.appendingPathComponent($0) }
     }
 
     private static func launchAgents(in library: URL) -> [(label: String, file: URL, programs: [String])] {
@@ -111,13 +115,15 @@ enum AppRemover {
         try steps.trash(plan.app.app)
         var left: [String] = []
         func trash(_ url: URL) {
+            // The app or an earlier step may have taken it already.
+            guard RemovalFiles.identity(url) != nil else { return }
             do { try steps.trash(url) } catch { left.append("\(url.path): \(error.localizedDescription)") }
         }
-        // An app that Marketplace installed also has a receipt and a data folder there.
-        if let receipt = manager.receipts.first(where: { $0.toolID == plan.app.id }), plan.app.app.path.hasPrefix(manager.store.root.path + "/") {
-            let data = plan.app.app.deletingLastPathComponent().appendingPathComponent("Data")
-            if FileManager.default.fileExists(atPath: data.path) { trash(data) }
-            try await manager.uninstall(receipt)
+        // An app that Marketplace installed also has a receipt and a data folder there, wherever the app is now.
+        if let receipt = manager.receipts.first(where: { $0.toolID == plan.app.id && $0.bundleID == plan.app.bundleID }) {
+            do { try await manager.uninstall(receipt) } catch {
+                left.append("\(manager.store.installedDirectory(toolID: receipt.toolID).path): \(MarketplaceSettingsView.describe(error))")
+            }
         }
         for (label, file) in plan.jobs.sorted(by: { $0.key < $1.key }) {
             await steps.endJob(label)

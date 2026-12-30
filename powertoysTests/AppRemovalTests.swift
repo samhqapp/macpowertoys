@@ -31,28 +31,36 @@ final class AppRemovalTests: XCTestCase {
         try data.write(to: file(path))
     }
 
-    private func bundle(_ path: String, id: String, usesHelper: Bool = false) throws -> URL {
+    private func bundle(_ path: String, id: String, usesHelper: Bool = false, _ more: [String: Any] = [:]) throws -> URL {
         try plist(path + "/Contents/Info.plist", ["CFBundleIdentifier": id, "CFBundleShortVersionString": "2.2.0",
-                                                  "SMPrivilegedExecutables": usesHelper ? [SeparateAppLeftovers.helper: "requirement"] : [:]])
+                                                  "SMPrivilegedExecutables": usesHelper ? [SeparateAppLeftovers.helper: "requirement"] : [:]]
+            .merging(more) { $1 })
         return root.appendingPathComponent(path, isDirectory: true)
     }
 
     private func workshopApp() throws -> InstalledApp {
-        let app = try bundle("Applications/Workshop.app", id: Self.workshop, usesHelper: true)
-        _ = try bundle("Applications/Workshop.app/Contents/Helpers/Bench.app", id: Self.host + ".bench")
+        // `removal_folders_props` holds which names are refused.
+        let app = try bundle("Applications/Workshop.app", id: Self.workshop, usesHelper: true, [
+            "MPTSupportFolders": ["WorkshopBench", "workshopbench", "MacPowerToys/history.json", "MacPowerToys", "../Preferences", ""],
+            "MPTHostFolders": ["Workshop"], "MPTHelperBundleIDs": [Self.host + ".saw"],
+        ])
+        _ = try bundle("Applications/Workshop.app/Contents/Helpers/Bench.app", id: Self.workshop + ".bench")
+        _ = try bundle("Applications/Workshop.app/Contents/Helpers/Saw.app", id: Self.host + ".saw")
+        _ = try bundle("Applications/Workshop.app/Contents/Helpers/Shared.app", id: Self.host + ".shared")
         _ = try bundle("Applications/Workshop.app/Contents/Frameworks/Sparkle.framework/Updater.app", id: "org.sparkle-project.Sparkle.Updater")
         _ = try bundle("Applications/Workshop.app/Contents/Helpers/Host.app", id: Self.host)
-        // The last three are refused: they would take the data of other apps.
-        return InstalledApp(id: "workshop", name: "Workshop", app: app, bundleID: Self.workshop,
-                            supportFolders: ["WorkshopBench", "MacPowerToys/Workshop", "MacPowerToys", "../Preferences", ""])
+        return InstalledApp(id: "workshop", name: "Workshop", app: app, bundleID: Self.workshop)
     }
 
     private func fans() throws -> InstalledApp {
         InstalledApp(id: "fan", name: "Fans", app: try bundle("Applications/Fans.app", id: Self.host + ".fan", usesHelper: true), bundleID: Self.host + ".fan")
     }
 
-    private func plan(_ app: InstalledApp, others: [InstalledApp] = [], helper: Int? = nil) -> AppRemovalPlan {
-        .make(for: app, others: others + [app], library: library, hostID: Self.host, helperVersion: helper)
+    private var store: URL { root.appendingPathComponent("Marketplace", isDirectory: true) }
+
+    private func plan(_ app: InstalledApp, others: [InstalledApp] = [], folders: [URL] = [], helper: Int? = nil, isTrusted: Bool = true) -> AppRemovalPlan {
+        .make(for: app, others: others + [app], library: library, store: store, folders: folders, hostID: Self.host, helperVersion: helper,
+              isTrusted: { _ in isTrusted })
     }
 
     // MARK: The plan
@@ -60,25 +68,34 @@ final class AppRemovalTests: XCTestCase {
     func testThePlanTakesEveryFileOfTheAppAndNoneOfAnother() throws {
         let app = try workshopApp()
         let mine = try [
-            "Library/Preferences/\(Self.host).workshop.plist", "Library/Preferences/\(Self.host).bench.plist",
-            "Library/WebKit/\(Self.host).bench/data", "Library/Caches/\(Self.host).workshop/data",
+            "Library/Preferences/\(Self.workshop).plist", "Library/Preferences/\(Self.workshop).bench.plist",
+            "Library/WebKit/\(Self.workshop).bench/data", "Library/Caches/\(Self.workshop)/data", "Library/Preferences/\(Self.host).saw.plist",
             "Library/Application Support/MacPowerToys-workshop/store", "Library/Application Support/WorkshopBench/inbox.json",
-            "Library/Application Support/MacPowerToys/Workshop/cover",
+            "Library/Application Support/MacPowerToys/Workshop/cover", "Marketplace/Installed/workshop/Data/work.json",
         ].map { try file($0) }
         let others = try [
             "Library/Preferences/\(Self.host).plist", "Library/Preferences/\(Self.host).fan.plist", "Library/Application Support/MacPowerToys/history.json",
             "Library/Application Support/MacPowerToys-fan/store", "Library/Preferences/org.sparkle-project.Sparkle.Updater.plist",
-            "Library/Preferences/\(Self.host).workshop-test.plist",
+            "Library/Preferences/\(Self.host).workshop-test.plist", "Library/Preferences/\(Self.host).shared.plist",
+            "Marketplace/Installed/fan/Data/curve.json",
         ].map { try file($0) }
 
         let plan = plan(app, others: [try fans()])
 
-        XCTAssertEqual(plan.bundleIDs, [Self.workshop, Self.host + ".bench"])
-        func goes(_ url: URL) -> Bool { plan.data.contains { url.path == $0.path || url.path.hasPrefix($0.path + "/") } }
-        for url in mine { XCTAssertTrue(goes(url), url.path) }
-        for url in others { XCTAssertFalse(goes(url), url.path) }
-        XCTAssertGreaterThan(plan.dataBytes, 0)
+        XCTAssertEqual(plan.bundleIDs, [Self.workshop, Self.host + ".saw", Self.workshop + ".bench"])
+        func goes(_ url: URL, _ plan: AppRemovalPlan) -> Bool { plan.data.contains { url.path == $0.path || url.path.hasPrefix($0.path + "/") } }
+        for url in mine { XCTAssertTrue(goes(url, plan), url.path) }
+        for url in others { XCTAssertFalse(goes(url, plan), url.path) }
+        XCTAssertEqual(plan.data.filter { $0.lastPathComponent.lowercased() == "workshopbench" }.count, 1, "A folder named twice goes once")
+        XCTAssertEqual(plan.dataBytes, plan.data.reduce(0) { $0 + MarketplaceInventory.size(of: $1) })
         XCTAssertGreaterThan(plan.appBytes, 0)
+
+        // Without our signature, an app takes only what carries its own bundle ID.
+        let stranger = self.plan(app, others: [try fans()], isTrusted: false)
+        XCTAssertEqual(stranger.bundleIDs, [Self.workshop, Self.workshop + ".bench"])
+        for name in ["WorkshopBench/inbox.json", "MacPowerToys/Workshop/cover"] {
+            XCTAssertFalse(goes(library.appendingPathComponent("Application Support/" + name), stranger), name)
+        }
     }
 
     func testAJobOfTheUserStaysAndIsNamed() throws {
@@ -102,6 +119,19 @@ final class AppRemovalTests: XCTestCase {
         XCTAssertEqual(plan(app, helper: 6).helper, .needsAdministrator)
         let portman = InstalledApp(id: "portman", name: "Portman", app: try bundle("Applications/Portman.app", id: Self.host + ".portman"), bundleID: Self.host + ".portman")
         XCTAssertEqual(plan(portman, helper: 7).helper, .none)
+
+        // A part of the app goes with it, so it does not hold the helper.
+        var part = InstalledApp(id: "saw", name: "Saw", app: try bundle("Applications/Workshop.app/Contents/Helpers/Saw.app", id: Self.host + ".saw", usesHelper: true),
+                                bundleID: Self.host + ".saw")
+        part.partOf = "workshop"
+        XCTAssertEqual(plan(app, others: [part], helper: 7).helper, .goes)
+        // An app that Marketplace does not list still needs it, also in the Applications folder of one user.
+        let home = root.appendingPathComponent("Home/Applications", isDirectory: true)
+        XCTAssertEqual(plan(app, folders: [applications, home], helper: 7).helper, .usedBy("Fans"))
+        try FileManager.default.removeItem(at: applications.appendingPathComponent("Fans.app"))
+        XCTAssertEqual(plan(app, folders: [applications, home], helper: 7).helper, .goes)
+        _ = try bundle("Home/Applications/Tools.app", id: Self.host + ".tools", usesHelper: true)
+        XCTAssertEqual(plan(app, folders: [applications, home], helper: 7).helper, .usedBy("Tools"))
     }
 
     // MARK: Removing
@@ -123,7 +153,56 @@ final class AppRemovalTests: XCTestCase {
         return steps
     }
 
-    private func manager() -> MarketplaceManager { MarketplaceManager(rootDirectory: root.appendingPathComponent("Marketplace"), reservedToolIDs: []) }
+    private func manager(trash: @escaping @Sendable (URL) throws -> Void = MarketplaceStore.moveToTrash) -> MarketplaceManager {
+        MarketplaceManager(rootDirectory: store, reservedToolIDs: [], trash: trash)
+    }
+
+    private func recordInstall(of app: InstalledApp, in manager: MarketplaceManager) async throws {
+        try await manager.recordInstall(try MarketplaceReceipt.decode(Data("""
+        { "toolID": "\(app.id)", "name": "\(app.name)", "summary": "", "category": "system", "manual": [], "version": "1.0", "build": 1,
+          "bundleID": "\(app.bundleID)", "teamID": "GF57JXJF5A", "sourceID": "samhq", "sourceURL": "https://example.com/catalog.json",
+          "installedAt": "2026-07-01T00:00:00Z" }
+        """.utf8)))
+    }
+
+    /// The receipt once failed the whole removal after the app was gone: jobs, settings and the helper stayed, and the sheet
+    /// said nothing about them.
+    func testAReceiptThatStaysDoesNotStopTheRest() async throws {
+        let app = try workshopApp(), log = Log()
+        let manager = manager(trash: { _ in throw CocoaError(.fileWriteNoPermission) })
+        try await recordInstall(of: app, in: manager)
+        try file("Marketplace/Installed/workshop/Data/work.json")
+        try file("Library/Preferences/\(Self.workshop).plist")
+        try plist("Library/LaunchAgents/own.plist", ["Label": Self.workshop, "Program": "/bin/ls"])
+
+        let left = try await AppRemover.remove(plan(app, helper: 7), manager: manager, steps: steps(log, helper: "No answer."))
+
+        XCTAssertEqual(log.trashed.first, "Workshop.app")
+        for name in ["Data", "own.plist", Self.workshop + ".plist"] { XCTAssertTrue(log.trashed.contains(name), name) }
+        XCTAssertEqual(log.ended, [Self.workshop])
+        XCTAssertFalse(log.forgotten.isEmpty)
+        XCTAssertEqual(left.count, 2, "\(left)")
+        for part in ["Marketplace/Installed/workshop", SeparateAppLeftovers.helperPath] { XCTAssertTrue(left.contains { $0.contains(part) }, part) }
+    }
+
+    /// The app stands in Applications here, and its receipt and data are still with Marketplace.
+    func testTheReceiptAndTheDataFolderGoToTheTrashTogether() async throws {
+        final class Names: @unchecked Sendable { let lock = NSLock(); var all: [String] = [] }
+        let app = try workshopApp(), log = Log(), names = Names()
+        let manager = manager(trash: { url in
+            names.lock.withLock { names.all.append(url.lastPathComponent) }
+            try FileManager.default.removeItem(at: url)
+        })
+        try await recordInstall(of: app, in: manager)
+        try file("Marketplace/Installed/workshop/Data/work.json")
+
+        let left = try await AppRemover.remove(plan(app), manager: manager, steps: steps(log))
+
+        XCTAssertEqual(left, [])
+        XCTAssertEqual(names.all, ["workshop"])
+        XCTAssertFalse(log.trashed.contains("Data"), "It went with its folder")
+        XCTAssertTrue(manager.receipts.isEmpty)
+    }
 
     func testRemovingTakesTheAppFirstAndReportsWhatIsLeft() async throws {
         let app = try workshopApp()
@@ -195,6 +274,7 @@ final class AppRemovalTests: XCTestCase {
 
         let lists = PrivateListing.load(from: root.appendingPathComponent("Marketplace"))
         XCTAssertEqual(lists.map(\.name), ["Mine"])
+        XCTAssertEqual(lists.map { URL(filePath: $0.file).lastPathComponent }, ["mine.json"], "Two lists with one name are still two rows")
         var known = try workshopApp()
         known.price = "$1.00 yearly"
         let apps = MarketplaceInventory.merge([known], lists: lists, folders: [applications])

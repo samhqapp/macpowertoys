@@ -23,6 +23,7 @@ struct HomeView: View {
     @State private var traversingHistory = false
     /// The tool a click in All tools just showed. The second click of a double-click lands on that tool's page.
     @State private var clickedTool: String?
+    @State private var removal = AppRemovalRequest.shared
 
     var body: some View {
         MainWindowShell {
@@ -58,6 +59,7 @@ struct HomeView: View {
         } message: { failure in
             Text("\(ToolRegistry.tool(for: failure.toolID)?.name ?? failure.toolID): \(failure.message)")
         }
+        .appRemovalSheet($removal.plan)
         .onOpenToolPage("main", perform: openPage)
         .onReceive(NotificationCenter.default.publisher(for: .commandOpenSettings)) { _ in
             guard ToolActionRouter.windowIdentifier(NSApp.keyWindow?.identifier?.rawValue, matches: "main") else { return }

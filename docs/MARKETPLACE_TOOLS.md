@@ -32,10 +32,11 @@ Marketplace takes no payment: sell the tool on your own site. Without a
 
 ## What Remove takes
 
-Remove quits your tool and moves the app to the Trash, with what belongs to its
-bundle ID, and to the bundle IDs of helper apps inside it that share its first
-two parts: preferences, `Application Support`, caches, logs, web data, saved
-window state, and launch agents whose label starts with the bundle ID. So keep
-your tool's data under its bundle ID. Documents, sandbox containers, and
-changes to other apps stay on the Mac. The Remove sheet says both before
-anything happens.
+Remove quits your tool and moves the app to the Trash, with the data folder that
+Marketplace made for it and what belongs to its bundle ID: preferences,
+`Application Support`, caches, logs, web data, saved window state, and launch
+agents whose label starts with the bundle ID. The same goes for a helper app
+inside it, when its bundle ID is the tool's own plus a dot and more, such as
+`com.example.tool.agent` in `com.example.tool`. So keep your tool's data under
+its bundle ID. Documents, sandbox containers, and changes to other apps stay on
+the Mac. The Remove sheet says both before anything happens.

@@ -72,9 +72,17 @@ nonisolated struct MarketplaceEntry: Identifiable, Sendable {
 actor MarketplaceStore {
     let root: URL
     private let fm = FileManager.default
+    private let trash: @Sendable (URL) throws -> Void
 
-    init(root: URL) {
+    /// Tests never fill the Trash of this Mac.
+    static let moveToTrash: @Sendable (URL) throws -> Void = { url in
+        if AppRuntime.isRunningTests { try FileManager.default.removeItem(at: url) }
+        else { try FileManager.default.trashItem(at: url, resultingItemURL: nil) }
+    }
+
+    init(root: URL, trash: @escaping @Sendable (URL) throws -> Void = MarketplaceStore.moveToTrash) {
         self.root = root
+        self.trash = trash
     }
 
     private var sourcesURL: URL { root.appendingPathComponent("Sources/sources.json") }
@@ -89,8 +97,8 @@ actor MarketplaceStore {
             .joined()
     }
 
-    func installedDirectory(toolID: String) -> URL {
-        installedDirectory.appendingPathComponent(toolID, isDirectory: true)
+    nonisolated func installedDirectory(toolID: String) -> URL {
+        root.appendingPathComponent("Installed", isDirectory: true).appendingPathComponent(toolID, isDirectory: true)
     }
 
     func loadSources() -> [MarketplaceSource] {
@@ -141,11 +149,10 @@ actor MarketplaceStore {
         try receipt.encoded().write(to: directory.appendingPathComponent("receipt.json"), options: .atomic)
     }
 
+    /// To the Trash: the app keeps its data in this folder too.
     func deleteInstalled(toolID: String) throws {
         let directory = installedDirectory(toolID: toolID)
-        if fm.fileExists(atPath: directory.path) {
-            try fm.removeItem(at: directory)
-        }
+        if fm.fileExists(atPath: directory.path) { try trash(directory) }
     }
 
     private nonisolated static func iconPrefix(toolID: String, source: URL) -> String { "\(toolID)-\(cacheKey(for: source))-" }
@@ -216,13 +223,15 @@ final class MarketplaceManager {
         terminateRunningApplications: (@MainActor @Sendable (String) async throws -> Void)? = nil,
         uninstall: (@MainActor (MarketplaceReceipt) async throws -> Void)? = nil,
         stopSandboxRecovery: (@Sendable () async -> String)? = nil,
-        recoveryClient: String? = PrivateCompanions.recoveryClient
+        recoveryClient: String? = PrivateCompanions.recoveryClient,
+        trash: @escaping @Sendable (URL) throws -> Void = MarketplaceStore.moveToTrash
     ) {
         self.recoveryClient = recoveryClient
         self.stopSandboxRecovery = stopSandboxRecovery ?? { await SeparateAppLeftovers.stopSandboxRecovery() }
         store = MarketplaceStore(
             root: rootDirectory
-                ?? AppDataLocation.directory.appendingPathComponent("Marketplace", isDirectory: true)
+                ?? AppDataLocation.directory.appendingPathComponent("Marketplace", isDirectory: true),
+            trash: trash
         )
         self.reservedToolIDs = reservedToolIDs ?? Set(ToolRegistry.builtInTools.map(\.id))
         self.hostEnvironment = hostEnvironment
@@ -471,7 +480,7 @@ final class MarketplaceManager {
     }
 
     func installedAppURL(for toolID: String) async -> URL? {
-        let url = await store.installedDirectory(toolID: toolID)
+        let url = store.installedDirectory(toolID: toolID)
             .appendingPathComponent(MarketplaceInstaller.appBundleName)
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }

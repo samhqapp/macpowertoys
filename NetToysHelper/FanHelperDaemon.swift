@@ -84,19 +84,12 @@ nonisolated final class FanHelperXPCService: NSObject, MacPowerToysHelperXPCProt
         guard !fanLease.hasOwner else { return reply("The fans are not back on automatic yet. Try again in a moment.") }
         let recovery = sandboxd.set(false)
         guard recovery.isEmpty else { return reply(recovery) }
-        SandboxdGuard.deleteFolder()
-        // The launchd file first: without it the helper never starts again, whatever happens to the program.
-        for path in ["/Library/LaunchDaemons/\(MacPowerToysHelperContract.label).plist", MacPowerToysHelperContract.installedPath] {
-            guard unlink(path) == 0 || errno == ENOENT else { return reply("\(path): \(String(cString: strerror(errno)))") }
-        }
-        reply("")
-        // After the answer has left. launchd then ends this process.
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
-            process.arguments = ["bootout", "system/" + MacPowerToysHelperContract.label]
-            try? process.run()
-        }
+        let left = HelperRemoval.deleteFiles()
+        reply(left)
+        // Without its program the helper has no use, also when its state folder stayed.
+        guard access(MacPowerToysHelperContract.installedPath, F_OK) != 0 else { return }
+        // After the answer has left.
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) { HelperRemoval.leaveLaunchd() }
     }
 }
 

@@ -1,0 +1,1 @@
+../../../powertoys/Core/removal_folders.swift
