@@ -42,6 +42,15 @@ nonisolated enum DemoMode {
         #endif
     }
 
+    /// Stills show the app people get, so the sidebar leaves out the tools that ship as their own apps.
+    static var hidesSeparateApps: Bool {
+        #if MPT_DEMO
+        UserDefaults.standard.string(forKey: "MPTDemoStillDir") != nil
+        #else
+        false
+        #endif
+    }
+
     /// True when the demo build must skip this side effect. Use as `if DemoMode.blocks("x") { return }`.
     @inline(__always)
     static func blocks(_ effect: String) -> Bool {
