@@ -12,7 +12,7 @@ struct MainPanelTrack: View {
         SamLinearIconTrack {
             ForEach(windowApps) { app in
                 // The symbol its page has in the sidebar.
-                SamLinearIconButton(systemImage: app.page?.symbol ?? "macwindow", help: app.page?.menuButton ?? app.name,
+                SamLinearIconButton(systemImage: app.windowButton?.symbol ?? "macwindow", help: app.windowButton?.help ?? app.name,
                                     size: SamLinearMetrics.iconTab) { SeparateApps.shared.openWindow(of: app) }
                     .accessibilityIdentifier("tray.window.\(app.id)")
             }

@@ -144,5 +144,11 @@ final class CompanionTests: XCTestCase {
         let link = try XCTUnwrap(SeparateApps.windowLink(id: "example", bundleID: "com.surajmandal.macpowertoys.example-tool"))
         XCTAssertEqual(link.absoluteString, "macpowertoys.example-tool://open/example/window")
         XCTAssertTrue(DeepLinkHandler.isSupportedScheme(link.scheme, companion: scheme))
+        // Only our prefix at the front goes, once.
+        XCTAssertEqual(SeparateApps.windowLink(id: "a", bundleID: "com.surajmandal.x.com.surajmandal.y")?.scheme, "x.com.surajmandal.y")
+        for bundleID in ["org.example.tool", "org.com.surajmandal.tool", ""] { XCTAssertNil(SeparateApps.windowLink(id: "example", bundleID: bundleID), bundleID) }
+        for id in ["", "Example", "a/b", "a b", "../x", "a?quiet", "é"] {
+            XCTAssertNil(SeparateApps.windowLink(id: id, bundleID: "com.surajmandal.macpowertoys.example-tool"), id)
+        }
     }
 }
