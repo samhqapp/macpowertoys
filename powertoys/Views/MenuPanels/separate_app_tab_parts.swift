@@ -13,12 +13,13 @@ struct SeparateAppPartView: View {
     let model: SeparateAppTabModel
     let state: SeparateAppTabState
     let act: (_ value: String, _ id: String) -> Void
+    let press: (_ id: String) -> Void
     let saved: (_ id: String, _ value: String) -> String
 
     var body: some View {
         switch part {
         case .picture(let picture): SeparateAppPictureView(picture: picture, pageSpots: spots, image: model.image(picture.image), state: state)
-        case .card(let title, let rows): SeparateAppCard(title: title, rows: rows, state: state, act: act, saved: saved)
+        case .card(let title, let rows): SeparateAppCard(title: title, rows: rows, state: state, act: act, press: press, saved: saved)
         case .path(let stops): SeparateAppPath(stops: stops)
         case .chart(let chart): SeparateAppTrace(chart: chart)
         case .note(let text, let isWarning): SeparateAppNote(text: text, isWarning: isWarning).padding(.horizontal, 4)
@@ -233,6 +234,7 @@ private struct SeparateAppCard: View {
     let rows: [SeparateAppTab.Row]
     let state: SeparateAppTabState
     let act: (String, String) -> Void
+    let press: (String) -> Void
     let saved: (String, String) -> String
 
     /// A row with the rows that branch off it.
@@ -261,7 +263,7 @@ private struct SeparateAppCard: View {
     }
 
     private func row(_ row: SeparateAppTab.Row, isBranch: Bool = false) -> some View {
-        SeparateAppRow(row: row, isBranch: isBranch, state: state, act: act, saved: saved)
+        SeparateAppRow(row: row, isBranch: isBranch, state: state, act: act, open: press, saved: saved)
     }
 
     private func tree(_ family: Family) -> some View {
@@ -326,6 +328,8 @@ private struct SeparateAppRow: View {
     let isBranch: Bool
     let state: SeparateAppTabState
     let act: (String, String) -> Void
+    /// For a button that may open a window of the app.
+    let open: (String) -> Void
     let saved: (String, String) -> String
 
     private var isReady: Bool { row.state == .ready }
@@ -392,6 +396,7 @@ private struct SeparateAppRow: View {
                 ForEach(row.tools, id: \.id) { tool($0) }
                 if !row.opens.isEmpty {
                     SamLinearIconButton(systemImage: isOpen ? "chevron.down" : "chevron.right", help: isOpen ? "Close" : "Open", size: 26) { state.toggle(row.place) }
+                        .disabled(!isReady)
                 }
             }
             .padding(.trailing, row.tools.contains { !$0.symbol.isEmpty || $0.isQuiet } || !row.opens.isEmpty ? -6 : 0)
@@ -430,7 +435,6 @@ private struct SeparateAppRow: View {
                     }), accessibilityLabel: edit.choicePrompt, placeholder: edit.choicePrompt)
                 }
                 SamLinearTextField(edit.prompt, text: Binding(get: { state.draft }, set: { state.draft = $0 }), autofocus: true) { save(tool) }
-                    .onExitCommand { state.asked = nil }
                 HStack(spacing: 6) {
                     Spacer(minLength: 0)
                     cancel
@@ -451,6 +455,7 @@ private struct SeparateAppRow: View {
             }
         }
         .padding(.leading, inset).padding(.trailing, 12).padding(.top, 4).padding(.bottom, 10)
+        .background { EscapeCancels { state.asked = nil } }
         .transition(.samRevealInPanel)
     }
 
@@ -470,7 +475,7 @@ private struct SeparateAppRow: View {
             SamLinearSegmented(choices: choices.map { ($0.id, $0.title) },
                                selection: Binding(get: { saved(row.id, picked) }, set: { act($0, row.id) }), accessibilityLabel: row.title, sizing: .snug)
         case .button(let title):
-            Button(title) { act("", row.id) }.buttonStyle(SamLinearKeyButtonStyle.compact)
+            Button(title) { open(row.id) }.buttonStyle(SamLinearKeyButtonStyle.compact)
         case .value(let text):
             Text(text).linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
         case .shortcut, .number, .text:
@@ -479,7 +484,54 @@ private struct SeparateAppRow: View {
     }
 }
 
-/// The fill of a row under the pointer. Only its opacity changes, from the first moment.
+/// While it is in a window, Escape cancels what the tab asks and the menu stays open. The panel has its own monitor for
+/// that key, and macOS calls two monitors in no fixed order. The panel passes the key on while it has a child window
+/// (`SamMenuPresenter.escape`), so an empty one stands here for as long as the question does.
+struct EscapeCancels: NSViewRepresentable {
+    let cancel: () -> Void
+
+    func makeNSView(context: Context) -> Key { Key() }
+    func updateNSView(_ view: Key, context: Context) { view.cancel = cancel }
+    static func dismantleNSView(_ view: Key, coordinator: ()) { view.letGo() }
+
+    final class Key: NSView {
+        var cancel: () -> Void = {}
+        private var monitor: Any?
+        private var stand: NSWindow?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            letGo()
+            guard let window else { return }
+            let stand = NSWindow(contentRect: NSRect(origin: window.frame.origin, size: NSSize(width: 1, height: 1)), styleMask: .borderless,
+                                 backing: .buffered, defer: true)
+            stand.isReleasedWhenClosed = false
+            stand.alphaValue = 0
+            stand.ignoresMouseEvents = true
+            window.addChildWindow(stand, ordered: .below)
+            self.stand = stand
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self, let window = self.window, window.isVisible, window.isKeyWindow || event.window === window, event.keyCode == 53,
+                      event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift]),
+                      // An open list of answers closes first.
+                      window.childWindows?.count == 1 else { return event }
+                self.cancel()
+                return nil
+            }
+        }
+
+        func letGo() {
+            monitor.map(NSEvent.removeMonitor)
+            monitor = nil
+            guard let stand else { return }
+            stand.parent?.removeChildWindow(stand)
+            stand.orderOut(nil)
+            self.stand = nil
+        }
+    }
+}
+
+/// The fill of a row under the pointer, or with the keyboard focus. Only its opacity changes, from the first moment.
 private struct RowStyle: ButtonStyle {
     let mark: String?
     let state: SeparateAppTabState
@@ -492,8 +544,9 @@ private struct RowStyle: ButtonStyle {
         let mark: String?
         let state: SeparateAppTabState
         let isPressed: Bool
+        @Environment(\.isFocused) private var isFocused
         var body: some View {
-            let isHot = mark != nil && state.hot == mark
+            let isHot = mark != nil && (state.hot == mark || isFocused && SamFocusPolicy.shared.showsFocus)
             RoundedRectangle(cornerRadius: SamLinearPanelStyle.rowRadius).fill(isPressed ? SamLinearColor.pressed : SamLinearColor.selection)
                 .opacity(isHot || isPressed ? 1 : 0)
                 .animation(TabMotion.light, value: isHot)
