@@ -134,6 +134,8 @@ struct HomeReorderStack: View {
                 drag = Drag(id: id, distance: value.translation.height)
             }
             .onEnded { value in
+                // A press shorter than one frame never shows in `isPressed`.
+                movesPart = nil
                 guard drag?.id == id else { return }
                 let distance = value.translation.height
                 let next = Self.layout.order(parts, heights: heights, dragging: id, by: distance)
