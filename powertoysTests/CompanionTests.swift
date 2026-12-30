@@ -12,7 +12,7 @@ final class CompanionTests: XCTestCase {
 
     /// Fans once saved "all-tools" as its last page and then opened on an empty list of tools.
     func testASeparateAppOpensOnItsToolAndNeverOnAllTools() {
-        for id in ["fan", "logs", "companion-two", "portman", "companion-one", "system-control"] {
+        for id in ["fan", "logs", "portman", "system-control", "example"] {
             for page in ["all-tools", "favorites", id] { XCTAssertEqual(MainPageRoute.page(page, companion: id), id) }
             XCTAssertEqual(MainPageRoute.page("settings", companion: id), "settings")
         }
@@ -30,35 +30,46 @@ final class CompanionTests: XCTestCase {
             defaults.removePersistentDomain(forName: app)
             try? FileManager.default.removeItem(at: root)
         }
-        defaults.setPersistentDomain(["companionTwo.driveTestGB": 4, "app.appearance": "light", "portman.hosts": "private",
+        defaults.setPersistentDomain(["example.size": 4, "app.appearance": "light", "portman.hosts": "private",
                                       "notes.text": "private", "main.page": "settings"], forName: host)
-        for name in ["companion-history.json", "notes.json"] { try Data("old".utf8).write(to: hostFolder.appendingPathComponent(name)) }
+        for name in ["example.json", "notes.json"] { try Data("old".utf8).write(to: hostFolder.appendingPathComponent(name)) }
 
-        func copy() { Companion.copyHostSettings(tool: "companion-two", from: host, into: defaults, hostFolder: hostFolder, folder: folder) }
+        func copy() {
+            Companion.copyHostSettings(tool: "example-tool", from: host, into: defaults, hostFolder: hostFolder, folder: folder,
+                                       ownKeys: ["example-tool": ["example."], "portman": ["portman."]],
+                                       ownFiles: ["example-tool": ["example.json"]])
+        }
         // A copy that fails leaves the first start open, so the next one tries again.
         try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
         copy()
         XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
         copy()
-        XCTAssertEqual(defaults.integer(forKey: "companionTwo.driveTestGB"), 4)
+        XCTAssertEqual(defaults.integer(forKey: "example.size"), 4)
         XCTAssertEqual(defaults.string(forKey: "app.appearance"), "light")
         for key in ["portman.hosts", "notes.text", "main.page"] { XCTAssertNil(defaults.object(forKey: key), key) }
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["companion-history.json"])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["example.json"])
 
         // A later start keeps what the user changed in the separate app.
-        defaults.set(1, forKey: "companionTwo.driveTestGB")
+        defaults.set(1, forKey: "example.size")
         copy()
-        XCTAssertEqual(defaults.integer(forKey: "companionTwo.driveTestGB"), 1)
+        XCTAssertEqual(defaults.integer(forKey: "example.size"), 1)
     }
 
-    private func infoPlist(of tool: String) throws -> NSDictionary {
+    /// These prefixes are on people's Macs: another one would skip their settings on the first start.
+    func testTheSettingKeysOfThePublicSeparateAppsStay() {
+        XCTAssertEqual(Companion.ownKeys["portman"], ["portman.", "systemMonitor.remoteHost"])
+        XCTAssertEqual(Companion.ownKeys["fan"], ["fan."])
+        XCTAssertEqual(Companion.ownKeys["logs"], ["logs."])
+    }
+
+    private func infoPlist(of tool: String, _ more: String...) throws -> NSDictionary {
         let plist = FileManager.default.temporaryDirectory.appendingPathComponent("companion-\(UUID().uuidString).plist")
         defer { try? FileManager.default.removeItem(at: plist) }
         let repo = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let script = Process()
         script.executableURL = URL(filePath: "/bin/zsh")
-        script.arguments = [repo.appending(path: "scripts/companion.zsh").path, tool, "Example", plist.path]
+        script.arguments = [repo.appending(path: "scripts/companion.zsh").path, tool, "Example", plist.path] + more
         try script.run()
         script.waitUntilExit()
         XCTAssertEqual(script.terminationStatus, 0)
@@ -69,6 +80,20 @@ final class CompanionTests: XCTestCase {
     func testASeparateAppNamesMacPowerToysAsItsParent() throws {
         let info = try infoPlist(of: "example")
         XCTAssertEqual(info["SamParentBundleIdentifier"] as? String, AppIdentity.bundleIdentifier)
+        XCTAssertEqual(info["MPTCompanionTool"] as? String, "example")
+    }
+
+    /// Only an app that installs the root helper names it, and an app can bring keys of its own.
+    func testTheInfoPlistOfASeparateAppNamesTheRootHelperOnlyWhenAsked() throws {
+        XCTAssertNil(try infoPlist(of: "example")["SMPrivilegedExecutables"])
+        XCTAssertEqual(try infoPlist(of: "example", "1")["SMPrivilegedExecutables"] as? [String: String],
+                       [MacPowerToysHelperContract.label: MacPowerToysHelperContract.helperRequirement])
+        let more = FileManager.default.temporaryDirectory.appendingPathComponent("more keys \(UUID().uuidString).plist")
+        defer { try? FileManager.default.removeItem(at: more) }
+        try PropertyListSerialization.data(fromPropertyList: ["MPTSupportFolders": ["Example"], "MPTCompanionTool": "other"],
+                                           format: .xml, options: 0).write(to: more)
+        let info = try infoPlist(of: "example", "", more.path)
+        XCTAssertEqual(info["MPTSupportFolders"] as? [String], ["Example"])
         XCTAssertEqual(info["MPTCompanionTool"] as? String, "example")
     }
 

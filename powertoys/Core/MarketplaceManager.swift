@@ -204,6 +204,7 @@ final class MarketplaceManager {
     private let terminateRunningApplications: (@MainActor @Sendable (String) async throws -> Void)?
     private let uninstallHandler: (@MainActor (MarketplaceReceipt) async throws -> Void)?
     private let stopSandboxRecovery: @Sendable () async -> String
+    private let recoveryClient: String?
     private var installerInstance: MarketplaceInstaller?
 
     init(
@@ -214,8 +215,10 @@ final class MarketplaceManager {
         installerAdapters: InstallerAdapters = .live,
         terminateRunningApplications: (@MainActor @Sendable (String) async throws -> Void)? = nil,
         uninstall: (@MainActor (MarketplaceReceipt) async throws -> Void)? = nil,
-        stopSandboxRecovery: (@Sendable () async -> String)? = nil
+        stopSandboxRecovery: (@Sendable () async -> String)? = nil,
+        recoveryClient: String? = PrivateCompanions.recoveryClient
     ) {
+        self.recoveryClient = recoveryClient
         self.stopSandboxRecovery = stopSandboxRecovery ?? { await SeparateAppLeftovers.stopSandboxRecovery() }
         store = MarketplaceStore(
             root: rootDirectory
@@ -529,7 +532,7 @@ final class MarketplaceManager {
     /// An app that was already closed runs none of its own code, so it cannot stop this itself. A helper that does
     /// not answer never holds up Off or Uninstall.
     private func stopLeftovers(of bundleID: String) async {
-        guard bundleID == SeparateAppLeftovers.recoveryClient else { return }
+        guard bundleID == recoveryClient else { return }
         let message = await stopSandboxRecovery()
         guard !message.isEmpty else { return }
         LogManager.shared.warning("Sandbox recovery may still be on: \(message)", source: "MarketplaceManager")
