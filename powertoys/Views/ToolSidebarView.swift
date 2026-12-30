@@ -94,7 +94,7 @@ struct ToolSidebarView: View {
                 if !Companion.isActive { SamLinearNavCaption(group.category.rawValue) }
                 #if MPT_EXTRAS
                 // Fan is the first item in System.
-                if FanPageView.isAvailable, group.category == .system, searchText.isEmpty || FanPageView.title.localizedCaseInsensitiveContains(searchText) {
+                if FanPageView.isAvailable, !DemoMode.hidesSeparateApps, group.category == .system, searchText.isEmpty || FanPageView.title.localizedCaseInsensitiveContains(searchText) {
                     SamLinearNavRow(FanPageView.title, glyph: Image(systemName: SidebarGlyph.fan), symbol: true,
                                         selected: selectedTool == FanPageView.pageID) {
                         selectedTool = FanPageView.pageID
@@ -136,10 +136,14 @@ struct ToolSidebarView: View {
     }
 
     private func refreshVisibleTools() {
-        var visible = MainCatalog.groups(ToolRegistry.allTools.filter { MainCatalog.matches($0, query: searchText) })
+        var tools = ToolRegistry.allTools.filter { MainCatalog.matches($0, query: searchText) }
+        #if MPT_EXTRAS
+        if DemoMode.hidesSeparateApps { tools.removeAll { [LogsTool.shared.id, PortmanTool.shared.id].contains($0.id) } }
+        #endif
+        var visible = MainCatalog.groups(tools)
         #if MPT_EXTRAS
         // Fan is a page, not a tool, so a search that finds only Fan still needs its System caption.
-        if FanPageView.isAvailable, !visible.contains(where: { $0.category == .system }),
+        if FanPageView.isAvailable, !DemoMode.hidesSeparateApps, !visible.contains(where: { $0.category == .system }),
            searchText.isEmpty || FanPageView.title.localizedCaseInsensitiveContains(searchText) {
             visible.insert(MainToolGroup(category: .system, tools: []), at: 0)
         }
