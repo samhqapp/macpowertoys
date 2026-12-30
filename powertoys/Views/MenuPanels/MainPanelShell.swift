@@ -371,7 +371,7 @@ struct IndividualToolMenuPanel: View {
     private var windowButton: String? {
         #if MPT_EXTRAS
         guard SeparateAppSettings.hasMacPowerToys, !SeparateAppSettings.menuBarMode.includes(.combined) else { return nil }
-        return AppletHooks.find(tool.id)?.menuButton
+        return SeparateAppPage.named(AppletHooks.find(tool.id)?.menuButton)
         #else
         return nil
         #endif
