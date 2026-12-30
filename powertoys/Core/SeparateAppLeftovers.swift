@@ -4,7 +4,6 @@ import Foundation
 /// MacPowerToys asks the helper to stop recovery when disabling or uninstalling the app, and to remove itself with the
 /// last app that uses it. These two calls are all it holds of the helper.
 nonisolated enum SeparateAppLeftovers {
-    static let recoveryClient = "com.surajmandal.macpowertoys.companion-one"
     // The helper's contract is not part of MacPowerToys, so its values stand here again. A test keeps them equal.
     static let helper = "com.surajmandal.macpowertoys.helper"
     static let helperPath = "/Library/PrivilegedHelperTools/" + helper

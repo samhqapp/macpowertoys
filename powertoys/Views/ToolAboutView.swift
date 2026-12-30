@@ -103,24 +103,26 @@ struct ToolAboutView: View {
 
 }
 
-/// The trash at the top right of a separate app's page.
+/// The trash at the top right of a separate app's page. The page goes with the app, so the main window shows the sheet.
 struct SeparateAppUninstallButton: View {
     let tool: SeparateAppTool
     @State private var isBusy = false
-    @State private var removal: AppRemovalPlan?
 
     var body: some View {
         SamLinearIconButton(systemImage: "trash", help: "Remove \(tool.name)", busy: isBusy ? "Working" : nil) {
+            guard !isBusy else { return }
             isBusy = true
             Task {
                 await MarketplaceInventory.shared.load()
-                if let app = MarketplaceInventory.shared.apps.first(where: { $0.id == tool.id }) { removal = await AppRemover.plan(for: app) }
+                if let app = MarketplaceInventory.shared.apps.first(where: { $0.id == tool.id }) {
+                    AppRemovalRequest.shared.plan = await AppRemover.plan(for: app)
+                }
                 isBusy = false
             }
         }
+        .disabled(isBusy)
         .opacity(0.6)
         .accessibilityIdentifier("separate.\(tool.id).uninstall")
-        .appRemovalSheet($removal)
     }
 }
 

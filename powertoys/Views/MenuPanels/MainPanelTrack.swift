@@ -8,20 +8,11 @@ struct MainPanelTrack: View {
     let openSettings: () -> Void
     let openApp: () -> Void
 
-    /// A button with a blank name says nothing, so it is left out.
-    static func buttons(_ apps: [SeparateAppTool]) -> [SeparateAppTool] {
-        apps.filter { !($0.page?.menuButton ?? "").allSatisfy(\.isWhitespace) }
-    }
-    /// The symbol its page has in the sidebar.
-    static func symbol(_ app: SeparateAppTool) -> String {
-        guard let symbol = app.page?.symbol, !symbol.allSatisfy(\.isWhitespace) else { return "macwindow" }
-        return symbol
-    }
-
     var body: some View {
         SamLinearIconTrack {
-            ForEach(Self.buttons(windowApps)) { app in
-                SamLinearIconButton(systemImage: Self.symbol(app), help: app.page?.menuButton ?? app.name,
+            ForEach(windowApps) { app in
+                // The symbol its page has in the sidebar.
+                SamLinearIconButton(systemImage: app.windowButton?.symbol ?? "macwindow", help: app.windowButton?.help ?? app.name,
                                     size: SamLinearMetrics.iconTab) { SeparateApps.shared.openWindow(of: app) }
                     .accessibilityIdentifier("tray.window.\(app.id)")
             }

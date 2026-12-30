@@ -13,11 +13,15 @@ nonisolated enum MacPowerToysHelperContract {
     static let recoveryStatusPath = "/var/run/" + label + ".recovery.json"
     static let teamIdentifier = "GF57JXJF5A"
     static let teamRequirement = "anchor apple generic and certificate leaf[subject.OU] = \"\(teamIdentifier)\""
-    /// The apps that may install and call the helper. MacPowerToys itself no longer
-    /// uses it, but its test builds hold those tools too.
-    static let clients = ["", ".fan", ".companion-one"].map { "com.surajmandal.macpowertoys" + $0 }
-    static let clientRequirement = "(" + clients.map { "identifier \"\($0)\"" }.joined(separator: " or ") + ") and " + teamRequirement
     static let helperRequirement = signedRequirement(label)
+    /// Who may install and call the helper, read from the helper's own signed Info.plist. Nil when it is missing or is
+    /// anything but one list of bundle IDs and our team, and then nobody may.
+    static func clientRequirement(in helperInfo: [String: Any]?) -> String? {
+        let team = " and " + teamRequirement, app = #"identifier "[A-Za-z0-9.-]+""#
+        guard let all = helperInfo?["SMAuthorizedClients"] as? [String], all.count == 1, all[0].hasSuffix(team),
+              all[0].dropLast(team.count).range(of: #"\A\(\#(app)( or \#(app))*\)\z"#, options: .regularExpression) != nil else { return nil }
+        return all[0]
+    }
     /// The SMAppService daemon that older builds registered. Its plist stays in the bundle only so the
     /// launch migration can unregister it.
     static let legacyDaemonPlistName = "com.surajmandal.macpowertoys.nettoys-neighbor.plist"

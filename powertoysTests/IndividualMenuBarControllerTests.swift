@@ -111,9 +111,9 @@ final class IndividualMenuBarControllerTests: XCTestCase {
             let ink = StatusItemIcon.rasterized(image).1
             XCTAssertLessThanOrEqual(ink.height, 14.0, "\(tool.id) ink is \(ink.height) pt tall; scale its glyph down.")
         }
-        // Companion Two draws this traced glyph inside its own image, which stays blank if the asset is not bundled.
-        if AppletHooks.find("companion-two") != nil {
-            XCTAssertNotNil(StatusItemIcon.glyph("MenuBarGlyphCompanionTwo"))
+        // An applet can draw its traced glyph inside its own image, which stays blank if the asset is not bundled.
+        for applet in AppletHooks.all {
+            if let glyph = applet.glyph { XCTAssertNotNil(StatusItemIcon.glyph(glyph), applet.id) }
         }
     }
 
