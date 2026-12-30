@@ -35,6 +35,22 @@ jobs:
       - run: uv run --script scripts/validate-marketplace-fixtures.py
       - run: make props
 
+  # On Linux, so a long queue for the hosted Macs never cancels these.
+  site-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: node --test 'site/scripts/*.test.mjs'
+      - run: node site/scripts/verify_site.mjs
+      - run: python3 site/check.py
+
   unit-tests:
     if: &manual github.event_name == 'workflow_dispatch' && !inputs.only_windows
     runs-on: xcode-27
