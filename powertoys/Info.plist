@@ -24,6 +24,10 @@
 	<string>MacPowerToys reads and writes files on external drives when you pick them for a transfer or a tool.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>MacPowerToys connects to hosts you choose and shares folders you select with devices on your local network.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_webdavs._tcp</string>
+	</array>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>MacPowerToys uses your microphone to show input levels when you test it.</string>
 	<key>CFBundleURLTypes</key>
