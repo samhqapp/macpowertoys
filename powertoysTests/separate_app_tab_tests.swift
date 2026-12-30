@@ -1,4 +1,5 @@
 import Observation
+import SamUI
 import XCTest
 @testable import powertoys
 
@@ -130,6 +131,59 @@ final class SeparateAppTabTests: XCTestCase {
         let spots = [spot("spot.1", x: 10), spot("spot.1", x: 10), spot("spot.2", x: 90)]
         XCTAssertEqual(SeparateAppPictureView.unique(spots).map(\.mark), ["spot.1", "spot.2"])
         XCTAssertEqual(Set(SeparateAppPictureView.shifts(spots, width: 356).keys), ["spot.1", "spot.2"])
+    }
+
+    /// macOS calls two key monitors in no fixed order, so this repeats: the menu must stay open in every round.
+    func testEscapeCancelsTheFieldAndTheMenuStaysOpen() throws {
+        let screen = try XCTUnwrap(NSScreen.screens.first).visibleFrame
+        func window(_ frame: NSRect) -> NSWindow {
+            let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = NSView(frame: NSRect(origin: .zero, size: frame.size))
+            window.orderFrontRegardless()
+            return window
+        }
+        let bar = window(NSRect(x: screen.midX, y: screen.maxY - 30, width: 20, height: 20)), anchor = try XCTUnwrap(bar.contentView)
+        defer { bar.orderOut(nil) }
+        for round in 1...20 {
+            let before = Set(NSApp.windows.map(ObjectIdentifier.init)), presenter = SamMenuPresenter(), host = NSViewController()
+            host.view = NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 100))
+            presenter.contentViewController = host
+            presenter.contentSize = NSSize(width: 200, height: 100)
+            presenter.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY, takesFocus: false)
+            let panel = try XCTUnwrap(NSApp.windows.first { !before.contains(ObjectIdentifier($0)) && $0.isVisible })
+            func escape() throws {
+                NSApp.sendEvent(try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                               windowNumber: panel.windowNumber, context: nil, characters: "\u{1b}",
+                                                               charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)))
+            }
+            let question = EscapeCancels.Key()
+            var cancelled = 0
+            question.cancel = { cancelled += 1 }
+            host.view.addSubview(question)
+            try escape()
+            XCTAssertEqual(cancelled, 1, "round \(round)")
+            XCTAssertTrue(presenter.isShown, "round \(round)")
+            question.removeFromSuperview()
+            try escape()
+            XCTAssertEqual(cancelled, 1, "round \(round)")
+            XCTAssertFalse(presenter.isShown, "with no question, Escape closes the menu, round \(round)")
+        }
+    }
+
+    func testTheFanRowSaysThatItsAppStarts() {
+        let run = SeparateAppPage.Row(id: "fan.run", title: "Fan", control: .choice("auto", [.init(id: "auto", title: "Auto")]))
+        let page = { (rows: [SeparateAppPage.Row]) in
+            SeparateAppPage(name: "Test", summary: "", category: ToolCategory.system.rawValue, sections: [.init(id: "a", title: "A", rows: rows)])
+        }
+        XCTAssertEqual(SeparateFanRow.phase(isRunning: false, page: page([run])), .off)
+        XCTAssertEqual(SeparateFanRow.phase(isRunning: true, page: nil), .starting, "no page yet is no Mac without fans")
+        XCTAssertEqual(SeparateFanRow.phase(isRunning: true, page: page([run])), .fan(run))
+        XCTAssertEqual(SeparateFanRow.phase(isRunning: true, page: page([])), .noFans)
+        // The first questions come fast, until the app answers.
+        XCTAssertEqual(SeparateFanRow.pause(asked: 1, hasAnswer: false), .milliseconds(500))
+        XCTAssertEqual(SeparateFanRow.pause(asked: 1, hasAnswer: true), .seconds(SeparateAppPage.watchInterval))
+        XCTAssertEqual(SeparateFanRow.pause(asked: 11, hasAnswer: false), .seconds(SeparateAppPage.watchInterval))
     }
 
     func testAnAppWithATabHasNoRowOnHome() {
