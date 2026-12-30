@@ -39,7 +39,7 @@ struct MarketplaceSettingsView: View {
         .confirmationDialog("Remove \(removalTarget?.displayName ?? "source")?", isPresented: sourceRemovalPresented, titleVisibility: .visible) {
             sourceRemovalButtons
         } message: {
-            Text("Remove the source only to keep its apps. Removing associated apps also quits and deletes them, but their settings stay on this Mac. To take those too, remove each app in the list first.")
+            Text("Remove the source only to keep its apps. Removing associated apps also quits them and moves them to the Trash, but their settings stay on this Mac. To take those too, remove each app in the list first.")
         }
     }
 
@@ -235,9 +235,11 @@ struct MarketplaceSettingsView: View {
             let count = others.count + trees.reduce(0) { $0 + $1.items.count }
             SamLinearSectionCaption("More apps", count: count == 0 ? nil : count)
             SamCard {
-                ForEach(trees) { tree in treeRows(tree, isLast: tree.id == trees.last?.id && others.isEmpty && !available.isEmpty) }
-                if available.isEmpty {
-                    Text(manager.catalogs.isEmpty
+                ForEach(trees) { tree in treeRows(tree, isLast: tree.id == trees.last?.id && others.isEmpty) }
+                if trees.isEmpty && others.isEmpty {
+                    // What a source still offers has its row in a tree above.
+                    Text(!available.isEmpty ? "Every other app is in the list above."
+                         : manager.catalogs.isEmpty
                          ? sources.contains { $0.lastError != nil } ? "The app list could not load. See Sources below." : "No source has loaded a list yet."
                          : "Every app in your sources is installed.")
                         .linearText(color: SamLinearColor.muted)
@@ -279,7 +281,7 @@ struct MarketplaceSettingsView: View {
             SamLinearSectionCaption("Sources")
             SamCard {
                 ForEach(sources) { source in sourceRow(source) }
-                ForEach(inventory.privateLists, id: \.name) { list in
+                ForEach(inventory.privateLists, id: \.file) { list in
                     HStack(spacing: SamCatalogMetrics.gap) {
                         Text(list.name).linearText(weight: .medium).lineLimit(1)
                         Spacer()

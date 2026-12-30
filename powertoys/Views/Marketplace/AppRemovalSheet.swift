@@ -9,9 +9,17 @@ extension AppRemover {
     /// Reads what belongs to the app off the main thread.
     static func plan(for app: InstalledApp) async -> AppRemovalPlan {
         await MarketplaceInventory.shared.load()
-        let others = MarketplaceInventory.shared.apps
-        return await Task.detached(priority: .userInitiated) { AppRemovalPlan.make(for: app, others: others) }.value
+        let others = MarketplaceInventory.shared.apps, store = MarketplaceManager.shared.store.root
+        return await Task.detached(priority: .userInitiated) { AppRemovalPlan.make(for: app, others: others, store: store) }.value
     }
+}
+
+/// The app that the trash on its own page asked to remove. `HomeView` shows the sheet: it stays when that page goes.
+@Observable
+@MainActor
+final class AppRemovalRequest {
+    static let shared = AppRemovalRequest()
+    var plan: AppRemovalPlan?
 }
 
 extension View {

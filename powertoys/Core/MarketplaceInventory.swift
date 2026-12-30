@@ -18,8 +18,6 @@ nonisolated struct InstalledApp: Codable, Equatable, Identifiable, Sendable {
     /// The ID of the app that this one needs. It is sold and removed on its own.
     var addOnTo: String?
     var bytes: Int64?
-    /// Folders in Application Support that the app fills under another name than its own.
-    var supportFolders: [String]?
 }
 
 /// A list of apps for this Mac only: a JSON file in the Marketplace data folder, never a web address. It can name apps that
@@ -40,17 +38,21 @@ nonisolated struct PrivateListing: Decodable, Equatable, Sendable {
     let formatVersion: Int
     let name: String
     let apps: [App]
+    /// The path of its file. Two lists can have the same name.
+    var file = ""
+    private enum CodingKeys: CodingKey { case formatVersion, name, apps }
 
     static func load(from root: URL) -> [Self] {
         let folder = root.appendingPathComponent(folder, isDirectory: true)
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         return files.filter { $0.pathExtension == "json" }.sorted { $0.path < $1.path }.compactMap { file in
-            guard let data = try? Data(contentsOf: file), let list = try? JSONDecoder().decode(Self.self, from: data), list.formatVersion == 1,
+            guard let data = try? Data(contentsOf: file), var list = try? JSONDecoder().decode(Self.self, from: data), list.formatVersion == 1,
                   list.apps.allSatisfy({ MarketplaceCatalog.isIdentifier($0.id) && $0.bundleID.map(MarketplaceCatalog.isBundleID) ?? true && $0.price?.isValid ?? true })
             else {
                 Task { @MainActor in LogManager.shared.warning("Could not read the private list \(file.lastPathComponent)", source: "Marketplace") }
                 return nil
             }
+            list.file = file.path
             return list
         }
     }
@@ -138,7 +140,12 @@ final class MarketplaceInventory {
     func load() async {
         #if MPT_DEMO
         if let demo = DemoMarketplace.seed {
-            (apps, hostBytes, privateLists, running) = (demo.apps, demo.hostBytes, demo.lists, Set(demo.running))
+            let lists = demo.lists.enumerated().map { index, list in
+                var list = list
+                list.file = "\(index)"
+                return list
+            }
+            (apps, hostBytes, privateLists, running) = (demo.apps, demo.hostBytes, lists, Set(demo.running))
             return
         }
         #endif
@@ -149,7 +156,7 @@ final class MarketplaceInventory {
         let old = Dictionary(apps.map { ($0.app, $0.bytes) }, uniquingKeysWith: { first, _ in first })
         let (lists, found) = await Task.detached(priority: .userInitiated) {
             let lists = PrivateListing.load(from: root)
-            return (lists, Self.merge(known, lists: lists, folders: [URL(fileURLWithPath: "/Applications", isDirectory: true)]))
+            return (lists, Self.merge(known, lists: lists, folders: AppBundles.applicationFolders))
         }.value
         privateLists = lists
         apps = found.map { app in
@@ -187,7 +194,7 @@ final class MarketplaceInventory {
         let catalogPrices = Dictionary(entries.compactMap { entry in entry.manifest?.price.map { (entry.id, $0) } }, uniquingKeysWith: { first, _ in first })
         let separate = tools.map { tool in
             InstalledApp(id: tool.id, name: tool.name, summary: tool.description, version: version(of: tool.app), app: tool.app, bundleID: tool.bundleID,
-                         icon: tool.iconFileURL, price: tool.page?.price ?? catalogPrices[tool.id]?.text, supportFolders: tool.page?.supportFolders)
+                         icon: tool.iconFileURL, price: tool.page?.price ?? catalogPrices[tool.id]?.text)
         }
         let others = receipts.filter { receipt in !tools.contains { $0.id == receipt.toolID } }.map { receipt in
             let app = root.appendingPathComponent("Installed/\(receipt.toolID)/\(MarketplaceInstaller.appBundleName)", isDirectory: true)
@@ -247,11 +254,18 @@ nonisolated enum AppBundles {
     static func info(_ app: URL) -> NSDictionary? { NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist")) }
     static func id(_ app: URL) -> String? { info(app)?["CFBundleIdentifier"] as? String }
 
-    /// The apps straight inside these folders, by bundle ID.
-    static func ids(in folders: [URL]) -> [String: URL] {
-        let apps = folders.flatMap { (try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? [] }
+    /// Where people keep apps: for every user, then only for this one.
+    static let applicationFolders = [URL(fileURLWithPath: "/Applications", isDirectory: true),
+                                     FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true)]
+
+    /// The apps straight inside these folders.
+    static func all(in folders: [URL]) -> [URL] {
+        folders.flatMap { (try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? [] }
             .filter { $0.pathExtension == "app" }.sorted { $0.path < $1.path }
-        return Dictionary(apps.compactMap { app in id(app).map { ($0, app) } }, uniquingKeysWith: { first, _ in first })
+    }
+
+    static func ids(in folders: [URL]) -> [String: URL] {
+        Dictionary(all(in: folders).compactMap { app in id(app).map { ($0, app) } }, uniquingKeysWith: { first, _ in first })
     }
 
     /// The helper apps inside an app, at any depth.

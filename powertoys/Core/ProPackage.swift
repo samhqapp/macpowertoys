@@ -73,8 +73,6 @@ nonisolated struct AppletHooks: Sendable {
     /// The help text of a button that opens the app's own window. It stands in the MacPowerToys menu while that menu holds the
     /// app, and in the app's own popover otherwise. Nil shows no button.
     var menuButton: String?
-    /// Folders in Application Support that the app fills under another name than its own.
-    var supportFolders: [String]?
     #endif
     var panel: (@MainActor @Sendable (_ separate: Bool) -> AnyView)?
     /// Outer width in points for both menu-bar placements. Use a Sam UI panel metric.

@@ -10,7 +10,7 @@
 	<string>MacPowerToys Helper</string>
 	<!-- Raise CFBundleVersion whenever the helper's code changes. FanHelperService says which versions the app accepts. -->
 	<key>CFBundleVersion</key>
-	<string>7</string>
+	<string>8</string>
 	<key>MPTSourceCommit</key>
 	<string>$(MPT_SOURCE_COMMIT)</string>
 	<!-- The apps that may install and call the helper: macOS and the helper itself read them here. MacPowerToys no longer
