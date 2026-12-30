@@ -268,12 +268,12 @@ final class AppRemovalTests: XCTestCase {
         { "formatVersion": 1, "name": "Mine", "apps": [
           { "id": "garden", "name": "Garden", "summary": "Plants", "bundleID": "org.example.garden", "price": { "cents": 1250, "currency": "USD", "period": "month" } },
           { "id": "missing", "name": "Missing", "summary": "", "bundleID": "org.example.missing" },
-          { "id": "bench", "name": "Bench", "summary": "", "bundleID": "\(Self.host).bench", "partOf": "workshop" },
+          { "id": "bench", "name": "Bench", "summary": "", "bundleID": "\(Self.workshop).bench", "partOf": "workshop" },
           { "id": "workshop", "name": "Workshop", "summary": "", "price": { "cents": 700, "currency": "USD", "period": "month" } },
           { "id": "shed", "name": "Shed", "summary": "", "bundleID": "org.example.shed", "addOnTo": "workshop" },
           { "id": "pond", "name": "Pond", "summary": "", "bundleID": "org.example.pond", "addOnTo": "missing" },
           { "id": "idea", "name": "Idea", "summary": "", "addOnTo": "workshop" },
-          { "id": "lost-part","name": "Lost part", "summary": "", "bundleID": "\(Self.host).bench", "partOf": "nobody" }
+          { "id": "lost-part","name": "Lost part", "summary": "", "bundleID": "\(Self.workshop).bench", "partOf": "nobody" }
         ] }
         """.utf8).write(to: folder.appendingPathComponent("mine.json"))
         try Data("{}".utf8).write(to: folder.appendingPathComponent("broken.json"))
