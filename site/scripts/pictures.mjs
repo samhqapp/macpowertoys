@@ -22,7 +22,7 @@ const PICTURES = {
   'captures/rsync/still@2x.webp': [22, 'clear', [760], 1520],
   'captures/ruler/still@2x.webp': [22, 'clear', [760], 1520],
   // Hero
-  'home/notes_film.jpg': [28, 'photo', [960]],
+  'home/mpt_film.jpg': [28, 'photo', [960]],
   'home/color_photo.jpg': [19, 'photo', [864]], // its film grain would go first
   'home/frame.webp': [28, 'photo', [640], 1280],
   'home/color_picker.webp': [20, 'clear'],

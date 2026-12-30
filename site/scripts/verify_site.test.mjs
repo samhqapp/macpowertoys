@@ -23,7 +23,7 @@ const CASES = [
   ['page link', 'index.html', 'href="/privacy"', 'href="/privacies"', /broken link \/privacies/],
   ['input label', 'index.html', '<label for="rs-n">', '<label>', /rs-n has no accessible name/],
   ['phone picture', 'index.html', 'srcset="/assets/home/awake/on_phone.webp"', 'srcset="/assets/home/awake/on_phones.webp"', /broken link .*on_phones/],
-  ['film picture', 'index.html', 'src="/assets/home/notes_film.jpg"', 'src="/assets/home/notes_films.jpg"', /broken link .*films\.jpg/],
+  ['film picture', 'index.html', 'src="/assets/home/mpt_film.jpg"', 'src="/assets/home/mpt_films.jpg"', /broken link .*films\.jpg/],
   ['anchor link', 'awake.html', 'href="/#tools"', 'href="/#tool"', /no id for \/#tool/],
   ['README anchor', 'terms.html', 'macpowertoys#credits', 'macpowertoys#credit', /README.md has no anchor/],
   ['JSON-LD syntax', 'ruler.html', '"@graph":[', '"@graph":[,', /JSON-LD does not parse/],

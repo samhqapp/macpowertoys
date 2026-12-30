@@ -13,7 +13,7 @@ const ELSEWHERE = new Set(['/patchnotes']); // Served by the shared website, not
 const BUDGET_KB = { webp: 750, png: 60, jpg: 150, svg: 10, mp4: 1500, html: 40, css: 25, js: 20 };
 // The home page holds the text of eight tools and its search data. The launch film loads only when it plays.
 // Color Picker reads its colors from single pixels of the photo, and a smaller file changes them.
-const BUDGET_KB_OF = { 'index.html': 60, 'assets/home/notes_film.mp4': 15000, 'assets/home/color/cove.webp': 820 };
+const BUDGET_KB_OF = { 'index.html': 60, 'assets/home/mpt_film.mp4': 15000, 'assets/home/color/cove.webp': 820 };
 
 // The lightest colors that text can sit on, measured from rendered pages at 11 screen sizes from 320 to 3440 px wide.
 // Measure again after a change to .bg in site.css or to the wallpaper.
