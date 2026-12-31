@@ -126,7 +126,9 @@ struct MarketplaceSettingsView: View {
                    detail: place.isChild ? nil : version, note: isStuck ? "Cannot run" : nil,
                    help: place.isChild && !version.isEmpty ? "\(app.summary)\n\(version)" : app.summary, bytes: app.bytes,
                    price: priceText(app.price, partOf: app.partOf, addOnTo: app.addOnTo), isIncluded: app.partOf != nil, place: place, isLast: isLast) {
-            if app.partOf == nil {
+            if app.isOnlyWindow {
+                Button("Open") { openWindow(app) }.buttonStyle(SamButtonStyle(.neutral)).fixedSize().disabled(busy).help("Open \(app.name)")
+            } else if app.partOf == nil {
                 Toggle(app.name, isOn: Binding(get: { inventory.isRunning(app) }, set: { setRunning($0, app) }))
                     .labelsHidden().toggleStyle(SamSwitchStyle()).disabled(busy || isStuck)
                     .help(isStuck ? app.addOnTo.map { "\(has($0) ? "Turn on" : "Install") \(inventory.name(of: $0)) first" } ?? "" : "")
@@ -140,7 +142,7 @@ struct MarketplaceSettingsView: View {
             let hasPage = SeparateApps.shared.tool(app.id) != nil || DemoMode.isActive && app.bundleID.hasPrefix("com.surajmandal.macpowertoys.") && app.addOnTo == nil
             if app.partOf == nil, hasPage {
                 SamLinearIconButton(systemImage: "gearshape", help: "\(app.name) settings") { ToolActionRouter.shared.openMainPage(toolID: app.id) }
-            } else if app.partOf == nil {
+            } else if app.partOf == nil, !app.isOnlyWindow {
                 SamLinearIconButton(systemImage: "arrow.up.right", help: "Open \(app.name)") { open(app, activates: true) }
             }
             if app.partOf == nil {
@@ -381,6 +383,10 @@ struct MarketplaceSettingsView: View {
             else { try await manager.shutDown(app.app, bundleID: app.bundleID) }
             inventory.readRunning()
         }
+    }
+
+    private func openWindow(_ app: InstalledApp) {
+        if let tool = SeparateApps.shared.tool(app.id) { SeparateApps.shared.openWindow(of: tool) } else { open(app, activates: true) }
     }
 
     private func open(_ app: InstalledApp, activates: Bool) {

@@ -18,6 +18,9 @@ nonisolated struct InstalledApp: Codable, Equatable, Identifiable, Sendable {
     /// The ID of the app that this one needs. It is sold and removed on its own.
     var addOnTo: String?
     var bytes: Int64?
+
+    /// Event Viewer is only its window and quits without one, so the list opens it instead of turning it on.
+    var isOnlyWindow: Bool { id == "logs" }
 }
 
 /// A list of apps for this Mac only: a JSON file in the Marketplace data folder, never a web address. It can name apps that
