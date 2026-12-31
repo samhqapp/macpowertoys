@@ -1,12 +1,12 @@
 {
-  "commit": "58f48061b2b82301d8f47e80e0914a7b208289ff",
-  "pro_commit": "65d02b437a22fd2fe58a26356ff02c2f1f079f06",
-  "taken": "2026-12-31",
+  "commit": "08a8fa01ea1a9749aa16173a5cebd72c50151731",
+  "pro_commit": "177e84a8a9e989f83bf1c86251b7fdc639372350",
+  "taken": "2027-01-01",
   "files": {
-    "cover-dark.avif": "fa3cdc29418e8a4c488eff3319cc648fb910ea5a8005d8524fb9c60a17e23987",
-    "cover-dark.webp": "0f18c2858dc299b79be93fa7303f7856a64dc976590bc47921183f779756ac77",
-    "cover-light.avif": "f529605983b24a2bed98c2e9e96ea67d75f2b06569ac69e4699355ee29557702",
-    "cover-light.webp": "2a009c2ce115f39f63205cf4ffd0e29838a923dd6deac4ad1b384f8eb0e73e0b"
+    "cover-dark.avif": "d68c1e03064eb24f5c6bc1098bbc7a4c81d01fda9a98f4ccf8a853819a4aa1b0",
+    "cover-dark.webp": "b35f144f1ddd0b0148938caf2da8e46a190ac1e7875836d06438714ba2afd7eb",
+    "cover-light.avif": "9ce6813ad16067d55e875fe1787197a835664a89d4f4d53e2f4ecad191fd9692",
+    "cover-light.webp": "b9475643aec97bd551b2eb2c68d22f3e39939409c63b3b4e3e63496cfc07988a"
   },
   "tiles": {
     "Color Picker": {

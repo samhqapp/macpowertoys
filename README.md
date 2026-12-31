@@ -31,8 +31,6 @@
   </picture>
 </p>
 
-<p align="center"><sub>The pictures show the next release. Keyboard cleaning is not in version 2.2.0.</sub></p>
-
 https://github.com/user-attachments/assets/5e3b1618-fa6d-4955-8c90-92a9b8c7ff45
 
 ## Why MacPowerToys
@@ -50,16 +48,17 @@ MacPowerToys gives you small tools that macOS does not have, all in one menu bar
 | | Tool | What it does |
 |:--:|---|---|
 | <img src="site/public/assets/tools/ruler.webp" width="28" alt=""> | **Ruler** | Measure anything on screen in pixels, millimeters, or inches, and mark the space between two edges. |
-| <img src="site/public/assets/tools/awake.webp" width="28" alt=""> | **Awake** | Keep the Mac awake for a time, until a time, or while an app runs. |
+| <img src="site/public/assets/tools/awake.webp" width="28" alt=""> | **Awake** | Keep the Mac awake for a time, until a time, or until an app quits or a process exits. |
 | <img src="site/public/assets/tools/color-picker.webp" width="28" alt=""> | **Color Picker** | Pick any pixel, copy it in nine formats, and keep colors in projects. |
 | <img src="site/public/assets/tools/text-extractor.webp" width="28" alt=""> | **Text Extractor** | Select part of the screen and copy its text, with its lines or table columns kept. Drop in images and PDF files, and search what you copied before. |
 | <img src="site/public/assets/tools/rsync.webp" width="28" alt=""> | **RSync UI** | Copy files to Google Drive, S3 and other clouds with rclone. Big copies can pause and continue later. |
 | <img src="site/public/assets/tools/input-devices.webp" width="28" alt=""> | **Input Control** | Set scrolling for mouse and trackpad, and every extra button and wheel tilt for all mice or each one. Middle click on the trackpad, and lock the keyboard to clean it. |
+| <img src="site/public/assets/home/i_window.webp" width="28" alt=""> | **Window Control** | Move windows to halves, thirds and quarters with shortcuts, and switch between groups of windows. |
 
 ## Installation
 
 <details open>
-<summary><b>Mac</b> (macOS 26.2 or later)</summary>
+<summary><b>Mac</b> (macOS 14 or later)</summary>
 
 <br>
 

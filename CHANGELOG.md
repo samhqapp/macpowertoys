@@ -2,10 +2,13 @@
 
 Notable changes are documented here. The project follows semantic versioning after its first stable release.
 
-## [Unreleased]
+## [3.0.0] - 2027-01-01
 
 ### Added
 
+- Window Control is a new, free tool. Move the front window to a half, a third
+  or a quarter of the screen with a shortcut, and switch between groups of
+  windows from a strip at the edge of the display.
 - Marketplace lists every app that belongs to MacPowerToys on your Mac, with
   its state, size and price. You can turn each one on or off, open its
   settings, and remove it. The parts and add-ons of an app stand under it,
@@ -55,13 +58,16 @@ Notable changes are documented here. The project follows semantic versioning aft
 - Text Extractor can pin and edit texts, and filter them by pinned, links and
   tables.
 - Awake can stop when an app you pick quits.
-- Window Control can move the front window to the first, center or last third of
-  the screen, or to the first or last two thirds. Set the keys under Window
-  shortcuts in its settings.
 - To remove a shortcut, click it and press Delete.
 
 ### Changed
 
+- MacPowerToys now holds only everyday tools. The others become separate apps,
+  which come later to Settings, Marketplace. If you use one of them, stay on
+  2.2.0 until then.
+- A tool that is off shows its settings in gray, in the same place as when
+  it is on.
+- The main window can no longer get too short to read a page.
 - MacPowerToys runs on macOS 14 and later. It needed macOS 26.2.
 - Input Devices is now called Input Control.
 - Ruler: the F and S keys no longer change floating and shadow. Use the menu
@@ -83,7 +89,7 @@ Notable changes are documented here. The project follows semantic versioning aft
 - Hold Shift while you drag to move the Text Extractor box. The box shows its
   size.
 - Settings you rarely change now sit under Advanced at the bottom, in
-  General, Awake, Ruler, Window Control, Input Control and Dev Sync.
+  General, Awake, Ruler, Input Control and Dev Sync.
 - Settings, empty pages and Dev Sync use plainer words. For example,
   "Parallel transfers" is now "Files copied at once".
 - Empty lists say what to do next. Remotes has an Add Remote button.
@@ -99,6 +105,9 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 ### Fixed
 
+- RSync UI shows transfer errors and restarts a paused queue.
+- Awake turns off at the time you set, also after a link starts it.
+- The ruler lets clicks through again.
 - Dev Sync no longer refuses a conflict choice as an unsafe action while a sync
   is ending. It waits for the sync, and asks you to try again if the sync takes
   longer. A choice for a file changed on the drive waits the same way.
@@ -160,7 +169,7 @@ Notable changes are documented here. The project follows semantic versioning aft
 - Text Extractor keeps accents and umlauts, such as é and ü, when no language
   is set. Accurate is now the default, and Fast is used only with a language
   that it can read, such as en-US.
-- Turning Awake, Text Extractor, Color Picker, Window Control or RSync UI off
+- Turning Awake, Text Extractor, Color Picker or RSync UI off
   and on with its page open no longer leaves an old copy running. Awake could
   keep the Mac awake after it was turned off.
 - Ruler comes back to the main screen when its display is unplugged, and its
