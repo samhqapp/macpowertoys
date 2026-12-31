@@ -1,0 +1,14 @@
+when:
+  - event: push
+    branch: [main, master, pr/*]
+
+steps:
+  - name: pages
+    image: python:3.13-slim-bookworm
+    commands:
+      - python site/check.py
+  - name: site
+    image: node:24-bookworm-slim
+    commands:
+      - node site/scripts/verify_site.mjs
+      - node --test site/scripts/*.test.mjs
