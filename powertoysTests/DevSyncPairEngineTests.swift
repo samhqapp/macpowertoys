@@ -688,10 +688,15 @@ final class DevSyncPairEngineTests: XCTestCase {
     }
 
     private func checkResolution(_ choice: DevConflictResolution, missing: DevSyncSide? = nil) async throws {
-        do {
-            try await resolveAndCheck(choice, missing: missing)
-        } catch {
-            XCTFail("Failed at: \(stage). Test task cancelled: \(Task.isCancelled). \(error)")
+        await withTaskCancellationHandler {
+            do {
+                try await resolveAndCheck(choice, missing: missing)
+            } catch {
+                XCTFail("Failed at: \(stage). Test task cancelled: \(Task.isCancelled). \(error)")
+            }
+        } onCancel: {
+            // Runs on the thread that cancels, so these frames name the canceller (#404).
+            print("Resolution test task cancelled by:\n\(Thread.callStackSymbols.joined(separator: "\n"))")
         }
     }
 
