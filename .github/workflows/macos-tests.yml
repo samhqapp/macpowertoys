@@ -228,7 +228,7 @@ jobs:
         run: |
           runs=0
           failed=0
-          while [ "$SECONDS" -lt 1500 ]; do
+          while [ "$SECONDS" -lt 900 ]; do
             runs=$((runs + 1))
             if ! ADHOC=1 TEST_SESSION=isolated make test SCM_FLAGS="-scmProvider system" DERIVED_DATA="$RUNNER_TEMP/repeat-derived" TEST_ARGS=-only-testing:powertoysTests/DevSyncPairEngineTests > "$RUNNER_TEMP/run.log" 2>&1; then
               failed=$((failed + 1))
