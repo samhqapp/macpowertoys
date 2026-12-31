@@ -61,27 +61,23 @@ struct MainSection<Content: View>: View {
     }
 }
 
-/// `ToolIconView` for the package parts that take an `Image` and do not mask it: scaled-down logo files have no soft edge
-/// of their own, so an unmasked row icon looks cut out with stepped corners.
+/// `ToolIconView` for the package parts that take an `Image` and do not mask it.
 enum MainToolIcon {
     static func image(for tool: any Tool, size: CGFloat = SamLinearEditorialMetrics.toolIcon) -> Image {
-        let art: Image? = if let url = tool.iconFileURL { Image(nsImage: NSImage(byReferencing: url)) }
-            else if !tool.logoAsset.isEmpty { Image(tool.logoAsset) } else { nil }
+        if let art = ToolIconTile.art(for: tool, size: size) { return Image(nsImage: art) }
         return Image(size: CGSize(width: size, height: size)) { context in
             let tile = CGRect(x: 0, y: 0, width: size, height: size)
             context.clip(to: Path(roundedRect: tile, cornerRadius: ToolIconTile.radius(size)))
-            if let art {
-                context.draw(art, in: tile)
-            } else {
-                context.fill(Path(tile), with: .color(ToolIconTile.ground))
-                var glyph = context.resolve(ToolIconTile.glyph(for: tool))
-                glyph.shading = .color(ToolIconTile.ink)
-                let room = size * (1 - 2 * ToolIconTile.inset), scale = room / max(glyph.size.width, glyph.size.height)
-                let fit = CGSize(width: glyph.size.width * scale, height: glyph.size.height * scale)
-                context.draw(glyph, in: CGRect(x: (size - fit.width) / 2, y: (size - fit.height) / 2, width: fit.width, height: fit.height))
-            }
+            context.fill(Path(tile), with: .color(ToolIconTile.ground))
+            var glyph = context.resolve(ToolIconTile.glyph(for: tool))
+            glyph.shading = .color(ToolIconTile.ink)
+            let room = size * (1 - 2 * ToolIconTile.inset), scale = room / max(glyph.size.width, glyph.size.height)
+            let fit = CGSize(width: glyph.size.width * scale, height: glyph.size.height * scale)
+            context.draw(glyph, in: CGRect(x: (size - fit.width) / 2, y: (size - fit.height) / 2, width: fit.width, height: fit.height))
         }
     }
 
-    static var app: Image { Image(nsImage: NSImage(named: "AppIcon") ?? NSApp.applicationIconImage) }
+    /// The app's own icon file: macOS draws a light rim around the icon it hands out.
+    static let app = Image(nsImage: (Bundle.main.url(forResource: "AppIcon", withExtension: "icns").flatMap(NSImage.init(contentsOf:))
+        ?? NSApp.applicationIconImage).smoothed())
 }

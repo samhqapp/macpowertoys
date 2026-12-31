@@ -32,7 +32,7 @@
 
 /* 8. Photos */
 .mw-app-photos { --acc: #4aa3ff; } .mw-app-photos > .mw-cols { grid-template-columns: 200px minmax(0, 1fr); } .mw-app-photos .mw-side-t + .mw-row { margin-top: 4px; } .mw-lib .mw-after { margin-left: 0; }
-.mw-pics { flex: 1; min-height: 0; overflow: hidden; display: grid; grid-template-columns: repeat(auto-fill, minmax(142px, 1fr)); align-content: start; gap: 16px; padding: 8px 16px; } .mw-pics > div { position: relative; aspect-ratio: 1; } .mw-pics img { position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; width: auto; height: auto; border-radius: 5px; }
+.mw-pics { flex: 1; min-height: 0; overflow: hidden; display: grid; grid-template-columns: repeat(auto-fill, minmax(142px, 1fr)); align-content: start; gap: 16px; padding: 8px 16px; } .mw-pics > div { position: relative; aspect-ratio: 1; } .mw-pics img { position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; width: auto; height: auto; border-radius: 5px; } .mw-pics img:is(.wait, .fail) { width: 100%; height: 67%; }
 
 /* Smaller windows: first the search field, then the sidebar, then the list.
    As in AppKit, a group leaves the toolbar as a whole and goes into the » button, and the search field becomes a round button at the end. */

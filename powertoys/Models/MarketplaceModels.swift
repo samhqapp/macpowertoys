@@ -96,6 +96,37 @@ nonisolated struct MarketplaceArtifact: Codable, Equatable, Sendable {
     let architectures: [MarketplaceArchitecture]
 }
 
+/// What a tool costs. Marketplace only shows it; the tool sells itself on its maker's site.
+nonisolated struct MarketplacePrice: Codable, Equatable, Sendable {
+    enum Period: String, Codable, Sendable { case month, year, once }
+
+    let cents: Int
+    /// An ISO 4217 code, such as USD.
+    let currency: String
+    let period: Period
+
+    /// "$9.99/yr", the wording of every price in Marketplace.
+    var text: String {
+        guard cents > 0 else { return "Free" }
+        let amount = (Decimal(cents) / 100).formatted(.currency(code: currency).locale(Locale(identifier: "en_US")))
+        return switch period {
+        case .month: amount + "/mo"
+        case .year: amount + "/yr"
+        case .once: amount
+        }
+    }
+
+    /// The same wording for a price that comes as text: "$9.99 yearly" becomes "$9.99/yr".
+    static func short(_ text: String) -> String {
+        text.replacing(" monthly", with: "/mo").replacing(" yearly", with: "/yr")
+    }
+
+    /// The price of an add-on, which comes on top of its app: "+$9.99/mo". "Free" stays as it is.
+    static func added(_ text: String) -> String { text.contains(where: \.isNumber) ? "+" + text : text }
+
+    var isValid: Bool { cents >= 0 && currency.wholeMatch(of: /[A-Z]{3}/) != nil }
+}
+
 nonisolated struct MarketplaceToolManifest: Codable, Equatable, Sendable, Identifiable {
     let id: String
     let name: String
@@ -110,6 +141,7 @@ nonisolated struct MarketplaceToolManifest: Codable, Equatable, Sendable, Identi
     let minMacOSVersion: String
     let artifact: MarketplaceArtifact
     let settingsSync: MarketplaceSettingsSyncContract?
+    var price: MarketplacePrice?
 }
 
 nonisolated struct MarketplaceCatalog: Codable, Equatable, Sendable {
@@ -231,6 +263,7 @@ nonisolated extension MarketplaceToolManifest {
         try require(MarketplaceCatalog.isSHA256(artifact.sha256), "artifact.sha256")
         try require(MarketplaceCatalog.isBundleID(artifact.bundleID), "artifact.bundleID")
         try require(MarketplaceCatalog.isTeamID(artifact.teamID), "artifact.teamID")
+        try require(price?.isValid ?? true, "price")
         try require(!artifact.architectures.isEmpty, "artifact.architectures")
         try require(Set(artifact.architectures).count == artifact.architectures.count, "artifact.architectures")
         if let settingsSync {
@@ -266,6 +299,7 @@ nonisolated struct MarketplaceReceipt: Codable, Equatable, Sendable, Identifiabl
     let sourceURL: URL
     let installedAt: Date
     let settingsSync: MarketplaceSettingsSyncContract?
+    var price: MarketplacePrice?
 
     var id: String { toolID }
 
@@ -283,6 +317,7 @@ nonisolated struct MarketplaceReceipt: Codable, Equatable, Sendable, Identifiabl
         self.sourceURL = sourceURL
         self.installedAt = installedAt
         settingsSync = manifest.settingsSync
+        price = manifest.price
     }
 
     func updateAvailable(in manifest: MarketplaceToolManifest) -> Bool {

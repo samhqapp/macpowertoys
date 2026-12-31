@@ -39,9 +39,9 @@ NOTARY_KEY := --key "$$ASC_KEY_PATH" --key-id "$$ASC_KEY_ID" --issuer "$$ASC_ISS
 NOTARY_HINT := Read the log with notarytool log <id> and the key in $(ASC_ENV).
 NOTARY_ZIP := $(DERIVED_DATA)/MacPowerToys-notarize.zip
 
-# MacPowerToys Pro: with the private ../pro-checkout checkout here, its sources are copied into the ignored
-# powertoys/Pro folder and MPT_PRO turns on the hook in Core/ProPackage.swift. Builds and releases include Pro
-# whenever that checkout exists; PRO=0 builds the free app, as a public clone does.
+# When PRO_ROOT contains the optional sources, builds and releases copy them into the ignored
+# powertoys/Pro folder and set MPT_PRO for Core/ProPackage.swift.
+# Use PRO=0 to build the free app even when those sources are available.
 PRO_ROOT ?= ../pro-checkout
 PRO_SOURCES := $(abspath $(PRO_ROOT)/Sources/MacPowerToysPro)
 # The Notes strips run in the Pro helper app, which the private checkout builds and embeds in Contents/Helpers.
@@ -60,7 +60,19 @@ pro-guard:
 
 PRO_INFO_PLIST := $(abspath $(DERIVED_DATA))/OpenWith-Info.plist
 
+# The Pro checkout may add apps of its own to `make companion`, and apps that the root helper accepts. The build stops
+# when its file is missing: a helper built without it would refuse those apps.
+PRO_COMPANIONS := $(abspath $(PRO_ROOT)/Companions/companions.mk)
+ROOT_HELPER_TOOLS := fan
+PRIVATE_HELPER_CLIENTS :=
+ifeq ($(PRO),1)
+-include $(PRO_COMPANIONS)
+endif
+# NetToysHelper/Info.plist puts this after its own list of apps, so it starts with a space.
+XCODEBUILD += MPT_PRIVATE_HELPER_CLIENTS='$(foreach id,$(PRIVATE_HELPER_CLIENTS), or identifier "$(id)")'
+
 pro-sources:
+	@test "$(PRO)" != 1 || test -n "$(PRIVATE_HELPER_CLIENTS)" || (echo "$(PRO_COMPANIONS) was not read. Update the Pro checkout, or pass PRO=1 as an argument." && exit 1)
 	@test "$(PRO)" != 1 || { test -n "$(PRO_COMMIT)" && test "$(PRO_SOURCES)" = "$(abspath $(PRO_ROOT)/Sources/MacPowerToysPro)" && test "$(PRO_AGENT)" = "$(abspath $(PRO_ROOT)/Agent)"; } || (echo "Set PRO_ROOT to one Pro checkout for both sources and helper." && exit 1)
 	@if [ "$(PRO)" = 1 ]; then rsync -a --delete "$(PRO_SOURCES)/" "$(CURDIR)/powertoys/Pro/"; \
 	else rm -rf "$(CURDIR)/powertoys/Pro"; fi
@@ -84,10 +96,17 @@ version-guard:
 	@sh scripts/test-check-version.sh >/dev/null
 	@sh scripts/check-version.sh
 
-build: version-guard signing-guard pro-sources
+# Every tool icon that the app, the readme and the site show. A bad one fails the build with the command that fixes it.
+icon-guard: pro-sources
+	@zsh scripts/test_icon_edges.zsh
+	@swift scripts/icon_edges.swift check $$(find powertoys -path '*Logo*.imageset/icon.png') site/public/assets/tools/*.webp \
+		site/public/assets/home/i_*.webp site/public/assets/home/p_*.webp site/public/assets/home/app.webp site/public/assets/home/install/icon.webp
+
+build: version-guard signing-guard icon-guard
 	$(if $(filter 1,$(PRO)),$(MAKE) pro-info)
 	@rm -rf "$(DERIVED_DATA)/Build/Products/Release/MacPowerToys.app" # Xcode keeps files that embed.zsh added earlier
 	$(XCODEBUILD) -scheme $(SCHEME) -configuration Release $(SIGNING) $(NO_ROOT_HELPER) $(if $(filter 1,$(PRO)),MPT_PRO_CONDITION=MPT_PRO MPT_HOST_INFO_PLIST="$(PRO_INFO_PLIST)") build
+	@zsh scripts/clean_app_icon.zsh "$(DERIVED_DATA)/Build/Products/Release/MacPowerToys.app" powertoys/AppIcon.icon
 	@if [ "$(PRO)" = 1 ]; then zsh "$(PRO_AGENT)/embed.zsh" "$(DERIVED_DATA)/Build/Products/Release/MacPowerToys.app" \
 		"$(CURDIR)/$(PROJECT)/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" "$(DERIVED_DATA)/ProAgent"; fi
 
@@ -96,27 +115,28 @@ build: version-guard signing-guard pro-sources
 COMPANION_portman := Portman
 COMPANION_fan := Fans
 COMPANION_logs := Event Viewer
-COMPANION_companion-two := Companion Two
-COMPANION_companion-one = $(shell echo '$(COMPANION_ID)' | awk -F- '{print toupper(substr($$1,1,1)) substr($$1,2), toupper(substr($$2,1,1)) substr($$2,2)}')
 COMPANION_system-control := System Control
 COMPANION_NAME = $(COMPANION_$(TOOL))
 # The name people see, where it is not the file name: a renamed .app would leave its old copy in /Applications on update.
 LABEL_system-control := System Stats
 COMPANION_LABEL = $(or $(LABEL_$(TOOL)),$(COMPANION_NAME))
-COMPANION_ID = $(if $(filter companion-one,$(TOOL)),companion-one,$(TOOL))
+# The end of its bundle ID, where it is not the tool ID.
+COMPANION_ID = $(or $(COMPANION_ID_$(TOOL)),$(TOOL))
+COMPANION_ICON = $(or $(COMPANION_ICON_$(TOOL)),powertoys/CompanionIcons/AppIcon-$(TOOL).icon)
 COMPANION_APP = $(DERIVED_DATA)/Build/Products/Release/$(COMPANION_NAME).app
 COMPANION_INFO = $(abspath $(DERIVED_DATA))/Companion-Info.plist
 
 companion: PRO = $(if $(filter logs,$(TOOL)),0,1)
-companion: pro-sources
-	@test -n "$(COMPANION_NAME)" || (echo "TOOL must be portman, fan, logs, companion-two, companion-one or system-control." && exit 1)
-	@zsh scripts/companion.zsh "$(TOOL)" "$(COMPANION_LABEL)" "$(COMPANION_INFO)"
+companion: icon-guard
+	@test -n "$(COMPANION_NAME)" || (echo "TOOL must be portman, fan, logs, system-control or a tool that the Pro checkout adds." && exit 1)
+	@zsh scripts/companion.zsh "$(TOOL)" "$(COMPANION_LABEL)" "$(COMPANION_INFO)" "$(if $(filter $(ROOT_HELPER_TOOLS),$(TOOL)),1)" "$(COMPANION_PLIST_$(TOOL))"
 	@rm -rf "$(COMPANION_APP)"
 	$(XCODEBUILD) -scheme $(SCHEME) -configuration Release $(SIGNING) MPT_EXTRAS_CONDITION=MPT_EXTRAS MPT_HOST_INFO_PLIST="$(COMPANION_INFO)" \
 		MPT_APP_NAME="$(COMPANION_NAME)" MPT_APP_LABEL="$(COMPANION_LABEL)" MPT_DEMO_BUNDLE_SUFFIX=.$(COMPANION_ID) $(if $(filter 1,$(PRO)),MPT_PRO_CONDITION=MPT_PRO) \
-		ASSETCATALOG_COMPILER_APPICON_NAME="AppIcon-$(TOOL)" $(if $(filter fan companion-one,$(TOOL)),,$(NO_ROOT_HELPER)) build
-	@test -f "$(COMPANION_APP)/Contents/Resources/AppIcon-$(TOOL).icns" || (echo "$(COMPANION_NAME) has no icon of its own: add powertoys/CompanionIcons/AppIcon-$(TOOL).icon." && exit 1)
-	@if [ "$(TOOL)" = companion-one ]; then zsh "$(PRO_AGENT)/embed.zsh" "$(COMPANION_APP)" \
+		ASSETCATALOG_COMPILER_APPICON_NAME="AppIcon-$(TOOL)" $(if $(filter $(ROOT_HELPER_TOOLS),$(TOOL)),,$(NO_ROOT_HELPER)) build
+	@test -f "$(COMPANION_APP)/Contents/Resources/AppIcon-$(TOOL).icns" || (echo "$(COMPANION_NAME) has no icon of its own: add $(COMPANION_ICON)." && exit 1)
+	@zsh scripts/clean_app_icon.zsh "$(COMPANION_APP)" "$(COMPANION_ICON)"
+	@if [ "$(COMPANION_EMBEDS_$(TOOL))" = 1 ]; then zsh "$(PRO_AGENT)/embed.zsh" "$(COMPANION_APP)" \
 		"$(CURDIR)/$(PROJECT)/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" "$(DERIVED_DATA)/ProAgent"; fi
 	@codesign --verify --deep --strict -R='identifier "com.surajmandal.macpowertoys.$(COMPANION_ID)" and anchor apple generic and certificate leaf[subject.OU] = "GF57JXJF5A"' "$(COMPANION_APP)"
 
@@ -174,6 +194,7 @@ install-preflight: pro-guard check-pro-source pro-sources
 	@test -z "$$(git status --porcelain)" || (echo "Refusing to install from a dirty worktree. Commit the complete source state first." && exit 1)
 	@zsh scripts/live-transfers.sh
 	@zsh scripts/test-check-install-stops-app.sh
+	@zsh scripts/test-notarize-restore.sh
 	@zsh scripts/test-check-relaunch-pitfalls.sh
 	@zsh scripts/check-relaunch-pitfalls.sh
 	@out=$$(zsh scripts/demo-safety.sh 2>&1) || (echo "$$out" | grep -v '^ok ' && exit 1)
@@ -197,7 +218,7 @@ verify-app:
 	@! strings "$(INSTALL_APP)/Contents/MacOS/MacPowerToys" | grep -q 'macpowertoys\.demo' || (echo "Refusing to install a build that contains demo code." && exit 1)
 	@test "$$(codesign -dv --verbose=4 "$(INSTALL_APP)" 2>&1 | sed -n 's/^TeamIdentifier=//p')" = "GF57JXJF5A" || (echo "Refusing to install an app without the configured signing team." && exit 1)
 	@codesign --verify --strict -R='identifier "com.surajmandal.macpowertoys" and anchor apple generic and certificate leaf[subject.OU] = "GF57JXJF5A"' "$(INSTALL_APP)" || (echo "Refusing to install an app that is not signed as com.surajmandal.macpowertoys." && exit 1)
-	@zsh scripts/check-sold-app.zsh "$(INSTALL_APP)"
+	@zsh scripts/check-sold-app.zsh "$(INSTALL_APP)" "$(PRIVATE_APP_MARKS)"
 ifneq ($(ADHOC),1)
 	@codesign -dv --verbose=4 "$(INSTALL_APP)" 2>&1 | grep -q '^Authority=Developer ID Application' || (echo "Refusing to install an app without a Developer ID signature; a new identity drops every privacy grant." && exit 1)
 endif
@@ -205,6 +226,8 @@ endif
 notarize-app:
 	ditto -c -k --keepParent "$(INSTALL_APP)" "$(NOTARY_ZIP)"
 	($(NOTARY) submit "$(NOTARY_ZIP)" $(NOTARY_KEY) --wait) 2>&1 | tee "$(NOTARY_ZIP).log"; grep -q 'status: Accepted' "$(NOTARY_ZIP).log" || (echo "Notarization was not accepted. $(NOTARY_HINT)" && exit 1)
+	@# Another build into the same DerivedData can clear the app while Apple answers: put the submitted app back.
+	test -d "$(INSTALL_APP)" || ditto -x -k "$(NOTARY_ZIP)" "$$(dirname "$(INSTALL_APP)")"
 	xcrun stapler staple "$(INSTALL_APP)"
 	xcrun stapler validate "$(INSTALL_APP)"
 	rm -f "$(NOTARY_ZIP)" "$(NOTARY_ZIP).log"
@@ -224,19 +247,13 @@ install-companion: pro-guard check-pro-source
 	@test -z "$$(git status --porcelain)" || (echo "Refusing to install from a dirty worktree. Commit the complete source state first." && exit 1)
 	@$(MAKE) companion TOOL="$(TOOL)" PRO_ROOT="$(PRO_ROOT)"
 	$(if $(filter 1,$(NOTARIZE)),@$(MAKE) notarize-app INSTALL_APP="$(COMPANION_APP)")
-	@zsh scripts/install_companion.zsh "$(COMPANION_APP)"
+	@zsh scripts/install_companion.zsh "$(COMPANION_APP)" "$(COMPANION_HOOK_$(TOOL))"
 
 # make notes: puts a new Notes helper in the installed app in seconds, with no app rebuild or restart. The running
 # helper saves and ProAgent starts the new one. A change to the app's own code (or to ProAgent) still needs make install.
 notes:
 	@test -f "$(PRO_AGENT)/update-installed.zsh" || (echo "No Pro helper at $(PRO_AGENT). Pass PRO_ROOT=<pro checkout>." && exit 1)
 	@zsh "$(PRO_AGENT)/update-installed.zsh" "$(CURDIR)"
-
-# make helper: puts a new MacPowerToys Helper in the installed app and restarts only Helper. MacPowerToys and Notes keep
-# running. It stops when a question waits for an answer, because a restart ends that question.
-helper:
-	@test -f "$(PRO_AGENT)/update_helper.zsh" || (echo "No Pro helper at $(PRO_AGENT). Pass PRO_ROOT=<pro checkout>." && exit 1)
-	@zsh "$(PRO_AGENT)/update_helper.zsh" "$(CURDIR)"
 
 # make release: a notarized, stapled MacPowerToys-<version>.dmg and its .sha256 in RELEASE_DIR, built from a clean HEAD.
 # hdiutil create sometimes fails with "Resource busy" right after the copy, so it gets three tries.
@@ -286,4 +303,4 @@ release: release-preflight build verify-app notarize-app
 	cd "$(RELEASE_DIR)"; \
 	sh "$(CURDIR)/scripts/release_upload.sh" "$$VERSION" $(EDITION) "$(RELEASE_BACKEND)" $(BUILD_NUMBER)
 
-.PHONY: version-guard signing-guard pro-guard pro-sources pro-info build companion build-for-testing props test demo raycast-assets raycast raycast-install install install-companion install-preflight notes helper verify-app notarize-app release release-preflight
+.PHONY: version-guard signing-guard icon-guard pro-guard pro-sources pro-info build companion build-for-testing props test demo raycast-assets raycast raycast-install install install-companion install-preflight notes verify-app notarize-app release release-preflight

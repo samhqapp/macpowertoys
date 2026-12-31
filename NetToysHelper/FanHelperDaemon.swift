@@ -10,9 +10,12 @@ nonisolated final class FanHelperDaemon: NSObject, NSXPCListenerDelegate, @unche
     }
 
     static func run() -> Never {
+        guard let clients = MacPowerToysHelperContract.clientRequirement(in: Bundle.main.infoDictionary) else {
+            fatalError("The helper's Info.plist names no apps that may call it")
+        }
         let delegate = FanHelperDaemon()
         let listener = NSXPCListener(machServiceName: MacPowerToysHelperContract.machServiceName)
-        listener.setConnectionCodeSigningRequirement(MacPowerToysHelperContract.clientRequirement)
+        listener.setConnectionCodeSigningRequirement(clients)
         listener.delegate = delegate
         listener.resume()
         RunLoop.current.run()
@@ -75,6 +78,19 @@ nonisolated final class FanHelperXPCService: NSObject, MacPowerToysHelperXPCProt
     }
 
     func setSandboxRecovery(_ on: Bool, reply: @escaping (String) -> Void) { reply(sandboxd.set(on)) }
+
+    func removeHelper(reply: @escaping (String) -> Void) {
+        // The app that held the fans has quit, and its lease gave them back to macOS. Without that, nobody would.
+        guard !fanLease.hasOwner else { return reply("The fans are not back on automatic yet. Try again in a moment.") }
+        let recovery = sandboxd.set(false)
+        guard recovery.isEmpty else { return reply(recovery) }
+        let left = HelperRemoval.deleteFiles()
+        reply(left)
+        // Without both files the helper has no use, also when its state folder stayed.
+        guard HelperRemoval.files.allSatisfy({ access($0, F_OK) != 0 }) else { return }
+        // After the answer has left.
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) { HelperRemoval.leaveLaunchd() }
+    }
 }
 
 /// Ends the on-demand daemon after it served no connection for `delay` seconds. launchd starts it

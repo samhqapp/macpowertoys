@@ -16,11 +16,16 @@ struct PortmanDrag: Equatable {
         return (0..<movable).filter { $0 != source && (frames[$0]?.midY ?? .infinity) < center }.count
     }
 
-    /// The dragged row follows the pointer; the rows between its start and its target slide one slot to make room.
+    /// The dragged row follows the pointer, and past the first or the last place it gives only a little. The rows between
+    /// its start and its target slide one slot to make room.
     func offset(of index: Int, movable: Int, spacing: CGFloat) -> CGFloat {
-        guard let source, let target = target(movable: movable), let height = frames[source]?.height else { return 0 }
-        if index == source { return translation }
-        let slot = height + spacing
+        guard let source, let target = target(movable: movable), let frame = frames[source] else { return 0 }
+        if index == source {
+            let up = min(0, (frames[0]?.minY ?? frame.minY) - frame.minY)
+            let down = max(0, (frames[movable - 1]?.maxY ?? frame.maxY) - frame.maxY)
+            return SamMotion.rubberBand(translation, in: up...down)
+        }
+        let slot = frame.height + spacing
         if source < target, index > source, index <= target { return -slot }
         if target < source, index >= target, index < source { return slot }
         return 0
@@ -75,7 +80,7 @@ struct PortmanReorderStack<Item: Identifiable, Row: View, Slot: View>: View {
             }
             .background {
                 if lifted {
-                    RoundedRectangle(cornerRadius: SamLinearMetrics.listRadius).fill(SamLinearColor.fillGroup)
+                    RoundedRectangle(cornerRadius: SamLinearPanelStyle.groupRadius).fill(SamLinearColor.fillGroup)
                         .shadow(color: SamLinearColor.fillTileShadow, radius: PortmanForwardMetrics.liftShadowRadius,
                                 y: PortmanForwardMetrics.liftShadowY)
                 }

@@ -352,13 +352,14 @@ final class MainPanelTests: XCTestCase {
                 SamLinearAction("Pick Color", systemImage: ToolGlyph.colorPicker.symbol) {},
                 SamLinearAction("Extract Text", systemImage: ToolGlyph.textExtractor.symbol) {},
                 SamLinearAction("Ruler", systemImage: ToolGlyph.ruler.symbol) {},
+            ],
+            rows: [
+                HomePart("fan", name: "Fan", isRow: true) {
+                    MainPanelFanRow(status: "3,472 RPM", selection: .constant("Auto"), isChoiceEnabled: { _ in true }) { EmptyView() }
+                },
+                HomePart("awake", name: "Awake", isRow: true) { AwakeControlRow() },
             ]
-        ) {
-            SamLinearList(style: .panel) {
-                MainPanelFanRow(status: "3,472 RPM", selection: .constant(.auto), isChoiceEnabled: { _ in true }) { EmptyView() }
-                MainPanelAwakeRow(isOn: .constant(true), status: "Indefinite")
-            }
-        }
+        )
     }
 
     @MainActor

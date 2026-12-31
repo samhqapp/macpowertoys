@@ -2,7 +2,7 @@
   footer { padding-bottom: 0; }
   .fx-top { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, auto); gap: 72px; }
   .fx-b { display: grid; gap: 24px; justify-items: start; }
-  .fx-m { display: flex; align-items: center; gap: 16px; } .fx-m b { font-size: 24px; line-height: 1.2; letter-spacing: -.025em; } .fx-m p { color: var(--soft); font-size: 15px; } .fx-m img { border-radius: 12.7px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .13); }
+  .fx-m { display: flex; align-items: center; gap: 16px; } .fx-m b { font-size: 24px; line-height: 1.2; letter-spacing: -.025em; } .fx-m p { color: var(--soft); font-size: 15px; } .fx-m img { border-radius: 12.7px; }
   .fx-n h3 { color: var(--soft); font-size: 15px; } .fx-n ul { margin-top: 8px; }
   .fx-n a { display: inline-block; margin-left: -10px; padding: 6px 10px; border-radius: 8px; text-decoration: none; } .fx-n a:is(:hover, :focus-visible) { background: rgba(255, 255, 255, .15); }
   .fx-n:last-child { margin-right: -10px; }

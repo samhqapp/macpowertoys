@@ -243,6 +243,9 @@ final class ToolActionRouter {
             }
             return
         }
+        #if MPT_EXTRAS
+        DockPresence.windowWillOpen()
+        #endif
         Self.presentSingleWindow(id: resolved, windows: NSApp.windows, activateApp: activateApp,
             createWindow: { id in
                 let window = MacPowerToysApp.makeBackgroundWindow(id: id)

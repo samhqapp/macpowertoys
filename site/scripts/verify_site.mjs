@@ -13,7 +13,7 @@ const ELSEWHERE = new Set(['/patchnotes']); // Served by the shared website, not
 const BUDGET_KB = { webp: 750, png: 60, jpg: 150, svg: 10, mp4: 1500, html: 40, css: 25, js: 20 };
 // The home page holds the text of eight tools and its search data. The launch film loads only when it plays.
 // Color Picker reads its colors from single pixels of the photo, and a smaller file changes them.
-const BUDGET_KB_OF = { 'index.html': 60, 'assets/home/notes_film.mp4': 15000, 'assets/home/color/cove.webp': 820 };
+const BUDGET_KB_OF = { 'index.html': 60, 'assets/home/mpt_film.mp4': 15000, 'assets/home/color/cove.webp': 820 };
 
 // The lightest colors that text can sit on, measured from rendered pages at 11 screen sizes from 320 to 3440 px wide.
 // Measure again after a change to .bg in site.css or to the wallpaper.
@@ -223,6 +223,8 @@ export function verify({ files, readme }) {
     for (const s of scripts) for (const [, before, after] of s.matchAll(/\/(assets\/home\/[\w/]*)\$\{[\w.]+\}([\w.]+)/g))
       if (name.startsWith(before) && name.endsWith(after) && listed(name.slice(before.length, -after.length))) used.add(name);
   }
+  // A script can work out the width in a name: "receipt_1050.avif" is a size of "receipt.avif". `pictures.mjs --check` finds a size that is left over.
+  for (const name of names) if (used.has(name.replace(/_\d+\.avif$/, '.avif'))) used.add(name);
   // The README of the repository shows some of the pictures.
   for (const m of readme.matchAll(/site\/public\/(assets\/[\w./@-]+)/g)) if (files.has(m[1])) used.add(m[1]);
 

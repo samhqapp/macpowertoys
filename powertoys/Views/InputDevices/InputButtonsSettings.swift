@@ -59,8 +59,8 @@ struct InputButtonsSettings: View {
             }
             appRules(everyButton, mouse: mouse?.id)
             SamLinearAppletSection("Advanced") {
-                SamLinearDisclosureRow("More options", systemImage: "slider.horizontal.3", isExpanded: $showsAdvanced)
-                if showsAdvanced { advanced(profiles) }
+                SamLinearDisclosureRow("More options", systemImage: "slider.horizontal.3", isExpanded: $showsAdvanced.animation(SamMotion.reveal))
+                if showsAdvanced { advanced(profiles).transition(.samReveal) }
             }
         }
         .inputDevicesWatch()

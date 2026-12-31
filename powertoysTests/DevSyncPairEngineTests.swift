@@ -660,9 +660,14 @@ final class DevSyncPairEngineTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: copy), Data("tracked".utf8))
     }
 
+    /// The stage a resolution test is in. The hosted Mac's log gives a `CancellationError` no file or line (#404).
+    private var stage = "make the folders"
+
     private func conflictingFiles(missing: DevSyncSide? = nil) async throws -> (PairFixture, DevConflict) {
         let fixture = try await makeFixture(mode: .devBidirectional, configure: Self.ignoreFileEvents)
+        stage = "start the engine"
         await fixture.engine.start()
+        stage = "change the files"
         for side in DevSyncSide.allCases {
             let file = (side == .internal ? fixture.internalProject : fixture.externalProject).appendingPathComponent("source.swift")
             if side == missing {
@@ -671,7 +676,9 @@ final class DevSyncPairEngineTests: XCTestCase {
                 try Data((side == .internal ? "local edit" : "drive version").utf8).write(to: file)
             }
         }
+        stage = "first sync"
         await fixture.engine.syncProject(fixture.project.id)
+        stage = "wait for the conflict"
         try await waitUntil {
             let status = await fixture.engine.status()
             return status.state == .idle && status.conflictCount == 1
@@ -681,8 +688,18 @@ final class DevSyncPairEngineTests: XCTestCase {
     }
 
     private func checkResolution(_ choice: DevConflictResolution, missing: DevSyncSide? = nil) async throws {
+        do {
+            try await resolveAndCheck(choice, missing: missing)
+        } catch {
+            XCTFail("Failed at: \(stage). Test task cancelled: \(Task.isCancelled). \(error)")
+        }
+    }
+
+    private func resolveAndCheck(_ choice: DevConflictResolution, missing: DevSyncSide?) async throws {
         let (fixture, conflict) = try await conflictingFiles(missing: missing)
+        stage = "resolve the conflict"
         try await fixture.engine.resolveConflict(conflict.id, resolution: choice)
+        stage = "read the result"
         let stored = await fixture.store.loadConflicts(pairID: fixture.pair.id)
         XCTAssertTrue(stored.isEmpty)
         let saved = await fixture.store.loadBaseline(projectID: fixture.project.id, pairID: fixture.pair.id)

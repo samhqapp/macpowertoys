@@ -58,6 +58,7 @@ typeset -A guards=(
   Core/OrderedAtomicFileWriter.swift    'sandbox: callers write transfers and local changes under AppDataLocation'
   Core/ResourceDiagnostics.swift        'sandbox: AppDataLocation/diagnostics'
   Core/ActivationDiagnostics.swift      'sandbox: AppDataLocation/diagnostics'
+  Core/AppRemoval.swift                 'DemoMode.blocks("marketplace.remove")'
   Core/AppDataLocation.swift            'sandbox: the data folder itself'
   Core/Companion.swift                  'sandbox: copies into AppDataLocation, and only in a separate app; the demo has no tool ID'
   Core/SeparateApps.swift               'isOff: Bool { Companion.isActive || DemoMode.isActive'

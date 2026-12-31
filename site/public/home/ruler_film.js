@@ -110,7 +110,8 @@ const valueAt = (list, first, t) => {
 // Corners and size of a thing on the desk, in desk px, before any zoom.
 export const boxOf = (world, e) => { let x = 0, y = 0; const w = e.offsetWidth, h = e.offsetHeight; for (let n = e; n && n !== world; n = n.offsetParent) { x += n.offsetLeft + (n === e ? 0 : n.clientLeft); y += n.offsetTop + (n === e ? 0 : n.clientTop); } return { x, y, w, h, tl: [x, y], tr: [x + w, y], br: [x + w, y + h], c: [x + w / 2, y + h / 2] }; };
 
-const CURSORS = ['arrow', 'cross', 'open', 'closed', 'ew', 'ns'].map((n) => `<img class="k-${n}" src="/assets/home/ruler/${n}.svg" alt="">`).join('');
+const CURSORS = [['arrow', 32, 32], ['cross', 17, 17], ['open', 32, 32], ['closed', 32, 32], ['ew', 21, 15], ['ns', 15, 21]]
+  .map(([n, w, h]) => `<img class="k-${n}" src="/assets/home/ruler/${n}.svg" width="${w}" height="${h}" alt="">`).join('');
 
 /* view: the element that shows the desk. o: { size: [w, h] of the desk, pointer, zero: the start, short: the length of the two rulers at the start, open: the first box the camera shows, plan(script), at, paused: go on from there, onSet(key, value), first: { key: value } }
    The key "cap" is the word at the bottom.

@@ -39,7 +39,7 @@ struct TrayHomeView: View {
         #if MPT_EXTRAS
         // Fans is only the fans; System Control and MacPowerToys have the readings.
         if Companion.isActive {
-            ProPackage.gate(FanPageView.pageID, panel: true, AnyView(MainPanelControlCard(showsAwake: false)))
+            ProPackage.gate(FanPageView.pageID, panel: true, AnyView(SamLinearList(style: .panel) { MainPanelFanControl() }))
         } else { metrics }
         #else
         metrics
@@ -47,23 +47,36 @@ struct TrayHomeView: View {
     }
 
     private var metrics: some View {
-        MainPanelHomeContent(readings: nil,
-                             processes: showsProcesses ? MainPanelProcessDisplay.rows(MenuPanelTopProcesses.shared) : [],
-                             actions: actions, taskManager: taskManager,
-                             allowProcesses: showsProcesses ? nil : { showsProcesses = true },
-                             hideProcesses: { showsProcesses = false }) {
-            #if MPT_EXTRAS
-            MainPanelControlCard(showsAwake: toolIDs.contains("awake"))
-            #else
-            if toolIDs.contains("awake") { AwakeTrayRow() }
-            SeparateAppMenuRows()
-            #endif
+        VStack(spacing: TrayPopoverLayout.style.blockGap) {
+            MainPanelHomeContent(readings: nil,
+                                 processes: showsProcesses ? MainPanelProcessDisplay.rows(MenuPanelTopProcesses.shared) : [],
+                                 actions: actions, taskManager: taskManager,
+                                 allowProcesses: showsProcesses ? nil : { showsProcesses = true },
+                                 hideProcesses: { showsProcesses = false }, rows: rows)
+            if toolIDs.contains("awake") { AwakeErrorBanner() }
         }
         .modifier(MainPanelReveal(.home))
         .background { MainPanelReadingsFeed(model: .shared) }
         .task(id: isVisible) { if isVisible { taskManager = .installed() } }
         .modifier(MenuPanelProcessRefresh(allowed: showsProcesses))
         .modifier(MenuPanelMetricSampling(owner: Self.owner))
+    }
+
+    /// The Fan row, the Awake row, and a row for each other separate app in the combined menu.
+    private var rows: [HomePart] {
+        let awake = toolIDs.contains("awake") ? [HomePart("awake", name: "Awake", isRow: true) { AwakeControlRow() }] : []
+        #if MPT_EXTRAS
+        return [HomePart("fan", name: "Fan", isRow: true) { MainPanelFanControl() }] + awake
+        #else
+        let apps = CombinedMenuApps.rows(SeparateApps.shared.tools)
+        let fan = apps.filter { $0.id == SeparateFanRow.toolID }.map { tool in
+            HomePart(tool.id, name: "Fan", isRow: true) { SeparateFanRow(tool: tool) }
+        }
+        let others = apps.filter { $0.id != SeparateFanRow.toolID }.map { tool in
+            HomePart("separate.\(tool.id)", name: tool.name, isRow: true) { SeparateAppMenuRow(tool: tool) }
+        }
+        return fan + awake + others
+        #endif
     }
 
     private var actions: [SamLinearAction] {
@@ -101,20 +114,6 @@ struct MainPanelSleepTimerRow: View {
     }
 }
 
-/// The Awake switch row. On keeps the Mac awake with no end time; the Awake applet sets timed modes.
-struct MainPanelAwakeRow: View {
-    @Binding var isOn: Bool
-    let status: String
-
-    var body: some View {
-        SamLinearControlRow("Awake", systemImage: ToolGlyph.awake.symbol, status: status) {
-            Toggle("Awake", isOn: $isOn)
-                .toggleStyle(SamLinearSwitchStyle())
-                .accessibilityIdentifier("awake.toggle")
-        }
-    }
-}
-
 /// Set by the Awake page tile; the Awake row shows its mark once after the panel opens.
 @MainActor @Observable
 final class MainPanelAwakeMark {
@@ -122,24 +121,27 @@ final class MainPanelAwakeMark {
     var pending = false
 }
 
-struct MainPanelAwakeControl: View {
-    @Environment(\.samIsVisible) private var visible
-    @Bindable private var mark = MainPanelAwakeMark.shared
-
+/// Awake's own menu bar panel. "Keep display on" is on the Awake page.
+struct AwakeTrayRow: View {
     var body: some View {
-        let service = AwakeService.shared
-        TimelineView(.animation(minimumInterval: 1, paused: !visible || service.configuration.expiresAt == nil)) { _ in
-            MainPanelAwakeRow(isOn: Binding(get: { service.configuration.mode != .passive },
-                                            set: { service.setMode($0 ? .indefinite : .passive) }),
-                              status: service.panelStatus)
+        VStack(alignment: .leading, spacing: TrayPopoverLayout.style.blockGap) {
+            SamLinearList(style: .panel) { AwakeControlRow() }
+            AwakeErrorBanner()
         }
-        .samLinearRowMark(pending: $mark.pending)
     }
 }
 
-struct AwakeTrayRow: View {
+struct AwakeErrorBanner: View {
+    var body: some View {
+        if let error = AwakeService.shared.assertionError { SamLinearBanner(.warning, title: error) }
+    }
+}
+
+/// The Awake row with its times, and the sleep timer under it while one runs.
+struct AwakeControlRow: View {
     @Environment(\.samIsVisible) private var visible
     @State private var service = AwakeService.shared
+    @Bindable private var mark = MainPanelAwakeMark.shared
 
     private var quickMode: Binding<AwakeQuickMode?> {
         Binding(
@@ -161,36 +163,24 @@ struct AwakeTrayRow: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: TrayPopoverLayout.style.blockGap) {
-            SamLinearList(style: .panel) {
-                TimelineView(.animation(minimumInterval: 1, paused: !visible || service.configuration.expiresAt == nil)) { _ in
-                    SamLinearControlRow("Awake", systemImage: ToolGlyph.awake.symbol, status: service.panelStatus) {
-                        SamLinearSegmented(
-                            choices: [
-                                (AwakeQuickMode?.some(.off), "Off"),
-                                (AwakeQuickMode?.some(.thirtyMinutes), "30 min"),
-                                (AwakeQuickMode?.some(.oneHour), "1 h"),
-                                (AwakeQuickMode?.some(.indefinite), "∞"),
-                            ],
-                            selection: quickMode,
-                            accessibilityLabel: "Awake duration",
-                            sizing: .snug
-                        )
-                    }
-                }
-                MainPanelSleepTimerRow()
-                SamLinearControlRow("Keep display on", systemImage: "display", titleWidth: nil) {
-                    Toggle("Keep display on", isOn: Binding(
-                        get: { service.configuration.keepDisplayOn },
-                        set: service.setKeepDisplayOn
-                    ))
-                    .toggleStyle(SamLinearSwitchStyle())
-                    .accessibilityIdentifier("awake.keep-display-on")
+        VStack(spacing: 0) {
+            TimelineView(.animation(minimumInterval: 1, paused: !visible || service.configuration.expiresAt == nil)) { _ in
+                SamLinearControlRow("Awake", systemImage: ToolGlyph.awake.symbol, status: service.panelStatus) {
+                    SamLinearSegmented(
+                        choices: [
+                            (AwakeQuickMode?.some(.off), "Off"),
+                            (AwakeQuickMode?.some(.thirtyMinutes), "30 min"),
+                            (AwakeQuickMode?.some(.oneHour), "1 h"),
+                            (AwakeQuickMode?.some(.indefinite), "∞"),
+                        ],
+                        selection: quickMode,
+                        accessibilityLabel: "Awake duration",
+                        sizing: .snug
+                    )
                 }
             }
-            if let assertionError = service.assertionError {
-                SamLinearBanner(.warning, title: assertionError)
-            }
+            .samLinearRowMark(pending: $mark.pending)
+            MainPanelSleepTimerRow()
         }
     }
 }

@@ -19,7 +19,8 @@ struct AdvancedSettings<Content: View>: View {
     }
 }
 
-/// The same inside one settings group: a row that shows or hides the group's rarely used rows below it.
+/// The same inside one settings group: a row that shows or hides the group's rarely used rows below it. Give those rows
+/// `.transition(.samReveal)`.
 struct AdvancedRow: View {
     var title = "Advanced"
     @Binding var isExpanded: Bool
@@ -30,7 +31,7 @@ struct AdvancedRow: View {
                 systemImage: isExpanded ? "chevron.up" : "chevron.down",
                 help: isExpanded ? "Hide \(title.lowercased())" : "Show \(title.lowercased())",
                 size: SamLinearMetrics.appletRowAction
-            ) { isExpanded.toggle() }
+            ) { withAnimation(SamMotion.reveal) { isExpanded.toggle() } }
         }
     }
 }

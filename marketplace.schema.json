@@ -82,7 +82,19 @@
         "minHostBuild": { "type": "integer", "minimum": 0 },
         "minMacOSVersion": { "$ref": "#/$defs/version" },
         "artifact": { "$ref": "#/$defs/artifact" },
-        "settingsSync": { "$ref": "#/$defs/settingsSync" }
+        "settingsSync": { "$ref": "#/$defs/settingsSync" },
+        "price": { "$ref": "#/$defs/price" }
+      }
+    },
+    "price": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cents", "currency", "period"],
+      "description": "What the tool costs, shown beside it. Marketplace takes no payment. Leave it out when there is no price to show; 0 cents shows Free.",
+      "properties": {
+        "cents": { "type": "integer", "minimum": 0 },
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+        "period": { "enum": ["month", "year", "once"] }
       }
     },
     "artifact": {

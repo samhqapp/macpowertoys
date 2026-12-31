@@ -5,7 +5,7 @@ const APPLE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentCo
 const catPic = '<u class="nx-cat"><i></i></u>';
 
 /* A picture of another app's window. Drag it anywhere on the desktop. */
-const windowPic = () => Object.assign(new Image(), { loading: 'lazy', src: D + 'browser.webp', className: 'nx-win', alt: 'A browser window with a page about a walk around a lake', draggable: false });
+const windowPic = () => el('picture', '', `<source type="image/avif" srcset="${D}browser.avif"><img class="nx-win wait" src="${D}browser.webp" width="1644" height="1084" alt="A browser window with a page about a walk around a lake" loading="lazy" draggable="false">`);
 
 /* The desktop. o: edge, at (0 to 1 along the edge, or one value for each edge), open (the number of a note). */
 export const desktop = (box, o = {}) => {

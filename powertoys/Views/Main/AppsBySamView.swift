@@ -33,7 +33,7 @@ nonisolated struct SamApp: Identifiable, Sendable {
     ]
     static let all: [Self] = [pro] + covered.map(\.app) + listed
 
-    var image: Image { Image(icon) }
+    @MainActor var image: Image { NSImage(named: icon).map { Image(nsImage: $0.smoothed()) } ?? Image(icon) }
 
     nonisolated static func installedIDs() -> Set<String> {
         Set(all.map(\.bundleID).filter { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil })

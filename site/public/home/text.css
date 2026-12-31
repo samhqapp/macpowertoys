@@ -77,9 +77,10 @@
 @media (max-width: 940px) {.part.p-text .x-pick button { flex-direction: column; } .part.p-text .x-pick small { display: none; } }
 @media (max-width: 760px) {
   .part.p-text .x-stage { aspect-ratio: auto; height: 480px; }
-  .part.p-text .x-pick { gap: 4px; margin-top: 12px; } .part.p-text .x-pick button { align-items: center; padding: 6px 2px 8px; border-radius: 12px; text-align: center; } .part.p-text .x-th { width: 54px; height: 54px; background-size: var(--z) auto; } .part.p-text .x-pick b { font-size: 12.5px; line-height: 15px; } .part.p-text .x-pick small { display: none; }
+  .part.p-text .x-pick { gap: 4px; margin-top: 12px; } .part.p-text .x-pick button { align-items: center; padding: 6px 2px 8px; border-radius: 12px; text-align: center; } .part.p-text .x-th { width: 54px; height: 54px; border-radius: 6px; background-size: var(--z) auto; } .part.p-text .x-pick b { font-size: 12.5px; line-height: 15px; } .part.p-text .x-pick small { display: none; }
   .part.p-text .x-res-card { right: 20px; bottom: 64px; }
   .part.p-text .x-keys { left: calc(50% - 20px); bottom: 18px; } .part.p-text .x-short { gap: 14px; }
   .part.p-text :is(.x-sheet, .x-mail, .x-chat, .x-web) { width: 400px; height: 500px; } .part.p-text .x-sheet { height: 452px; }
 }
-.part.p-text.near .x-th { background-image: var(--pic); }
+.part.p-text .x-th { background-color: rgba(128, 128, 128, .18); } .part.p-text.near .x-th { background-image: var(--pic); }
+@supports (background: image-set("a" type("image/avif"))) { :root:not(.no-avif) .part.p-text.near .x-th { background-image: image-set(var(--small) type("image/avif"), var(--pic) type("image/webp")); } }

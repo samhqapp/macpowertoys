@@ -5,7 +5,7 @@ import { playButton } from './play.js';
 // clips.webp holds its first picture: the dim tiles, and the fallback when the film cannot play.
 const PHOTOS = [6, 12], LONG = ['3:20', '6:42', '2:14', '5:26', '4:05', '8:31', '', '12:48', '2:36', '5:17', '3:52', '14:06', '', '9:24', '7:10', '2:52', '4:48', '3:07', '6:15', '11:30'];
 const TILES = 20, ACROSS = 4, W = 320, H = 180, GB = SIZE / 1000 / TILES;
-// One round, in ms: Cloud Sync copies everything (21 ms for a minute, so fewer files at the same time really take longer), the result stays,
+// One round, in ms: RSync UI copies everything (21 ms for a minute, so fewer files at the same time really take longer), the result stays,
 // the days run until the Google Drive app is ready too, both stay, the color goes away and it starts again.
 const MINUTE = 21, REST = 900, DAYS = 2600, END = 1400, BACK = 350;
 const clamp01 = (x) => Math.max(0, Math.min(1, x)), smooth = (x) => x * x * (3 - 2 * x);
@@ -76,13 +76,13 @@ export const mount = (root) => {
 
   const offNear = seen(box, (on) => {
     if (!on || near) return;
-    near = true; box.classList.add('near'); poster.onload = draw; poster.src = file('clips.webp');
+    near = true; box.classList.add('near'); poster.onload = draw; poster.onerror = () => { poster.onerror = null; poster.src = file('clips.webp'); }; poster.src = file('clips.avif');
     if (!calm) load();
   }, 0, '800px');
   const offSeen = seen(box, (on) => { shown = on; run(); }, .15);
   const fit = new ResizeObserver(() => { few.size(); many.size(); draw(); }); fit.observe(q('[data-few]')); fit.observe(q('[data-many]'));
   const button = playButton(box, (on) => { paused = on; run(); }, { paused });
-  // Another number of files starts the copy again. While it is paused, the still shows the moment when Cloud Sync is ready.
-  const quit = slider(root, (n, m) => { need = m; times = plan(n); at = paused ? need * MINUTE : 0; q('[data-many]').setAttribute('aria-label', `Cloud Sync: 200 GB copied after ${words(m)}`); draw(); });
-  return () => { shown = false; run(); offNear(); offSeen(); fit.disconnect(); button.off(); quit(); poster.onload = null; film.removeAttribute('src'); film.load(); film.remove(); };
+  // Another number of files starts the copy again. While it is paused, the still shows the moment when RSync UI is ready.
+  const quit = slider(root, (n, m) => { need = m; times = plan(n); at = paused ? need * MINUTE : 0; q('[data-many]').setAttribute('aria-label', `RSync UI: 200 GB copied after ${words(m)}`); draw(); });
+  return () => { shown = false; run(); offNear(); offSeen(); fit.disconnect(); button.off(); quit(); poster.onload = poster.onerror = null; film.removeAttribute('src'); film.load(); film.remove(); };
 };

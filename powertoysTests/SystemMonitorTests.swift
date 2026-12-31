@@ -38,12 +38,29 @@ final class SystemMonitorTests: XCTestCase {
 
     @MainActor
     func testTopProcessesListTheBusiestProcessesWithBundles() async {
-        let model = MenuPanelTopProcesses()
+        let suite = "MenuPanelTopProcesses.test"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set("name", forKey: MenuPanelTopProcesses.sortKey)
+        let model = MenuPanelTopProcesses(defaults: defaults)
+        XCTAssertEqual(model.sort, .cpu, "The menu has no Name header")
         await model.refresh(limit: 3)
+        // A build that may ask `ps` has readings at once. The other build has no rows until the second sample.
+        XCTAssertTrue(model.rows.isEmpty || model.rows[0].process.cpuPercent != nil, "No CPU order without a reading")
+        model.sort = .memory
+        XCTAssertEqual(model.rows.count, 3, "Memory is known from the first sample")
+        model.sort = .cpu
         await model.refresh(limit: 3)
         XCTAssertEqual(model.rows.count, 3)
         let usage = model.rows.map { $0.process.cpuPercent ?? -1 }
         XCTAssertEqual(usage, usage.sorted(by: >))
+
+        // The other header shows its rows at once, with no new sample, and the choice is kept.
+        model.sort = .memory
+        XCTAssertEqual(model.rows.count, 3)
+        let memory = model.rows.map(\.process.residentBytes)
+        XCTAssertEqual(memory, memory.sorted(by: >))
+        XCTAssertEqual(MenuPanelTopProcesses(defaults: defaults).sort, .memory)
     }
 
     func testMonitorSubprocessOutputIsBounded() async throws {

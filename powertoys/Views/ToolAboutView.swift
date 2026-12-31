@@ -103,31 +103,26 @@ struct ToolAboutView: View {
 
 }
 
-/// The trash at the top right of a separate app's page.
+/// The trash at the top right of a separate app's page. The page goes with the app, so the main window shows the sheet.
 struct SeparateAppUninstallButton: View {
     let tool: SeparateAppTool
-    @State private var isAsking = false
     @State private var isBusy = false
-    @State private var failure: String?
 
     var body: some View {
-        SamLinearIconButton(systemImage: "trash", help: "Uninstall \(tool.name)", busy: isBusy ? "Uninstalling" : nil) { isAsking = true }
-            .opacity(0.6)
-            .accessibilityIdentifier("separate.\(tool.id).uninstall")
-            .confirmationDialog("Uninstall \(tool.name)?", isPresented: $isAsking, titleVisibility: .visible) {
-                Button("Uninstall", role: .destructive) {
-                    isBusy = true
-                    Task {
-                        do { try await SeparateApps.shared.uninstall(tool) } catch { failure = error.localizedDescription }
-                        isBusy = false
-                    }
+        SamLinearIconButton(systemImage: "trash", help: "Remove \(tool.name)", busy: isBusy ? "Working" : nil) {
+            guard !isBusy else { return }
+            isBusy = true
+            Task {
+                await MarketplaceInventory.shared.load()
+                if let app = MarketplaceInventory.shared.apps.first(where: { $0.id == tool.id }) {
+                    AppRemovalRequest.shared.plan = await AppRemover.plan(for: app)
                 }
-            } message: {
-                Text("This quits \(tool.name) and removes the app. Its settings stay on this Mac. If it changed other apps or macOS, turn that off in \(tool.name) first.")
+                isBusy = false
             }
-            .alert("\(tool.name) was not uninstalled", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
-                Button("OK") {}
-            } message: { Text(failure ?? "") }
+        }
+        .disabled(isBusy)
+        .opacity(0.6)
+        .accessibilityIdentifier("separate.\(tool.id).uninstall")
     }
 }
 

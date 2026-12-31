@@ -3,8 +3,9 @@ import IOKit.ps
 import SamUI
 import SwiftUI
 
-/// The Home layout from prepared values only, so tests can render it with fixed data.
-struct MainPanelHomeContent<Controls: View>: View {
+/// The Home layout from prepared values only, so tests can render it with fixed data. The user drags its parts into any
+/// order: the tiles, each row, the top processes, and the action keys.
+struct MainPanelHomeContent: View {
     let readings: MainPanelReadings?
     let processes: [MainPanelProcessDisplay]
     let actions: [SamLinearAction]
@@ -13,48 +14,63 @@ struct MainPanelHomeContent<Controls: View>: View {
     var allowProcesses: (() -> Void)?
     /// Adds "Hide Top Processes" to a row's menu.
     var hideProcesses: (() -> Void)?
-    @ViewBuilder let controls: Controls
+    /// The rows between the tiles and the top processes.
+    let rows: [HomePart]
     /// Tracked by PID: rows reorder on every refresh.
     @State private var selectedPID: Int32?
+    @AppStorage(HomeOrder.key) private var savedOrder = ""
     @Environment(\.samIsVisible) private var isVisible
 
     var body: some View {
-        VStack(alignment: .leading, spacing: TrayPopoverLayout.style.blockGap) {
-            Group {
-                if let readings { MainPanelBento(readings: readings) }
-                else { LiveHomeTiles() }
-            }
-            .contextMenu { if !Companion.isActive { CombinedMenuSettingsButtons() } }
-            controls
-            if let allowProcesses {
-                SamLinearList(style: .panel) {
-                    SamLinearControlRow("Top processes", systemImage: "lock", status: "Needs permission", titleWidth: nil) {
-                        Button("Allow", action: allowProcesses)
-                            .buttonStyle(SamLinearKeyButtonStyle.compact)
-                            .accessibilityIdentifier("tray.processes.allow")
-                    }
-                }
-                .help("Shows the name, CPU and memory of your busiest apps. Nothing leaves this Mac.")
-            } else {
-                VStack(spacing: 0) {
-                    SamLinearPanelHeader.processes()
-                    SamLinearList(style: .panel) {
-                        ForEach(0..<MainPanelProcessDisplay.rowCount, id: \.self) { index in
-                            if index < processes.count {
-                                processRow(processes[index])
-                            } else {
-                                Color.clear.frame(height: SamLinearMetrics.processRow)
-                            }
-                        }
-                    }
-                }
-            }
-            if !actions.isEmpty { SamLinearActionBar(actions) }
+        let standard = parts
+        let order = HomeOrder.merged(HomeOrder.ids(savedOrder), standard: standard.map(\.id))
+        HomeReorderStack(parts: order.compactMap { id in standard.first { $0.id == id } }) { shown in
+            savedOrder = HomeOrder.saving(shown, into: order).joined(separator: ",")
         }
         .onChange(of: processes.map(\.pid)) { _, pids in
             if let selectedPID, !pids.contains(selectedPID) { self.selectedPID = nil }
         }
         .onChange(of: isVisible) { _, visible in if !visible { selectedPID = nil } }
+    }
+
+    /// The parts in their standard order.
+    private var parts: [HomePart] {
+        let tiles = HomePart("tiles", name: "Readings") {
+            Group {
+                if let readings { MainPanelBento(readings: readings) }
+                else { LiveHomeTiles() }
+            }
+            .contextMenu { if !Companion.isActive { CombinedMenuSettingsButtons() } }
+        }
+        let top = HomePart("processes", name: "Top processes") { topProcesses }
+        let keys = actions.isEmpty ? [] : [HomePart("actions", name: "Actions") { SamLinearActionBar(actions) }]
+        return [tiles] + rows + [top] + keys
+    }
+
+    @ViewBuilder private var topProcesses: some View {
+        if let allowProcesses {
+            SamLinearList(style: .panel) {
+                SamLinearControlRow("Top processes", systemImage: "lock", status: "Needs permission", titleWidth: nil) {
+                    Button("Allow", action: allowProcesses)
+                        .buttonStyle(SamLinearKeyButtonStyle.compact)
+                        .accessibilityIdentifier("tray.processes.allow")
+                }
+            }
+            .help("Shows the name, CPU and memory of your busiest apps. Nothing leaves this Mac.")
+        } else {
+            VStack(spacing: 0) {
+                MainPanelProcessHeader()
+                SamLinearList(style: .panel) {
+                    ForEach(0..<MainPanelProcessDisplay.rowCount, id: \.self) { index in
+                        if index < processes.count {
+                            processRow(processes[index])
+                        } else {
+                            Color.clear.frame(height: SamLinearMetrics.processRow)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private func processRow(_ row: MainPanelProcessDisplay) -> some View {
@@ -80,7 +96,60 @@ struct MainPanelHomeContent<Controls: View>: View {
                 }
             }
             if let hideProcesses { Button("Hide Top Processes", action: hideProcesses) }
-            if !Companion.isActive { CombinedMenuSettingsButtons(ids: [CombinedMenuApps.systemStatsID]) }
+            if !Companion.isActive { CombinedMenuSettingsButtons() }
+        }
+    }
+}
+
+extension MainPanelHomeContent {
+    /// For a panel without rows of its own, such as System Stats.
+    init(readings: MainPanelReadings?, processes: [MainPanelProcessDisplay], actions: [SamLinearAction], taskManager: MainPanelTaskManager?,
+         controls: () -> EmptyView) {
+        self.init(readings: readings, processes: processes, actions: actions, taskManager: taskManager, rows: [])
+    }
+}
+
+/// The Top processes header. A click on CPU or Memory puts the highest of it first; the arrow marks the one in use.
+struct MainPanelProcessHeader: View {
+    @State private var model = MenuPanelTopProcesses.shared
+
+    var body: some View {
+        SamLinearPanelHeader("Top processes")
+            .overlay(alignment: .trailing) {
+                HStack(spacing: SamLinearMetrics.rowGap) {
+                    key("CPU", .cpu, width: SamLinearMetrics.cpuColumn)
+                    key("Memory", .memory, width: SamLinearMetrics.memoryColumn)
+                }
+                .padding(.trailing, SamLinearMetrics.panelRowInset)
+            }
+    }
+
+    private func key(_ title: String, _ column: ProcessSortColumn, width: CGFloat) -> some View {
+        let isActive = model.sort == column
+        return Button { model.sort = column } label: { Text(title) }
+            .buttonStyle(SortKeyStyle(isActive: isActive, width: width))
+            .focusEffectDisabled()
+            .help("Sort by \(title)")
+            .accessibilityLabel("Sort by \(title)")
+            .accessibilityAddTraits(isActive ? .isSelected : [])
+            .accessibilityIdentifier("tray.processes.sort.\(column.rawValue)")
+    }
+
+    /// The title keeps its place over the numbers, and the arrow stands before it.
+    private struct SortKeyStyle: ButtonStyle {
+        let isActive: Bool
+        let width: CGFloat
+        @State private var hover = false
+
+        func makeBody(configuration: Configuration) -> some View {
+            let color = isActive || configuration.isPressed ? SamLinearColor.ink : hover ? SamLinearColor.secondary : SamLinearColor.panelMuted
+            HStack(spacing: 3) {
+                if isActive { Image(systemName: "arrow.down").font(.system(size: 8, weight: .semibold)).foregroundStyle(color) }
+                configuration.label.linearText(SamLinearMetrics.caption, color: color).lineLimit(1)
+            }
+            .frame(width: width, height: SamLinearMetrics.panelHeader, alignment: .trailing)
+            .contentShape(Rectangle())
+            .onHover { hover = $0 }
         }
     }
 }
@@ -434,22 +503,14 @@ struct MainPanelBento: View {
 }
 
 #if MPT_EXTRAS
-/// One card with the Fan row and the Awake row. A Mac without fans shows a Temperature row in the Fan row's place,
+/// The Fan row of a build that holds the Fans tool. A Mac without fans shows a Temperature row in its place,
 /// decided at launch, so the first frame already has it. A locked Fans tool shows that row too.
-struct MainPanelControlCard: View {
-    let showsAwake: Bool
-
+struct MainPanelFanControl: View {
     var body: some View {
-        SamLinearList(style: .panel) {
-            if FanControlService.shared.hasNoFans || !ProPackage.allows(FanPageView.pageID) {
-                FanTemperatureRow(owner: TrayHomeView.owner)
-            } else {
-                FanControlView(owner: TrayHomeView.owner)
-            }
-            if showsAwake {
-                MainPanelAwakeControl()
-                MainPanelSleepTimerRow()
-            }
+        if FanControlService.shared.hasNoFans || !ProPackage.allows(FanPageView.pageID) {
+            FanTemperatureRow(owner: TrayHomeView.owner)
+        } else {
+            FanControlView(owner: TrayHomeView.owner)
         }
     }
 }
