@@ -296,6 +296,45 @@ final class FanControlTests: XCTestCase {
     }
 
     @MainActor
+    func testFansGoBackToMacOSWhenTheLicenseEnds() async throws {
+        let key = FanControlService.savedPresetKey
+        let previous = UserDefaults.standard.object(forKey: key)
+        UserDefaults.standard.set(FanPreset.curve.rawValue, forKey: key)
+        defer {
+            if let previous { UserDefaults.standard.set(previous, forKey: key) }
+            else { UserDefaults.standard.removeObject(forKey: key) }
+        }
+        let helper = FanHelperService(refreshOnInit: false) { _ in .ready }
+        await helper.refresh()
+        let applied = Mutex<[FanPreset]>([])
+        let service = FanControlService(readSnapshot: {
+            FanSnapshot(fans: [FanReading(index: 0, actualRPM: 3000, maximumRPM: 5000, mode: "auto")],
+                        profile: "auto", canControl: true)
+        }, applyPreset: { preset, completion in
+            applied.withLock { $0.append(preset) }
+            completion(nil)
+        }, helper: helper)
+        var allowed = true
+        service.isAllowed = { allowed }
+        await service.restoreSavedPreset()
+        XCTAssertEqual(service.selectedPreset, .curve)
+
+        allowed = false
+        await service.licenseChanged()
+        XCTAssertEqual(service.selectedPreset, .auto, "The locked page says that macOS runs the fans")
+        XCTAssertEqual(FanControlService.savedPreset, .curve, "The saved mode must stay for later")
+        await service.restoreSavedPreset(afterWake: true)
+        XCTAssertFalse(service.startBoost(), "A heat alert must not take the fans without a license")
+        service.select(.max)
+        await service.licenseChanged()
+        XCTAssertEqual(applied.withLock { $0 }, [.curve, .auto], "Nothing may take the fans while the tool is locked")
+
+        allowed = true
+        await service.licenseChanged()
+        XCTAssertEqual(applied.withLock { $0 }, [.curve, .auto, .curve], "A license must bring the saved mode back")
+    }
+
+    @MainActor
     func testExitRestorationWaitsAndRetainsControlAfterFailure() async throws {
         let helper = FanHelperService(refreshOnInit: false) { _ in .ready }
         await helper.refresh()
