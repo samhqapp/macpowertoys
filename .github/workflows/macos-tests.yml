@@ -48,6 +48,8 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: node --test 'site/scripts/*.test.mjs'
+      - run: node --test scripts/test_check_readme_cover.mjs
+      - run: node scripts/check_readme_cover.mjs --files
       - run: node site/scripts/verify_site.mjs
       - run: python3 site/check.py
 
