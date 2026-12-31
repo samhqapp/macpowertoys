@@ -3,6 +3,8 @@ import Foundation
 /// Event Viewer is only its window and quits without one, so MacPowerToys offers to open it, never to turn it on.
 nonisolated enum WindowOnlyApp {
     static func includes(_ toolID: String?) -> Bool { toolID == "logs" }
+    /// A login start opens no window, so such an app offers "Open at login" only while it is on, to turn it off.
+    static func offersOpenAtLogin(_ toolID: String?, isOn: Bool) -> Bool { isOn || !includes(toolID) }
 }
 
 #if MPT_EXTRAS

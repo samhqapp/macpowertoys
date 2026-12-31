@@ -11,6 +11,12 @@ final class ViewerLifetimeTests: XCTestCase {
         }
     }
 
+    func testEventViewerOffersOpenAtLoginOnlyToTurnItOff() {
+        XCTAssertFalse(WindowOnlyApp.offersOpenAtLogin("logs", isOn: false))
+        XCTAssertTrue(WindowOnlyApp.offersOpenAtLogin("logs", isOn: true))
+        XCTAssertTrue(WindowOnlyApp.offersOpenAtLogin("fan", isOn: false))
+    }
+
     func testHostAndMonitoringAppsStayUp() {
         for id in [nil, "fan", "portman", "system-control", "unknown"] {
             XCTAssertNil(ViewerLifetime(tool: id, delay: .zero, hasWindow: { false }, quit: { XCTFail() }))
