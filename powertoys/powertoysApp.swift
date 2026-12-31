@@ -21,6 +21,10 @@ struct MacPowerToysApp: App {
         #endif
         #if MPT_DEMO
         DemoSafety.install()
+        if DemoStill.directory != nil {
+            NSApplication.shared.setActivationPolicy(.prohibited)
+            DemoStill.keepWindowsClear()
+        }
         #endif
         if AppRuntime.isRunningUnitTests {
             NSApplication.shared.setActivationPolicy(.prohibited)

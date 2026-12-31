@@ -50,7 +50,7 @@ MacPowerToys gives you small tools that macOS does not have, all in one menu bar
 | | Tool | What it does |
 |:--:|---|---|
 | <img src="site/public/assets/tools/ruler.webp" width="28" alt=""> | **Ruler** | Measure anything on screen in pixels, millimeters, or inches, and mark the space between two edges. |
-| <img src="site/public/assets/tools/awake.webp" width="28" alt=""> | **Awake** | Keep the Mac awake for a time, until a time, or while an app runs. |
+| <img src="site/public/assets/tools/awake.webp" width="28" alt=""> | **Awake** | Keep the Mac awake for a time, until a time, or until an app quits or a process exits. |
 | <img src="site/public/assets/tools/color-picker.webp" width="28" alt=""> | **Color Picker** | Pick any pixel, copy it in nine formats, and keep colors in projects. |
 | <img src="site/public/assets/tools/text-extractor.webp" width="28" alt=""> | **Text Extractor** | Select part of the screen and copy its text, with its lines or table columns kept. Drop in images and PDF files, and search what you copied before. |
 | <img src="site/public/assets/tools/rsync.webp" width="28" alt=""> | **RSync UI** | Copy files to Google Drive, S3 and other clouds with rclone. Big copies can pause and continue later. |
@@ -59,7 +59,7 @@ MacPowerToys gives you small tools that macOS does not have, all in one menu bar
 ## Installation
 
 <details open>
-<summary><b>Mac</b> (macOS 26.2 or later)</summary>
+<summary><b>Mac</b> (macOS 14 or later)</summary>
 
 <br>
 
