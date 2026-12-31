@@ -101,7 +101,7 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 - Dev Sync no longer refuses a conflict choice as an unsafe action while a sync
   is ending. It waits for the sync, and asks you to try again if the sync takes
-  longer.
+  longer. A choice for a file changed on the drive waits the same way.
 - An update check that fails runs again when the connection returns, and About
   shows that it failed until then.
 - Settings shows when a change has not reached iCloud because the Mac is offline.
