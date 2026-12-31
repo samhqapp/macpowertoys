@@ -3,8 +3,8 @@ set -eu
 
 repo_dir=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 host_assets="$repo_dir/powertoys/Assets.xcassets"
-# Pro art lives in the private checkout; a public clone keeps the committed PNGs.
-pro_dir="$repo_dir/../macpowertoys-pro/Sources/MacPowerToysPro"
+# Pro art comes from PRO_ROOT, which make passes; without it the committed PNGs stay.
+pro_dir="${PRO_ROOT:+$PRO_ROOT/Sources/MacPowerToysPro}"
 mode=${1:-write}
 status=0
 

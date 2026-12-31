@@ -9,7 +9,7 @@ test -s "$dmg" || { echo "Missing or empty installer: $dmg" >&2; exit 1; }
 checksum=$(shasum -a 256 "$dmg")
 printf '%s\n' "$checksum" | tee "$dmg.sha256"
 printf '{"version":"%s","edition":"%s","notarized":true}\n' "$version" "$edition" > release.json
-test -f "$backend/releases.json" || { echo "Not published: SAMHQ_BACKEND ($backend) has no releases.json."; exit 0; }
+test -f "$backend/releases.json" || { echo "Not published: RELEASE_BACKEND ($backend) has no releases.json."; exit 0; }
 
 set -- "$dmg" "$dmg.sha256" release.json
 view_release() {

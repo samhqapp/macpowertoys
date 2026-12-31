@@ -43,9 +43,14 @@ final class SourceScanProps: XCTestCase {
     }
 
     func testColorPanelIsMadeOnlyWhenOpened() {
-        let folders = [Self.root.appendingPathComponent("powertoys"),
-                       Self.root.deletingLastPathComponent().appendingPathComponent("sam-ui/Sources/SamUI"),
-                       Self.root.deletingLastPathComponent().appendingPathComponent("macpowertoys-pro/Sources")]
+        var folders = [Self.root.appendingPathComponent("powertoys"),
+                       Self.root.deletingLastPathComponent().appendingPathComponent("sam-ui/Sources/SamUI")]
+        // make props passes the folder of the optional sources.
+        if let proRoot = ProcessInfo.processInfo.environment["PRO_ROOT"], !proRoot.isEmpty {
+            let sources = URL(fileURLWithPath: proRoot).appendingPathComponent("Sources")
+            XCTAssertFalse(Self.swiftFiles(under: sources).isEmpty, "PRO_ROOT has no sources: \(proRoot)")
+            folders.append(sources)
+        }
         var hits: [String] = []
         for file in folders.flatMap(Self.swiftFiles(under:)) {
             guard let source = try? String(contentsOf: file, encoding: .utf8) else { continue }
