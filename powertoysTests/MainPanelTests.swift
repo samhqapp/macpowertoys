@@ -39,6 +39,13 @@ final class MainPanelTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testAToolThatFitsTheMenuKeepsTheWidthOfHome() {
+        let applet = AppletHooks(id: "test-applet", panelWidth: SamLinearMetrics.widePanelWidth, fitsMenu: true)
+        XCTAssertEqual(TrayPopoverLayout.width(for: applet), 440, "Its own popover keeps its width.")
+        XCTAssertEqual(TrayPopoverLayout.width(for: applet, combined: true), TrayPopoverLayout.width)
+    }
+
     /// Signal 0 checks delivery only, so no process is stopped.
     func testQuitProcessMapsPermissionExitAndReusedPIDs() {
         XCTAssertNil(MainPanelProcessQuit.signal(0, pid: getpid()))
