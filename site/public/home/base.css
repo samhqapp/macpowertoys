@@ -47,8 +47,10 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .9em; 
 .film-s button { display: flex; align-items: center; height: 40px; padding: 0 11px; border-radius: 99px; font: 600 13.5px/1 var(--text, system-ui); }
 .film-s button:focus-visible { background: rgba(255, 255, 255, .22); }
 .film-s svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.film-s .on, .film-s .re, .film-s.loud .off, .film-s.end :is(.sp, .on, .off, input) { display: none; }
-.film-s.loud:not(.end) .on, .film-s.end .re { display: inline; }
+.film-s .si { display: grid; flex: none; } .film-s .si svg { grid-area: 1 / 1; transition: opacity .16s, filter .16s; } /* the speaker states crossfade */
+.film-s .on, .film-s .re, .film-s.loud .off, .film-s.end :is(.sp, .on, .off) { opacity: 0; filter: blur(3px); }
+.film-s.loud:not(.end) .on, .film-s.end .re { opacity: 1; filter: none; }
+.film-s.end input { display: none; }
 .film-s span, .film-s input { max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap; transition: max-width .45s cubic-bezier(.22, 1, .36, 1), margin .45s cubic-bezier(.22, 1, .36, 1), opacity .25s; }
 .film-s:not(.small) span { max-width: 130px; margin: 0 5px 0 8px; opacity: 1; }
 .film-s input { -webkit-appearance: none; appearance: none; width: 88px; height: 40px; margin: 0; background: none; cursor: pointer; }

@@ -56,6 +56,9 @@
 .part.p-nav .nv-t .ic { width: 14px; height: 14px; stroke-width: 2; }
 .part.p-nav .nv.open .nv-t { background: rgba(255, 255, 255, .2); }
 .part.p-nav .nv.open .nv-t .ic { rotate: 180deg; }
+/* The open bar quiets the page behind it. A press on the dim layer lands on the bar, outside the panel, so it closes. */
+.part.p-nav .nv::after { content: ""; position: fixed; inset: 0; z-index: -2; background: rgba(0, 0, 0, .4); opacity: 0; visibility: hidden; }
+.part.p-nav .nv.open::after { opacity: 1; visibility: visible; }
 
 .part.p-nav .nv-p { display: grid; grid-template-rows: 0fr; visibility: hidden; }
 .part.p-nav .nv.open .nv-p { grid-template-rows: 1fr; visibility: visible; }
@@ -103,4 +106,6 @@
   .part.p-nav .nv.open .nv-p > div { opacity: 1; transition: opacity .12s; }
   .part.p-nav .nv-t .ic { transition: rotate .18s ease-out; }
   .part.p-nav .nv.open:not(.on) { --move: .14s ease-out; }
+  .part.p-nav .nv::after { transition: opacity .14s, visibility 0s .14s; }
+  .part.p-nav .nv.open::after { transition: opacity .18s, visibility 0s; }
 }
