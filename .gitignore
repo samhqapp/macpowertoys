@@ -38,6 +38,8 @@ npm-debug.log*
 
 # Local configuration
 .claude/settings.local.json
+# Paths of this Mac for the Makefile (docs/DEVELOPMENT.md).
+/local.mk
 .env
 .env.*
 !.env.example
