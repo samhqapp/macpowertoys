@@ -783,6 +783,23 @@ final class DevSyncPairEngineTests: XCTestCase {
         XCTAssertTrue(stored.isEmpty)
     }
 
+    func testDriftChoiceMadeDuringASyncWaitsForIt() async throws {
+        let fixture = try await makeFixture(executable: makeRsyncWrapper(delay: 0.4))
+        await fixture.engine.start()
+        try Data("new".utf8).write(to: fixture.internalProject.appendingPathComponent("other.swift"))
+        await fixture.engine.syncProject(fixture.project.id)
+        try await waitUntil {
+            await fixture.store.loadOpenOperations(pairID: fixture.pair.id).contains { $0.state == .transferRunning }
+        }
+        let destination = fixture.externalProject.appendingPathComponent("source.swift")
+        try Data("drift".utf8).write(to: destination)
+
+        try await fixture.engine.resolveDrift(projectID: fixture.project.id, relativePath: "source.swift",
+                                              resolution: .overwriteExternal)
+
+        XCTAssertEqual(try Data(contentsOf: destination), Data("source".utf8))
+    }
+
     func testPlanWithOnlyAConflictShowsAConflictCard() async throws {
         let fixture = try await makeFixture(mode: .devBidirectional)
         await fixture.engine.start()

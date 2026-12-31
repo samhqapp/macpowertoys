@@ -577,8 +577,13 @@ actor DevSyncPairEngine {
 
     func resolveDrift(projectID: UUID, relativePath: String, resolution: DevDriftResolution) async throws {
         guard DevRelativePath.isSafe(relativePath) else { throw DevOperationRunnerError.invalidAction(relativePath) }
+        // Like a conflict choice: one run at a time, so Pause and Eject always see the run they must stop.
+        await waitForActiveRun()
         guard let project = projectValues.first(where: { $0.id == projectID }),
               let internalRoot, let externalRoot else { throw DevOperationRunnerError.rootUnavailable }
+        guard activeRunner == nil, !isProcessing else { throw syncIsRunningError() }
+        isProcessing = true
+        defer { isProcessing = false }
         let internalURL = internalRoot.devProjectURL(project.relativePath, isDirectory: false).appendingPathComponent(relativePath)
         let externalURL = externalRoot.devProjectURL(project.relativePath, isDirectory: false).appendingPathComponent(relativePath)
         let outcome: DevOperationOutcome
