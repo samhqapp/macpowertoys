@@ -17,6 +17,8 @@ nonisolated struct MarketplaceSource: Codable, Equatable, Sendable, Identifiable
     var etag: String?
     var lastRefreshed: Date?
     var lastError: String?
+    /// Our own list is not on the server yet, so its apps come later. No other source gets this.
+    var isComingSoon: Bool?
 
     var id: String { url.absoluteString }
 
@@ -412,7 +414,12 @@ final class MarketplaceManager {
             }
             source.lastRefreshed = Date()
             source.lastError = nil
+            source.isComingSoon = nil
+        } catch MarketplaceSourceError.httpStatus(404) where source.isBuiltIn && catalogs[source.id] == nil {
+            source.lastError = nil
+            source.isComingSoon = true
         } catch {
+            source.isComingSoon = nil
             source.lastError = describe(error)
             LogManager.shared.warning(
                 "Failed to refresh marketplace source \(ActivationDiagnostics.redacted(url)): \(source.lastError ?? "")",
