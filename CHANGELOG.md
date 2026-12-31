@@ -6,6 +6,9 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 ### Added
 
+- Window Control is a new, free tool. Move the front window to a half, a third
+  or a quarter of the screen with a shortcut, and switch between groups of
+  windows from a strip at the edge of the display.
 - Marketplace lists every app that belongs to MacPowerToys on your Mac, with
   its state, size and price. You can turn each one on or off, open its
   settings, and remove it. The parts and add-ons of an app stand under it,
@@ -59,8 +62,9 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 ### Changed
 
-- MacPowerToys now holds only everyday tools. The others are separate apps.
-  Install them in Settings, Marketplace. Their settings move with them.
+- MacPowerToys now holds only everyday tools. The others become separate apps,
+  which come later to Settings, Marketplace. If you use one of them, stay on
+  2.2.0 until then.
 - A tool that is off shows its settings in gray, in the same place as when
   it is on.
 - The main window can no longer get too short to read a page.
