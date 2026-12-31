@@ -216,29 +216,6 @@ jobs:
           path: ${{ runner.temp }}/tray-fan-ui-renders
           if-no-files-found: warn
 
-  # Temporary (#404): remove before merge.
-  repeat-sync-tests:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/pr/sync_test_404'
-    runs-on: xcode-27
-    timeout-minutes: 45
-    steps:
-      - *checkout
-      - *packages
-      - name: Repeat the sync engine tests
-        run: |
-          runs=0
-          failed=0
-          while [ "$SECONDS" -lt 900 ]; do
-            runs=$((runs + 1))
-            if ! ADHOC=1 TEST_SESSION=isolated make test SCM_FLAGS="-scmProvider system" DERIVED_DATA="$RUNNER_TEMP/repeat-derived" TEST_ARGS=-only-testing:powertoysTests/DevSyncPairEngineTests > "$RUNNER_TEMP/run.log" 2>&1; then
-              failed=$((failed + 1))
-              grep -q "Test Suite .* started" "$RUNNER_TEMP/run.log" || { tail -100 "$RUNNER_TEMP/run.log"; exit 1; }
-              sed -n '/Test Suite .* started/,$p' "$RUNNER_TEMP/run.log"
-            fi
-            echo "run $runs done, failed runs so far: $failed"
-          done
-          test "$failed" = 0
-
   # `app` is the app people get. `older-paths` runs the code for macOS 14 on every system, and has the separate tools.
   windows-build:
     if: github.event_name == 'workflow_dispatch'
