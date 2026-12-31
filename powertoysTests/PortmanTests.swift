@@ -246,7 +246,7 @@ final class PortmanTests: XCTestCase {
     func testDevToolMatcherReadsRealCommandLines() throws {
         let catalog = try PortmanDevToolCatalog.load(Self.devIcons)
         let identify = { (argv: [String]) in catalog.matching(PortmanCommandContext(argv: argv)).first?.id }
-        XCTAssertEqual(identify(["node", "/Volumes/External1TB/dev/organization/samhq/indiecrumb/site/dashboard/node_modules/.bin/vite"]), "vite")
+        XCTAssertEqual(identify(["node", "/Volumes/Example/dev/projects/storefront/site/dashboard/node_modules/.bin/vite"]), "vite")
         XCTAssertEqual(identify(["node", "server.js"]), "node")
         XCTAssertEqual(identify(["next-server (v15.1.0)"]), "next")
         XCTAssertEqual(identify(["/usr/bin/ssh", "-N", "-T", "-L", "6768:localhost:6768", "web2"]), "ssh")

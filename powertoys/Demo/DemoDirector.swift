@@ -51,6 +51,7 @@ enum DemoDirector {
         "ruler": { DemoRuler.scene },
         "ruler-design": { DemoRuler.designScene },
         "input-devices": { DemoInputDevices.scene },
+        "marketplace": { DemoMarketplace.scene },
     ]
 
     /// Fills every service with the site's fake values before any window opens.

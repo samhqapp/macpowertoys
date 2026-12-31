@@ -86,7 +86,7 @@ struct PortmanHeroRing: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 16)
-        .background(SamLinearColor.fillGroup, in: RoundedRectangle(cornerRadius: 10))
+        .background(SamLinearColor.fillGroup, in: RoundedRectangle(cornerRadius: SamLinearPanelStyle.groupRadius))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("portman.memoryBreakdown")
     }

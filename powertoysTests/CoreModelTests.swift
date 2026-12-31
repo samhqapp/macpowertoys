@@ -1,6 +1,7 @@
 import XCTest
 import CoreImage
 import SamPermissions
+import UniformTypeIdentifiers
 import Vision
 @testable import powertoys
 
@@ -209,6 +210,20 @@ final class CoreModelTests: XCTestCase {
         XCTAssertEqual(service.state, .recognizing)
     }
 
+    /// GitHub's hosted Macs are virtual machines whose system cannot read any text ("CRImageReaderError error 9") or code.
+    /// Only such a machine may skip, and only when plain Vision fails there without our code. A real Mac always runs the test.
+    private func skipWhereVisionCannotRead() throws {
+        var isVirtual: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        guard sysctlbyname("kern.hv_vmm_present", &isVirtual, &size, nil, 0) == 0, isVirtual == 1 else { return }
+        let image = try XCTUnwrap(TextExtractorService.prewarmImage())
+        do {
+            try VNImageRequestHandler(cgImage: image, options: [:]).perform([VNRecognizeTextRequest(), VNDetectBarcodesRequest()])
+        } catch {
+            throw XCTSkip("Vision cannot read pictures on this virtual Mac: \(error)")
+        }
+    }
+
     func testTextExtractorReadsImagesAndPDFPages() async throws {
         let suiteName = "TextExtractorImages.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
@@ -228,6 +243,7 @@ final class CoreModelTests: XCTestCase {
         XCTAssertEqual(service.state, .failed("There is no image on the clipboard."))
         XCTAssertEqual(pasteboard.string(forType: .string), "only text")
 
+        try skipWhereVisionCannotRead()
         let image = try XCTUnwrap(TextExtractorService.prewarmImage())
         let png = try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
         pasteboard.clearContents()
@@ -459,6 +475,7 @@ final class CoreModelTests: XCTestCase {
     }
 
     func testTextRecognitionKeepsAccentsWithNoLanguageSet() async throws {
+        try skipWhereVisionCannotRead()
         let suiteName = "TextExtractorAccentTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -506,6 +523,7 @@ final class CoreModelTests: XCTestCase {
     }
 
     func testTextRecognitionFallsBackFromUnsupportedLanguages() async throws {
+        try skipWhereVisionCannotRead()
         let suiteName = "TextExtractorVisionTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -534,6 +552,7 @@ final class CoreModelTests: XCTestCase {
     }
 
     func testTextRecognitionReadsQRCodePayload() async throws {
+        try skipWhereVisionCannotRead()
         let suiteName = "TextExtractorQRCodeTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -550,6 +569,7 @@ final class CoreModelTests: XCTestCase {
     }
 
     func testTextRecognitionReadsSmallTextFromOneXDisplay() async throws {
+        try skipWhereVisionCannotRead()
         let suiteName = "TextExtractorLowDensityTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -580,6 +600,7 @@ final class CoreModelTests: XCTestCase {
     }
 
     func testTextRecognitionPrewarmUsesRepresentativeText() async throws {
+        try skipWhereVisionCannotRead()
         let suiteName = "TextExtractorPrewarmTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }

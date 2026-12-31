@@ -88,6 +88,7 @@ final class SeparateAppSettings {
     private var publishing: Task<Void, Never>?
     private var sending: Task<Void, Never>?
     private var lastWatch = ContinuousClock.now
+    private var tab: SeparateAppTabFeed?
 
     func start() {
         guard Companion.isActive, !AppRuntime.isRunningTests, watchers.isEmpty else { return }
@@ -102,6 +103,16 @@ final class SeparateAppSettings {
                 forName: SeparateAppPage.watchNotification, object: Bundle.main.bundleIdentifier, queue: .main) { _ in
                 MainActor.assumeIsolated { Self.shared.sendReadings() }
             })
+        }
+        if let source = Companion.toolID.flatMap(AppletHooks.find)?.separateTab {
+            let tab = SeparateAppTabFeed(source: source())
+            self.tab = tab
+            watchers.append(DistributedNotificationCenter.default().addObserver(
+                forName: SeparateAppPage.watchNotification, object: Bundle.main.bundleIdentifier, queue: .main) { note in
+                let page = note.userInfo?[SeparateAppTab.pageKey] as? String
+                MainActor.assumeIsolated { if let page { tab.watch(page) } }
+            })
+            tab.refresh()
         }
         applyChanges()
         publishSoon()
@@ -198,6 +209,8 @@ final class SeparateAppSettings {
     }
 
     private func publish() {
+        // The tab shows some of the same settings.
+        tab?.refreshSoon()
         let page = page(groups())
         guard page != SeparateAppPage.read(defaults), let data = try? JSONEncoder().encode(page) else { return }
         defaults.set(data, forKey: SeparateAppPage.key)
@@ -207,11 +220,14 @@ final class SeparateAppSettings {
         let tool = Companion.toolID.flatMap { id in ToolRegistry.tool(for: id) } ?? FanTool.shared
         return SeparateAppPage(name: AppIdentity.displayName, summary: tool.description, category: tool.category.rawValue,
                                sections: groups.map { .init(id: $0.id, title: $0.title, rows: $0.settings.map(\.row), chart: $0.chart) },
-                               applied: defaults.double(forKey: Self.appliedKey), symbol: tool.icon, glyph: Self.glyph)
+                               applied: defaults.double(forKey: Self.appliedKey), symbol: tool.icon, glyph: Self.glyph,
+                               menuButton: AppletHooks.find(tool.id)?.menuButton, price: ProPackage.price(tool.id),
+                               hasTab: AppletHooks.find(tool.id)?.separateTab.map { _ in true })
     }
 
-    private static let glyph = Companion.toolID.flatMap { $0 == FanPageView.pageID ? SidebarGlyph.fan : SidebarGlyph.assetName(for: $0) }
-        .flatMap(SidebarGlyph.pixels)
+    private static let glyph = Companion.toolID.flatMap {
+        $0 == FanPageView.pageID ? SidebarGlyph.fan : SidebarGlyph.assetName(for: $0) ?? AppletHooks.find($0)?.glyph
+    }.flatMap(SidebarGlyph.pixels)
 
     private func applyChanges() {
         let applied = defaults.double(forKey: Self.appliedKey)
@@ -220,6 +236,7 @@ final class SeparateAppSettings {
         // Saved first: a change that crashes the app must not run again at every start.
         defaults.set(newest, forKey: Self.appliedKey)
         for (id, value) in pending.map({ ($0.id, $0.change.value) }) {
+            if id.hasPrefix(SeparateAppTabFeed.prefix) { tab?.apply(id, value); continue }
             let groups = groups()
             if let change = groups.lazy.compactMap({ $0.chartChanges[id] }).first { change(value) }
             else { groups.lazy.flatMap(\.settings).first { $0.row.id == id && $0.row.isEnabled }?.apply(value) }

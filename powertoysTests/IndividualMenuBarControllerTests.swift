@@ -88,6 +88,9 @@ final class IndividualMenuBarControllerTests: XCTestCase {
         XCTAssertTrue(StatusItemClick.isSecondary(right))
         XCTAssertTrue(StatusItemClick.isSecondary(control))
         XCTAssertFalse(StatusItemClick.isSecondary(left))
+        XCTAssertEqual(StatusItemClick.release(after: right)?.type, .rightMouseUp)
+        XCTAssertEqual(StatusItemClick.release(after: control)?.type, .leftMouseUp)
+        XCTAssertNil(StatusItemClick.release(after: nil))
     }
 
     /// A panel host sized by hand before its container resizes is drawn half a width to the right.
@@ -111,9 +114,9 @@ final class IndividualMenuBarControllerTests: XCTestCase {
             let ink = StatusItemIcon.rasterized(image).1
             XCTAssertLessThanOrEqual(ink.height, 14.0, "\(tool.id) ink is \(ink.height) pt tall; scale its glyph down.")
         }
-        // Cable Tester draws this traced glyph inside its own image, which stays blank if the asset is not bundled.
-        if AppletHooks.find("cable-tester") != nil {
-            XCTAssertNotNil(StatusItemIcon.glyph("MenuBarGlyphCableTester"))
+        // An applet can draw its traced glyph inside its own image, which stays blank if the asset is not bundled.
+        for applet in AppletHooks.all {
+            if let glyph = applet.glyph { XCTAssertNotNil(StatusItemIcon.glyph(glyph), applet.id) }
         }
     }
 

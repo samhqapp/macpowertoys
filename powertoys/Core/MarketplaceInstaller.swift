@@ -172,7 +172,7 @@ actor MarketplaceInstaller {
     }
 
     private func activate(appURL: URL, toolID: String) async throws {
-        let directory = await store.installedDirectory(toolID: toolID)
+        let directory = store.installedDirectory(toolID: toolID)
         try fm.createDirectory(
             at: directory.appendingPathComponent(Self.dataDirectoryName, isDirectory: true),
             withIntermediateDirectories: true

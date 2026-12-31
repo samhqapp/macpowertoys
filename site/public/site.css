@@ -19,6 +19,12 @@ html::-webkit-scrollbar{display:none}
 body{margin:0;background:transparent!important;color:var(--ink)!important;font:400 18px/1.5 var(--font)!important;letter-spacing:-.01em;-webkit-font-smoothing:antialiased;overflow-x:clip}
 ::selection{background:rgba(10,132,255,.45);color:#fff}
 img{display:block;max-width:100%;height:auto}
+/* A picture that is not there yet, or cannot come: see home/base.css and pictures.js */
+picture{display:contents}
+img:is(.wait,.fail){color:transparent;border-radius:12px;background:rgba(128,128,128,.18)}
+img.wait{animation:wait 1.4s ease-in-out .5s infinite alternate}@keyframes wait{to{opacity:.55}}
+img.in{animation:come .3s ease-out}@keyframes come{from{opacity:.3}}
+@media (prefers-reduced-motion:reduce){img:is(.wait,.in){animation:none}}
 a{color:inherit;text-decoration:none}
 h1,h2,h3{margin:0;font-weight:600;text-wrap:balance}
 h1{font-size:var(--t-h1);line-height:1.02;letter-spacing:-.035em}
@@ -46,7 +52,10 @@ header.nav,.hero,.foot{zoom:var(--z,1)}
   radial-gradient(40% 36% at 14% 8%,rgba(96,120,255,.10),transparent 70%),
   radial-gradient(36% 32% at 88% 70%,rgba(255,110,80,.06),transparent 70%),
   linear-gradient(rgba(5,5,7,.5),rgba(5,5,7,.5)),
-  url(assets/wall/maze-blur.webp) center/cover no-repeat,var(--base)}
+  var(--maze) center/cover no-repeat,var(--base)}
+:root{--maze:url(/assets/wall/maze-blur.webp)}
+/* Pages without the picture error handler keep the WebP background. */
+@supports (background:image-set("a" type("image/avif"))){:root:has(script[src="/pictures.js"]):not(.no-avif){--maze:image-set(url(/assets/wall/maze-blur.avif) type("image/avif"),url(/assets/wall/maze-blur.webp) type("image/webp"))}}
 .grain{position:fixed;z-index:-1;inset:0;width:100%;height:100%;pointer-events:none}
 
 /* Scroll bar: drawn by site.js over a hidden native one */
@@ -87,9 +96,9 @@ header.nav,.hero,.foot{zoom:var(--z,1)}
 .brew code{font:inherit}
 .brew button{flex:none;display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer;transition:background .15s,color .15s}
 .brew button:hover{background:var(--fill-hi);color:var(--ink)}
-.brew svg{grid-area:1/1;width:14px;height:14px;transition:opacity .15s}
-.brew .ok{opacity:0;color:#5ad27a}
-.brew.done .ok{opacity:1}.brew.done .cp{opacity:0}
+.brew svg{grid-area:1/1;width:14px;height:14px;transition:opacity .16s,filter .16s}
+.brew .ok{opacity:0;filter:blur(3px);color:#5ad27a}
+.brew.done .ok{opacity:1;filter:none}.brew.done .cp{opacity:0;filter:blur(3px)}
 .fine{margin-top:16px;font-size:14px;color:var(--muted)}
 .demo{position:relative;overflow:hidden;border-radius:18px;background:#141416;box-shadow:var(--shadow)}
 .doc figure img{display:block;max-width:100%;height:auto;filter:drop-shadow(0 0 .5px rgba(0,0,0,.85)) drop-shadow(0 10px 18px rgba(0,0,0,.32)) drop-shadow(0 24px 48px rgba(0,0,0,.42))}
@@ -141,9 +150,12 @@ header.nav,.hero,.foot{zoom:var(--z,1)}
 .cmd code::before{content:"$ "}
 .cmd button{flex:none;display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer;transition:background-color .15s,color .15s}
 .cmd button:hover{background:var(--fill-hi);color:var(--ink)}
-.cmd svg{width:15px;height:15px}
-.cmd .ok,.cmd.done .cp{display:none}
-.cmd.done .ok{display:block;color:var(--ok)}
+.cmd svg{grid-area:1/1;width:15px;height:15px;transition:opacity .16s,filter .16s}
+.cmd .ok,.cmd.done .cp{opacity:0;filter:blur(3px)}
+.cmd.done .ok{opacity:1;filter:none;color:var(--ok)}
+/* Easy to hit: the space around small links and buttons takes the click too. Nothing looks bigger. */
+.mark{min-height:44px}.nav nav a:not(.gh-cta){padding:10px 0}
+.cmd button,.nav .gh-cta{position:relative}.cmd button::after{content:"";position:absolute;inset:-4px}
 .foot-fine{display:flex;flex-wrap:wrap;gap:6px var(--s3);margin-top:var(--s5);font-size:13px;color:var(--muted)}
 .foot-fine .soft{margin-left:auto}
 .word{--fs:calc((min(100vw,1336px) - 2 * var(--g)) / 6.6);margin:var(--s3) 0 calc(var(--fs) * -.24);font-weight:700;font-size:var(--fs);line-height:1;letter-spacing:-.04em;white-space:nowrap;text-align:center;-webkit-mask:linear-gradient(180deg,#000 30%,rgba(0,0,0,.3));mask:linear-gradient(180deg,#000 30%,rgba(0,0,0,.3));user-select:none}
@@ -154,6 +166,7 @@ header.nav,.hero,.foot{zoom:var(--z,1)}
   .hero{grid-template-columns:minmax(0,1fr);gap:48px;padding:40px var(--g) 88px}
   .brew{font-size:12px}
   .foot-top{grid-template-columns:minmax(0,1fr)}
+  .ln{min-height:44px}.nav .gh-cta::after{content:"";position:absolute;inset:-5px 0}.cmd button::after{inset:-10px}
   .foot-fine .soft{margin-left:0;width:100%}
 }
 @media (max-width:760px){.cmd code{font-size:11px}.cmd code::before{content:none}}

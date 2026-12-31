@@ -8,7 +8,7 @@
   .so-name::after { content: ""; position: absolute; inset: 0; border-radius: var(--card-r); }      /* the whole card opens GitHub */
   .brew { position: relative; justify-content: space-between; width: 100%; margin-top: 18px; background: rgba(255, 255, 255, .09); } .brew:is(:hover, :focus-visible) { background: rgba(255, 255, 255, .17); }
   .so-top { display: flex; align-items: center; gap: 18px; }
-  .so-top img { border-radius: 14.5px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .13); }
+  .so-top img { border-radius: 13.2px; }
   .so-name { display: grid; gap: 2px; min-width: 0; line-height: 1.2; }
   .so-name span { color: var(--soft); font-size: 17px; }
   .so-name b { font-size: 30px; font-weight: 700; letter-spacing: -.03em; }
@@ -34,7 +34,7 @@
   @media (max-width: 760px) {
     .so-g { gap: 12px; margin-top: 28px; } .so-repo { padding: 24px 20px; } .so-top { gap: 14px; } .so-top img { width: 56px; height: 56px; }
     .so-name span { font-size: 16px; } .so-name b { font-size: 25px; } .so-gh { width: 28px; height: 28px; } .so-says { margin-top: 18px; font-size: 18px; } p { text-wrap: balance; } .brew { display: none; }  /* nobody clones on a phone */
-    .so-help { padding: 6px; } .so-help a { gap: 16px; min-height: 76px; padding: 0 14px; } .so-help li + li::before { left: 54px; right: 14px; } .so-top img { border-radius: 12.7px; }
+    .so-help { padding: 6px; } .so-help a { gap: 16px; min-height: 76px; padding: 0 14px; border-radius: 16px; } .so-help li + li::before { left: 54px; right: 14px; } .so-top img { border-radius: 11.6px; }
   }
 }
 @media (max-width: 760px) { .part.p-source .so-help a { padding-block: 13px; } }

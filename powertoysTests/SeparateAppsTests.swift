@@ -64,10 +64,32 @@ final class SeparateAppsTests: XCTestCase {
                                                          sections: [.init(id: "app", title: "App", rows: [row])]))
         }
         for mode in MenuBarDisplayMode.allCases {
-            let tools = ["fan", "system-control", "cable-tester"].map { tool($0, mode) }
+            let tools = ["fan", "system-control", "example"].map { tool($0, mode) }
             let combined = mode.includes(.combined)
-            XCTAssertEqual(CombinedMenuApps.rows(tools).map(\.id), combined ? ["cable-tester"] : [], mode.id)
-            XCTAssertEqual(CombinedMenuApps.readings(tools).map(\.id), combined ? ["fan", "system-control"] : [], mode.id)
+            // The tiles show no fan speed, so Fans keeps its row.
+            XCTAssertEqual(CombinedMenuApps.rows(tools).map(\.id), combined ? ["fan", "example"] : [], mode.id)
+            XCTAssertEqual(CombinedMenuApps.readings(tools).map(\.id), combined ? ["system-control"] : [], mode.id)
+        }
+    }
+
+    func testTheMenuShowsTheWindowButtonOnlyWhileItHoldsTheApp() {
+        func tool(_ mode: MenuBarDisplayMode, button: String?, symbol: String? = nil) -> SeparateAppTool {
+            let row = SeparateAppPage.Row(id: SeparateAppPage.menuBarID, title: "Menu bar icon", control: .choice(
+                mode.rawValue, MenuBarDisplayMode.allCases.map { .init(id: $0.rawValue, title: $0.title) }))
+            return SeparateAppTool(id: button ?? "none", app: URL(filePath: "/Applications/Test.app"), bundleID: "test", iconFileURL: nil,
+                                   page: SeparateAppPage(name: "Test", summary: "", category: ToolCategory.system.rawValue,
+                                                         sections: [.init(id: "app", title: "App", rows: [row])], symbol: symbol, menuButton: button))
+        }
+        // A blank title made a button with no name, and a blank symbol an empty one.
+        for blank in ["", " ", "\n\t"] {
+            XCTAssertTrue(CombinedMenuApps.windows([tool(.combined, button: blank)]).isEmpty)
+            XCTAssertEqual(tool(.combined, button: "Open", symbol: blank).windowButton?.symbol, "macwindow")
+            XCTAssertEqual(tool(.combined, button: "Open", symbol: blank).icon, "shippingbox")
+        }
+        XCTAssertEqual(tool(.combined, button: "Open", symbol: "bolt").windowButton?.symbol, "bolt")
+        for mode in MenuBarDisplayMode.allCases {
+            let shown = CombinedMenuApps.windows([tool(mode, button: "Open"), tool(mode, button: nil)]).map(\.id)
+            XCTAssertEqual(shown, mode == .combined || mode == .both ? ["Open"] : [], mode.id)
         }
     }
 

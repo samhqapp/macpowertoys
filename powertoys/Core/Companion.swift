@@ -15,14 +15,14 @@ nonisolated enum Companion {
     static func shows(_ id: String, companion: String?) -> Bool { companion == nil || companion == id }
 
     /// Where each tool saved its settings inside MacPowerToys.
-    private static let ownKeys = ["portman": ["portman.", "systemMonitor.remoteHost"], "fan": ["fan."], "logs": ["logs."],
-                                  "cable-tester": ["cableTester."], "agent-lock": ["agentLock.", "agents."]]
-    private static let ownFiles = ["cable-tester": ["cable-history.json", "cable-vendors.json"]]
+    static let ownKeys = ["portman": ["portman.", "systemMonitor.remoteHost"], "fan": ["fan."], "logs": ["logs."]]
+        .merging(PrivateCompanions.ownKeys) { own, _ in own }
     private static let migratedKey = "companion.copiedMacPowerToysSettings"
 
     /// The first start takes over what this one tool saved inside MacPowerToys, plus the look. MacPowerToys keeps its copy.
     static func copyHostSettings(tool: String? = toolID, from domain: String = "com.surajmandal.macpowertoys",
-                                 into defaults: UserDefaults = .standard, hostFolder: URL? = nil, folder: URL? = nil) {
+                                 into defaults: UserDefaults = .standard, hostFolder: URL? = nil, folder: URL? = nil,
+                                 ownKeys: [String: [String]] = ownKeys, ownFiles: [String: [String]] = PrivateCompanions.ownFiles) {
         guard let tool, !defaults.bool(forKey: migratedKey) else { return }
         let prefixes = ["app.appearance", "app.shareDailyCounts", "tool.\(tool).", "main.tool.\(tool).", "shortcut.\(tool)."] + (ownKeys[tool] ?? [])
         let saved = (defaults.persistentDomain(forName: domain) ?? [:]).filter { row in prefixes.contains { row.key.hasPrefix($0) } }
