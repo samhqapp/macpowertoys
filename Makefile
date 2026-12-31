@@ -89,6 +89,20 @@ pro-sources: pro-root
 	@if [ "$(PRO)" = 1 ]; then rsync -a --delete "$(PRO_SOURCES)/" "$(CURDIR)/powertoys/Pro/"; \
 	else rm -rf "$(CURDIR)/powertoys/Pro"; fi
 
+# A Pro build can link one more Swift package into the app: ADDON_PACKAGE is its folder, ADDON_PRODUCT a static library
+# product whose module has the same name, and ADDON_CONDITION the compile condition of the code that uses it. Without
+# ADDON_PACKAGE, and in a free build, nothing changes.
+ADDON_PACKAGE ?=
+ADDON_PRODUCT ?=
+ADDON_CONDITION ?=
+ADDON = $(if $(filter 1,$(PRO)),$(ADDON_PACKAGE))
+ADDON_SWIFT = swift build -c release --package-path "$(ADDON_PACKAGE)" --scratch-path "$(abspath $(DERIVED_DATA))/Addon" --arch arm64 --arch x86_64
+ADDON_PATH = $(shell $(ADDON_SWIFT) --show-bin-path)
+ADDON_SETTINGS = $(if $(ADDON),MPT_ADDON_PATH="$(ADDON_PATH)" MPT_ADDON_SWIFT_FLAGS='-I "$(ADDON_PATH)"' MPT_ADDON_LDFLAGS=-l$(ADDON_PRODUCT) MPT_ADDON_CONDITION=$(ADDON_CONDITION))
+
+addon:
+	$(if $(ADDON),$(ADDON_SWIFT) --product $(ADDON_PRODUCT) -q)
+
 pro-info:
 	@mkdir -p "$(DERIVED_DATA)"
 	@plutil -insert CFBundleURLTypes.1 -json '{"CFBundleURLName":"Web links","CFBundleTypeRole":"Viewer","CFBundleURLSchemes":["http","https"]}' -o "$(PRO_INFO_PLIST)" powertoys/Info.plist
@@ -119,10 +133,10 @@ readme-cover-guard:
 	@node --test scripts/test_check_readme_cover.mjs >/dev/null || (echo "scripts/test_check_readme_cover.mjs failed." && exit 1)
 	@node scripts/check_readme_cover.mjs --pro "$(PRO_ROOT)"
 
-build: version-guard signing-guard icon-guard
+build: version-guard signing-guard icon-guard addon
 	$(if $(filter 1,$(PRO)),$(MAKE) pro-info)
 	@rm -rf "$(DERIVED_DATA)/Build/Products/Release/MacPowerToys.app" # Xcode keeps files that embed.zsh added earlier
-	$(XCODEBUILD) -scheme $(SCHEME) -configuration Release $(SIGNING) $(NO_ROOT_HELPER) $(if $(filter 1,$(PRO)),MPT_PRO_CONDITION=MPT_PRO MPT_HOST_INFO_PLIST="$(PRO_INFO_PLIST)") build
+	$(XCODEBUILD) -scheme $(SCHEME) -configuration Release $(SIGNING) $(NO_ROOT_HELPER) $(ADDON_SETTINGS) $(if $(filter 1,$(PRO)),MPT_PRO_CONDITION=MPT_PRO MPT_HOST_INFO_PLIST="$(PRO_INFO_PLIST)") build
 	@zsh scripts/clean_app_icon.zsh "$(DERIVED_DATA)/Build/Products/Release/MacPowerToys.app" powertoys/AppIcon.icon
 	@if [ "$(PRO)" = 1 ]; then zsh "$(PRO_AGENT)/embed.zsh" "$(DERIVED_DATA)/Build/Products/Release/MacPowerToys.app" \
 		"$(CURDIR)/$(PROJECT)/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" "$(DERIVED_DATA)/ProAgent"; fi
@@ -144,11 +158,11 @@ COMPANION_APP = $(DERIVED_DATA)/Build/Products/Release/$(COMPANION_NAME).app
 COMPANION_INFO = $(abspath $(DERIVED_DATA))/Companion-Info.plist
 
 companion: PRO = $(if $(filter logs,$(TOOL)),0,1)
-companion: icon-guard
+companion: icon-guard addon
 	@test -n "$(COMPANION_NAME)" || (echo "TOOL must be portman, fan, logs, system-control or a tool that the Pro checkout adds." && exit 1)
 	@zsh scripts/companion.zsh "$(TOOL)" "$(COMPANION_LABEL)" "$(COMPANION_INFO)" "$(if $(filter $(ROOT_HELPER_TOOLS),$(TOOL)),1)" "$(COMPANION_PLIST_$(TOOL))"
 	@rm -rf "$(COMPANION_APP)"
-	$(XCODEBUILD) -scheme $(SCHEME) -configuration Release $(SIGNING) MPT_EXTRAS_CONDITION=MPT_EXTRAS MPT_HOST_INFO_PLIST="$(COMPANION_INFO)" \
+	$(XCODEBUILD) -scheme $(SCHEME) -configuration Release $(SIGNING) $(ADDON_SETTINGS) MPT_EXTRAS_CONDITION=MPT_EXTRAS MPT_HOST_INFO_PLIST="$(COMPANION_INFO)" \
 		MPT_APP_NAME="$(COMPANION_NAME)" MPT_APP_LABEL="$(COMPANION_LABEL)" MPT_DEMO_BUNDLE_SUFFIX=.$(COMPANION_ID) $(if $(filter 1,$(PRO)),MPT_PRO_CONDITION=MPT_PRO) \
 		ASSETCATALOG_COMPILER_APPICON_NAME="AppIcon-$(TOOL)" $(if $(filter $(ROOT_HELPER_TOOLS),$(TOOL)),,$(NO_ROOT_HELPER)) build
 	@test -f "$(COMPANION_APP)/Contents/Resources/AppIcon-$(TOOL).icns" || (echo "$(COMPANION_NAME) has no icon of its own: add $(COMPANION_ICON)." && exit 1)
@@ -161,8 +175,8 @@ companion: icon-guard
 # the tools that ship as their own apps (Core/Companion.swift).
 TEST_PRO := MPT_EXTRAS_CONDITION=MPT_EXTRAS $(if $(filter 1,$(PRO)),MPT_PRO_CONDITION=MPT_PRO)
 
-build-for-testing: pro-sources
-	$(XCODEBUILD) -scheme $(TEST_SCHEME) -configuration Debug CODE_SIGNING_ALLOWED=NO $(TEST_PRO) build-for-testing
+build-for-testing: pro-sources addon
+	$(XCODEBUILD) -scheme $(TEST_SCHEME) -configuration Debug CODE_SIGNING_ALLOWED=NO $(TEST_PRO) $(ADDON_SETTINGS) build-for-testing
 
 # make props: seeded property tests on the app's pure logic, host-less (no app launch, no windows), a few seconds.
 # PROPS_SEED and PROPS_RUNS change the seed and the run count.
@@ -171,9 +185,9 @@ props:
 
 # A routine PR runs only the tests of the tools it touches, such as TEST_ARGS=-only-testing:powertoysTests/PortmanTests.
 # The full suite runs for a release.
-test: pro-sources
+test: pro-sources addon
 	@test "$(TEST_SESSION)" = "isolated" || (echo "Xcode tests launch MacPowerToys on the desktop. Use make build-for-testing here; run TEST_SESSION=isolated make test in a separate macOS account or VM." && exit 1)
-	$(XCODEBUILD) -scheme $(TEST_SCHEME) test -destination 'platform=macOS' -parallel-testing-enabled NO $(TEST_ARGS) -skip-testing:powertoysUITests $(TEST_SIGNING) $(TEST_PRO)
+	$(XCODEBUILD) -scheme $(TEST_SCHEME) test -destination 'platform=macOS' -parallel-testing-enabled NO $(TEST_ARGS) -skip-testing:powertoysUITests $(TEST_SIGNING) $(TEST_PRO) $(ADDON_SETTINGS)
 
 # make demo: "MacPowerToys Demo" for site captures. Fake data, every side effect stubbed, its own bundle id,
 # data folder, and URL schemes. MPT_DEMO is set only here, so the shipped build carries none of the demo code.
@@ -321,4 +335,4 @@ release: release-preflight readme-cover-guard build verify-app notarize-app
 	cd "$(RELEASE_DIR)"; \
 	sh "$(CURDIR)/scripts/release_upload.sh" "$$VERSION" $(EDITION) "$(RELEASE_BACKEND)" $(BUILD_NUMBER)
 
-.PHONY: version-guard signing-guard icon-guard readme-cover-guard pro-root pro-guard pro-sources pro-info build companion build-for-testing props test demo raycast-assets raycast raycast-install install install-companion install-preflight notes verify-app notarize-app release release-preflight
+.PHONY: version-guard signing-guard icon-guard readme-cover-guard pro-root pro-guard pro-sources addon pro-info build companion build-for-testing props test demo raycast-assets raycast raycast-install install install-companion install-preflight notes verify-app notarize-app release release-preflight
