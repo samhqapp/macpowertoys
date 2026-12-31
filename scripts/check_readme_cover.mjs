@@ -4,7 +4,7 @@
 // A tile with "pro_sources" is drawn by the optional Pro sources, so its check needs that checkout (PRO_ROOT in the Makefile).
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -21,8 +21,11 @@ function changes(repo, commit, sources) {
   return changed.length ? `changed since its picture: ${changed.slice(0, 3).join(', ')}${changed.length > 3 ? ` and ${changed.length - 3} more` : ''}` : '';
 }
 
-const uiPackage = (repo, commit, { file, name }) =>
-  JSON.parse(git(repo, 'show', `${commit}:${file}`)).pins.find((pin) => pin.identity === name)?.state.version;
+function uiPackage(repo, commit, { file, name }) {
+  const state = JSON.parse(git(repo, 'show', `${commit}:${file}`)).pins.find((pin) => pin.identity === name)?.state;
+  if (!state) throw new Error(`${file} has no ${name}`);
+  return state.version ?? state.revision;
+}
 
 export function problems(root, { files = false, pro } = {}) {
   const record = JSON.parse(readFileSync(join(root, RECORD), 'utf8')), out = [];
@@ -38,7 +41,7 @@ export function problems(root, { files = false, pro } = {}) {
   try {
     const [then, now] = [record.commit, 'HEAD'].map((commit) => uiPackage(root, commit, record.ui_package));
     if (then !== now) out.push(`Every tile: ${record.ui_package.name} was ${then}, now ${now}`);
-  } catch { /* an unknown commit is already reported above */ }
+  } catch { out.push(`Every tile: cannot compare ${record.ui_package.name}, fix ui_package in ${RECORD}`); }
   for (const [tile, { sources = [], pro_sources: proSources = [] }] of Object.entries(record.tiles)) {
     const own = sources.length ? changes(root, record.commit, sources) : '';
     if (own) out.push(`${tile}: ${own}`);
@@ -54,7 +57,7 @@ export function problems(root, { files = false, pro } = {}) {
   return out;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2), at = args.indexOf('--pro');
   const found = problems(join(import.meta.dirname, '..'), { files: args.includes('--files'), pro: at < 0 ? undefined : args[at + 1] });
   if (found.length) {
