@@ -35,7 +35,10 @@
   /* Table */
   & .c2-s { position: relative; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; cursor: grab; scroll-snap-type: x proximity; scroll-padding-left: calc(var(--lw) + var(--ow)); margin-bottom: calc(-1 * var(--down)); padding-bottom: var(--down); }
   & .c2-s::-webkit-scrollbar { display: none; }
-  & .c2[data-drag] :is(.c2-s, .c2-v) { cursor: grabbing; scroll-snap-type: none; }
+  & .c2[data-drag] :is(.c2-s, .c2-v, .why) { cursor: grabbing; scroll-snap-type: none; }
+  /* a drag past the end: the columns of the other apps give a little, then spring back */
+  & .c2 :is(.c2-v > div, tbody td:not(.o)) { translate: var(--pull, none); transition: translate .32s var(--soft-spring); }
+  & .c2[data-pulled] :is(.c2-v > div, tbody td:not(.o)) { transition: none; }
   & .c2-m { position: absolute; inset: 0 auto auto 0; visibility: hidden; }
   & table { width: calc(var(--lw) + var(--ow) + var(--n) * var(--cw) + var(--peek)); min-width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; text-align: left; }
   & .cz { width: calc(var(--cw) + var(--peek)); } & tbody td:last-child { padding-right: calc(16px + var(--peek)); } & .cl { width: var(--lw); } & .co { width: var(--ow); }
@@ -57,6 +60,7 @@
   & .o .v .ic { color: #fff; } & .pr b { display: block; font-weight: 600; } & .pr small { display: block; font-size: 14.5px; line-height: 20px; color: var(--soft); }
 
   /* Design and Tools */
+  & td:has(> .why):not(.o) { position: relative; } & .why::after { content: ""; position: absolute; inset: 0; } /* the whole cell takes the click; our own cell is sticky, so it holds the layer already */
   & .why { text-align: left; font: inherit; cursor: pointer; } & .why:not(.unlisted) { color: inherit; } & .why u { text-decoration: underline dotted rgba(255, 255, 255, .4); text-decoration-thickness: 1px; text-underline-offset: 4px; } & .why:is(:hover, :focus-visible) u { text-decoration: underline solid currentColor; text-decoration-thickness: 1px; }
   & .c2-tip { position: fixed; inset: auto; margin: 0; width: min(330px, calc(100vw - 24px)); padding: 16px 18px; border: 0; border-radius: 14px; background: #2b2a30; color: #fff; font-size: 15px; line-height: 22px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .12), 0 18px 44px rgba(0, 0, 0, .5); } & .c2-tip b { font-weight: 600; } & .c2-tip p { margin-top: 4px; color: rgba(255, 255, 255, .86); } & .c2-tip a { display: inline-block; margin-top: 10px; color: #fff; text-decoration: underline; text-underline-offset: 3px; }
   & .rate { position: relative; display: grid; grid-template-columns: repeat(10, minmax(0, 11px)); gap: 4px; align-items: center; height: 21px; } & .rate i { aspect-ratio: 1; border-radius: 50%; background: rgba(255, 255, 255, .15); } & .o .rate i { background: rgba(255, 255, 255, .24); } & .rate .on, & .o .rate .on { background: #86dcb4; }
