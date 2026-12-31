@@ -194,6 +194,7 @@ install-preflight: pro-guard check-pro-source pro-sources
 	@test -z "$$(git status --porcelain)" || (echo "Refusing to install from a dirty worktree. Commit the complete source state first." && exit 1)
 	@zsh scripts/live-transfers.sh
 	@zsh scripts/test-check-install-stops-app.sh
+	@zsh scripts/test-notarize-restore.sh
 	@zsh scripts/test-check-relaunch-pitfalls.sh
 	@zsh scripts/check-relaunch-pitfalls.sh
 	@out=$$(zsh scripts/demo-safety.sh 2>&1) || (echo "$$out" | grep -v '^ok ' && exit 1)
@@ -225,6 +226,8 @@ endif
 notarize-app:
 	ditto -c -k --keepParent "$(INSTALL_APP)" "$(NOTARY_ZIP)"
 	($(NOTARY) submit "$(NOTARY_ZIP)" $(NOTARY_KEY) --wait) 2>&1 | tee "$(NOTARY_ZIP).log"; grep -q 'status: Accepted' "$(NOTARY_ZIP).log" || (echo "Notarization was not accepted. $(NOTARY_HINT)" && exit 1)
+	@# Another build into the same DerivedData can clear the app while Apple answers: put the submitted app back.
+	test -d "$(INSTALL_APP)" || ditto -x -k "$(NOTARY_ZIP)" "$$(dirname "$(INSTALL_APP)")"
 	xcrun stapler staple "$(INSTALL_APP)"
 	xcrun stapler validate "$(INSTALL_APP)"
 	rm -f "$(NOTARY_ZIP)" "$(NOTARY_ZIP).log"
