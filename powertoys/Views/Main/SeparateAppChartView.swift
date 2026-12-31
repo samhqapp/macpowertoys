@@ -57,7 +57,7 @@ struct SeparateAppChartView: View {
         }
         if isSilent {
             SamLinearBanner(.info, title: "\(tool.name) is off", message: "Turn it on to see live readings here.") {
-                Button("Turn On") { apps.start(tool) }.buttonStyle(SamLinearButtonStyle(.push))
+                Button("Turn On") { Task { try? await apps.setRunning(true, tool) } }.buttonStyle(SamLinearButtonStyle(.push))
             }
         } else if let problem = reading?.problem, !problem.isEmpty {
             SamLinearBanner(.warning, title: tool.name, message: problem) {

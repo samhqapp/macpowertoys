@@ -128,8 +128,24 @@ enum StatusItemClick {
 
     /// Shows the menu as the item's own menu for this click only, so the next left click runs the action again.
     static func showMenu(_ menu: NSMenu, for item: NSStatusItem?) {
+        let click = NSApp.currentEvent
         item?.menu = menu
         item?.button?.performClick(nil)
         item?.menu = nil
+
+        if let release = release(after: click) {
+            NSApp.postEvent(release, atStart: false)
+        }
+    }
+
+    /// The button keeps waiting for the mouse-up of the click that opened the menu, and the menu can take it.
+    /// Without one the app stops answering, so send our own once the menu closes.
+    static func release(after click: NSEvent?) -> NSEvent? {
+        guard let click, click.type == .rightMouseDown || click.type == .leftMouseDown else { return nil }
+
+        return NSEvent.mouseEvent(with: click.type == .rightMouseDown ? .rightMouseUp : .leftMouseUp,
+                                  location: click.locationInWindow, modifierFlags: click.modifierFlags,
+                                  timestamp: click.timestamp, windowNumber: click.windowNumber, context: nil,
+                                  eventNumber: click.eventNumber, clickCount: 1, pressure: 0)
     }
 }
