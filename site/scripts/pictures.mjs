@@ -26,7 +26,6 @@ const PICTURES = {
   'home/color_photo.jpg': [19, 'photo', [864]], // its film grain would go first
   'home/frame.webp': [28, 'photo', [640], 1280],
   'home/color_picker.webp': [20, 'clear'],
-  'home/text_extractor.webp': [20, 'clear'],
   'home/input_devices.webp': [20, 'clear'],
   'home/rsync.webp': [22, 'clear', [928], 1856],
   'home/ruler.webp': [22, 'clear', [1560], 3120],
