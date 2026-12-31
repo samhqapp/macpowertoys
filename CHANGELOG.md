@@ -6,7 +6,6 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 ### Added
 
-- Notes has find and replace.
 - Every tool that can show in the menu bar has a control at the right of the
   title bar: Combined, Separate, Both or Hidden, and On or Off. Its list
   previews each choice in a small menu bar.
