@@ -34,6 +34,7 @@ private struct MainGeneralSettings: View {
     @State private var shortcuts = GlobalShortcutManager.shared
     @State private var showSyncConflict = false
     private var loginStatus: SMAppService.Status { LoginItemStatus.shared.status }
+    private var opensAtLogin: Bool { loginStatus == .enabled || loginStatus == .requiresApproval }
     @State private var loginError: String?
 
     var body: some View {
@@ -113,10 +114,11 @@ private struct MainGeneralSettings: View {
     private var launchCard: some View {
         MainSection(title: "Launch and iCloud") {
             VStack(spacing: 0) {
-                SamSettingRow("Open at login") {
-                    Toggle("Open at login", isOn: Binding(
-                        get: { loginStatus == .enabled || loginStatus == .requiresApproval }, set: setOpenAtLogin
-                    )).labelsHidden().toggleStyle(SamSwitchStyle())
+                if WindowOnlyApp.offersOpenAtLogin(Companion.toolID, isOn: opensAtLogin) {
+                    SamSettingRow("Open at login") {
+                        Toggle("Open at login", isOn: Binding(get: { opensAtLogin }, set: setOpenAtLogin))
+                            .labelsHidden().toggleStyle(SamSwitchStyle())
+                    }
                 }
                 if loginStatus == .requiresApproval {
                     SamBanner("Allow MacPowerToys in Login Items to finish setup.", tone: .warning) {
