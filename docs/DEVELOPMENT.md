@@ -35,6 +35,12 @@ Executable tests launch the app as a test host. Run them with
   you sign yourself or with `ADHOC=1`.
 - iCloud settings sync needs an iCloud entitlement that these builds do not have.
   Its switch is off and says so.
+- The paths of your Mac go in `local.mk` beside the Makefile, one
+  `NAME ?= value` on each line, or in the environment. Git ignores that file.
+  Without it, `make build` builds the free app.
+- `PRO_ROOT` is the folder of the optional Pro sources. A build stops when that
+  folder has none. `make install` and `make release` also stop without
+  `PRO_ROOT`, unless you pass `PRO=0`.
 - `make release` reads the notary key from the file in `ASC_ENV`, the crash
   symbol key from `IC_SECRET_KEY` or the file in `IC_KEYS`, and the publish
   scripts from the folder in `RELEASE_BACKEND`. Without the last two it prints

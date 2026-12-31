@@ -3,6 +3,9 @@ SCHEME := powertoys
 TEST_SCHEME := powertoys-desktop-tests
 TEST_ARGS ?= -only-testing:powertoysTests
 DERIVED_DATA ?= $(CURDIR)/build/DerivedData
+# The paths of your Mac (PRO_ROOT, ASC_ENV, IC_KEYS, RELEASE_BACKEND) go in local.mk, which Git ignores, as
+# NAME ?= value lines. The environment and arguments still win.
+-include local.mk
 SOURCE_COMMIT := $(shell git rev-parse HEAD)
 # The app version comes only from VERSION; the build number is X*10000 + Y*100 + Z. Both override the project,
 # which Xcode builds read instead, so version-guard keeps the two the same.
@@ -33,36 +36,45 @@ TEST_SIGNING := $(SIGNING)
 endif
 # NOTARIZE=1 also notarizes and staples before install, so macOS offers Touch ID for the helper install.
 # It uses the team's App Store Connect API key from ASC_ENV (ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_PATH), never the Keychain.
-ASC_ENV ?= $(HOME)/keys/asc.env
+ASC_ENV ?=
 NOTARY := . "$(ASC_ENV)" && xcrun notarytool
 NOTARY_KEY := --key "$$ASC_KEY_PATH" --key-id "$$ASC_KEY_ID" --issuer "$$ASC_ISSUER_ID"
 NOTARY_HINT := Read the log with notarytool log <id> and the key in $(ASC_ENV).
 NOTARY_ZIP := $(DERIVED_DATA)/MacPowerToys-notarize.zip
 
-# When PRO_ROOT contains the optional sources, builds and releases copy them into the ignored
+# With PRO_ROOT, the checkout of the optional sources, builds and releases copy them into the ignored
 # powertoys/Pro folder and set MPT_PRO for Core/ProPackage.swift.
-# Use PRO=0 to build the free app even when those sources are available.
-PRO_ROOT ?= ../pro-checkout
-PRO_SOURCES := $(abspath $(PRO_ROOT)/Sources/MacPowerToysPro)
+# Without PRO_ROOT, or with PRO=0, they build the free app.
+PRO_ROOT ?=
+PRO_SOURCES := $(if $(PRO_ROOT),$(abspath $(PRO_ROOT)/Sources/MacPowerToysPro))
 # The Notes strips run in the Pro helper app, which the private checkout builds and embeds in Contents/Helpers.
-PRO_AGENT := $(abspath $(PRO_ROOT)/Agent)
+PRO_AGENT := $(if $(PRO_ROOT),$(abspath $(PRO_ROOT)/Agent))
 # "MacPowerToys Pro" (Notes) is its own app in Contents/Helpers.
 PRO_HELPERS := Pro
-PRO ?= $(if $(wildcard $(PRO_SOURCES)),1,0)
+PRO ?= $(if $(PRO_ROOT),1,0)
 # release.json names the edition of the published app.
 EDITION = $(if $(filter 1,$(PRO)),pro,free)
-PRO_COMMIT := $(if $(filter 1,$(PRO)),$(shell git -C "$(PRO_ROOT)" rev-parse HEAD))
+PRO_COMMIT := $(if $(filter 1,$(PRO)),$(if $(PRO_ROOT),$(shell git -C "$(PRO_ROOT)" rev-parse HEAD)))
 XCODEBUILD += MPT_PRO_SOURCE_COMMIT=$(PRO_COMMIT) $(SCM_FLAGS)
 
-# make install never drops Pro by accident: a checkout with no Pro beside it (an Orca worktree, a tmp clone) must say PRO=0.
-pro-guard:
-	@test "$(PRO)" = 1 || test "$(origin PRO)" != file || (echo "Refusing to install without Pro. Pass PRO_ROOT=<pro checkout> or PRO=0 to install the free app on purpose." && exit 1)
+# A Pro build never turns into a free one by accident: it stops when PRO_ROOT is wrong, and when a checkout that built
+# Pro before has lost it.
+pro-root:
+	@test "$(PRO)" != 1 || test -n "$(PRO_ROOT)" || (echo "This build needs the Pro sources, and PRO_ROOT is not set. Set it in local.mk or pass PRO_ROOT=<pro checkout>." && exit 1)
+	@test "$(PRO)" != 1 || test -d "$(PRO_SOURCES)" || (echo "PRO_ROOT ($(PRO_ROOT)) has no Pro sources: $(PRO_SOURCES) is missing. Correct it in local.mk, or pass PRO=0 to build the free app." && exit 1)
+	@test -n "$(PRO_ROOT)" || test "$(origin PRO)" != file || test ! -d powertoys/Pro || \
+		(echo "This checkout built Pro before, and PRO_ROOT is not set now. Set it in local.mk, or pass PRO=0 to build the free app." && exit 1)
+
+# make install and make release never drop Pro by accident: a checkout with no PRO_ROOT (an Orca worktree, a clone) must
+# say PRO=0.
+pro-guard: pro-root
+	@test "$(PRO)" = 1 || test "$(origin PRO)" != file || (echo "Refusing to install or release without Pro. Set PRO_ROOT in local.mk or pass PRO_ROOT=<pro checkout>, or pass PRO=0 for the free app on purpose." && exit 1)
 
 PRO_INFO_PLIST := $(abspath $(DERIVED_DATA))/OpenWith-Info.plist
 
 # The Pro checkout may add apps of its own to `make companion`, and apps that the root helper accepts. The build stops
 # when its file is missing: a helper built without it would refuse those apps.
-PRO_COMPANIONS := $(abspath $(PRO_ROOT)/Companions/companions.mk)
+PRO_COMPANIONS := $(if $(PRO_ROOT),$(abspath $(PRO_ROOT)/Companions/companions.mk))
 ROOT_HELPER_TOOLS := fan
 PRIVATE_HELPER_CLIENTS :=
 ifeq ($(PRO),1)
@@ -71,7 +83,7 @@ endif
 # NetToysHelper/Info.plist puts this after its own list of apps, so it starts with a space.
 XCODEBUILD += MPT_PRIVATE_HELPER_CLIENTS='$(foreach id,$(PRIVATE_HELPER_CLIENTS), or identifier "$(id)")'
 
-pro-sources:
+pro-sources: pro-root
 	@test "$(PRO)" != 1 || test -n "$(PRIVATE_HELPER_CLIENTS)" || (echo "$(PRO_COMPANIONS) was not read. Update the Pro checkout, or pass PRO=1 as an argument." && exit 1)
 	@test "$(PRO)" != 1 || { test -n "$(PRO_COMMIT)" && test "$(PRO_SOURCES)" = "$(abspath $(PRO_ROOT)/Sources/MacPowerToysPro)" && test "$(PRO_AGENT)" = "$(abspath $(PRO_ROOT)/Agent)"; } || (echo "Set PRO_ROOT to one Pro checkout for both sources and helper." && exit 1)
 	@if [ "$(PRO)" = 1 ]; then rsync -a --delete "$(PRO_SOURCES)/" "$(CURDIR)/powertoys/Pro/"; \
@@ -155,7 +167,7 @@ build-for-testing: pro-sources
 # make props: seeded property tests on the app's pure logic, host-less (no app launch, no windows), a few seconds.
 # PROPS_SEED and PROPS_RUNS change the seed and the run count.
 props:
-	swift test --package-path PropertyTests
+	PRO_ROOT="$(abspath $(PRO_ROOT))" swift test --package-path PropertyTests
 
 # A routine PR runs only the tests of the tools it touches, such as TEST_ARGS=-only-testing:powertoysTests/PortmanTests.
 # The full suite runs for a release.
@@ -175,7 +187,7 @@ demo: pro-sources
 	zsh scripts/demo-safety.sh "$(DEMO_APP)"
 
 raycast-assets:
-	sh raycast/sync-icons.sh
+	PRO_ROOT="$(abspath $(PRO_ROOT))" sh raycast/sync-icons.sh
 
 raycast: raycast-assets
 	@command -v npm >/dev/null || (echo "The Raycast extension needs Node. Install it, or pass RAYCAST=0 to install only the app." && exit 1)
@@ -187,7 +199,7 @@ raycast-install: raycast
 	sh raycast/reload-local.sh
 
 # embed.zsh resolves the helper's dependencies from the host's exact pins, rewriting Agent/Package.resolved.
-check-pro-source:
+check-pro-source: pro-root
 	@if [ "$(PRO)" = 1 ]; then \
 		changes=$$(git -C "$(PRO_ROOT)" status --porcelain -- Sources Agent ':!Agent/Package.resolved') && \
 		test -z "$$changes" && test "$(PRO_COMMIT)" = "$$(git -C "$(PRO_ROOT)" rev-parse HEAD)" || \
@@ -204,7 +216,7 @@ install-preflight: pro-guard check-pro-source pro-sources
 	@zsh scripts/check-relaunch-pitfalls.sh
 	@out=$$(zsh scripts/demo-safety.sh 2>&1) || (echo "$$out" | grep -v '^ok ' && exit 1)
 ifeq ($(NOTARIZE),1)
-	@($(NOTARY) history $(NOTARY_KEY)) >/dev/null 2>&1 || (echo "Notarization needs a working App Store Connect key in ASC_ENV ($(ASC_ENV))." && exit 1)
+	@($(NOTARY) history $(NOTARY_KEY)) >/dev/null 2>&1 || (echo "Notarization needs a working App Store Connect key in ASC_ENV ($(or $(ASC_ENV),not set; see local.mk))." && exit 1)
 endif
 
 verify-app:
@@ -264,16 +276,16 @@ notes:
 # hdiutil create sometimes fails with "Resource busy" right after the copy, so it gets three tries.
 RELEASE_DIR ?= $(CURDIR)/release
 # Only drafts accept uploads. Verify all three files before publishing or resuming registration.
-# Without these two, the release still builds its DMG but uploads no crash symbols and publishes nothing; it says so.
-IC_KEYS ?= $(HOME)/keys/ic-import-keys.json
-RELEASE_BACKEND ?= $(CURDIR)/../release-backend
+# Without these two paths, the release still builds its DMG but uploads no crash symbols and publishes nothing; it says so.
+IC_KEYS ?=
+RELEASE_BACKEND ?=
 
-release-preflight:
+release-preflight: pro-guard
 	@test "$(ADHOC)" != "1" || (echo "A release needs the Developer ID signature, not ADHOC=1." && exit 1)
 	@test -z "$(PREBUILT_APP)" || (echo "A release builds its own app; drop PREBUILT_APP." && exit 1)
 	@test -z "$$(git status --porcelain)" || (echo "Refusing to release from a dirty worktree. Commit the complete source state first." && exit 1)
 	@git tag --points-at HEAD | grep -qx "v$(VERSION)" || (echo "Release only from the tag v$(VERSION)." && exit 1)
-	@($(NOTARY) history $(NOTARY_KEY)) >/dev/null 2>&1 || (echo "Notarization needs a working App Store Connect key in ASC_ENV ($(ASC_ENV))." && exit 1)
+	@($(NOTARY) history $(NOTARY_KEY)) >/dev/null 2>&1 || (echo "Notarization needs a working App Store Connect key in ASC_ENV ($(or $(ASC_ENV),not set; see local.mk))." && exit 1)
 
 release: release-preflight readme-cover-guard build verify-app notarize-app
 	@set -e; \
@@ -308,4 +320,4 @@ release: release-preflight readme-cover-guard build verify-app notarize-app
 	cd "$(RELEASE_DIR)"; \
 	sh "$(CURDIR)/scripts/release_upload.sh" "$$VERSION" $(EDITION) "$(RELEASE_BACKEND)" $(BUILD_NUMBER)
 
-.PHONY: version-guard signing-guard icon-guard readme-cover-guard pro-guard pro-sources pro-info build companion build-for-testing props test demo raycast-assets raycast raycast-install install install-companion install-preflight notes verify-app notarize-app release release-preflight
+.PHONY: version-guard signing-guard icon-guard readme-cover-guard pro-root pro-guard pro-sources pro-info build companion build-for-testing props test demo raycast-assets raycast raycast-install install install-companion install-preflight notes verify-app notarize-app release release-preflight
