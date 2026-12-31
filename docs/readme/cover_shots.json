@@ -1,0 +1,61 @@
+{
+  "commit": "58f48061b2b82301d8f47e80e0914a7b208289ff",
+  "pro_commit": "65d02b437a22fd2fe58a26356ff02c2f1f079f06",
+  "taken": "2026-12-31",
+  "files": {
+    "cover-dark.avif": "fa3cdc29418e8a4c488eff3319cc648fb910ea5a8005d8524fb9c60a17e23987",
+    "cover-dark.webp": "0f18c2858dc299b79be93fa7303f7856a64dc976590bc47921183f779756ac77",
+    "cover-light.avif": "f529605983b24a2bed98c2e9e96ea67d75f2b06569ac69e4699355ee29557702",
+    "cover-light.webp": "2a009c2ce115f39f63205cf4ffd0e29838a923dd6deac4ad1b384f8eb0e73e0b"
+  },
+  "tiles": {
+    "Color Picker": {
+      "pro_sources": [
+        "Sources/MacPowerToysPro/ColorPickerPro*"
+      ]
+    },
+    "Ruler": {
+      "sources": [
+        "powertoys/FreeRuler"
+      ]
+    },
+    "Text Extractor": {
+      "sources": [
+        "powertoys/Views/TextExtractor/TextResultCard.swift"
+      ]
+    },
+    "Input Control": {
+      "pro_sources": [
+        "Sources/MacPowerToysPro/InputControl"
+      ]
+    },
+    "Awake": {
+      "sources": [
+        "powertoys/Views/Awake",
+        "powertoys/Views/MainWindowView.swift",
+        "powertoys/Views/ToolSidebarView.swift",
+        "powertoys/Views/Main/MainPane.swift",
+        "powertoys/Views/Main/MainToolControls.swift",
+        "powertoys/Views/Main/MenuBarPlacementControl.swift"
+      ]
+    },
+    "RSync UI": {
+      "sources": [
+        "powertoys/Views/MenuPanels/MainPanelCloudSync.swift",
+        "powertoys/Views/MenuPanels/MainPanelShell.swift"
+      ]
+    },
+    "Keyboard cleaning": {
+      "pro_sources": [
+        "Sources/MacPowerToysPro/InputControl"
+      ]
+    }
+  },
+  "shared_sources": [
+    "powertoys/Views/Components"
+  ],
+  "ui_package": {
+    "file": "powertoys.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved",
+    "name": "sam-ui"
+  }
+}
