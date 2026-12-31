@@ -6,7 +6,6 @@ Notable changes are documented here. The project follows semantic versioning aft
 
 ### Added
 
-- Notes has find and replace.
 - Marketplace lists every app that belongs to MacPowerToys on your Mac, with
   its state, size and price. You can turn each one on or off, open its
   settings, and remove it. The parts and add-ons of an app stand under it,
