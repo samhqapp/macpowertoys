@@ -2,8 +2,20 @@ import Foundation
 
 enum MainCatalogFilter: String { case all, enabled, favorites }
 enum MainSettingsTab: String, CaseIterable {
-    case general, marketplace, about
+    case general, marketplace
+    #if MPT_PRO
+    case agents
+    #endif
+    case about
     var title: String { rawValue.capitalized }
+
+    /// A separate app has only General and About.
+    static func visible(companion: String? = Companion.toolID) -> [Self] { companion == nil ? allCases : [.general, .about] }
+
+    /// The saved tab, or General when this build does not show it.
+    static func saved(_ id: String, companion: String? = Companion.toolID) -> Self {
+        visible(companion: companion).first { $0.rawValue == id } ?? .general
+    }
 }
 
 struct MainToolGroup: Identifiable {
@@ -22,9 +34,12 @@ enum MainPageRoute: Equatable {
         switch page {
         case "all-tools": return .catalog(.all)
         case "favorites": return .catalog(.favorites)
-        case "settings": return .settings(MainSettingsTab(rawValue: savedSettingsTab) ?? .general)
+        case "settings": return .settings(MainSettingsTab.saved(savedSettingsTab))
         case "settings-general": return .settings(.general)
         case "settings-marketplace": return .settings(.marketplace)
+        #if MPT_PRO
+        case "settings-agents": return .settings(.agents)
+        #endif
         case "settings-about": return .settings(.about)
         case AppsBySamView.pageID: return .appsBySam
         case ProPackage.proPageID: return ProPackage.hasProPage ? .proTools : nil

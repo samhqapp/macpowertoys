@@ -69,9 +69,11 @@ pro-info:
 	@mkdir -p "$(DERIVED_DATA)"
 	@plutil -insert CFBundleURLTypes.1 -json '{"CFBundleURLName":"Web links","CFBundleTypeRole":"Viewer","CFBundleURLSchemes":["http","https"]}' -o "$(PRO_INFO_PLIST)" powertoys/Info.plist
 	@plutil -insert CFBundleURLTypes.2 -json '{"CFBundleURLName":"Mail links","CFBundleTypeRole":"Viewer","CFBundleURLSchemes":["mailto"]}' "$(PRO_INFO_PLIST)"
-	@plutil -insert CFBundleDocumentTypes -json '[{"CFBundleTypeName":"HTML document","CFBundleTypeRole":"Viewer","LSItemContentTypes":["public.html"],"LSHandlerRank":"Alternate"}]' "$(PRO_INFO_PLIST)"
+	@plutil -insert CFBundleDocumentTypes -json '[{"CFBundleTypeName":"Web document","CFBundleTypeRole":"Viewer","LSItemContentTypes":["public.html","public.xhtml","public.svg-image","org.ietf.mhtml"],"LSHandlerRank":"Alternate"}]' "$(PRO_INFO_PLIST)"
+	@# macOS itself does not know MHTML; browsers bring the type.
+	@plutil -insert UTImportedTypeDeclarations -json '[{"UTTypeIdentifier":"org.ietf.mhtml","UTTypeDescription":"MIME HTML document","UTTypeConformsTo":["public.data","public.content"],"UTTypeTagSpecification":{"public.filename-extension":["mht","mhtml"],"public.mime-type":["multipart/related","application/x-mimearchive"]}}]' "$(PRO_INFO_PLIST)"
 
-# The root helper and its launch daemon belong to Fans and Companion One only.
+# Only companions that use the root helper need its launch daemon.
 NO_ROOT_HELPER := EXCLUDED_SOURCE_FILE_NAMES="com.surajmandal.macpowertoys.helper com.surajmandal.macpowertoys.nettoys-neighbor.plist"
 
 # Without this, a Mac without the certificate fails late with an Xcode message that names no fix.
@@ -95,7 +97,7 @@ COMPANION_portman := Portman
 COMPANION_fan := Fans
 COMPANION_logs := Event Viewer
 COMPANION_companion-two := Companion Two
-COMPANION_companion-one := Companion One
+COMPANION_companion-one = $(shell echo '$(COMPANION_ID)' | awk -F- '{print toupper(substr($$1,1,1)) substr($$1,2), toupper(substr($$2,1,1)) substr($$2,2)}')
 COMPANION_system-control := System Control
 COMPANION_NAME = $(COMPANION_$(TOOL))
 # The name people see, where it is not the file name: a renamed .app would leave its old copy in /Applications on update.
@@ -239,6 +241,7 @@ helper:
 # make release: a notarized, stapled MacPowerToys-<version>.dmg and its .sha256 in RELEASE_DIR, built from a clean HEAD.
 # hdiutil create sometimes fails with "Resource busy" right after the copy, so it gets three tries.
 RELEASE_DIR ?= $(CURDIR)/release
+# Only drafts accept uploads. Verify all three files before publishing or resuming registration.
 # Without these two, the release still builds its DMG but uploads no crash symbols and publishes nothing; it says so.
 IC_KEYS ?= $(HOME)/keys/ic-import-keys.json
 RELEASE_BACKEND ?= $(CURDIR)/../release-backend
@@ -253,6 +256,7 @@ release-preflight:
 release: release-preflight build verify-app notarize-app
 	@set -e; \
 	VERSION="$$(plutil -extract CFBundleShortVersionString raw "$(INSTALL_APP)/Contents/Info.plist")"; \
+	test "$$VERSION" = "$(VERSION)" || { echo "The app version must match the release tag v$(VERSION)."; exit 1; }; \
 	DMG="$(RELEASE_DIR)/MacPowerToys-$$VERSION.dmg"; \
 	IDENTITY="$$(codesign -dv --verbose=4 "$(INSTALL_APP)" 2>&1 | sed -n 's/^Authority=\(Developer ID Application.*\)/\1/p')"; \
 	mkdir -p "$(DERIVED_DATA)" "$(RELEASE_DIR)"; rm -f "$$DMG" "$$DMG.sha256"; \
@@ -279,13 +283,7 @@ release: release-preflight build verify-app notarize-app
 			INDIECRUMB_SECRET_KEY="$$KEY" timeout -k 5s 60s zsh "$(RELEASE_BACKEND)/scripts/upload-symbols.zsh" "$$DSYM" 2>/dev/null || \
 			echo "warning: symbol upload failed (continuing release)"; \
 	else echo "warning: no crash symbols uploaded. Set IC_SECRET_KEY, or IC_KEYS to the key file ($$KEYS)."; fi; \
-	cd "$(RELEASE_DIR)" && shasum -a 256 "MacPowerToys-$$VERSION.dmg" | tee "MacPowerToys-$$VERSION.dmg.sha256"; \
-	printf '{"version":"%s","edition":"%s","notarized":true}\n' "$$VERSION" $(EDITION) > release.json; \
-	BACKEND="$(RELEASE_BACKEND)"; test -f "$$BACKEND/releases.json" || { echo "Not published: RELEASE_BACKEND ($$BACKEND) has no releases.json."; exit 0; }; \
-	gh release view -R samhqapp/macpowertoys "v$$VERSION" >/dev/null 2>&1 || gh release create -R samhqapp/macpowertoys "v$$VERSION" --title "MacPowerToys $$VERSION" --generate-notes; \
-	gh release upload -R samhqapp/macpowertoys "v$$VERSION" --clobber "MacPowerToys-$$VERSION.dmg" "MacPowerToys-$$VERSION.dmg.sha256" release.json; \
-	zsh "$$BACKEND/scripts/publish-release.zsh" --no-upload --sha256 "$$(shasum -a 256 "MacPowerToys-$$VERSION.dmg" | cut -d' ' -f1)" \
-		--url "https://github.com/samhqapp/macpowertoys/releases/download/v$$VERSION/MacPowerToys-$$VERSION.dmg" \
-		macpowertoys "$$VERSION" $(BUILD_NUMBER) macpowertoys
+	cd "$(RELEASE_DIR)"; \
+	sh "$(CURDIR)/scripts/release_upload.sh" "$$VERSION" $(EDITION) "$(RELEASE_BACKEND)" $(BUILD_NUMBER)
 
 .PHONY: version-guard signing-guard pro-guard pro-sources pro-info build companion build-for-testing props test demo raycast-assets raycast raycast-install install install-companion install-preflight notes helper verify-app notarize-app release release-preflight

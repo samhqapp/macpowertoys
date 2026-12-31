@@ -175,7 +175,7 @@ struct HomeView: View {
     }
 
     private var settingsTab: Binding<MainSettingsTab> {
-        Binding(get: { MainSettingsTab(rawValue: storedSettingsTab) ?? .general },
+        Binding(get: { MainSettingsTab.saved(storedSettingsTab) },
                 set: { storedSettingsTab = $0.rawValue })
     }
 

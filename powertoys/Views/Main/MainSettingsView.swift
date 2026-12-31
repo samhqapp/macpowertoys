@@ -11,13 +11,16 @@ struct MainSettingsView: View {
             switch tab {
             case .general: MainGeneralSettings()
             case .marketplace: MarketplaceSettingsView()
+            #if MPT_PRO
+            case .agents: AgentSettingsView()
+            #endif
             case .about: MainAboutSettings(showManual: showManual)
             }
         }
         .accessibilityIdentifier("main.settings.\(tab.rawValue)")
     }
 
-    static let tabs = MainSettingsTab.allCases.filter { !Companion.isActive || $0 != .marketplace }.map { SamTab($0, $0.title) }
+    static let tabs = MainSettingsTab.visible().map { SamTab($0, $0.title) }
 }
 
 private struct MainGeneralSettings: View {
@@ -124,7 +127,7 @@ private struct MainGeneralSettings: View {
                     SamBanner(loginError, tone: .error).padding(SamMetrics.cardPadding)
                 }
                 SamSettingRow("Sync settings via iCloud",
-                                  caption: sync.isAvailable ? nil : "iCloud sync is not available in this build.",
+                                  caption: syncCaption,
                                   help: "Syncs safe preferences and marketplace sources. Credentials, histories, file paths, installed apps, and catalog URLs with a query such as ?token= stay on this Mac.",
                                   separator: false) {
                     Toggle("Sync settings via iCloud", isOn: Binding(get: { sync.isAvailable && sync.isEnabled }, set: { enabled in
@@ -134,6 +137,11 @@ private struct MainGeneralSettings: View {
                 }
             }
         }
+    }
+
+    private var syncCaption: String? {
+        if !sync.isAvailable { return "iCloud sync is not available in this build." }
+        return sync.isWaitingToSync ? "Offline. Your last change is not in iCloud yet." : nil
     }
 
     private var shortcutCard: some View {
