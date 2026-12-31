@@ -201,6 +201,7 @@ install-preflight: pro-guard check-pro-source pro-sources
 	@zsh scripts/test-check-install-stops-app.sh
 	@zsh scripts/test-notarize-restore.sh
 	@zsh scripts/test-check-relaunch-pitfalls.sh
+	@zsh scripts/test_check_sold_app.zsh
 	@zsh scripts/check-relaunch-pitfalls.sh
 	@out=$$(zsh scripts/demo-safety.sh 2>&1) || (echo "$$out" | grep -v '^ok ' && exit 1)
 ifeq ($(NOTARIZE),1)
