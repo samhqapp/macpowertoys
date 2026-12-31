@@ -68,7 +68,24 @@ final class FanControlTests: XCTestCase {
         XCTAssertTrue(companion.contains(contract.helperRequirement))
         let helper = try plist("NetToysHelper/Info.plist")
         XCTAssertEqual(helper["CFBundleIdentifier"] as? String, contract.label)
-        XCTAssertEqual(helper["SMAuthorizedClients"] as? [String], [contract.clientRequirement])
+        // The build fills in the apps of the Pro checkout (Makefile, PRIVATE_HELPER_CLIENTS), or nothing.
+        let clients = try XCTUnwrap(helper["SMAuthorizedClients"] as? [String])
+        func built(_ added: String) -> [String: Any] {
+            ["SMAuthorizedClients": clients.map { $0.replacingOccurrences(of: "$(MPT_PRIVATE_HELPER_CLIENTS)", with: added) }]
+        }
+        let host = "identifier \"com.surajmandal.macpowertoys\"", fans = "identifier \"com.surajmandal.macpowertoys.fan\""
+        XCTAssertEqual(contract.clientRequirement(in: built("")), "(\(host) or \(fans)) and \(contract.teamRequirement)")
+        let example = " or identifier \"com.surajmandal.macpowertoys.example\""
+        let full = try XCTUnwrap(contract.clientRequirement(in: built(example)))
+        XCTAssertEqual(full, "(\(host) or \(fans)\(example)) and \(contract.teamRequirement)")
+        var requirement: SecRequirement?
+        XCTAssertEqual(SecRequirementCreateWithString(full as CFString, [], &requirement), errSecSuccess)
+        // Without a list, or with one that does not ask for our team, nobody may call the helper.
+        for loose in [nil, [:], ["SMAuthorizedClients": [String]()], ["SMAuthorizedClients": [host]],
+                      ["SMAuthorizedClients": [full, host]], ["SMAuthorizedClients": ["(\(host)) or \(contract.teamRequirement)"]],
+                      ["SMAuthorizedClients": ["(\(fans)) or (\(host)) and \(contract.teamRequirement)"]]] as [[String: Any]?] {
+            XCTAssertNil(contract.clientRequirement(in: loose))
+        }
         // The helper that MacPowerToys installed refuses the separate apps, so they must offer the update.
         XCTAssertGreaterThanOrEqual(try XCTUnwrap((helper["CFBundleVersion"] as? String).flatMap(Int.init)),
                                     FanHelperService.separateAppsVersion)
@@ -81,7 +98,7 @@ final class FanControlTests: XCTestCase {
         XCTAssertEqual(launchd["Label"] as? String, contract.label)
         XCTAssertEqual(launchd["MachServices"] as? [String: Bool], [contract.machServiceName: true])
         for name in ["writeFanKey:value:reply:","neighborSnapshotWithReply:", "restartAudioWithReply:",
-                     "setSandboxRecovery:reply:"] {
+                     "setSandboxRecovery:reply:", "removeHelperWithReply:"] {
             XCTAssertNotNil(protocol_getMethodDescription(MacPowerToysHelperXPCProtocol.self,
                                                           NSSelectorFromString(name), true, true).name, name)
         }
@@ -276,6 +293,45 @@ final class FanControlTests: XCTestCase {
         await service.restoreSavedPreset()
         XCTAssertEqual(service.selectedPreset, .curve)
         XCTAssertEqual(applied.withLock { $0 }, [.max, .auto, .curve, .auto, .curve])
+    }
+
+    @MainActor
+    func testFansGoBackToMacOSWhenTheLicenseEnds() async throws {
+        let key = FanControlService.savedPresetKey
+        let previous = UserDefaults.standard.object(forKey: key)
+        UserDefaults.standard.set(FanPreset.curve.rawValue, forKey: key)
+        defer {
+            if let previous { UserDefaults.standard.set(previous, forKey: key) }
+            else { UserDefaults.standard.removeObject(forKey: key) }
+        }
+        let helper = FanHelperService(refreshOnInit: false) { _ in .ready }
+        await helper.refresh()
+        let applied = Mutex<[FanPreset]>([])
+        let service = FanControlService(readSnapshot: {
+            FanSnapshot(fans: [FanReading(index: 0, actualRPM: 3000, maximumRPM: 5000, mode: "auto")],
+                        profile: "auto", canControl: true)
+        }, applyPreset: { preset, completion in
+            applied.withLock { $0.append(preset) }
+            completion(nil)
+        }, helper: helper)
+        var allowed = true
+        service.isAllowed = { allowed }
+        await service.restoreSavedPreset()
+        XCTAssertEqual(service.selectedPreset, .curve)
+
+        allowed = false
+        await service.licenseChanged()
+        XCTAssertEqual(service.selectedPreset, .auto, "The locked page says that macOS runs the fans")
+        XCTAssertEqual(FanControlService.savedPreset, .curve, "The saved mode must stay for later")
+        await service.restoreSavedPreset(afterWake: true)
+        XCTAssertFalse(service.startBoost(), "A heat alert must not take the fans without a license")
+        service.select(.max)
+        await service.licenseChanged()
+        XCTAssertEqual(applied.withLock { $0 }, [.curve, .auto], "Nothing may take the fans while the tool is locked")
+
+        allowed = true
+        await service.licenseChanged()
+        XCTAssertEqual(applied.withLock { $0 }, [.curve, .auto, .curve], "A license must bring the saved mode back")
     }
 
     @MainActor

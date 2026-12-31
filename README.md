@@ -23,8 +23,17 @@
 </p>
 
 <p align="center">
-  <img src="docs/readme/shots/rsync.webp" alt="RSync UI copying files to Google Drive, Backblaze and Wasabi" width="880">
+  <picture>
+    <source type="image/avif" media="(prefers-color-scheme: dark)" srcset="docs/readme/cover-dark.avif">
+    <source type="image/avif" media="(prefers-color-scheme: light)" srcset="docs/readme/cover-light.avif">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/cover-dark.webp">
+    <img src="docs/readme/cover-light.webp" alt="Seven tools, each shown as a whole window with a caption: Color Picker, Ruler, Text Extractor, Input Control, RSync UI, Awake and Keyboard cleaning" width="838">
+  </picture>
 </p>
+
+<p align="center"><sub>The pictures show the next release. Keyboard cleaning is not in version 2.2.0.</sub></p>
+
+https://github.com/user-attachments/assets/5e3b1618-fa6d-4955-8c90-92a9b8c7ff45
 
 ## Why MacPowerToys
 
@@ -46,6 +55,7 @@ MacPowerToys gives you small tools that macOS does not have, all in one menu bar
 | <img src="site/public/assets/tools/text-extractor.webp" width="28" alt=""> | **Text Extractor** | Select part of the screen and copy its text, with its lines or table columns kept. Drop in images and PDF files, and search what you copied before. |
 | <img src="site/public/assets/tools/rsync.webp" width="28" alt=""> | **RSync UI** | Copy files to Google Drive, S3 and other clouds with rclone. Big copies can pause and continue later. |
 | <img src="site/public/assets/tools/input-devices.webp" width="28" alt=""> | **Input Control** | Set scrolling for mouse and trackpad, and every extra button and wheel tilt for all mice or each one. Middle click on the trackpad, and lock the keyboard to clean it. |
+
 ## Installation
 
 <details open>
@@ -81,20 +91,6 @@ Then:
 | RSync UI | [rclone](https://rclone.org/install/): `brew install rclone` |
 
 </details>
-
-## Screenshots
-
-RSync UI, Color Picker, Text Extractor, Input Control, and Ruler. Click one to see it full size.
-
-<sub>Every shot uses made-up sample data.</sub>
-
-<p>
-<a href="docs/readme/shots/rsync.webp"><img src="docs/readme/shots/rsync.webp" alt="RSync UI" width="120"></a>
-<a href="docs/readme/shots/color-picker.webp"><img src="docs/readme/shots/color-picker.webp" alt="Color Picker" width="120"></a>
-<a href="docs/readme/shots/text-extractor.webp"><img src="docs/readme/shots/text-extractor.webp" alt="Text Extractor" width="120"></a>
-<a href="docs/readme/shots/input-devices.webp"><img src="docs/readme/shots/input-devices.webp" alt="Input Control" width="120"></a>
-<a href="docs/readme/shots/ruler.webp"><img src="docs/readme/shots/ruler.webp" alt="Ruler" width="120"></a>
-</p>
 
 ## Learn more
 
@@ -167,6 +163,8 @@ The build needs two private packages, so a public clone cannot build the app. Th
 <br>
 
 Ruler includes [Free Ruler](https://github.com/pascalpp/FreeRuler) by Pascal Balthrop (MIT, [license](powertoys/FreeRuler/FreeRuler-LICENSE.txt)). RSync UI is a native app for [rclone](https://rclone.org/). The menu bar glyph is adapted from [Lucide](https://lucide.dev) (ISC).
+
+Music: "Today's Your Day" by Steve Combs (cut), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) https://freemusicarchive.org/music/Steve_Combs/The_Green_Album/02_Todays_Your_Day/
 
 </details>
 

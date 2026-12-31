@@ -31,14 +31,23 @@ final class TrayPopoverLayoutTests: XCTestCase {
         restore(restoredOrder, key: "tray.tabOrder.v2")
     }
 
-    func testComplexTabOrderUsesSavedUniqueAvailableTabsThenDefaults() {
-        XCTAssertEqual(
-            TrayPopoverLayout.orderedComplexTabs(
-                available: [.cloudSync, .inputDevices],
-                savedIDs: ["input-devices", "unknown", "nettoys", "rclone", "input-devices"]
-            ),
-            [.inputDevices, .cloudSync]
-        )
+    func testTabOrderUsesSavedUniqueAvailableTabsThenDefaults() {
+        let app = TrayTab.separate("some-app"), tabs: [TrayTab] = [.home, .cloudSync, .inputDevices, app]
+        XCTAssertEqual(TrayPopoverLayout.orderedTabs(tabs, savedIDs: []), tabs)
+        // An order from before Home could move, with tabs that are gone and one named twice.
+        XCTAssertEqual(TrayPopoverLayout.orderedTabs(tabs, savedIDs: ["input-devices", "unknown", "nettoys", "rclone", "input-devices"]),
+                       [.home, .inputDevices, .cloudSync, app])
+        XCTAssertEqual(TrayPopoverLayout.orderedTabs(tabs, savedIDs: ["some-app", "rclone", "home"]), [app, .cloudSync, .home, .inputDevices])
+    }
+
+    func testAMoveKeepsThePlaceOfTabsThatDoNotShowNow() {
+        XCTAssertEqual(TrayPopoverLayout.savedOrder(["rclone", "home"], keeping: []), ["rclone", "home"])
+        XCTAssertEqual(TrayPopoverLayout.savedOrder(["rclone", "home"], keeping: ["home", "some-app", "rclone"]), ["rclone", "home", "some-app"])
+        XCTAssertEqual(TrayPopoverLayout.savedOrder(["home", "rclone"], keeping: ["some-app", "other", "rclone", "home"]), ["some-app", "other", "home", "rclone"])
+        // An order from before Home could move: a tab that does not show now stays behind Home.
+        XCTAssertEqual(TrayPopoverLayout.savedOrder(["home", "input-devices", "rclone"], keeping: ["some-app", "rclone", "input-devices"]),
+                       ["home", "some-app", "input-devices", "rclone"])
+        XCTAssertEqual(TrayPopoverLayout.ids("home,,rclone"), ["home", "rclone"])
     }
 
     /// The panel body keeps its region heights between layout passes; every kind of change must still reach them.
@@ -113,7 +122,8 @@ final class TrayPopoverLayoutTests: XCTestCase {
         let source = try sourceFile("Views/MenuPanels")
 
         XCTAssertEqual(TrayPopoverLayout.width, SamLinearMetrics.panelWidth)
-        XCTAssertTrue(source.contains("SamLinearPanel(style: TrayPopoverLayout.style, width: width) {"))
+        // The width moves with the menu's size animation from tab to tab.
+        XCTAssertTrue(source.contains("SamLinearPanel(style: TrayPopoverLayout.style, width: MainPanelResize.between(resize.start?.width, width, progress)) {"))
         XCTAssertTrue(source.contains("SamLinearPanelFooter"))
         XCTAssertTrue(source.contains("SamLinearIconTabs(tabs: menuTabs"))
         XCTAssertTrue(source.contains("SamLinearIconButton(systemImage: \"gearshape\""))
@@ -239,7 +249,8 @@ final class TrayPopoverLayoutTests: XCTestCase {
         }
 
         let size = host.fittingSize
-        XCTAssertEqual(size.width, TrayPopoverLayout.width, accuracy: 1)
+        // The Pro panel of a tool can be wider.
+        XCTAssertEqual(size.width, TrayPopoverLayout.width(for: AppletHooks.find(tab.rawValue)), accuracy: 1, tab.rawValue)
         XCTAssertGreaterThan(size.height, 100, "\(tab.rawValue): visible=\(window.isVisible), occlusion=\(window.occlusionState.rawValue)")
         XCTAssertLessThanOrEqual(
             size.height,

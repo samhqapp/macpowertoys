@@ -41,11 +41,14 @@ struct DevSyncRulesSection: View {
             }
             AdvancedRow(title: "Advanced rules", isExpanded: $isShowingAdvanced)
             if isShowingAdvanced {
-                RSyncSwitchRow("Copy Git history (.git folders)", isOn: $configuration.policy.includeGitMetadata)
-                RSyncSwitchRow("Copy Git LFS files", isOn: $configuration.policy.includeGitLFSObjects)
-                metadataRow(title: "Keep extended attributes", selection: $configuration.metadata.xattrs)
-                metadataRow(title: "Keep permissions", selection: $configuration.metadata.permissions)
-                metadataRow(title: "Keep hard links", selection: $configuration.metadata.hardLinks)
+                Group {
+                    RSyncSwitchRow("Copy Git history (.git folders)", isOn: $configuration.policy.includeGitMetadata)
+                    RSyncSwitchRow("Copy Git LFS files", isOn: $configuration.policy.includeGitLFSObjects)
+                    metadataRow(title: "Keep extended attributes", selection: $configuration.metadata.xattrs)
+                    metadataRow(title: "Keep permissions", selection: $configuration.metadata.permissions)
+                    metadataRow(title: "Keep hard links", selection: $configuration.metadata.hardLinks)
+                }
+                .transition(.samReveal)
             }
         }
     }
@@ -105,11 +108,14 @@ struct DevSyncActivitySection: View {
             }
             AdvancedRow(title: "Advanced timing", isExpanded: $isShowingAdvanced)
             if isShowingAdvanced {
-                StepperField(label: "Wait after the last change", value: $configuration.timing.quietPeriodSeconds, range: 0...600, format: .number, suffix: "s")
-                StepperField(label: "Shortest time between syncs of a project", value: $configuration.timing.minimumProjectIntervalSeconds, range: 0...3_600, format: .number, suffix: "s")
-                StepperField(label: "Sync during nonstop changes every", value: $configuration.timing.continuousCheckpointSeconds, range: 0...7_200, format: .number, suffix: "s")
-                StepperField(label: "Wait after a large file changes", value: $configuration.timing.largeFileQuietSeconds, range: 0...3_600, format: .number, suffix: "s")
-                StepperField(label: "Large file warning", value: largeFileWarningGigabytes, range: 1...512, format: .number, suffix: "GB")
+                Group {
+                    StepperField(label: "Wait after the last change", value: $configuration.timing.quietPeriodSeconds, range: 0...600, format: .number, suffix: "s")
+                    StepperField(label: "Shortest time between syncs of a project", value: $configuration.timing.minimumProjectIntervalSeconds, range: 0...3_600, format: .number, suffix: "s")
+                    StepperField(label: "Sync during nonstop changes every", value: $configuration.timing.continuousCheckpointSeconds, range: 0...7_200, format: .number, suffix: "s")
+                    StepperField(label: "Wait after a large file changes", value: $configuration.timing.largeFileQuietSeconds, range: 0...3_600, format: .number, suffix: "s")
+                    StepperField(label: "Large file warning", value: largeFileWarningGigabytes, range: 1...512, format: .number, suffix: "GB")
+                }
+                .transition(.samReveal)
             }
         }
     }

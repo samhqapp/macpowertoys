@@ -298,7 +298,7 @@ struct ColorHistoryView: View {
         }
         return Button { selectProject(id) } label: {
             SamLinearAppletListRow(name, metadata: count.formatted(), actions: actions) {
-                Image(systemName: selected ? "checkmark" : "folder")
+                SamSymbol(selected ? "checkmark" : "folder")
                     .font(.system(size: SamLinearMetrics.body))
                     .foregroundStyle(selected ? SamLinearColor.ink : SamLinearColor.appletSecondary)
                     .frame(width: SamLinearMetrics.appletSwatch)

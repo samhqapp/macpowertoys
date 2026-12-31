@@ -40,7 +40,7 @@ struct TransferJobRow: View {
                     .textSelection(.enabled)
             }
 
-            if job.isExpanded { fileDetails }
+            if job.isExpanded { fileDetails.transition(.samReveal) }
         }
         .padding(.horizontal, SamLinearMetrics.appletRowPadding)
         .padding(.vertical, SamLinearSpace.group)
@@ -188,7 +188,7 @@ struct TransferJobRow: View {
             help: job.isExpanded ? "Hide files" : "Show files",
             size: SamLinearMetrics.toolbarButton
         ) {
-            manager.setExpanded(!job.isExpanded, for: job)
+            withAnimation(SamMotion.reveal) { manager.setExpanded(!job.isExpanded, for: job) }
         }
     }
 

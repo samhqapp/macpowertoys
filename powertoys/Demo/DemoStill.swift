@@ -62,9 +62,11 @@ enum DemoStill {
     static func sceneWindows(excluding before: Set<Int>) -> [NSWindow] {
         // orderedWindows runs front to back but leaves out panels; drawing runs back to front.
         let order = NSApp.orderedWindows.map(\.windowNumber)
-        return NSApp.windows.filter {
-            $0.isVisible && !before.contains($0.windowNumber) && $0.frame.width * $0.frame.height > minimumArea
-        }.sorted {
+        let area = { (window: NSWindow) in window.frame.width * window.frame.height }
+        let shown = NSApp.windows.filter { $0.isVisible && !before.contains($0.windowNumber) && area($0) > minimumArea }
+        // A panel away from the scene's window, such as a result in the corner of another screen, is not part of the picture.
+        guard let largest = shown.max(by: { area($0) < area($1) }) else { return [] }
+        return shown.filter { $0.frame.intersects(largest.frame) }.sorted {
             ($0.level.rawValue, -(order.firstIndex(of: $0.windowNumber) ?? 0))
                 < ($1.level.rawValue, -(order.firstIndex(of: $1.windowNumber) ?? 0))
         }

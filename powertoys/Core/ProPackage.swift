@@ -2,8 +2,8 @@ import SamUI
 import SwiftUI
 
 #if !MPT_PRO
-/// The free build has no Pro tools. With the private pro-checkout checkout next to this repo, the Makefile copies
-/// its sources into the ignored `powertoys/Pro` folder and sets `MPT_PRO`; that code supplies the real `ProPackage`.
+/// The free build has no Pro tools. For Pro builds, the Makefile copies sources from `PRO_ROOT`
+/// into the ignored `powertoys/Pro` folder and sets `MPT_PRO` to use their `ProPackage` implementation.
 enum ProPackage {
     static let tools: [any Tool] = []
     static func start() {}
@@ -43,6 +43,15 @@ enum ProPackage {
     /// The text a pick or "copy last" puts on the clipboard in Pro (format and color profile per front app). Nil: free format.
     @MainActor static func colorPickerText(_ sample: ColorSample) -> String? { nil }
 }
+
+/// What the app must know about separate apps that only the Pro checkout has. The free build knows none.
+nonisolated enum PrivateCompanions {
+    /// Per tool ID: the setting keys (as prefixes) and files it kept inside MacPowerToys (`Companion.copyHostSettings`).
+    static let ownKeys: [String: [String]] = [:]
+    static let ownFiles: [String: [String]] = [:]
+    /// The bundle ID of the app that can leave sandbox recovery on in the root helper (`SeparateAppLeftovers`).
+    static let recoveryClient: String? = nil
+}
 #endif
 
 /// Register metadata and factories only. A nil tool reuses the public catalog entry and its preferences.
@@ -59,6 +68,11 @@ nonisolated struct AppletHooks: Sendable {
     #if MPT_EXTRAS
     /// The same settings as data, for MacPowerToys' window. Only a separate app has them.
     var separateSettings: (@MainActor @Sendable () -> [SeparateAppSettingGroup])?
+    /// The app's own tab in the MacPowerToys menu. Without one, the menu has a row on Home.
+    var separateTab: (@MainActor @Sendable () -> SeparateAppTabSource)?
+    /// The help text of a button that opens the app's own window. It stands in the MacPowerToys menu while that menu holds the
+    /// app, and in the app's own popover otherwise. Nil shows no button.
+    var menuButton: String?
     #endif
     var panel: (@MainActor @Sendable (_ separate: Bool) -> AnyView)?
     /// Outer width in points for both menu-bar placements. Use a Sam UI panel metric.
@@ -108,6 +122,24 @@ extension ProPackage: AppletProvider {
     nonisolated static let proPageID = "pro-tools"
     static let proPageTitle = "Pro tools"
     static let settingsIDs = Set(tools.map(\.id) + AppletHooks.all.filter { $0.settings != nil }.map(\.id))
+
+    /// The price of one tool on its own, such as "$9.99/yr". Nil when it has none.
+    @MainActor static func price(_ toolID: String) -> String? {
+        #if MPT_PRO
+        ProLicense.tools[toolID] == nil ? nil : MarketplacePrice.short(ProLicense.price(toolID))
+        #else
+        nil
+        #endif
+    }
+
+    /// The price of every Pro tool together. Nil in the free build.
+    @MainActor static var proPrice: String? {
+        #if MPT_PRO
+        MarketplacePrice.short(ProLicense.proPrice)
+        #else
+        nil
+        #endif
+    }
 
     /// Every Pro tool, whether its code ships in Pro or is gated here.
     @MainActor static func sells(_ toolID: String) -> Bool {

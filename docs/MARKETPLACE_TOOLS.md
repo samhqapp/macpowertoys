@@ -25,3 +25,18 @@ Marketplace checks the archive hash, app bundle ID, signing Team ID, and
 notarization before installation. Keep credentials and private data inside
 your tool. The optional `settingsSync.keys` list is only for preferences that
 are safe to sync through the host's allowlist.
+
+The optional `price` shows what your tool costs, such as "$12.00/yr".
+Marketplace takes no payment: sell the tool on your own site. Without a
+`price`, Marketplace shows "No price". A price of 0 cents shows "Free".
+
+## What Remove takes
+
+Remove quits your tool and moves the app to the Trash, with the data folder that
+Marketplace made for it and what belongs to its bundle ID: preferences,
+`Application Support`, caches, logs, web data, saved window state, and launch
+agents whose label starts with the bundle ID. The same goes for a helper app
+inside it, when its bundle ID is the tool's own plus a dot and more, such as
+`com.example.tool.agent` in `com.example.tool`. So keep your tool's data under
+its bundle ID. Documents, sandbox containers, and changes to other apps stay on
+the Mac. The Remove sheet says both before anything happens.

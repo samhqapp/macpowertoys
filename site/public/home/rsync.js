@@ -76,7 +76,7 @@ export const mount = (root) => {
 
   const offNear = seen(box, (on) => {
     if (!on || near) return;
-    near = true; box.classList.add('near'); poster.onload = draw; poster.src = file('clips.webp');
+    near = true; box.classList.add('near'); poster.onload = draw; poster.onerror = () => { poster.onerror = null; poster.src = file('clips.webp'); }; poster.src = file('clips.avif');
     if (!calm) load();
   }, 0, '800px');
   const offSeen = seen(box, (on) => { shown = on; run(); }, .15);
@@ -84,5 +84,5 @@ export const mount = (root) => {
   const button = playButton(box, (on) => { paused = on; run(); }, { paused });
   // Another number of files starts the copy again. While it is paused, the still shows the moment when RSync UI is ready.
   const quit = slider(root, (n, m) => { need = m; times = plan(n); at = paused ? need * MINUTE : 0; q('[data-many]').setAttribute('aria-label', `RSync UI: 200 GB copied after ${words(m)}`); draw(); });
-  return () => { shown = false; run(); offNear(); offSeen(); fit.disconnect(); button.off(); quit(); poster.onload = null; film.removeAttribute('src'); film.load(); film.remove(); };
+  return () => { shown = false; run(); offNear(); offSeen(); fit.disconnect(); button.off(); quit(); poster.onload = poster.onerror = null; film.removeAttribute('src'); film.load(); film.remove(); };
 };

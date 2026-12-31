@@ -46,7 +46,7 @@ npm-debug.log*
 /goals.md
 /goals.archive.md
 
-# MacPowerToys Pro sources, copied from the private ../pro-checkout checkout by the Makefile
+# The Makefile copies optional sources here from PRO_ROOT.
 /powertoys/Pro/
 
 # Generated release artifacts
