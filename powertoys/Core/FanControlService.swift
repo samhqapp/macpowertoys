@@ -452,6 +452,8 @@ final class FanControlService {
             let onAuto = FanControlPresentation.reportedPreset(snapshot, selectedPreset: nil) == .auto
             guard FanHoldGuard.reappliesAfterWake(savedIsManual: true, pausedForSleep: paused, fansOnAuto: onAuto) else { return }
         }
+        // The license may have ended since the first check.
+        guard isAllowed() else { return }
         send(saved)
         await waitForChange()
         guard ownsManualControl else { return }
@@ -461,7 +463,11 @@ final class FanControlService {
     /// When the license or the trial ends, macOS runs the fans again. The saved mode stays, and a new license applies it again.
     func licenseChanged() async {
         if DemoMode.blocks("fan.license") { return }
-        guard !isAllowed() else { return await restoreSavedPreset() }
+        if isAllowed() {
+            // The change back to macOS may still run.
+            await waitForChange()
+            return await restoreSavedPreset()
+        }
         boostReturn = nil
         controlLost = nil
         guard ownsManualControl || hasPendingManualCommand, !isRestoringOnExit else { return }
