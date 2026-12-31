@@ -100,7 +100,7 @@ struct TrayPopoverView: View {
 
     var body: some View {
         let applet = AppletHooks.find(selectedTab.rawValue)
-        let width = TrayPopoverLayout.width(for: applet)
+        let width = TrayPopoverLayout.width(for: applet, combined: true)
         MainPanelFrame(maximumHeight: TrayPopoverLayout.maximumBodyHeight(panelCeiling: panelCeiling),
                        width: width,
                        tabs: tabs, selection: Binding(get: { selectedTab }, set: { select($0) }),
