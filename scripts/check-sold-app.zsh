@@ -22,6 +22,9 @@ bad() { print -r -- "FAIL  $1"; fail=1 }
 [[ -x $app/Contents/MacOS/MacPowerToys ]] || { bad "no app at $app"; exit 1 }
 # Swift keeps each type's name in the program.
 names=$(strings -a "$app/Contents/MacOS/MacPowerToys")
+# Share Control's Turn On button asks for the password to turn on File Sharing. Only this exact line may do so.
+smb='do shell script (item 1 of argv) with prompt (item 2 of argv) with administrator privileges'
+names=${names//$smb/}
 for type in FanControlService FanHelperService PortmanService LogsWindowView \
   SystemControlTool MainPanelProcessQuit MacPowerToysHelperContract SandboxRecoveryStatus $types; do
   [[ $names == *$type* ]] && bad "the app holds $type; wrap its file in #if MPT_EXTRAS"

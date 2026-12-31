@@ -210,7 +210,9 @@ struct MainToolContextMenu: View {
             MainToolTab.select(.settings, for: tool.id)
             select()
         }
-        if let app = tool as? SeparateAppTool {
+        if let app = tool as? SeparateAppTool, app.isOnlyWindow {
+            Button("Open") { SeparateApps.shared.openWindow(of: app) }
+        } else if let app = tool as? SeparateAppTool {
             let isOn = SeparateApps.shared.isRunning(app)
             Button(isOn ? "Disable" : "Enable") {
                 Task {

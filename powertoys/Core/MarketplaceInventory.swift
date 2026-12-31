@@ -18,6 +18,8 @@ nonisolated struct InstalledApp: Codable, Equatable, Identifiable, Sendable {
     /// The ID of the app that this one needs. It is sold and removed on its own.
     var addOnTo: String?
     var bytes: Int64?
+
+    var isOnlyWindow: Bool { WindowOnlyApp.includes(id) }
 }
 
 /// A list of apps for this Mac only: a JSON file in the Marketplace data folder, never a web address. It can name apps that

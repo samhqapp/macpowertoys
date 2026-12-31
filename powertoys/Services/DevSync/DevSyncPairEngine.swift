@@ -409,9 +409,7 @@ actor DevSyncPairEngine {
         guard let internalRoot, let externalRoot, volumeOnline,
               var operation = await stateStore.loadOpenOperations(pairID: pair.id).first(where: { $0.safetyRecords.contains { $0.id == recordID } }),
               let record = operation.safetyRecords.first(where: { $0.id == recordID }) else { throw DevOperationRunnerError.rootUnavailable }
-        guard activeRunner == nil, !isProcessing else {
-            throw NSError(domain: "DevSync", code: 2, userInfo: [NSLocalizedDescriptionKey: "A sync is running. Try again when it ends."])
-        }
+        guard activeRunner == nil, !isProcessing else { throw syncIsRunningError() }
         isProcessing = true
         defer { isProcessing = false }
         let project = projectValues.first { $0.id == operation.projectID }
@@ -432,6 +430,10 @@ actor DevSyncPairEngine {
         try await stateStore.saveOperation(operation)
         await refreshRecoveryRecords()
         if let project { await syncProject(project.id) }
+    }
+
+    private func syncIsRunningError() -> NSError {
+        NSError(domain: "DevSync", code: 2, userInfo: [NSLocalizedDescriptionKey: "A sync is running. Try again when it ends."])
     }
 
     /// Without this the restored file still matches the last sync, so the next run would replace it again.
@@ -575,8 +577,13 @@ actor DevSyncPairEngine {
 
     func resolveDrift(projectID: UUID, relativePath: String, resolution: DevDriftResolution) async throws {
         guard DevRelativePath.isSafe(relativePath) else { throw DevOperationRunnerError.invalidAction(relativePath) }
+        // Like a conflict choice: one run at a time, so Pause and Eject always see the run they must stop.
+        await waitForActiveRun()
         guard let project = projectValues.first(where: { $0.id == projectID }),
               let internalRoot, let externalRoot else { throw DevOperationRunnerError.rootUnavailable }
+        guard activeRunner == nil, !isProcessing else { throw syncIsRunningError() }
+        isProcessing = true
+        defer { isProcessing = false }
         let internalURL = internalRoot.devProjectURL(project.relativePath, isDirectory: false).appendingPathComponent(relativePath)
         let externalURL = externalRoot.devProjectURL(project.relativePath, isDirectory: false).appendingPathComponent(relativePath)
         let outcome: DevOperationOutcome
@@ -636,16 +643,18 @@ actor DevSyncPairEngine {
     }
 
     func resolveConflict(_ conflictID: UUID, resolution: DevConflictResolution) async throws {
+        // The status can read idle while a run is still saving, so let that run end first.
+        if resolution != .deferred { await waitForActiveRun() }
         guard let conflict = conflictValues.first(where: { $0.id == conflictID && !$0.isResolved }),
               let project = projectValues.first(where: { $0.id == conflict.projectID }),
               let internalRoot, let externalRoot else { throw DevOperationRunnerError.rootUnavailable }
         guard resolution != .deferred else { return }
         let path = conflict.relativePath
         guard DevRelativePath.isSafe(path), !DevRelativePath.isCloudSyncSystemPath(path),
-              !conflict.type.blocksWholeProject, project.residency == .mirrored,
-              !isProcessing, activeRunner == nil, volumeOnline else {
+              !conflict.type.blocksWholeProject, project.residency == .mirrored, volumeOnline else {
             throw DevOperationRunnerError.invalidAction(path)
         }
+        guard activeRunner == nil, !isProcessing else { throw syncIsRunningError() }
         isProcessing = true
         defer { isProcessing = false }
         let local = internalRoot.devProjectURL(project.relativePath)
