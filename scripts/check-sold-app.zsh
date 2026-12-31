@@ -58,7 +58,8 @@ find "$app" -type f -iname '*.plist' ! -path "$smb_plist" -print0 2>/dev/null | 
 done
 # What a link outside the app points to is not in this check, and not in the signature.
 find "$app" -type l -print0 2>/dev/null | while IFS= read -r -d '' link; do
-  [[ ${link:A} == ${app:A}/* ]] || bad "${link#$app/} is a link to a place outside the app"
+  # A broken link can point outside and still look inside, so it fails too.
+  [[ -e $link && ${link:A} == ${app:A}/* ]] || bad "${link#$app/} is a broken link or points outside the app"
 done
 # Every program that comes beside the app is on this list.
 for item in "$app"/Contents/Helpers/*(DN); do
