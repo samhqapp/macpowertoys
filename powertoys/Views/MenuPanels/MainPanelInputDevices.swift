@@ -93,6 +93,7 @@ struct InputDevicesTrayView: View {
                     )
                 }
                 .help(InputEventOverride.automaticHelp)
+                .transition(.samRevealInPanel)
             }
         }
     }
@@ -166,6 +167,7 @@ struct InputPanelProfileGroup: View {
                                        isExpanded: $isExpanded)
             if isExpanded {
                 InputScrollProfileRows(title: title, scrollControlEnabled: scrollControlEnabled, panel: true, profile: $profile)
+                    .transition(.samRevealInPanel)
             }
         }
     }

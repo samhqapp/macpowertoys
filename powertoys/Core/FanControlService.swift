@@ -330,6 +330,8 @@ final class FanControlService {
     @ObservationIgnored private var lastDisplayPublication: ContinuousClock.Instant?
     @ObservationIgnored private var displayRevision = 0
     @ObservationIgnored private let readSnapshot: @Sendable () -> FanSnapshot?
+    /// Without the license the page has no controls, so nothing may take the fans from macOS.
+    @ObservationIgnored var isAllowed = { ProPackage.allows(FanPageView.pageID) }
     private let injectedHelper: FanHelperService?
     private var helper: FanHelperService { injectedHelper ?? .shared }
     @ObservationIgnored private let readTemperature: @Sendable () -> FanTemperatures?
@@ -428,7 +430,7 @@ final class FanControlService {
         let saved = Self.savedPreset
         let paused = pausedForSleep
         pausedForSleep = false
-        guard saved != .auto, !hasNoFans, !isRestoringOnExit, !isChanging else { return }
+        guard saved != .auto, isAllowed(), !hasNoFans, !isRestoringOnExit, !isChanging else { return }
         let owner = "saved-preset"
         start(owner: owner)
         defer { stop(owner: owner) }
@@ -450,10 +452,27 @@ final class FanControlService {
             let onAuto = FanControlPresentation.reportedPreset(snapshot, selectedPreset: nil) == .auto
             guard FanHoldGuard.reappliesAfterWake(savedIsManual: true, pausedForSleep: paused, fansOnAuto: onAuto) else { return }
         }
+        // The license may have ended since the first check.
+        guard isAllowed() else { return }
         send(saved)
         await waitForChange()
         guard ownsManualControl else { return }
         LogManager.shared.info("Fan: saved \(saved.rawValue) applied again\(afterWake ? " after wake" : "").", source: "Fan")
+    }
+
+    /// When the license or the trial ends, macOS runs the fans again. The saved mode stays, and a new license applies it again.
+    func licenseChanged() async {
+        if DemoMode.blocks("fan.license") { return }
+        if isAllowed() {
+            // The change back to macOS may still run.
+            await waitForChange()
+            return await restoreSavedPreset()
+        }
+        boostReturn = nil
+        controlLost = nil
+        guard ownsManualControl || hasPendingManualCommand, !isRestoringOnExit else { return }
+        send(.auto)
+        await waitForChange()
     }
 
     /// Waits for the running change, at most 15 s, so a stuck flag never holds the caller forever.
@@ -621,7 +640,7 @@ final class FanControlService {
     /// The heat alert's "Switch fans to Max": Max without saving it, so `endBoost` and the next launch go back to the
     /// saved mode. Returns false when the fans cannot change now.
     func startBoost() -> Bool {
-        guard boostReturn == nil, !hasNoFans, !isRestoringOnExit, helper.isEnabled,
+        guard boostReturn == nil, isAllowed(), !hasNoFans, !isRestoringOnExit, helper.isEnabled,
               Self.savedPreset != .max else { return false }
         boostReturn = Self.savedPreset
         send(.max)
@@ -640,7 +659,7 @@ final class FanControlService {
 
     func select(_ preset: FanPreset) {
         if DemoMode.blocks("fan.select") { return }
-        guard !hasNoFans, !isRestoringOnExit else { return }
+        guard !hasNoFans, !isRestoringOnExit, preset == .auto || isAllowed() else { return }
         boostReturn = nil
         guard FanControlPresentation.canSelect(preset, canControl: canControl,
                                               canRestoreAutomatic: canRestoreAutomatic, isChanging: isChanging) else { return }

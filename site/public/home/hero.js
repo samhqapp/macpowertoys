@@ -43,6 +43,7 @@ $$('[data-desk]').forEach(desk);
 /* ---------- Hero: one picture that takes the shape of each tool ---------- */
 {
   const room = $('.room'), main = $('.main'), views = $$('.view'), root = document.documentElement;
+  new IntersectionObserver(([entry]) => room.classList.toggle('visible', entry.isIntersecting)).observe(room);
   let id = 'notes', home = [0, 0, 0, 0], late = 0;
   const box = spring(home, ([x, y, w, h]) => { main.style.transform = `translate(${x}px, ${y}px)`; main.style.width = w + 'px'; main.style.height = h + 'px'; }, 150, 20);
   const RIGHT = ['color', 'text', 'input'];                       // these stand in front of a second window
@@ -66,12 +67,13 @@ $$('[data-desk]').forEach(desk);
   const later = (next, ms) => { clearTimeout(turn); turn = setTimeout(() => { const r = room.getBoundingClientRect(); if (r.bottom < 120 || r.top > innerHeight - 120) return later(next, 1000); if (!film.hasAttribute('data-held')) go(next); }, ms); };
   const start = () => { video.currentTime = 0; video.play().catch(() => {}); };
   const go = (next) => { open(next); if (next === 'notes') start(); else later(IDS[IDS.indexOf(next) + 1] || 'notes', 4000); };
-  const pick = (next) => { clearTimeout(turn); open(next); if (next !== 'notes') later('notes', 8000); else if (video.ended) start(); };
+  const NOTES_AT = 20;                                            // the second where the film shows Notes
+  const pick = (next) => { clearTimeout(turn); open(next); if (next !== 'notes') later('notes', 8000); else { video.currentTime = NOTES_AT; if (!film.hasAttribute('data-held')) video.play().catch(() => {}); } };
   video.loop = false; video.addEventListener('ended', () => later(IDS[1], 0));
   for (const n of ['pointerdown', 'keydown']) $('.stage').addEventListener(n, () => { if (id !== 'notes') later('notes', 8000); });
   document.addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (!b) return; pick(b.dataset.open); });
   let was = room.clientWidth; new ResizeObserver(() => { if (room.clientWidth === was) return; was = room.clientWidth; size(); box.to(home, true); }).observe(room);
   open('notes', true);
   // The pictures of the other tools wait until the page has loaded.
-  addEventListener('load', () => $$('img', room).forEach((i) => { i.loading = 'eager'; }));
+  addEventListener('load', () => $$(innerWidth > 1180 ? 'img' : '.view img', room).forEach((i) => { i.loading = 'eager'; })); // no .back below that width (page.css)
 }

@@ -8,9 +8,11 @@ Static site for macpowertoys.samhq.app. No build step and no dependencies.
 - Verify: `node site/scripts/verify_site.mjs` after every edit. It checks landmarks, skip links, accessible names, text and focus contrast, page and anchor links, JSON-LD, script syntax, unused files, small-screen overflow rules, and file sizes. It reads files only, so look at the home page in a browser from 320 to 2560 px wide too: nothing may scroll sideways. `node --test 'site/scripts/*.test.mjs'` proves that each check still finds its defect and that the worker answers byte ranges.
 - Keyboard focus is a fill, never a ring. On the text pages it is a solid light fill with dark text. On the home page every control that lights up under the pointer lights up for the keyboard too.
 - Search files: `llms.md` is the text that the live site serves at `/llms.txt`. The deploy adds `/patchnotes` to the sitemap and the download URL to the home page's `SoftwareApplication`, and it removes `softwareVersion`, so leave these out here. Every question in a `FAQPage` block is also an `h3` and a `p` on the page, word for word. On the home page they stand in `#faq`.
-- Deploy: commit, then a maintainer deploys the site after approval. It ships the committed `public/` and runs `worker/src/index.js`.
+- Commit the site changes and wait for the owner's approval before deploying. The website deployment publishes the committed `public/` directory and runs `worker/src/index.js`.
 - Version: the worker (`worker/src/index.js`) writes the latest GitHub release into every `[data-version]` span and its `.dmg` asset into every `a[data-download]` link, cached for an hour. It also fills the star count into `[data-stars]` on the text pages, so no visitor calls api.github.com. The HTML keeps the last known release as the fallback. The words around the version (the macOS version, "coming soon", the number of versions) are plain text, so read them again for a large release.
 - Films: Safari plays a film only from a server that answers byte ranges, so the worker answers them for `video/*`. `preview.py` does not, so check films there in another browser.
+- Pictures: `scripts/pictures.mjs` makes the AVIF files next to each WebP or JPEG (`x.avif` at full size, `x_960.avif` at 960 px wide). It needs an `ffmpeg` with libaom. After you add or change a picture, put it in the list there, run `node site/scripts/pictures.mjs <name>`, and write `<picture><source type="image/avif" …><img …></picture>`, where the `img` keeps the older format, its `width` and its `height`. Visitors keep a file for a day, so a picture with new content also needs a new name.
+- Slow or missing pictures: `pictures.js` puts `.wait` on a picture until it is there, then `.in`. If the AVIF fails it asks for the older format, and `.no-avif` on the page makes the backgrounds do the same. If the older one fails too it keeps the empty shape (`.fail`), so nothing moves and no broken icon shows. A picture that a script writes into the page starts with `class="wait"`. The styles are in `home/base.css` and `site.css`.
 
 These ids are in links: `/#tools`, `/#notes`, `/#color`, `/#ruler`, `/#text`, `/#input`, `/#rsync`, `/#window`, `/#awake`, `/#about`, `/#compare`, `/#install`, `/#faq`, `/#pro`, `/#source`. `home/home.js` sends the older `/#color-picker`, `/#text-extractor`, `/#input-devices` and `/#pricing` to the new ones.
 
@@ -47,7 +49,7 @@ These picks are settled. Change them only with a new pick.
 - Ruler: a film that checks a page: the size of a button, the space around it, and what stands out of line.
 - Text Extractor: a film with five examples.
 - Input Control: lines from the buttons of a mouse to their settings.
-- Cloud Sync: the same files after one hour, in Cloud Sync and in the Google Drive app.
+- RSync UI: the same files after one hour, in RSync UI and in the Google Drive app.
 - Window Control: a film of a full desktop, with the key caps under it.
 - Awake: the real settings.
 - "One app instead of ten+": old app icons fall into a tray and turn into the icons of the tools. Beside it, seven points with an icon each.

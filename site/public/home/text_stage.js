@@ -19,7 +19,8 @@ export const DOCS = {
   tag: { name: 'Wi-Fi card', to: 'Wi-Fi password', file: 'IMG_2452.heic', size: [1239, 1975], put: [580, -10, -176], box: [28.4, 50.5, 52.8, 5.9], alt: 'A brown paper card with the Wi-Fi password of a cafe',
     lines: ['oat-flat-white-27'] },
 };
-const pic = (id, cls = '') => `<img loading="lazy" src="/assets/home/text/${id}.webp" width="${DOCS[id].size[0]}" height="${DOCS[id].size[1]}" alt="" draggable="false" class="${cls}">`;
+// The camera comes as close as 1.5 times the size a document has in its window, and the smaller file is that wide.
+const pic = (id) => { const { size: [w, h], put } = DOCS[id], close = put[0] * 1.5; return `<picture><source type="image/avif" srcset="/assets/home/text/${id}_${close}.avif ${close}w, /assets/home/text/${id}.avif ${w}w" sizes="${close}px"><img loading="lazy" src="/assets/home/text/${id}.webp" width="${w}" height="${h}" alt="" draggable="false" class="wait"></picture>`; };
 
 const ic = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const I = {

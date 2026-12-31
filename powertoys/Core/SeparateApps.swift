@@ -12,10 +12,14 @@ struct SeparateAppTool: Tool {
 
     var name: String { page?.name ?? app.deletingPathExtension().lastPathComponent }
     var description: String { page?.summary ?? "Open it once to see its settings here." }
-    var icon: String { page?.symbol ?? "shippingbox" }
+    var icon: String { SeparateAppPage.named(page?.symbol) ?? "shippingbox" }
     var logoAsset: String { "" }
     var category: ToolCategory { page.flatMap { ToolCategory(rawValue: $0.category) } ?? .system }
     var manual: [ToolManualSection] { [] }
+    /// The button of its own window in the MacPowerToys menu. Nil shows no button.
+    var windowButton: (symbol: String, help: String)? {
+        SeparateAppPage.named(page?.menuButton).map { (SeparateAppPage.named(page?.symbol) ?? "macwindow", $0) }
+    }
     var glyph: Image? { page?.glyph.flatMap(NSImage.init(data:)).map { Image(nsImage: $0) } }
 }
 
@@ -66,7 +70,8 @@ final class SeparateApps {
         return "tool/" + parts[1]
     }
 
-    private func scan() async {
+    func scan() async {
+        guard !Self.isOff else { return }
         let folders = Self.folders
         show(await Task.detached(priority: .utility) { Self.find(in: folders) }.value)
     }
@@ -118,11 +123,14 @@ final class SeparateApps {
 
     func isRunning(_ tool: SeparateAppTool) -> Bool { running.contains(tool.bundleID) }
 
+    /// Remembers that the app opened at login before it was turned off.
+    static func loginKey(_ toolID: String) -> String { "separate.\(toolID).loginWhenOn" }
+
     /// On starts the app. Off quits it and takes it out of Login Items; On puts it back there.
     func setRunning(_ on: Bool, _ tool: SeparateAppTool, marketplace: MarketplaceManager? = nil) async throws {
         guard switching.insert(tool.id).inserted else { return }
         defer { switching.remove(tool.id) }
-        let defaults = UserDefaults.standard, key = "separate.\(tool.id).loginWhenOn"
+        let defaults = UserDefaults.standard, key = Self.loginKey(tool.id)
         if on {
             if defaults.bool(forKey: key) { send("true", row: SeparateAppPage.loginID, tool: tool.id) }
             defaults.removeObject(forKey: key)
@@ -144,19 +152,6 @@ final class SeparateApps {
         if next != running { running = next }
     }
 
-    /// Quits the app and moves it to the Trash. An app from Marketplace leaves through Marketplace, so its receipt goes too.
-    func uninstall(_ tool: SeparateAppTool) async throws {
-        let marketplace = MarketplaceManager.shared
-        if let receipt = marketplace.receipts.first(where: { $0.toolID == tool.id }), !tool.app.path.hasPrefix("/Applications/") {
-            try await marketplace.uninstall(receipt)
-        } else {
-            try await marketplace.shutDown(tool.app, bundleID: tool.bundleID)
-            try FileManager.default.trashItem(at: tool.app, resultingItemURL: nil)
-        }
-        LogManager.shared.info("Uninstalled \(tool.name)", source: "SeparateApps")
-        await scan()
-    }
-
     /// Starts the app in the background, so it saves its page and applies changes.
     func start(_ tool: SeparateAppTool) {
         let configuration = NSWorkspace.OpenConfiguration()
@@ -167,6 +162,24 @@ final class SeparateApps {
         }
     }
 
+    /// Opens the app's own window and brings it to the front. A menu panel that is open closes first, like a native menu.
+    func openWindow(of tool: SeparateAppTool) {
+        guard let link = Self.windowLink(id: tool.id, bundleID: tool.bundleID) else { return }
+        DiagnosticsMenuPanels.shared.closeMenuPanels()
+        NSApp.yieldActivation(toApplicationWithBundleIdentifier: tool.bundleID)
+        NSWorkspace.shared.open([link], withApplicationAt: tool.app, configuration: .init()) { _, error in
+            guard let message = error?.localizedDescription else { return }
+            Task { @MainActor in ToolActionRouter.shared.launchFailure = ToolLaunchFailure(toolID: tool.id, message: message) }
+        }
+    }
+
+    /// Only `SeparateAppPage.windowPage` opens the window of the app itself. Its other links open its page in MacPowerToys.
+    nonisolated static func windowLink(id: String, bundleID: String) -> URL? {
+        let maker = "com.surajmandal."
+        guard bundleID.hasPrefix(maker), id.wholeMatch(of: /[a-z0-9-]+/) != nil else { return nil }
+        return URL(string: "\(bundleID.dropFirst(maker.count))://open/\(id)/\(SeparateAppPage.windowPage)")
+    }
+
     /// A button may open a window of the app, so the app may come to the front.
     func press(_ row: String, tool: SeparateAppTool) {
         NSApp.yieldActivation(toApplicationWithBundleIdentifier: tool.bundleID)
@@ -175,17 +188,16 @@ final class SeparateApps {
 
     // MARK: Finding them
 
-    /// Applications, and one folder per app that Marketplace installed.
+    /// Both Applications folders, and one folder per app that Marketplace installed.
     private static var folders: [URL] {
         let installed = MarketplaceManager.shared.store.root.appendingPathComponent("Installed", isDirectory: true)
         let byTool = (try? FileManager.default.contentsOfDirectory(at: installed, includingPropertiesForKeys: nil)) ?? []
-        return [URL(fileURLWithPath: "/Applications", isDirectory: true)] + byTool
+        return AppBundles.applicationFolders + byTool
     }
 
     nonisolated static func find(in folders: [URL], isTrusted: (URL) -> Bool = isSignedBySamhq) -> [SeparateAppTool] {
         var seen: Set<String> = []
-        return folders.flatMap { (try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? [] }
-            .filter { $0.pathExtension == "app" }.sorted { $0.path < $1.path }
+        return AppBundles.all(in: folders)
             .compactMap { app in
                 // Read from disk: `Bundle` keeps the Info.plist from before an update.
                 guard let info = NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist")),
@@ -206,8 +218,8 @@ final class SeparateApps {
 
     /// The app's icon without the margin that macOS icons have, because every tool icon here fills its tile. Kept as a
     /// file for this version of the app.
-    nonisolated private static func icon(of app: URL, info: NSDictionary, id: String) -> URL? {
-        guard let name = info["CFBundleIconFile"] as? String else { return nil }
+    nonisolated static func icon(of app: URL, info: NSDictionary? = nil, id: String) -> URL? {
+        guard let info = info ?? AppBundles.info(app), let name = info["CFBundleIconFile"] as? String else { return nil }
         let source = app.appendingPathComponent("Contents/Resources/" + (name as NSString).deletingPathExtension + ".icns")
         guard let changed = (try? FileManager.default.attributesOfItem(atPath: source.path))?[.modificationDate] as? Date,
               let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
@@ -220,7 +232,8 @@ final class SeparateApps {
             colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
-        // The tile takes 824 of the 1024 points of a macOS icon.
+        NSGraphicsContext.current?.imageInterpolation = .medium
+        // The tile takes 824 of the 1024 points of a macOS icon. `ToolIconTile` cuts off the shadow around it.
         let margin = Double(side) * 100 / 824
         image.draw(in: NSRect(x: -margin, y: -margin, width: Double(side) + 2 * margin, height: Double(side) + 2 * margin))
         NSGraphicsContext.restoreGraphicsState()

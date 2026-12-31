@@ -27,7 +27,7 @@ struct SeparateAppSettingsView: View {
                 } else {
                     SamLinearAppletSection("Settings") {
                         SamLinearAppletRow("Not loaded yet", detail: "\(tool.name) shows its settings here after it has started once.") {
-                            Button("Start") { apps.start(tool) }.buttonStyle(SamLinearButtonStyle(.push))
+                            Button("Start") { Task { try? await apps.setRunning(true, tool) } }.buttonStyle(SamLinearButtonStyle(.push))
                         }
                     }
                 }

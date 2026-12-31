@@ -1,20 +1,18 @@
 #!/bin/zsh
 # Puts one separate app (`make companion`) in /Applications and restarts it when it ran. `make install-companion` runs it.
 # The old copy always quits first: an app that keeps running after its files changed shows old tools beside the new ones.
-# Usage: install_companion.zsh <built app>
+# Usage: install_companion.zsh <built app> [hook script]
+# The hook looks after a program inside the app that runs on its own: `<hook> before <app>` stops the install when it
+# fails, `<hook> running <app>` prints that program's process, and `<hook> after <app> <process>` waits for a new one.
 set -uo pipefail
+hook=${2:-}
 app=${1:A}
 name=${app:t:r}
 dest=/Applications/$name.app
-tool=$(plutil -extract MPTCompanionTool raw "$app/Contents/Info.plist" 2>/dev/null) || { echo "$app is not a separate app."; exit 1 }
+plutil -extract MPTCompanionTool raw "$app/Contents/Info.plist" >/dev/null 2>&1 || { echo "$app is not a separate app."; exit 1 }
 codesign --verify --deep --strict -R='anchor apple generic and certificate leaf[subject.OU] = "GF57JXJF5A"' "$app" || exit 1
 
-# Restarting the embedded helper ends any pending questions.
-inbox="$HOME/Library/Application Support/MPTCompanion/inbox.json"
-if [[ $tool == companion-one && -f $inbox ]] && jq -e 'any(.[]; .state == "waiting" or .state == "reviewing")' "$inbox" >/dev/null; then
-  echo "A question waits for your answer in $name. Answer it, then run this again."
-  exit 1
-fi
+[[ -z $hook ]] || zsh "$hook" before "$dest" || exit 1
 
 # By path and with any arguments, so a copy that macOS or a permission change started is found too.
 running="^$dest/Contents/MacOS/$name( .*)?\$"
@@ -29,9 +27,8 @@ for asn in ${(f)"$(lsappinfo find bundleid="$(plutil -extract CFBundleIdentifier
   stray=$(lsappinfo info -only pid "${asn%:}" | sed -n 's/.*pid = \([0-9]*\).*/\1/p')
   [[ -n $stray ]] && kill "$stray" 2>/dev/null && ran=1
 done
-# The embedded helper can keep running after the parent app quits.
-helper="^$dest/Contents/Helpers/MacPowerToys Helper.app/Contents/MacOS/MacPowerToysCompanion( --sam-permission.*)?\$"
-old=$(pgrep -f "$helper" | head -1)
+old=
+[[ -z $hook ]] || old=$(zsh "$hook" running "$dest")
 [[ -n $old ]] && ran=1
 
 zsh "${0:A:h}/swap-installed-app.sh" "$app" || exit 1
@@ -43,11 +40,4 @@ for _ in {1..5}; do open -g "$dest" 2>/dev/null; sleep 2; pgrep -f "$running" >/
 pgrep -f "$running" >/dev/null || { echo "$name did not start. Open it from /Applications."; exit 1 }
 echo "$name restarted."
 
-[[ -n $old ]] || exit 0
-for _ in {1..60}; do
-  now=$(pgrep -f "$helper" | head -1)
-  [[ -n $now && $now != $old ]] && { echo "Helper restarted."; exit 0 }
-  sleep 0.5
-done
-echo "Helper did not restart. Open $name and click Open."
-exit 1
+[[ -z $old ]] || zsh "$hook" after "$dest" "$old"

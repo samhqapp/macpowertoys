@@ -149,26 +149,64 @@ final class MarketplaceManagerTests: XCTestCase {
         XCTAssertTrue(entries.allSatisfy(\.sourceAvailable))
     }
 
-    func testSeparateAppsSourceIsAddedOnceAndStaysRemoved() async throws {
-        let suite = "com.surajmandal.powertoysTests.separate-apps", url = MarketplaceManager.separateAppsURL
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func testTheBuiltInSourceStaysFirstAlsoWhenItCannotLoad() async throws {
+        let url = MarketplaceManager.separateAppsURL
+        let manager = try makeManager(responses: [Self.acmeURL: .success(CatalogFetchResult(data: acmeData(), etag: nil)),
+                                                 url: .failure(MarketplaceSourceError.httpStatus(500))])
+        try await manager.addSource(Self.acmeURL)
+        await manager.addBuiltInSource()
+        await manager.addBuiltInSource()
+        XCTAssertEqual(manager.sources.map(\.url), [url, Self.acmeURL])
 
-        let offline = makeManager(responses: [:])
-        await offline.addSeparateApps(defaults: defaults)
-        XCTAssertTrue(offline.sources.isEmpty)
+        await manager.refresh(url)
+        XCTAssertNotNil(manager.sources[0].lastError)
+        XCTAssertTrue(manager.needsRefresh(manager.sources[0]), "The page tries again each time it opens")
 
-        // The offline start above left no mark, so this one tries again.
-        let manager = makeManager(responses: [url: .success(CatalogFetchResult(data: betaData, etag: nil))])
-        await manager.addSeparateApps(defaults: defaults)
+        // Another Mac's list never adds or removes it.
+        XCTAssertFalse(MarketplaceSource.canSync(url))
+        _ = await manager.applySyncedSourceURLs([])
         XCTAssertEqual(manager.sources.map(\.url), [url])
-        try await manager.removeSourceOnly(url)
-        await manager.addSeparateApps(defaults: defaults)
-        XCTAssertTrue(manager.sources.isEmpty)
+
+        let restored = makeManager(responses: [url: .success(CatalogFetchResult(data: betaData, etag: nil))])
+        await restored.restore()
+        await restored.addBuiltInSource()
+        await restored.refresh(url)
+        XCTAssertEqual(restored.sources.count, 1)
+        XCTAssertNil(restored.sources[0].lastError)
+        XCTAssertFalse(restored.entries.isEmpty)
+    }
+
+    func testOurOwnListSaysComingSoonOnlyWhileItIsNotPublished() async throws {
+        let url = MarketplaceManager.separateAppsURL
+        let missing = Result<CatalogFetchResult, Error>.failure(MarketplaceSourceError.httpStatus(404))
+        let manager = try makeManager(responses: [Self.acmeURL: .success(CatalogFetchResult(data: acmeData(), etag: nil)), url: missing])
+        try await manager.addSource(Self.acmeURL)
+        await manager.addBuiltInSource()
+        await manager.refresh(url)
+        XCTAssertEqual(manager.sources[0].isComingSoon, true)
+        XCTAssertNil(manager.sources[0].lastError)
+        XCTAssertTrue(manager.needsRefresh(manager.sources[0]), "The page must ask again each time it opens")
+
+        // A Mac that is offline, and another source that is gone, are real errors.
+        let offline = makeManager(responses: [url: .failure(URLError(.notConnectedToInternet)), Self.acmeURL: missing])
+        await offline.restore()
+        await offline.refreshAll()
+        XCTAssertTrue(offline.sources.allSatisfy { $0.lastError != nil && $0.isComingSoon == nil })
+
+        let published = makeManager(responses: [url: .success(CatalogFetchResult(data: betaData, etag: nil))])
+        await published.restore()
+        await published.refresh(url)
+        XCTAssertNil(published.sources[0].isComingSoon)
+        XCTAssertNil(published.sources[0].lastError)
+        // The list was there once, so now it is missing by mistake.
+        let gone = makeManager(responses: [url: missing])
+        await gone.restore()
+        await gone.refresh(url)
+        XCTAssertNotNil(gone.sources[0].lastError)
     }
 
     func testSourceChangesThatOverlapLoseNothing() async throws {
-        let acme = try acmeData(), beta = betaData, betaURL = MarketplaceManager.separateAppsURL
+        let acme = try acmeData(), beta = betaData, betaURL = Self.betaURL
         let manager = MarketplaceManager(rootDirectory: root, reservedToolIDs: Self.builtInToolIDs, hostEnvironment: Self.host, fetch: { url, _ in
             try await Task.sleep(for: .milliseconds(50))
             return CatalogFetchResult(data: url == betaURL ? beta : acme, etag: nil)
@@ -540,7 +578,8 @@ final class MarketplaceManagerTests: XCTestCase {
             stopSandboxRecovery: {
                 stops.stop()
                 return answer
-            }
+            },
+            recoveryClient: Self.recoveryClient
         )
     }
 
@@ -555,6 +594,7 @@ final class MarketplaceManagerTests: XCTestCase {
     }
 
     private static let fans = "com.surajmandal.macpowertoys.fan"
+    private static let recoveryClient = "com.surajmandal.macpowertoys.example"
 
     func testOffStopsSandboxRecoveryOfAClosedApp() async throws {
         let stops = StopLog()
@@ -562,8 +602,8 @@ final class MarketplaceManagerTests: XCTestCase {
         // Nothing runs from this folder, so both apps are closed and none of their own code can stop anything.
         let fans = SeparateAppTool(id: "fan", app: root.appendingPathComponent("Fans.app", isDirectory: true),
                                    bundleID: Self.fans, iconFileURL: nil)
-        let client = SeparateAppTool(id: "companion-one", app: root.appendingPathComponent("Example.app", isDirectory: true),
-                                     bundleID: SeparateAppLeftovers.recoveryClient, iconFileURL: nil)
+        let client = SeparateAppTool(id: "example", app: root.appendingPathComponent("Example.app", isDirectory: true),
+                                     bundleID: Self.recoveryClient, iconFileURL: nil)
 
         try await SeparateApps.shared.setRunning(false, fans, marketplace: manager)
         XCTAssertEqual(stops.count, 0, "Fans leaves no recovery on")
@@ -578,7 +618,7 @@ final class MarketplaceManagerTests: XCTestCase {
         let stops = StopLog()
         let manager = makeManager(stops: stops)
         let fans = try receipt(toolID: "fan", bundleID: Self.fans)
-        let client = try receipt(toolID: "companion-one", bundleID: SeparateAppLeftovers.recoveryClient)
+        let client = try receipt(toolID: "example", bundleID: Self.recoveryClient)
         try await manager.recordInstall(fans)
         try await manager.recordInstall(client)
 
@@ -592,7 +632,7 @@ final class MarketplaceManagerTests: XCTestCase {
     func testAHelperThatDoesNotAnswerNeverHoldsUpOffOrUninstall() async throws {
         let stops = StopLog()
         let manager = makeManager(stops: stops, answer: "The helper did not answer.")
-        let client = try receipt(toolID: "companion-one", bundleID: SeparateAppLeftovers.recoveryClient)
+        let client = try receipt(toolID: "example", bundleID: Self.recoveryClient)
         try await manager.recordInstall(client)
 
         try await manager.shutDown(root.appendingPathComponent("Example.app", isDirectory: true), bundleID: client.bundleID)
@@ -606,15 +646,13 @@ final class MarketplaceManagerTests: XCTestCase {
         XCTAssertEqual(SeparateAppLeftovers.helper, MacPowerToysHelperContract.machServiceName)
         XCTAssertEqual(SeparateAppLeftovers.helperPath, MacPowerToysHelperContract.installedPath)
         XCTAssertEqual(SeparateAppLeftovers.helperRequirement, MacPowerToysHelperContract.helperRequirement)
-        // Both the host and the recovery client need access to the helper.
-        XCTAssertTrue(MacPowerToysHelperContract.clients.contains("com.surajmandal.macpowertoys"))
-        XCTAssertTrue(MacPowerToysHelperContract.clients.contains(SeparateAppLeftovers.recoveryClient))
-        // The same selector with the same argument types as the helper's own protocol.
-        let selector = NSSelectorFromString("setSandboxRecovery:reply:")
-        let asked = protocol_getMethodDescription(SandboxRecoverySwitch.self, selector, true, true)
-        let answered = protocol_getMethodDescription(MacPowerToysHelperXPCProtocol.self, selector, true, true)
-        XCTAssertNotNil(asked.name)
-        XCTAssertNotNil(asked.types)
-        XCTAssertEqual(asked.types.map { String(cString: $0) }, answered.types.map { String(cString: $0) })
+        // The same selectors with the same argument types as the helper's own protocol.
+        for selector in ["setSandboxRecovery:reply:", "removeHelperWithReply:"].map(NSSelectorFromString) {
+            let asked = protocol_getMethodDescription(SandboxRecoverySwitch.self, selector, true, true)
+            let answered = protocol_getMethodDescription(MacPowerToysHelperXPCProtocol.self, selector, true, true)
+            XCTAssertNotNil(asked.name)
+            XCTAssertNotNil(asked.types)
+            XCTAssertEqual(asked.types.map { String(cString: $0) }, answered.types.map { String(cString: $0) })
+        }
     }
 }

@@ -7,11 +7,28 @@ Notable changes are documented here. The project follows semantic versioning aft
 ### Added
 
 - Notes has find and replace.
+- Marketplace lists every app that belongs to MacPowerToys on your Mac, with
+  its state, size and price. You can turn each one on or off, open its
+  settings, and remove it. The parts and add-ons of an app stand under it,
+  joined by lines, also when one of them is not installed.
+- Remove takes the whole app: its settings, saved data, caches, logs, login
+  item, background jobs, and the helper tool when no other app uses it. Before
+  that it lists what goes to the Trash and what stays.
+- The MacPowerToys app list is always one of the Marketplace sources.
+- A Marketplace catalog can name the price of a tool.
 - Every tool that can show in the menu bar has a control at the right of the
   title bar: Combined, Separate, Both or Hidden, and On or Off. Its list
   previews each choice in a small menu bar.
 - Both is a new place in the menu bar: a row in the MacPowerToys menu and an
   icon of its own.
+- Drag the rows and cards of the MacPowerToys menu into the order you want.
+- A separate app can have a button beside Settings in the MacPowerToys menu that
+  opens the app's own window.
+- A separate app can have a tab of its own in the MacPowerToys menu, with its
+  live readings, controls and settings.
+- Hold Command and drag the tabs of the MacPowerToys menu into the order you
+  want, like the icons in the menu bar.
+- Click CPU or Memory above Top processes to sort the list by it.
 - The Ruler can have its own menu bar icon.
 - Ruler: hold Shift and drag to mark the space between two edges and read its
   size. Click the number to copy it, drag an end to change it, and press Delete
@@ -55,9 +72,8 @@ Notable changes are documented here. The project follows semantic versioning aft
 - Segmented controls mark the current choice with a white key that glides to
   the next one.
 - The setting None for a menu bar icon is now called Hidden.
-- The combined menu shows fan and system readings without extra rows for
-  the apps. When an app is in the combined menu, right-click its reading
-  to open its settings.
+- Right-click a reading in the combined menu to open its settings.
+- Awake is one row in the menu. Keep display on is on the Awake page.
 - Text Extractor is one page in the main window, with the last text, the
   settings and the history. The separate history window is gone.
 - Text Extractor deletes texts after 30 days, except pinned ones, and keeps the
