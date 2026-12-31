@@ -238,10 +238,7 @@ struct MarketplaceSettingsView: View {
                 ForEach(trees) { tree in treeRows(tree, isLast: tree.id == trees.last?.id && others.isEmpty) }
                 if trees.isEmpty && others.isEmpty {
                     // What a source still offers has its row in a tree above.
-                    Text(!available.isEmpty ? "Every other app is in the list above."
-                         : manager.catalogs.isEmpty
-                         ? sources.contains { $0.lastError != nil } ? "The app list could not load. See Sources below." : "No source has loaded a list yet."
-                         : "Every app in your sources is installed.")
+                    Text(!available.isEmpty ? "Every other app is in the list above." : noMoreApps)
                         .linearText(color: SamLinearColor.muted)
                         .frame(maxWidth: .infinity, minHeight: SamMetrics.settingRow, alignment: .leading)
                         .padding(.horizontal, SamMetrics.compactCardPadding)
@@ -249,6 +246,12 @@ struct MarketplaceSettingsView: View {
                 ForEach(others) { entry in availableRow(entry, isLast: entry.id == others.last?.id) }
             }
         }
+    }
+
+    private var noMoreApps: String {
+        if sources.contains(where: { $0.lastError != nil }), manager.catalogs.isEmpty { return "The app list could not load. See Sources below." }
+        if sources.contains(where: { $0.isComingSoon == true }) { return "More apps are coming soon." }
+        return manager.catalogs.isEmpty ? "No source has loaded a list yet." : "Every app in your sources is installed."
     }
 
     private func availableRow(_ entry: MarketplaceEntry, isLast: Bool) -> some View {
@@ -343,6 +346,7 @@ struct MarketplaceSettingsView: View {
 
     private func sourceState(_ source: MarketplaceSource) -> String {
         if let error = source.lastError { return "Not loaded: \(error)" }
+        if source.isComingSoon == true { return "Coming soon" }
         guard let refreshed = source.lastRefreshed else { return "Not loaded yet" }
         return "Updated " + refreshed.formatted(.relative(presentation: .named))
     }

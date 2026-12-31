@@ -151,7 +151,8 @@ final class MarketplaceManagerTests: XCTestCase {
 
     func testTheBuiltInSourceStaysFirstAlsoWhenItCannotLoad() async throws {
         let url = MarketplaceManager.separateAppsURL
-        let manager = try makeManager(responses: [Self.acmeURL: .success(CatalogFetchResult(data: acmeData(), etag: nil))])
+        let manager = try makeManager(responses: [Self.acmeURL: .success(CatalogFetchResult(data: acmeData(), etag: nil)),
+                                                 url: .failure(MarketplaceSourceError.httpStatus(500))])
         try await manager.addSource(Self.acmeURL)
         await manager.addBuiltInSource()
         await manager.addBuiltInSource()
@@ -173,6 +174,35 @@ final class MarketplaceManagerTests: XCTestCase {
         XCTAssertEqual(restored.sources.count, 1)
         XCTAssertNil(restored.sources[0].lastError)
         XCTAssertFalse(restored.entries.isEmpty)
+    }
+
+    func testOurOwnListSaysComingSoonOnlyWhileItIsNotPublished() async throws {
+        let url = MarketplaceManager.separateAppsURL
+        let missing = Result<CatalogFetchResult, Error>.failure(MarketplaceSourceError.httpStatus(404))
+        let manager = try makeManager(responses: [Self.acmeURL: .success(CatalogFetchResult(data: acmeData(), etag: nil)), url: missing])
+        try await manager.addSource(Self.acmeURL)
+        await manager.addBuiltInSource()
+        await manager.refresh(url)
+        XCTAssertEqual(manager.sources[0].isComingSoon, true)
+        XCTAssertNil(manager.sources[0].lastError)
+        XCTAssertTrue(manager.needsRefresh(manager.sources[0]), "The page must ask again each time it opens")
+
+        // A Mac that is offline, and another source that is gone, are real errors.
+        let offline = makeManager(responses: [url: .failure(URLError(.notConnectedToInternet)), Self.acmeURL: missing])
+        await offline.restore()
+        await offline.refreshAll()
+        XCTAssertTrue(offline.sources.allSatisfy { $0.lastError != nil && $0.isComingSoon == nil })
+
+        let published = makeManager(responses: [url: .success(CatalogFetchResult(data: betaData, etag: nil))])
+        await published.restore()
+        await published.refresh(url)
+        XCTAssertNil(published.sources[0].isComingSoon)
+        XCTAssertNil(published.sources[0].lastError)
+        // The list was there once, so now it is missing by mistake.
+        let gone = makeManager(responses: [url: missing])
+        await gone.restore()
+        await gone.refresh(url)
+        XCTAssertNotNil(gone.sources[0].lastError)
     }
 
     func testSourceChangesThatOverlapLoseNothing() async throws {
