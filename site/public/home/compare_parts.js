@@ -33,7 +33,7 @@ export const tips = (root) => {
   const tip = Object.assign(document.createElement('div'), { className: 'c2-tip', popover: 'auto' }); root.append(tip);
   const shut = () => tip.matches(':popover-open') && tip.hidePopover();
   const open = (e) => {
-    const b = e.target.closest('.why'); if (!b) return;
+    const b = e.target.closest('.why'); if (!b || b.closest('[data-drag]')) return; // the click that ends a drag opens nothing
     const [, , why, link, name] = PERF[b.dataset.why], a = b.dataset.why === 'us' ? US : app(b.dataset.why);
     tip.innerHTML = `<b>${a.name}</b><p>${why}</p>${link ? `<a href="${link}" target="_blank" rel="noopener">${name}</a>` : ''}`; tip.showPopover({ source: b });
     const r = b.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight, below = r.bottom + 8;
@@ -74,10 +74,10 @@ export const slide = (life, { box, body, head, nav, step }) => {
   if (head) life.on(head, 'wheel', (e) => { if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { e.preventDefault(); body.scrollLeft += e.deltaX; } }, { passive: false });
   let from = null;
   for (const t of [body, head].filter(Boolean)) {
-    life.on(t, 'pointerdown', (e) => { if (e.pointerType === 'mouse' && e.button === 0 && !e.target.closest('a, button')) { e.preventDefault(); from = [e.clientX, body.scrollLeft]; } });
+    life.on(t, 'pointerdown', (e) => { if (e.pointerType === 'mouse' && e.button === 0 && !e.target.closest('a, button:not(.why)')) { e.preventDefault(); from = [e.clientX, body.scrollLeft, body.scrollWidth - body.clientWidth]; } });
   }
-  life.on(window, 'pointermove', (e) => { if (!from) return; const d = e.clientX - from[0]; if (Math.abs(d) > 3) { box.setAttribute('data-drag', ''); body.scrollLeft = from[1] - d; } });
-  const drop = () => { if (!from) return; from = null; if (!box.hasAttribute('data-drag')) return; const s = step(); body.scrollTo({ left: Math.round(body.scrollLeft / s) * s, behavior: calm ? 'auto' : 'smooth' }); setTimeout(() => box.removeAttribute('data-drag'), 320); };
+  life.on(window, 'pointermove', (e) => { if (!from) return; const d = e.clientX - from[0]; if (Math.abs(d) > 3) { box.setAttribute('data-drag', ''); box.setAttribute('data-pulled', ''); const to = from[1] - d, over = to - Math.max(0, Math.min(from[2], to)); body.scrollLeft = to; box.style.setProperty('--pull', `${Math.max(-48, Math.min(48, -over / 3))}px`); } });
+  const drop = () => { if (!from) return; from = null; box.removeAttribute('data-pulled'); box.style.removeProperty('--pull'); if (!box.hasAttribute('data-drag')) return; const s = step(); body.scrollTo({ left: Math.round(body.scrollLeft / s) * s, behavior: calm ? 'auto' : 'smooth' }); setTimeout(() => box.removeAttribute('data-drag'), 320); };
   life.on(window, 'pointerup', drop); life.on(window, 'pointercancel', drop);
   const size = new ResizeObserver(see); size.observe(body); life.add(() => size.disconnect()); see();
 };
