@@ -103,10 +103,12 @@ final class CompanionTests: XCTestCase {
         XCTAssertNil(try infoPlist(of: "logs")["LSUIElement"], "It has no menu bar icon, only its window.")
         XCTAssertTrue(DockPresence.isMenuBarApp("example"))
         for tool in [nil, "logs"] { XCTAssertFalse(DockPresence.isMenuBarApp(tool)) }
-        // Marketplace opens the app that is only a window. A switch would start it with no window, and it quits.
+        // MacPowerToys opens the app that is only a window. A switch would start it with no window, and it quits.
         for tool in ["logs", "portman", "fan"] {
             let app = InstalledApp(id: tool, name: tool, app: URL(filePath: "/\(tool).app"), bundleID: "org.example.\(tool)")
             XCTAssertEqual(app.isOnlyWindow, !DockPresence.isMenuBarApp(tool))
+            let page = SeparateAppTool(id: tool, app: app.app, bundleID: app.bundleID, iconFileURL: nil)
+            XCTAssertEqual(page.isOnlyWindow, app.isOnlyWindow)
         }
 
         XCTAssertEqual(DockPresence.policy(hasWindow: false, isOpening: false), .accessory)

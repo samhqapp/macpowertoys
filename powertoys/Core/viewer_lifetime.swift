@@ -1,6 +1,11 @@
-#if MPT_EXTRAS
 import Foundation
 
+/// Event Viewer is only its window and quits without one, so MacPowerToys offers to open it, never to turn it on.
+nonisolated enum WindowOnlyApp {
+    static func includes(_ toolID: String?) -> Bool { toolID == "logs" }
+}
+
+#if MPT_EXTRAS
 /// A settings-only launch may never open a window. Give launch links and rapid reopens time to arrive.
 @MainActor
 final class ViewerLifetime {
@@ -11,7 +16,7 @@ final class ViewerLifetime {
     private var jobs = 0
 
     init?(tool: String?, delay: TimeInterval, hasWindow: @escaping () -> Bool, quit: @escaping () -> Void) {
-        guard tool == "logs" else { return nil }
+        guard WindowOnlyApp.includes(tool) else { return nil }
         self.delay = delay
         self.hasWindow = hasWindow
         self.quit = quit

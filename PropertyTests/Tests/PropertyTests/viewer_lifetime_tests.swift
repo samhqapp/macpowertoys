@@ -3,6 +3,14 @@ import XCTest
 
 @MainActor
 final class ViewerLifetimeTests: XCTestCase {
+    /// What gets no switch: a switch would start it with no window, and it quits.
+    func testOnlyEventViewerIsOnlyAWindow() {
+        XCTAssertTrue(WindowOnlyApp.includes("logs"))
+        for id in [nil, "fan", "portman", "system-control", "unknown"] {
+            XCTAssertFalse(WindowOnlyApp.includes(id))
+        }
+    }
+
     func testHostAndMonitoringAppsStayUp() {
         for id in [nil, "fan", "portman", "system-control", "unknown"] {
             XCTAssertNil(ViewerLifetime(tool: id, delay: .zero, hasWindow: { false }, quit: { XCTFail() }))

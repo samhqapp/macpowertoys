@@ -21,6 +21,7 @@ struct SeparateAppTool: Tool {
         SeparateAppPage.named(page?.menuButton).map { (SeparateAppPage.named(page?.symbol) ?? "macwindow", $0) }
     }
     var glyph: Image? { page?.glyph.flatMap(NSImage.init(data:)).map { Image(nsImage: $0) } }
+    var isOnlyWindow: Bool { WindowOnlyApp.includes(id) }
 }
 
 /// Finds the separate apps on this Mac and passes their settings on, see `SeparateAppPage`.
