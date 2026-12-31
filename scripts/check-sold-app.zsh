@@ -31,7 +31,7 @@ for text in "with administrator privileges" "fan helper" "Fan control" "Ports & 
   "Could not export logs" "mpt-portman" "mpt-fans" "Your SSH hosts are kept" "SidebarGlyphPortman" $texts; do
   [[ $names == *$text* ]] && bad "the app holds the text \"$text\"; it belongs to a separate app"
 done
-for part in "Contents/Library/LaunchServices" $parts; do
+for part in $parts; do
   [[ -n $(find "$app/$part" -type f 2>/dev/null | head -1) ]] && bad "the app holds $part"
 done
 # One program may run as root: the helper that turns on File Sharing. Its plist and its program come together, the plist says
@@ -40,11 +40,47 @@ smb=com.surajmandal.macpowertoys.smb-helper smb_program=Contents/Helpers/macpowe
 daemons=$app/Contents/Library/LaunchDaemons
 smb_plist=$daemons/$smb.plist
 smb_job='{"AssociatedBundleIdentifiers":["com.surajmandal.macpowertoys"],"BundleProgram":"'$smb_program'","Label":"'$smb'","MachServices":{"'$smb'":true}}'
-smb_signed='identifier "'$smb'" and anchor apple generic and certificate leaf[subject.OU] = "GF57JXJF5A"'
+smb_signed='identifier "'$smb'" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = "GF57JXJF5A"'
 [[ -n $(find "$daemons/" -mindepth 1 ! -name "$smb.plist" 2>/dev/null | head -1) ]] && bad "the app holds another launch daemon than $smb"
+# macOS starts programs from these folders of an app, also of an app inside the app, whatever the case of the letters.
+find "$app" \( -iname LaunchDaemons -o -iname LaunchAgents -o -iname LaunchServices \) -print0 2>/dev/null | while IFS= read -r -d '' folder; do
+  [[ $folder == "$daemons" && ! -L $folder ]] && continue
+  [[ ! -d $folder || -L $folder || -n $(find "$folder/" ! -type d | head -1) ]] && bad "macOS could start a program from ${folder#$app/}"
+done
+# A job can also wait under another name for something to install it.
+find "$app" -type f -iname '*.plist' ! -path "$smb_plist" -print0 2>/dev/null | while IFS= read -r -d '' plist; do
+  if plutil -extract Label raw "$plist" >/dev/null 2>&1; then
+    for key in Program ProgramArguments BundleProgram; do
+      plutil -extract $key raw "$plist" >/dev/null 2>&1 && bad "${plist#$app/} is a job for launchd"
+    done
+  fi
+  plutil -extract SMPrivilegedExecutables raw "$plist" >/dev/null 2>&1 && bad "${plist#$app/} names a root helper"
+done
+# What a link outside the app points to is not in this check, and not in the signature.
+find "$app" -type l -print0 2>/dev/null | while IFS= read -r -d '' link; do
+  [[ ${link:A} == ${app:A}/* ]] || bad "${link#$app/} is a link to a place outside the app"
+done
+# Every program that comes beside the app is on this list.
+for item in "$app"/Contents/Helpers/*(DN); do
+  case ${item:t} in
+    "MacPowerToys Pro.app"|macpowertoys|${smb_program:t}) [[ -L $item ]] && bad "Contents/Helpers/${item:t} is a link" ;;
+    *) bad "Contents/Helpers holds ${item:t}, which is not on the list in scripts/check-sold-app.zsh" ;;
+  esac
+done
+# root_program <program>: ours by Developer ID, with the hardened runtime and no entitlements, for each kind of processor.
+root_program() {
+  local arch archs=($(lipo -archs "$1" 2>/dev/null))
+  (( $#archs )) || return 1
+  for arch in $archs; do
+    codesign --verify --strict -a $arch -R="$smb_signed" "$1" 2>/dev/null || return 1
+    # Not a pipe to `grep -q`: that ends early, and then codesign counts as failed now and then.
+    [[ $(codesign -dv -a $arch "$1" 2>&1) =~ 'flags=0x[0-9a-f]+\(([a-z-]+,)*runtime[,)]' ]] || return 1
+    [[ -z $(codesign -d -a $arch --entitlements - --xml "$1" 2>/dev/null) ]] || return 1
+  done
+}
 if [[ -e $smb_plist || -L $smb_plist || -e $app/$smb_program || -L $app/$smb_program ]]; then
   [[ -f $smb_plist && ! -L $smb_plist && $(plutil -convert json -o - "$smb_plist" 2>/dev/null | jq -cS .) == "$smb_job" ]] || bad "$smb.plist is missing or says something else"
-  [[ -f $app/$smb_program && ! -L $app/$smb_program ]] && codesign --verify --strict -R="$smb_signed" "$app/$smb_program" 2>/dev/null || bad "$smb_program is missing or not signed as $smb"
+  [[ -f $app/$smb_program && ! -L $app/$smb_program ]] && root_program "$app/$smb_program" ||
+    bad "$smb_program is missing, or not signed as $smb with our Developer ID, the hardened runtime and no entitlements"
 fi
-plutil -extract SMPrivilegedExecutables raw "$app/Contents/Info.plist" >/dev/null 2>&1 && bad "Info.plist names the root helper"
 exit $fail
