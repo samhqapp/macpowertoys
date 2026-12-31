@@ -34,24 +34,14 @@ final class TextExtractorPanelModel {
     private(set) var languageFocus = 0
     private(set) var toast: Toast?
     @ObservationIgnored private var toastExpiry: Task<Void, Never>?
-    @ObservationIgnored private var escapeMonitor: Any?
 
     func openSheet(focusesLanguage: Bool = false) {
         languageFocus = focusesLanguage ? 1 : 0
         isSheetOpen = true
-        guard escapeMonitor == nil else { return }
-        // The newest monitor gets Escape first, so it closes the sheet and not the panel.
-        escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, event.keyCode == 53 else { return event }
-            self.closeSheet()
-            return nil
-        }
     }
 
     func closeSheet() {
         isSheetOpen = false
-        escapeMonitor.map(NSEvent.removeMonitor)
-        escapeMonitor = nil
     }
 
     func show(_ text: String, symbol: String, hold: Duration = .milliseconds(1100)) {
@@ -274,6 +264,8 @@ struct TextExtractorPanelOverlay: ViewModifier {
                             .accessibilityHidden(true).transition(.opacity)
                         TextExtractorQuickSettings(languageFocus: model.languageFocus) { model.closeSheet() }
                             .frame(height: M.sheet)
+                            // Escape closes the sheet, and the panel stays.
+                            .background { EscapeCancels { model.closeSheet() } }
                             .transition(reduceMotion ? .opacity : .move(edge: .bottom))
                     }
                 }
