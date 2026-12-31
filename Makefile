@@ -102,6 +102,11 @@ icon-guard: pro-sources
 	@swift scripts/icon_edges.swift check $$(find powertoys -path '*Logo*.imageset/icon.png') site/public/assets/tools/*.webp \
 		site/public/assets/home/i_*.webp site/public/assets/home/p_*.webp site/public/assets/home/app.webp site/public/assets/home/install/icon.webp
 
+# The README cover must show the app of this release: scripts/check_readme_cover.mjs says which tile is older than its screen.
+readme-cover-guard:
+	@node --test scripts/test_check_readme_cover.mjs >/dev/null || (echo "scripts/test_check_readme_cover.mjs failed." && exit 1)
+	@node scripts/check_readme_cover.mjs --pro "$(PRO_ROOT)"
+
 build: version-guard signing-guard icon-guard
 	$(if $(filter 1,$(PRO)),$(MAKE) pro-info)
 	@rm -rf "$(DERIVED_DATA)/Build/Products/Release/MacPowerToys.app" # Xcode keeps files that embed.zsh added earlier
@@ -270,7 +275,7 @@ release-preflight:
 	@git tag --points-at HEAD | grep -qx "v$(VERSION)" || (echo "Release only from the tag v$(VERSION)." && exit 1)
 	@($(NOTARY) history $(NOTARY_KEY)) >/dev/null 2>&1 || (echo "Notarization needs a working App Store Connect key in ASC_ENV ($(ASC_ENV))." && exit 1)
 
-release: release-preflight build verify-app notarize-app
+release: release-preflight readme-cover-guard build verify-app notarize-app
 	@set -e; \
 	VERSION="$$(plutil -extract CFBundleShortVersionString raw "$(INSTALL_APP)/Contents/Info.plist")"; \
 	test "$$VERSION" = "$(VERSION)" || { echo "The app version must match the release tag v$(VERSION)."; exit 1; }; \
@@ -303,4 +308,4 @@ release: release-preflight build verify-app notarize-app
 	cd "$(RELEASE_DIR)"; \
 	sh "$(CURDIR)/scripts/release_upload.sh" "$$VERSION" $(EDITION) "$(RELEASE_BACKEND)" $(BUILD_NUMBER)
 
-.PHONY: version-guard signing-guard icon-guard pro-guard pro-sources pro-info build companion build-for-testing props test demo raycast-assets raycast raycast-install install install-companion install-preflight notes verify-app notarize-app release release-preflight
+.PHONY: version-guard signing-guard icon-guard readme-cover-guard pro-guard pro-sources pro-info build companion build-for-testing props test demo raycast-assets raycast raycast-install install install-companion install-preflight notes verify-app notarize-app release release-preflight
