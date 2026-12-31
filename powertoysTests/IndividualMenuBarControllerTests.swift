@@ -88,6 +88,9 @@ final class IndividualMenuBarControllerTests: XCTestCase {
         XCTAssertTrue(StatusItemClick.isSecondary(right))
         XCTAssertTrue(StatusItemClick.isSecondary(control))
         XCTAssertFalse(StatusItemClick.isSecondary(left))
+        XCTAssertEqual(StatusItemClick.release(after: right)?.type, .rightMouseUp)
+        XCTAssertEqual(StatusItemClick.release(after: control)?.type, .leftMouseUp)
+        XCTAssertNil(StatusItemClick.release(after: nil))
     }
 
     /// A panel host sized by hand before its container resizes is drawn half a width to the right.
