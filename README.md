@@ -31,8 +31,6 @@
   </picture>
 </p>
 
-<p align="center"><sub>The pictures show the next release. Keyboard cleaning is not in version 2.2.0.</sub></p>
-
 https://github.com/user-attachments/assets/5e3b1618-fa6d-4955-8c90-92a9b8c7ff45
 
 ## Why MacPowerToys
