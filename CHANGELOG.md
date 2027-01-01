@@ -2,6 +2,13 @@
 
 Notable changes are documented here. The project follows semantic versioning after its first stable release.
 
+## [Unreleased]
+
+### Changed
+
+- A row in a list lights up as a whole, out to the edges of its card. Before, a
+  rounded box stood inside or around it (#444).
+
 ## [3.0.0] - 2027-01-01
 
 ### Added

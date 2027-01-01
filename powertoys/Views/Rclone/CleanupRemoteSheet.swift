@@ -174,7 +174,6 @@ struct CleanupRemoteSheet: View {
                         }
                     }
                 }
-                .padding(.horizontal, 16)
                 .padding(.vertical, 12)
             }
             .thinScrollIndicators()
@@ -198,7 +197,7 @@ struct CleanupRemoteSheet: View {
     private func truncationNote(total: Int) -> some View {
         Text("Showing the first \(Self.displayCap) of \(total) matches. Run the cleanup again to catch the rest.")
             .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 24)
             .padding(.bottom, 6)
     }
 
@@ -217,7 +216,8 @@ struct CleanupRemoteSheet: View {
                 .linearText(SamLinearMetrics.control, color: SamLinearColor.muted)
                 .monospacedDigit()
         }
-        .padding(.horizontal, 8)
+        // The row runs from edge to edge of the sheet, and its hover with it.
+        .padding(.horizontal, 24)
         .padding(.top, 8)
         .padding(.bottom, 4)
         .linearGroupRowHover()
@@ -238,8 +238,8 @@ struct CleanupRemoteSheet: View {
                 .linearText(SamLinearMetrics.control, color: SamLinearColor.secondary)
                 .monospacedDigit()
         }
-        .padding(.leading, 24)
-        .padding(.trailing, 8)
+        .padding(.leading, 40)
+        .padding(.trailing, 24)
         .padding(.vertical, 3)
         .linearGroupRowHover()
     }
