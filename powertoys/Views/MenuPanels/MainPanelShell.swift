@@ -359,7 +359,7 @@ struct IndividualToolMenuPanel: View {
                 barPanel(applet)
             }
         }
-        .environment(\.samLinearPanelSurface, applet?.glassPanel == true ? .glass : .solid)
+        .environment(\.samLinearPanelSurface, .solid)
         .samPanelTimings(panel: tool.id, tab: tool.id)
         .focusedValue(\.appOpenSettings) {
             ToolActionRouter.shared.open(toolID: tool.id, page: "settings")

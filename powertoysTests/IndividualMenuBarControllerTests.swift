@@ -57,11 +57,6 @@ final class IndividualMenuBarControllerTests: XCTestCase {
                        tools.map { oneAction[$0.id].map(IndividualMenuBarController.ClickResult.execute) ?? .togglePanel })
         XCTAssertEqual(tools.map { IndividualMenuBarController.clickResult(for: $0, secondary: true) },
                        tools.map { oneAction[$0.id] == nil ? .appMenu : .togglePanel })
-        // Swapped, only a one-action item changes: a click opens its panel and a right click runs the action.
-        XCTAssertEqual(tools.map { IndividualMenuBarController.clickResult(for: $0, secondary: false, opensPanel: true) },
-                       tools.map { _ in .togglePanel })
-        XCTAssertEqual(tools.map { IndividualMenuBarController.clickResult(for: $0, secondary: true, opensPanel: true) },
-                       tools.map { oneAction[$0.id].map(IndividualMenuBarController.ClickResult.execute) ?? .appMenu })
     }
 
     /// macOS tracks status item clicks inside the button (MenuBarAgent), so a button that sends its action only

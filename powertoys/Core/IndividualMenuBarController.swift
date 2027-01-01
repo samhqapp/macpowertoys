@@ -545,8 +545,7 @@ final class IndividualMenuBarController: NSObject {
                   identifier == "individual-menu.\($0.id)"
               }) else { return }
 
-        switch Self.clickResult(for: tool, secondary: StatusItemClick.isSecondary(NSApp.currentEvent),
-                                 opensPanel: AppletHooks.find(tool.id)?.clickOpensPanel?() ?? false) {
+        switch Self.clickResult(for: tool, secondary: StatusItemClick.isSecondary(NSApp.currentEvent)) {
         case .execute(let action):
             // Text Extractor dismisses all panels and waits for any fade before taking the picture.
             if action != .textExtractorCapture { popovers[tool]?.performClose(nil) }
@@ -576,12 +575,10 @@ final class IndividualMenuBarController: NSObject {
         case appMenu
     }
 
-    /// A one-action item runs its action on left click and opens its panel on right
-    /// click, or the other way round with `opensPanel`; a panel-only item toggles its panel on left click and shows
-    /// the app menu on right click.
-    nonisolated static func clickResult(for tool: IndividualMenuBarTool, secondary: Bool, opensPanel: Bool = false) -> ClickResult {
+    /// Left click runs the quick action if present. Right click opens the panel or the app menu.
+    nonisolated static func clickResult(for tool: IndividualMenuBarTool, secondary: Bool) -> ClickResult {
         guard let action = tool.quickAction else { return secondary ? .appMenu : .togglePanel }
-        return secondary == opensPanel ? .execute(action) : .togglePanel
+        return secondary ? .togglePanel : .execute(action)
     }
 
     /// The tool's menu bar icon in screen coordinates, or nil when its icon is not shown.

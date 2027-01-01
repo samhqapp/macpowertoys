@@ -13,8 +13,8 @@ plutil -insert SamParentBundleIdentifier -string com.surajmandal.macpowertoys "$
 # Event Viewer has no icon there: it is only its window.
 [[ $tool == logs ]] || plutil -insert LSUIElement -bool true "$out"
 # The privacy questions name the app that asks.
-for key in NSAudioCaptureUsageDescription NSLocationUsageDescription \
-           NSScreenCaptureUsageDescription NSLocalNetworkUsageDescription NSMicrophoneUsageDescription \
+for key in NSLocationUsageDescription \
+           NSScreenCaptureUsageDescription NSLocalNetworkUsageDescription \
            NSDesktopFolderUsageDescription NSDocumentsFolderUsageDescription NSDownloadsFolderUsageDescription \
            NSRemovableVolumesUsageDescription; do
   text=$(plutil -extract $key raw "$out")

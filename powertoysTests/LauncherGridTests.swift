@@ -114,7 +114,7 @@ final class LauncherGridTests: XCTestCase {
     }
 
     func testAppletSidebarChoicesRender() throws {
-        for id in ["awake", "input-devices", "portman", "rclone", "sound-control"] where ToolRegistry.tool(for: id) != nil {
+        for id in ["awake", "input-devices", "portman", "rclone"] where ToolRegistry.tool(for: id) != nil {
             for scheme in [ColorScheme.dark, .light] {
                 let image = try Self.render(MainWindowSample(page: id), size: SamWindowCanvas.mainWindow.size, scheme: scheme)
                 let data = try XCTUnwrap(image.representation(using: .png, properties: [:]))
