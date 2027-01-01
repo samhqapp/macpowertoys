@@ -106,7 +106,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         "input-devices": "InputDevicesLogoA",
         // Pro art (OpenWithArt and ControlArt); a free build has none of these windows.
         "open-with": "OpenWithLogo",
-        "sound-control": "SoundControlLogo",
         "media-control": "MediaControlLogo",
         "share-control": "ShareControlLogo"
     ]

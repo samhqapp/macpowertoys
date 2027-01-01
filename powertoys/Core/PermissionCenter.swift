@@ -1,6 +1,5 @@
 import AppKit
 import ApplicationServices
-import AVFoundation
 import CoreGraphics
 import Observation
 import SamUI
@@ -9,7 +8,7 @@ import SwiftUI
 import UserNotifications
 
 nonisolated enum PermissionKind: CaseIterable, Sendable {
-    case accessibility, screenRecording, microphone, notifications
+    case accessibility, screenRecording, notifications
 }
 
 extension Notification.Name {
@@ -25,8 +24,6 @@ final class PermissionCenter {
     static let shared = PermissionCenter(read: nil)
 
     private(set) var granted: Set<PermissionKind>
-    /// Kept as the full status so a view can tell "never asked" from "denied".
-    private(set) var microphoneStatus = AVAuthorizationStatus.notDetermined
     @ObservationIgnored private let read: Reader
     @ObservationIgnored private let observesSystem: Bool
     @ObservationIgnored private let pollInterval: Duration
@@ -43,7 +40,6 @@ final class PermissionCenter {
         granted = observesSystem ? Self.readGrantedWithoutWaiting() : []
         guard observesSystem else { return }
         Self.connectSamPermissions()
-        refreshMicrophone()
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
                                                object: nil, queue: .main) { _ in
             Task { @MainActor in await PermissionCenter.shared.refresh() }
@@ -69,7 +65,6 @@ final class PermissionCenter {
 
     func refresh() async {
         let next = await read()
-        if observesSystem { refreshMicrophone() }
         var changed = next != granted
         #if MPT_EXTRAS
         if observesSystem {
@@ -98,7 +93,6 @@ final class PermissionCenter {
 
     func fixScreenRecording() { SamPermissions.shared.resolve(.screenRecording, from: Self.clickFrame) }
 
-    func fixMicrophone() { SamPermissions.shared.resolve(.microphone, from: Self.clickFrame) }
 
     /// Login Items: the page plus the SamPermissions guide panel beside System Settings.
     func openLoginItems() { SamPermissions.shared.guide(.loginItems, from: Self.clickFrame) }
@@ -130,20 +124,7 @@ final class PermissionCenter {
 
     nonisolated static let accessibilityWasGrantedKey = "permissions.accessibilityWasGranted"
 
-    /// Prompt-free; updates the microphone status at once.
-    func refreshMicrophone() {
-        let status = AVCaptureDevice.authorizationStatus(for: .audio)
-        if microphoneStatus != status { microphoneStatus = status }
-    }
-
-    /// Call only from an explicit user action. Only the first call reaches macOS; later ones show Settings.
-    func requestMicrophone() async {
-        _ = await SamPermissions.shared.requestAccess(.microphone) { true }
-        refreshMicrophone()
-        await refresh()
-    }
-
-    /// A visible row that shows `kind` registers here; nil unregisters it.
+    /// A visible row that shows `kind` registers here. Pass nil to unregister it.
     func watch(_ id: UUID, kind: PermissionKind?) {
         watchers[id] = kind
         updatePolling()
@@ -185,7 +166,6 @@ final class PermissionCenter {
             if !AppRuntime.isRunningTests { UserDefaults.standard.set(true, forKey: accessibilityWasGrantedKey) }
         }
         if CGPreflightScreenCaptureAccess() { granted.insert(.screenRecording) }
-        if AVCaptureDevice.authorizationStatus(for: .audio) == .authorized { granted.insert(.microphone) }
         return granted
     }
 

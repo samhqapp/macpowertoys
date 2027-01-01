@@ -34,11 +34,6 @@ enum ToolPages {
             ToolPage(id: "buttons", title: "Buttons and clicks", symbol: "cursorarrow.click", caption: "Input"),
             ToolPage(id: "cleaning", title: "Keyboard cleaning", symbol: "lock", caption: "Input")
         ],
-        "sound-control": [
-            ToolPage(id: "general", title: "General", symbol: "slider.horizontal.3", caption: "Sound"),
-            ToolPage(id: "equalizer", title: "Equalizer", symbol: "slider.vertical.3", caption: "Sound"),
-            ToolPage(id: "hotkeys", title: "Hotkeys & Links", symbol: "command", caption: "Controls")
-        ],
         "share-control": [
             ToolPage(id: "folders", title: "Shared folders", symbol: "folder", caption: "Sharing"),
             ToolPage(id: "log", title: "Access Log", symbol: "list.bullet.rectangle", caption: "Sharing"),

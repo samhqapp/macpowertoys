@@ -256,7 +256,7 @@ final class ToolActionRouter {
     }
 
     /// Builds the main window's content while nobody waits for it, so the first open is as fast as the next ones.
-    /// Not when it would open on a tool whose page starts work, such as Sound Control's mixer.
+    /// Not when it would open on a tool whose page starts work.
     func prepareMainWindow() {
         #if MPT_EXTRAS
         if SeparateAppSettings.hasMacPowerToys { return }

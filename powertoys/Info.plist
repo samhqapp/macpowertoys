@@ -8,8 +8,6 @@
 	<true/>
 	<key>MPTProSourceCommit</key>
 	<string>$(MPT_PRO_SOURCE_COMMIT)</string>
-	<key>NSAudioCaptureUsageDescription</key>
-	<string>MacPowerToys captures audio from the apps you choose to adjust their volume and output.</string>
 	<key>NSLocationUsageDescription</key>
 	<string>MacPowerToys uses Location Services to read the Wi-Fi network name and apply your network rules.</string>
 	<key>NSScreenCaptureUsageDescription</key>
@@ -28,8 +26,6 @@
 	<array>
 		<string>_webdavs._tcp</string>
 	</array>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>MacPowerToys uses your microphone to show input levels when you test it.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
