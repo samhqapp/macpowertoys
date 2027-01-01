@@ -53,7 +53,7 @@ stops() { app_case stops "$@" & jobs+=($!) }
 passes "the app with its file sharing helper" ''
 passes "an app without the helper" 'rm -r "$daemons" "$program"'
 passes "an app with nothing beside it" 'rm -r "$daemons" "$app/Contents/Helpers"'
-passes "a link inside the app" 'ln -s Info.plist "$app/Contents/Resources/link.plist"'
+passes "a link inside the app" 'ln -s ../Info.plist "$app/Contents/Resources/link.plist"'
 stops "a second daemon" 'cp "$daemons/$label.plist" "$daemons/other.plist"'
 stops "a folder beside the daemon" 'mkdir "$daemons/more"'
 stops "a link beside the daemon" 'ln -s /tmp/other.plist "$daemons/other.plist"'
