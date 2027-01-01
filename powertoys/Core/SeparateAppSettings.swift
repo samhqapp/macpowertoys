@@ -218,8 +218,12 @@ final class SeparateAppSettings {
 
     private func page(_ groups: [SeparateAppSettingGroup]) -> SeparateAppPage {
         let tool = Companion.toolID.flatMap { id in ToolRegistry.tool(for: id) } ?? FanTool.shared
+        // Left out here, not in `groups`: a change to turn it off arrives before Login Items have been read.
+        let offered = { (row: SeparateAppPage.Row) in
+            row.id != SeparateAppPage.loginID || WindowOnlyApp.offersOpenAtLogin(Companion.toolID, isOn: row.control == .toggle(true))
+        }
         return SeparateAppPage(name: AppIdentity.displayName, summary: tool.description, category: tool.category.rawValue,
-                               sections: groups.map { .init(id: $0.id, title: $0.title, rows: $0.settings.map(\.row), chart: $0.chart) },
+                               sections: groups.map { .init(id: $0.id, title: $0.title, rows: $0.settings.map(\.row).filter(offered), chart: $0.chart) },
                                applied: defaults.double(forKey: Self.appliedKey), symbol: tool.icon, glyph: Self.glyph,
                                menuButton: AppletHooks.find(tool.id)?.menuButton, price: ProPackage.price(tool.id),
                                hasTab: AppletHooks.find(tool.id)?.separateTab.map { _ in true })

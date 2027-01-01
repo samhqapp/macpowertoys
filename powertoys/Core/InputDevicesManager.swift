@@ -402,8 +402,20 @@ final class InputDevicesManager {
         return manager
     }
 
+    /// One scan when the tool starts, away from the main thread. It opens no device and leaves nothing running.
+    static func scanOnce() {
+        guard known.isEmpty, !DemoMode.isActive, SettingsManager.shared.isToolEnabled("input-devices") else { return }
+        Task {
+            let found = await Task.detached(priority: .utility) { connectedDevices() }.value
+            guard known.isEmpty else { return }
+            known = found
+            if let manager = current ?? last, manager.devices.isEmpty { manager.devices = found }
+        }
+    }
+
     /// At launch only saved rules need a manager. On restart an open page also needs it.
     static func startTrackingIfNeeded() {
+        defer { if AppletHooks.find("input-devices") == nil { scanOnce() } }
         guard AppletHooks.find("input-devices") == nil, SettingsManager.shared.isToolEnabled("input-devices"),
               last != nil || InputDevicesSettings.decoded(from: UserDefaults.standard.data(forKey: settingsKey)).needsInterception
         else { return }
@@ -415,7 +427,9 @@ final class InputDevicesManager {
     private static let settingsKey = "inputDevices.settings"
 
     private(set) var settings: InputDevicesSettings
-    private(set) var devices: [InputDeviceDescriptor] = []
+    /// The devices of the last scan, so a page that opens shows them at once and the scan only corrects them.
+    private static var known: [InputDeviceDescriptor] = []
+    private(set) var devices: [InputDeviceDescriptor] = InputDevicesManager.known
     private(set) var permissionGranted = PermissionCenter.shared.isGranted(.accessibility)
     private(set) var interceptionActive = false
     private(set) var errorMessage: String?
@@ -491,8 +505,9 @@ final class InputDevicesManager {
         updateDeviceNotifier()
         guard refreshTask == nil else { return }
         refreshTask = Task {
-            let snapshot = await Task.detached(priority: .utility) { Self.connectedDevices() }.value
+            let snapshot = await Task.detached(priority: .userInitiated) { Self.connectedDevices() }.value
             guard !Task.isCancelled else { return }
+            Self.known = snapshot
             if devices != snapshot { devices = snapshot }
             refreshTask = nil
             if rescanQueued {

@@ -663,8 +663,11 @@ final class DevSyncPairEngineTests: XCTestCase {
     /// The stage a resolution test is in. The hosted Mac's log gives a `CancellationError` no file or line (#404).
     private var stage = "make the folders"
 
-    private func conflictingFiles(missing: DevSyncSide? = nil) async throws -> (PairFixture, DevConflict) {
-        let fixture = try await makeFixture(mode: .devBidirectional, configure: Self.ignoreFileEvents)
+    private func conflictingFiles(
+        missing: DevSyncSide? = nil,
+        executable: URL = URL(fileURLWithPath: "/usr/bin/rsync")
+    ) async throws -> (PairFixture, DevConflict) {
+        let fixture = try await makeFixture(executable: executable, mode: .devBidirectional, configure: Self.ignoreFileEvents)
         stage = "start the engine"
         await fixture.engine.start()
         stage = "change the files"
@@ -688,10 +691,15 @@ final class DevSyncPairEngineTests: XCTestCase {
     }
 
     private func checkResolution(_ choice: DevConflictResolution, missing: DevSyncSide? = nil) async throws {
-        do {
-            try await resolveAndCheck(choice, missing: missing)
-        } catch {
-            XCTFail("Failed at: \(stage). Test task cancelled: \(Task.isCancelled). \(error)")
+        await withTaskCancellationHandler {
+            do {
+                try await resolveAndCheck(choice, missing: missing)
+            } catch {
+                XCTFail("Failed at: \(stage). Test task cancelled: \(Task.isCancelled). \(error)")
+            }
+        } onCancel: {
+            // Runs on the thread that cancels, so these frames name the canceller (#404).
+            print("Resolution test task cancelled by:\n\(Thread.callStackSymbols.joined(separator: "\n"))")
         }
     }
 
@@ -759,6 +767,37 @@ final class DevSyncPairEngineTests: XCTestCase {
         let stored = await fixture.store.loadConflicts(pairID: fixture.pair.id)
         XCTAssertEqual(stored.filter { !$0.isResolved }.map(\.id), [conflict.id])
         XCTAssertEqual(try Data(contentsOf: file), latest)
+    }
+
+    func testChoiceMadeDuringASyncWaitsForIt() async throws {
+        let (fixture, conflict) = try await conflictingFiles(executable: makeRsyncWrapper(delay: 0.4))
+        try Data("new".utf8).write(to: fixture.internalProject.appendingPathComponent("other.swift"))
+        await fixture.engine.syncProject(fixture.project.id)
+        try await waitUntil {
+            await fixture.store.loadOpenOperations(pairID: fixture.pair.id).contains { $0.state == .transferRunning }
+        }
+
+        try await fixture.engine.resolveConflict(conflict.id, resolution: .keepInternal)
+
+        let stored = await fixture.store.loadConflicts(pairID: fixture.pair.id)
+        XCTAssertTrue(stored.isEmpty)
+    }
+
+    func testDriftChoiceMadeDuringASyncWaitsForIt() async throws {
+        let fixture = try await makeFixture(executable: makeRsyncWrapper(delay: 0.4))
+        await fixture.engine.start()
+        try Data("new".utf8).write(to: fixture.internalProject.appendingPathComponent("other.swift"))
+        await fixture.engine.syncProject(fixture.project.id)
+        try await waitUntil {
+            await fixture.store.loadOpenOperations(pairID: fixture.pair.id).contains { $0.state == .transferRunning }
+        }
+        let destination = fixture.externalProject.appendingPathComponent("source.swift")
+        try Data("drift".utf8).write(to: destination)
+
+        try await fixture.engine.resolveDrift(projectID: fixture.project.id, relativePath: "source.swift",
+                                              resolution: .overwriteExternal)
+
+        XCTAssertEqual(try Data(contentsOf: destination), Data("source".utf8))
     }
 
     func testPlanWithOnlyAConflictShowsAConflictCard() async throws {

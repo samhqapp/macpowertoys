@@ -7,8 +7,8 @@ enum TrayPopoverLayout {
     static let width = SamLinearMetrics.panelWidth
     static let bodyWidth = width - 2 * style.bodyInset
 
-    static func width(for applet: AppletHooks?) -> CGFloat {
-        applet?.panelWidth ?? width
+    static func width(for applet: AppletHooks?, combined: Bool = false) -> CGFloat {
+        combined && applet?.fitsMenu == true ? width : applet?.panelWidth ?? width
     }
     static let minimumBodyHeight: CGFloat = 54
     /// The v15 panel chrome around the body: the top bar plus the body top and bottom padding.

@@ -250,7 +250,8 @@ final class TrayPopoverLayoutTests: XCTestCase {
 
         let size = host.fittingSize
         // The Pro panel of a tool can be wider.
-        XCTAssertEqual(size.width, TrayPopoverLayout.width(for: AppletHooks.find(tab.rawValue)), accuracy: 1, tab.rawValue)
+        let applet = AppletHooks.find(tab.rawValue)
+        XCTAssertEqual(size.width, TrayPopoverLayout.width(for: applet, combined: true), accuracy: 1, tab.rawValue)
         XCTAssertGreaterThan(size.height, 100, "\(tab.rawValue): visible=\(window.isVisible), occlusion=\(window.occlusionState.rawValue)")
         XCTAssertLessThanOrEqual(
             size.height,

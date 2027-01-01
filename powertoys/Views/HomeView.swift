@@ -127,7 +127,10 @@ struct HomeView: View {
                 .accessibilityLabel("Settings page")
         case let id?:
             if !Companion.isActive, let tool = ToolRegistry.tool(for: id) {
-                if let app = tool as? SeparateAppTool { SeparateAppSwitch(tool: app) } else { MainToolEnableSwitch(tool: tool) }
+                if let app = tool as? SeparateAppTool {
+                    // The page of an app that is only a window has its own Open button.
+                    if !app.isOnlyWindow { SeparateAppSwitch(tool: app) }
+                } else { MainToolEnableSwitch(tool: tool) }
             }
         default: EmptyView()
         }
