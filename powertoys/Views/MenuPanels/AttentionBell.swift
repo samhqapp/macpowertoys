@@ -58,6 +58,9 @@ struct AttentionItem: Identifiable {
 /// The header bell left of Settings: a red dot while an item needs attention, and a
 /// popover with one plain line and a Fix key per item.
 struct AttentionBell: View {
+    /// For a bar whose icons have no face: 30 pt, and the bell itself gets darker under the pointer.
+    var isPlain = false
+    @State private var isHovered = false
     @State private var isOpen = false
     // shortcut: dot size and inset live here, not in SamUI; move them there when a second badge appears.
     private static let dotSize: CGFloat = 7
@@ -73,10 +76,17 @@ struct AttentionBell: View {
 
     var body: some View {
         let items = AttentionItem.current + (Self.diagnosticSample ? [Self.sampleItem] : [])
-        SamLinearIconButton(systemImage: "bell",
-                                help: items.isEmpty ? "Nothing needs attention" : "\(items.count) need attention",
-                                size: SamLinearMetrics.iconTab) {
-            isOpen.toggle()
+        let help = items.isEmpty ? "Nothing needs attention" : "\(items.count) need attention"
+        Group {
+            if isPlain {
+                Button { isOpen.toggle() } label: {
+                    Image(systemName: "bell").font(.system(size: 15)).foregroundStyle(isHovered || isOpen ? SamLinearColor.ink : SamLinearColor.secondary)
+                        .frame(width: 30, height: 30).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).focusEffectDisabled().samHover($isHovered).help(help).accessibilityLabel(help)
+            } else {
+                SamLinearIconButton(systemImage: "bell", help: help, size: SamLinearMetrics.iconTab) { isOpen.toggle() }
+            }
         }
         .overlay(alignment: .topTrailing) {
             if !items.isEmpty {
