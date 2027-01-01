@@ -141,6 +141,15 @@ build: version-guard signing-guard icon-guard addon
 	@if [ "$(PRO)" = 1 ]; then zsh "$(PRO_AGENT)/embed.zsh" "$(DERIVED_DATA)/Build/Products/Release/MacPowerToys.app" \
 		"$(CURDIR)/$(PROJECT)/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" "$(DERIVED_DATA)/ProAgent"; fi
 
+# make dev: the app for trying a change on this Mac. It builds only the changed files, for this Mac's processor, and leaves
+# out the release checks and Apple's time stamp. Never publish it: make install and make release build everything again.
+DEV_ARCH ?= $(shell uname -m)
+dev: signing-guard pro-sources addon
+	$(if $(filter 1,$(PRO)),@$(MAKE) --no-print-directory pro-info)
+	$(XCODEBUILD) -scheme $(SCHEME) -configuration Release $(SIGNING) OTHER_CODE_SIGN_FLAGS=--timestamp=none $(NO_ROOT_HELPER) $(ADDON_SETTINGS) \
+		ARCHS=$(DEV_ARCH) ONLY_ACTIVE_ARCH=YES SWIFT_COMPILATION_MODE=incremental DEBUG_INFORMATION_FORMAT=dwarf -quiet \
+		$(if $(filter 1,$(PRO)),MPT_PRO_CONDITION=MPT_PRO MPT_HOST_INFO_PLIST="$(PRO_INFO_PLIST)") build
+
 # make companion TOOL=portman: one tool as its own signed app next to MacPowerToys.app in the Release products
 # (powertoys/Core/Companion.swift). All but Event Viewer need the Pro checkout.
 COMPANION_portman := Portman
@@ -335,4 +344,4 @@ release: release-preflight readme-cover-guard build verify-app notarize-app
 	cd "$(RELEASE_DIR)"; \
 	sh "$(CURDIR)/scripts/release_upload.sh" "$$VERSION" $(EDITION) "$(RELEASE_BACKEND)" $(BUILD_NUMBER)
 
-.PHONY: version-guard signing-guard icon-guard readme-cover-guard pro-root pro-guard pro-sources addon pro-info build companion build-for-testing props test demo raycast-assets raycast raycast-install install install-companion install-preflight notes verify-app notarize-app release release-preflight
+.PHONY: version-guard signing-guard icon-guard readme-cover-guard pro-root pro-guard pro-sources addon pro-info build dev companion build-for-testing props test demo raycast-assets raycast raycast-install install install-companion install-preflight notes verify-app notarize-app release release-preflight
