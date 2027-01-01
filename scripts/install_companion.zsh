@@ -3,7 +3,8 @@
 # The old copy always quits first: an app that keeps running after its files changed shows old tools beside the new ones.
 # Usage: install_companion.zsh <built app> [hook script]
 # The hook looks after a program inside the app that runs on its own: `<hook> before <app>` stops the install when it
-# fails, `<hook> running <app>` prints that program's process, and `<hook> after <app> <process>` waits for a new one.
+# fails, `<hook> running <app>` prints that program's process, `<hook> installed <app>` runs right after the new copy is in
+# place, and `<hook> after <app> <process>` waits for a new one.
 set -uo pipefail
 hook=${2:-}
 app=${1:A}
@@ -33,6 +34,8 @@ old=
 
 zsh "${0:A:h}/swap-installed-app.sh" "$app" || exit 1
 echo "$name $(plutil -extract MPTSourceCommit raw "$dest/Contents/Info.plist") installed."
+# Also when the app was closed: programs that it started earlier can still run from the old copy.
+[[ -z $hook ]] || zsh "$hook" installed "$dest"
 
 (( ran )) || exit 0
 # Right after a swap, macOS can still refuse the first open.
