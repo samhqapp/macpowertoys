@@ -108,7 +108,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         "open-with": "OpenWithLogo",
         "sound-control": "SoundControlLogo",
         "media-control": "MediaControlLogo",
-        "mic-control": "MicControlLogo",
         "share-control": "ShareControlLogo"
     ]
 

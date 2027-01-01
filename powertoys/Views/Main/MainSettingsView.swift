@@ -43,6 +43,9 @@ private struct MainGeneralSettings: View {
             launchCard
             shortcutCard
             privacyCard
+            #if MPT_PRO
+            LegacyInputRemovalRow()
+            #endif
             AdvancedSettings { advancedCard }
         }
         .onChange(of: appearance) { _, value in value.apply() }
