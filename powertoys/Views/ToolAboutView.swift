@@ -94,7 +94,7 @@ struct ToolAboutView: View {
             ToolIconView(tool: tool, size: size)
         } actions: {
             if let app = tool as? SeparateAppTool { SeparateAppUninstallButton(tool: app) }
-            // A tool without a window (Mic Control) and a separate app are already open here.
+            // A tool without a window and a separate app are already open here.
             if SettingsManager.shared.isToolEnabled(tool.id), !(tool is SeparateAppTool), AppletHooks.find(tool.id).map({ $0.openWindow != nil }) ?? true {
                 if tool.id == TextExtractorTool.shared.id { TextExtractorLaunchTile() } else { MainLaunchTile(tool: tool) }
             }
