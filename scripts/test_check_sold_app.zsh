@@ -56,6 +56,7 @@ passes "an app with nothing beside it" 'rm -r "$daemons" "$app/Contents/Helpers"
 passes "a link inside the app" 'ln -s ../Info.plist "$app/Contents/Resources/link.plist"'
 stops "a second daemon" 'cp "$daemons/$label.plist" "$daemons/other.plist"'
 stops "a folder beside the daemon" 'mkdir "$daemons/more"'
+stops "a link to nothing" 'ln -s Info.plist "$app/Contents/Resources/link.plist"'
 stops "a link beside the daemon" 'ln -s /tmp/other.plist "$daemons/other.plist"'
 stops "another name" 'mv "$daemons/$label.plist" "$daemons/other.plist"'
 stops "a link in place of the plist" 'mv "$daemons/$label.plist" "$folder/job.plist"; ln -s "$folder/job.plist" "$daemons/$label.plist"'
