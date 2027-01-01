@@ -146,7 +146,8 @@ struct TextExtractorPanel: View {
                 ForEach(items) { item in TextExtractionRow(item: item, height: M.row) { openedText = item.extraction } }
             }
             .padding(.vertical, SamLinearSpace.tight)
-            .background(SamLinearColor.fillGroup, in: RoundedRectangle(cornerRadius: SamLinearPanelStyle.groupRadius))
+            .background(SamLinearColor.fillGroup)
+            .samRowGroup()
         }
         .padding(.bottom, SamLinearSpace.tight)
     }

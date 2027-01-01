@@ -283,6 +283,7 @@ private struct SeparateAppCard: View {
         }
         .padding(.bottom, 4)
         .background(SamLinearColor.insetTile, in: shape)
+        .samRowGroup(radius: SamLinearPanelStyle.rowRadius)
         .overlay { shape.strokeBorder(SamLinearColor.panelLine, lineWidth: 1).allowsHitTesting(false) }
         .padding(.horizontal, 4).padding(.vertical, 2)
     }
@@ -547,10 +548,9 @@ private struct RowStyle: ButtonStyle {
         @Environment(\.isFocused) private var isFocused
         var body: some View {
             let isHot = mark != nil && (state.hot == mark || isFocused && SamFocusPolicy.shared.showsFocus)
-            RoundedRectangle(cornerRadius: SamLinearPanelStyle.rowRadius).fill(isPressed ? SamLinearColor.pressed : SamLinearColor.selection)
+            Color.clear.samRowFill(isPressed ? SamLinearColor.pressed : SamLinearColor.selection)
                 .opacity(isHot || isPressed ? 1 : 0)
                 .animation(TabMotion.light, value: isHot)
-                .padding(.horizontal, 4).padding(.vertical, 1)
         }
     }
 }

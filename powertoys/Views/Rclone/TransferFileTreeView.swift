@@ -218,7 +218,7 @@ struct TransferFileTreeView: View {
                     )
                 }
             }
-            .padding(8)
+            .padding(.vertical, 8)
         }
         .thinScrollIndicators()
     }
@@ -257,7 +257,7 @@ struct TransferFileTreeView: View {
                             Text("showing first \(Self.indexLimit.formatted())")
                                 .linearText(SamLinearMetrics.control, color: SamLinearColor.muted)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, 8)
+                                .padding(.horizontal, 16)
                                 .padding(.bottom, 4)
                         }
                         ForEach(projection.searchRows) { row in
@@ -276,7 +276,7 @@ struct TransferFileTreeView: View {
                             )
                         }
                     }
-                    .padding(8)
+                    .padding(.vertical, 8)
                 }
                 .thinScrollIndicators()
         }
@@ -358,7 +358,7 @@ struct TransferFileTreeView: View {
                             )
                         }
                     }
-                    .padding(8)
+                    .padding(.vertical, 8)
                 }
                 .thinScrollIndicators()
             }
@@ -649,8 +649,9 @@ private struct FileTreeRowView: View {
             trailingMeta
         }
         .padding(.vertical, 4)
-        .padding(.trailing, 8)
-        .padding(.leading, 8 + CGFloat(depth) * 16)
+        // The row runs from edge to edge of the list, and its hover with it.
+        .padding(.trailing, 16)
+        .padding(.leading, 16 + CGFloat(depth) * 16)
         .linearGroupRowHover()
         .samHover($isHovering)
     }
