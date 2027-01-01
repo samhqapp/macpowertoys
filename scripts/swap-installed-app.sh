@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Puts a new build of MacPowerToys or a separate app at its /Applications path with one atomic swap, then deletes the old
-# copy outside /Applications. The installed path never disappears: AppCleaner's SmartDelete pops up when a bundle there is
-# deleted.
+# copy outside /Applications, or keeps it there while a program of it still runs (keep-running-copy.sh). The installed path
+# never disappears: AppCleaner's SmartDelete pops up when a bundle there is deleted.
 # Usage: zsh scripts/swap-installed-app.sh <new app>
 set -e
 new=${1:A}
@@ -30,4 +30,6 @@ lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchSe
 $lsregister -f "$dest"
 # Xcode registers the build copy too, and a link to an app that does not run could then start that one.
 [[ $new == $dest ]] || $lsregister -u "$new" || true
+# A program inside that runs on its own goes on, and it needs its files.
+[[ ! -d $stage/$name ]] || zsh "${0:A:h}/keep-running-copy.sh" "$stage/$name"
 rm -rf "$stage"
